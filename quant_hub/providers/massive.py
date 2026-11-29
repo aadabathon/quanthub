@@ -14,6 +14,10 @@ Service, both updated 2026-11-03.
 - **The free plan** gives end-of-day bars, two years of history, and about
   five requests a minute. The client waits ``MIN_INTERVAL_S`` between
   requests and never retries, so it can't run over the limit.
+- **The two years run back from today** (``HISTORY_DAYS``; checked
+  2026-11-28). A request that ends before that line is refused with HTTP
+  403. One that crosses it is answered from the line on, with no word that
+  it was cut. ``services/massive_source.py`` handles both.
 
 Two endpoints, as documented:
 - **Daily bars:** ``/v2/aggs/ticker/{T}/range/1/day/{from}/{to}``, with
@@ -48,6 +52,7 @@ USER_AGENT = "QuantHub/1.1 (personal research)"
 TIMEOUT_S = 60.0
 MIN_INTERVAL_S = 12.5            # five requests a minute, with room
 MAX_PAGES = 20
+HISTORY_DAYS = 730               # the free plan's two years, back from today
 
 
 class MassiveError(Exception):

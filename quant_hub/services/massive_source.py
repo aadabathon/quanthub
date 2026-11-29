@@ -40,6 +40,35 @@ while the session isn't published yet. That isn't a failure: there are no
 bars for today yet, so the source returns none, and ``CachedSource`` keeps
 what it has (its coverage only ever runs through yesterday).
 
+**Before the plan's history.** The free plan serves two years back from
+today (``providers/massive.py``). A request that crosses that line is
+answered from the line on; one that ends before it is refused with HTTP
+403. The two answers mean the same thing, "no bars on this plan before the
+line," but the refusal used to sink a whole request:
+
+- On an empty store, a request for more than two years crosses the line.
+  It gets the two years, and ``CachedSource`` records the whole request
+  as covered.
+- Once the store holds the two years, the same request asks only for the
+  part before them, which ends before the line. That was refused, and
+  ``CachedSource`` fails a request when any fetch fails. So a name with
+  two years stored couldn't be read over a longer window at all.
+
+So a refusal of a window that ends before the line is read as the crossing
+request's answer: no bars. ``CachedSource`` records the window as covered,
+as it does after a crossing request, and doesn't ask again.
+
+The line is a few days uncertain: a leap day, or Massive's clock against
+ours. A late line would read a real refusal as a gap, and an early one
+would read a gap as a refusal. So a refused window counts as before the
+line if it ends within ``EDGE`` (a week) after ``HISTORY_DAYS`` back from
+today. The cost of a wrong guess is small. A name that's off the plan
+altogether gets at most a week recorded as empty, and it's still refused
+inside the two years, so its request fails as before.
+
+A plan with more history would need ``massive``'s coverage records before
+the old line cleared, or those windows stay empty.
+
 Runs on the task-worker thread, or from the command line.
 """
 
@@ -53,6 +82,7 @@ from quant_hub.broker.types import NoMarketDataError
 from quant_hub.data.sources import SourceOfflineError
 from quant_hub.data.types import PriceBasis, PriceHistory, Quote
 from quant_hub.providers.massive import (
+    HISTORY_DAYS,
     SOURCE,
     Bar,
     Dividend,
@@ -62,6 +92,7 @@ from quant_hub.providers.massive import (
 )
 
 _LEAD = timedelta(days=7)
+EDGE = timedelta(days=7)          # the plan's line is this uncertain (module docstring)
 
 
 class MassiveOffline(SourceOfflineError):
@@ -131,10 +162,16 @@ class MassiveSource:
         except MassiveError as exc:
             if exc.status == 403 and start.date() >= self._today():
                 return bars_frame([])           # today's session isn't published yet
+            if exc.status == 403 and end.date() < self.history_line() + EDGE:
+                return bars_frame([])           # before the plan's history: none to have
             raise
         if not bars:
             return bars_frame([])
         return bars_frame(bars).loc[pd.Timestamp(start.date()):pd.Timestamp(end.date())]
+
+    def history_line(self) -> date:
+        """The first day the plan serves, as near as it's known (module docstring)."""
+        return self._today() - timedelta(days=HISTORY_DAYS)
 
     def get_history(self, symbol: str, start: datetime, end: datetime,
                     basis: PriceBasis = PriceBasis.TRADED) -> PriceHistory:

@@ -3,7 +3,7 @@
 import io
 import json
 import urllib.error
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
 import pytest
@@ -11,6 +11,7 @@ import pytest
 from quant_hub.data.sources import SourceOfflineError
 from quant_hub.data.types import PriceBasis
 from quant_hub.providers.massive import (
+    HISTORY_DAYS,
     Bar,
     Dividend,
     MassiveClient,
@@ -18,7 +19,7 @@ from quant_hub.providers.massive import (
     MassiveUnreachable,
 )
 from quant_hub.services.cached_source import CachedSource
-from quant_hub.services.massive_source import MassiveSource, dividend_adjusted
+from quant_hub.services.massive_source import EDGE, MassiveSource, dividend_adjusted
 from quant_hub.storage.bar_store import BarStore
 
 KEY = "k" * 32
@@ -234,4 +235,66 @@ def test_todays_session_not_yet_published_is_no_bars_not_a_failure():
     assert len(today) == 0
     with pytest.raises(MassiveError, match="403"):           # an older window is a real refusal
         source.fetch_bars("AAA", datetime(2026, 11, 2), datetime(2026, 11, 25))
+
+
+def day(d: date) -> datetime:
+    return datetime.combine(d, datetime.min.time())
+
+
+class PlanClient(FakeClient):
+    """The free plan as it answers (providers/massive.py): a window that ends
+    before the line is refused, and one that crosses it is cut to the line."""
+
+    def __init__(self, today):
+        super().__init__()
+        self.line = today - timedelta(days=HISTORY_DAYS)
+
+    def bars(self, ticker, start, end):
+        if end < self.line:
+            self.calls.append(("bars", start, end))
+            raise MassiveError(f"Massive returned HTTP 403 for {ticker}: not on your plan", 403)
+        return super().bars(ticker, max(start, self.line), end)
+
+
+class TestBeforeThePlansHistory:
+    TODAY = date(2026, 11, 25)
+
+    def source(self, client):
+        return MassiveSource(client, today=lambda: self.TODAY)
+
+    def test_a_window_before_the_line_is_no_bars(self):
+        client = PlanClient(self.TODAY)
+        before = client.line - timedelta(days=1)
+        bars = self.source(client).fetch_bars("AAA", day(before - timedelta(days=30)), day(before))
+        assert len(bars) == 0
+
+    def test_inside_the_two_years_a_refusal_still_fails(self):
+        class Refusing(FakeClient):
+            def bars(self, ticker, start, end):
+                raise MassiveError("Massive returned HTTP 403 for AAA: not on your plan", 403)
+
+        source = self.source(Refusing())
+        edge = source.history_line() + EDGE              # the latest the line could be
+        with pytest.raises(MassiveError, match="403"):
+            source.fetch_bars("AAA", day(edge - timedelta(days=30)), day(edge))
+        # A day earlier, the refusal reads as the plan's line: no bars.
+        last = edge - timedelta(days=1)
+        assert len(source.fetch_bars("AAA", day(last - timedelta(days=30)), day(last))) == 0
+
+    def test_two_years_stored_still_answer_a_longer_window(self, tmp_path):
+        # With the two years stored, a longer window asks only for the part
+        # before them, which the plan refuses. That used to fail the request.
+        client = PlanClient(self.TODAY)
+        store = BarStore(tmp_path / "s.db")
+        cached = CachedSource(self.source(client), store, now=lambda: day(self.TODAY))
+        end = day(self.TODAY - timedelta(days=5))
+        stored = cached.get_history("AAA", day(client.line), end).frame
+        earlier = day(client.line - timedelta(days=60))
+        longer = cached.get_history("AAA", earlier, end).frame
+        assert client.calls[-1][2] < client.line             # the part before was refused
+        pd.testing.assert_frame_equal(longer, stored)
+        asked = len(client.calls)
+        cached.get_history("AAA", earlier, end)              # covered now: not asked again
+        assert len(client.calls) == asked
+        store.close()
 
