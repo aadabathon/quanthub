@@ -1,6 +1,7 @@
 """Taking a snapshot (D1): the book rolled forward, priced point in time, frozen."""
 
 import json
+from dataclasses import replace
 from datetime import date, datetime
 
 import numpy as np
@@ -10,6 +11,8 @@ import pytest
 from desk_fixtures import NOW, Bars, service
 from quant_hub.data.desk import Decision
 from quant_hub.data.types import PriceHistory
+from quant_hub.extensions import VoiceSpec
+from quant_hub.models.baseline import baseline
 from quant_hub.services.desk import (
     PAPERS,
     VOICES,
@@ -229,6 +232,87 @@ def test_a_failed_refresh_doesnt_stop_the_snapshot(parts):
     taken = service(parts, ENDS, voices=(*VOICES, tail_voice(french)),
                     external=french).take("test", NOW)
     assert "tail" in [v.voice for v in taken.snapshot.voices]
+
+
+# ------------------------------------------------------- D2e: extensions
+def echo(book, returns):
+    """A stand-in extension voice: the baseline's claims under its own name."""
+    return replace(baseline(book, returns), voice="echo")
+
+
+def test_an_extensions_voice_speaks_after_the_desks_own_and_is_journaled(parts):
+    desk = service(parts, ENDS)
+    assert desk.extend([VoiceSpec("echo", echo, ("kelly1956",))]) == []
+    taken = desk.take("test", NOW)
+    assert [v.voice for v in taken.snapshot.voices] == ["baseline", "garch", "regimes",
+                                                         "bootstrap", "echo"]
+    journaled = {c.voice for c in parts[1].claims_due(date.max)}
+    assert "echo" in journaled
+    assert [p.id for p in desk.view().papers["echo"]] == ["kelly1956"]
+
+
+def test_a_name_already_on_the_desk_is_refused(parts):
+    desk = service(parts, ENDS)
+    assert desk.extend([VoiceSpec("garch", echo), VoiceSpec("echo", echo),
+                        VoiceSpec("echo", echo)]) == ["garch", "echo"]
+    voices = [v.voice for v in desk.take("test", NOW).snapshot.voices]
+    assert voices.count("garch") == 1 and voices.count("echo") == 1
+
+
+def test_an_extensions_bug_cant_stop_a_take(parts):
+    def broken(book, returns):
+        raise RuntimeError("a bug")
+
+    desk = service(parts, ENDS)
+    desk.extend([VoiceSpec("broken", broken), VoiceSpec("liar", baseline),
+                 VoiceSpec("nothing", lambda book, returns: None)])
+    taken = desk.take("test", NOW)
+    assert len(taken.snapshot.voices) == 4                          # the desk's own spoke
+    assert taken.silent == ("broken: failed (RuntimeError: a bug)",
+                            "liar: spoke as 'baseline', not as itself",
+                            "nothing: spoke as 'NoneType', not as itself")
+
+
+def test_a_whatif_reruns_an_extensions_voice(parts):
+    from quant_hub.models.weighing import parse_move
+    desk = service(parts, ENDS)
+    desk.extend([VoiceSpec("echo", echo)])
+    desk.take("test", NOW)
+    weighed = desk.whatif([parse_move("BBB +1")])
+    assert "echo" in [v.voice for v in weighed.after.voices]
+    assert "echo" not in weighed.differs                 # same data, same claims
+
+
+def test_the_daily_run_counts_an_extension_that_wont_load_as_a_problem(parts, monkeypatch):
+    from quant_hub import extensions
+    from quant_hub import snapshot as cli
+    from quant_hub.extensions import DISABLE_ENV
+
+    class Broken:
+        name = "broken"
+
+        def load(self):
+            raise ImportError("no module named mine")
+
+    class Core:
+        config = type("Config", (), {"ibkr_enabled": False, "massive_key": "",
+                                     "extensions_enabled": True})()
+        desk = service(parts, ENDS)
+
+        def shutdown(self):
+            pass
+
+    core = Core()
+    monkeypatch.delenv(DISABLE_ENV)
+    monkeypatch.setattr(extensions, "_discover", lambda: [Broken()])
+    monkeypatch.setattr(cli, "build_core", lambda: core)
+    monkeypatch.setattr(core.desk, "take",
+                        lambda source, _take=core.desk.take: _take("test", NOW))
+    assert cli.main(["--no-backup"]) == 1                # the snapshot is taken, the run fails
+    (run,) = core.desk.runs()
+    assert run.snapshot_id is not None
+    assert run.problems == ("extension broken: could not load (ImportError: no module "
+                            "named mine)",)
 
 
 # ------------------------------------------------------------------ D4

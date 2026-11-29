@@ -1,6 +1,6 @@
-"""Extensions (D86, D87, D89): loading, problems, placement, commands, today's
-book and a grader, the off switch, shutdown, and an extension's page,
-command, book and grader reaching the window."""
+"""Extensions (D86, D87, D89, D2e): loading, problems, placement, commands,
+today's book and a grader, the desk's voices, the off switch, shutdown, and
+an extension's page, command, book and grader reaching the window."""
 
 import os
 
@@ -12,11 +12,14 @@ from quant_hub.extensions import (
     DISABLE_ENV,
     Extension,
     PageSpec,
+    VoiceSpec,
+    extend_desk,
     extensions_wanted,
     load_extensions,
     merge_book,
     merge_commands,
     merge_pages,
+    merge_voices,
     shut_down,
 )
 
@@ -203,6 +206,63 @@ class TestBook:
             Extension("a", book=object())
         with pytest.raises(ValueError, match="grader needs grade"):
             Extension("a", grader=object())
+
+
+def _speak(book, returns):
+    return None
+
+
+class Desk:
+    """A stand-in desk: ``extend`` keeps what it's given and refuses
+    ``taken``'s names, as ``DeskService.extend`` does."""
+
+    def __init__(self, taken=()):
+        self.taken, self.added = set(taken), []
+
+    def extend(self, voices):
+        refused = [v.name for v in voices if v.name in self.taken]
+        self.added += [v for v in voices if v.name not in self.taken]
+        return refused
+
+
+class TestVoices:
+    def test_a_voice_needs_a_name_something_to_speak_with_and_canon_ids(self):
+        assert VoiceSpec("mine", _speak, ("kelly1956",)).papers == ("kelly1956",)
+        with pytest.raises(ValueError, match="needs a name"):
+            VoiceSpec(" ", _speak)
+        with pytest.raises(ValueError, match="something to speak with"):
+            VoiceSpec("mine", "not a function")
+        with pytest.raises(ValueError, match="canon ids"):
+            VoiceSpec("mine", _speak, "kelly1956")          # a string, not a tuple of ids
+        with pytest.raises(ValueError, match="voices must be VoiceSpecs"):
+            Extension("e", voices=(_speak,))
+
+    def test_the_first_extension_keeps_a_voices_name(self):
+        a, b, c = VoiceSpec("one", _speak), VoiceSpec("one", _speak), VoiceSpec("two", _speak)
+        voices, problems = merge_voices([Extension("a", voices=(a,)),
+                                         Extension("b", voices=(b, c))])
+        assert voices == [a, c]
+        assert problems == ["b: the voice 'one' is already a's, so this one is skipped"]
+
+    def test_extend_desk_adds_the_voices_and_names_whose_were_refused(self, monkeypatch):
+        monkeypatch.delenv(DISABLE_ENV)
+        mine, taken = VoiceSpec("mine", _speak), VoiceSpec("baseline", _speak)
+        core = type("Core", (), {"config": AppConfig(), "desk": Desk(taken={"baseline"})})()
+        extensions, problems = extend_desk(core, [EntryPoint(
+            "e", lambda _core: Extension("e", voices=(mine, taken)))])
+        assert [e.name for e in extensions] == ["e"] and core.desk.added == [mine]
+        assert problems == ["e: a voice named 'baseline' is already on the desk, so this one "
+                            "is skipped"]
+
+    def test_extend_desk_reports_an_extension_that_wont_load(self, monkeypatch):
+        monkeypatch.delenv(DISABLE_ENV)
+        core = type("Core", (), {"config": AppConfig(), "desk": Desk()})()
+        extensions, problems = extend_desk(core, [EntryPoint("e", ImportError("gone"))])
+        assert extensions == [] and problems == ["e: could not load (ImportError: gone)"]
+
+    def test_switched_off_it_loads_nothing_and_never_touches_the_desk(self):
+        core = type("Core", (), {"config": AppConfig()})()      # no desk at all
+        assert extend_desk(core, [EntryPoint("e", ImportError("never loaded"))]) == ([], [])
 
 
 def test_an_extensions_book_and_grader_reach_whatif_and_the_hedge_lab(tmp_path, monkeypatch):

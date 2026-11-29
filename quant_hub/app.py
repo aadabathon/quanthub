@@ -20,8 +20,7 @@ from quant_hub import __version__
 from quant_hub.config import AppConfig
 from quant_hub.core import Core, build_core
 from quant_hub.extensions import (
-    extensions_wanted,
-    load_extensions,
+    extend_desk,
     merge_book,
     merge_commands,
     merge_pages,
@@ -118,19 +117,19 @@ def create_app(config: AppConfig | None = None,
     app.setWindowIcon(app_icon())
     apply_theme(app)
     core = build_core(config)
-    # Installed extensions add their pages and commands, and may supply
-    # today's book and a grader (D86, D87, D89). One that fails is logged and
-    # skipped: an extension never stops the app.
-    extensions, problems = (load_extensions(core) if extensions_wanted(core.config)
-                            else ([], []))
+    # Installed extensions add their pages, commands and desk voices, and may
+    # supply today's book and a grader (D86, D87, D89, D2e). One that fails
+    # is logged and skipped: an extension never stops the app. Their voices
+    # join the desk here, before any take can run on the worker.
+    extensions, problems = extend_desk(core)
     book, grader, refused = merge_book(extensions)
     sections, placement = merge_pages(_sections(core, book, grader), extensions)
     commands, taken = merge_commands(extensions)
     for problem in [*problems, *refused, *placement, *taken]:
         _logger.warning("extension %s", problem)
     for extension in extensions:
-        _logger.info("extension %s: %d page(s), %d command(s)", extension.name,
-                     len(extension.pages), len(extension.commands))
+        _logger.info("extension %s: %d page(s), %d command(s), %d voice(s)", extension.name,
+                     len(extension.pages), len(extension.commands), len(extension.voices))
 
     window = MainWindow(core, sections, PAGE_ALIASES, commands)
     # Qt recreates an already-visible native window when its first

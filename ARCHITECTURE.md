@@ -285,7 +285,7 @@ quant_hub/
 
 Layer by layer. Each module's docstring has the detail.
 
-- `extensions.py` — installed extensions' pages and Ctrl+K commands: load, place, shut down (D86, D87); an extension's book and grader, the first of each kept (`merge_book`, D89)
+- `extensions.py` — installed extensions' pages and Ctrl+K commands: load, place, shut down (D86, D87); an extension's book and grader, the first of each kept (`merge_book`, D89); its desk voices (`VoiceSpec`, `merge_voices`), added to the desk by `extend_desk` in the app and the command lines (D2e)
 - `data/series.py` — SeriesMeta/FetchedSeries/StoredSeries: outside series as fetched, with unit, citation and vintage; fractions for returns (D60)
 - `data/holdings.py` — Holding/FundHoldings: one N-PORT report as filed; weights as fractions of net assets (D62)
 - `data/trading_calendar.py` — NYSE holidays by rule from 1998 (Easter, observed days, special closures); trading_days (D63)
@@ -323,13 +323,13 @@ trades.
 - `models/tail.py` — the tail voice: the book's β and own risk beside SPY, applied to 20,000 windows of French's market since 1926 at today's bill rate (D103)
 - `models/comparison.py` — the voices side by side: the book's claims in dollars, every shared claim lowest to highest, nothing averaged; proposals as trades, and a uniform-scale proposal read under every voice's law (D101)
 - `models/scoring.py` — what happened to each claim's target, from one adjusted series fetched at resolution; quantile, Brier and log scores; skill against the baseline, tested on non-overlapping claims only; calibration; regimes by the century's volatility terciles; head to head between any two authors on the claims both made (D104, D112)
-- `services/desk.py` — `take` (the book rolled forward and priced on one day, SPY beside it, every voice, stored once per data day, JSON beside the store), `resolve`, `record`, `view` for the page, `record_decision`, `record_run` and `runs`; refreshes French's files before a take when a week old (D96, D101–D105, D109)
+- `services/desk.py` — `take` (the book rolled forward and priced on one day, SPY beside it, every voice, stored once per data day, JSON beside the store), `resolve`, `record`, `view` for the page, `record_decision`, `record_run` and `runs`; refreshes French's files before a take when a week old; `extend` adds an extension's voices, each guarded so it can't stop a take (D96, D101–D105, D109, D2e)
 - `services/desk_report.py` — the desk as plain data, every unit named: `status` (the last run, the snapshot's age in sessions, the book's export and history, the backup, the record), `view`, `changes` between two snapshots, `record`, `decisions`; a snapshot cited by its stored hash (D109)
 - `storage/desk_store.py` — desk_snapshots, desk_claims (each with its resolve day), desk_decisions, desk_outcomes, desk_runs; append only (schema v12, v13, v14)
 - `gui/pages/desk.py` — the Desk page: the voices' bands in dollars, where they disagree, what each would do and its effect under every voice's law, each voice's record, the snapshot and its book, each voice's reasoning and papers (D101, D105)
-- `snapshot.py` — `python -m quant_hub.snapshot`: resolves what's due, takes the day's snapshot, then copies the store (`storage/backup.py`), each step going ahead when an earlier one fails; then records the run; for a scheduled daily run (D96, D104, D108, D109)
+- `snapshot.py` — `python -m quant_hub.snapshot`: resolves what's due, takes the day's snapshot, then copies the store (`storage/backup.py`), each step going ahead when an earlier one fails; then records the run; for a scheduled daily run. Installed extensions' voices speak in it, and a problem loading them is one of the run's (D96, D104, D108, D109, D2e)
 - `decide.py` — `python -m quant_hub.decide`: records a decision, its trades, reasoning and claims, on the newest snapshot, from flags or an agent's JSON; `--list`, with `--json` for an agent (D108, D109)
-- `desk.py` — `python -m quant_hub.desk status / view / changes / record / scorecard / whatif`, text or `--json`; only reads (D109, D111, D112)
+- `desk.py` — `python -m quant_hub.desk status / view / changes / record / scorecard / whatif`, text or `--json`; only reads; `view` and `whatif` load extensions' voices first (D109, D111, D112, D2e)
 - `models/weighing.py` — a trade weighed on the desk: the book after it at the snapshot's close (value unchanged, cash the other side), shorts and margin flagged (D111). `DeskService.whatif` runs every voice on both books from the returns `take` built (D111)
 - `trades.py` — `python -m quant_hub.trades import-activity / import-positions / trips / timing / held`, text or `--json` (`services/trades_report.py`); the imports only append (D110)
 - `console.py` — `safe_console()`: every command line's first call, so a redirected Windows console (cp1252) prints "?" for what it can't show instead of crashing the run (D113)

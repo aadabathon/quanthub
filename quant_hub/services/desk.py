@@ -37,6 +37,13 @@ first refreshes French's files if they're a week old (one network call a
 week; a failure keeps the stored copy), so the daily run keeps the century
 current. Without the history the tail voice is silent and says why.
 
+**An extension's voices** (``extensions.py``) join through ``extend``,
+after the desk's own, with their canon papers for ``view``. Each is
+guarded: whatever it raises, or an output under another name, leaves it
+silent for that take with the reason, so an extension's bug can't stop a
+snapshot. Once added, they're journaled, scored and weighed in a what-if
+exactly as the desk's own voices are.
+
 ``resolve`` (D4, ``models/scoring.py``) works out what happened to every
 claim whose day has passed: each subject's return, volatility and deepest
 fall over the horizon, from the snapshot's own source, on one adjusted
@@ -80,6 +87,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -111,6 +119,9 @@ from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.market_service import MarketService
 from quant_hub.storage.canon_store import load_canon
 from quant_hub.storage.desk_store import DeskStore, SnapshotSummary
+
+if TYPE_CHECKING:     # an extension's voice, read by shape: name, speak, papers
+    from quant_hub.extensions import VoiceSpec
 
 _logger = logging.getLogger(__name__)
 
@@ -232,6 +243,26 @@ class WhatIf:
     silent: tuple[str, ...]
 
 
+def _guarded(spec: VoiceSpec) -> Voice:
+    """An extension's voice as the desk runs it (``extend``). Anything it
+    raises, or an output under another name, becomes a ``ValueError``, so it
+    goes silent for that take with the reason instead of stopping it."""
+    def speak(book: Book, log_returns: pd.DataFrame) -> VoiceOutput:
+        try:
+            out = spec.speak(book, log_returns)
+        except ValueError:
+            raise
+        except Exception as exc:     # an extension's bug can't stop a take
+            _logger.exception("desk: the voice %s failed", spec.name)
+            raise ValueError(f"failed ({type(exc).__name__}: {exc})") from exc
+        if not isinstance(out, VoiceOutput) or out.voice != spec.name:
+            said = out.voice if isinstance(out, VoiceOutput) else type(out).__name__
+            raise ValueError(f"spoke as {said!r}, not as itself")
+        return out
+    speak.__name__ = spec.name
+    return speak
+
+
 class DeskService:
     def __init__(self, store: DeskStore, market: MarketService, activity: ActivityService,
                  export_dir: Path | None = None, voices: Sequence[Voice] = VOICES,
@@ -240,7 +271,28 @@ class DeskService:
         self._external = external
         self._export_dir = export_dir
         self._voices = tuple(voices)
+        self._papers = dict(PAPERS)     # each voice's canon ids; extend adds an extension's
         self._canon = None              # read on the first view, on the worker thread
+
+    def extend(self, voices: Sequence[VoiceSpec]) -> list[str]:
+        """Add an extension's voices after the desk's own (``extensions.py``),
+        each guarded (``_guarded``), with their papers. Returns the names
+        refused, because a voice on the desk already speaks under them.
+
+        Call it once, before the first take, on the thread that built the
+        desk (``extensions.extend_desk`` does). It replaces the tuple of
+        voices that a take on the worker reads."""
+        names = {getattr(voice, "__name__", str(voice)) for voice in self._voices}
+        added, refused = [], []
+        for spec in voices:
+            if spec.name in names:
+                refused.append(spec.name)
+                continue
+            names.add(spec.name)
+            added.append(_guarded(spec))
+            self._papers[spec.name] = tuple(spec.papers)
+        self._voices = (*self._voices, *added)
+        return refused
 
     def take(self, source: str, now: datetime | None = None) -> Taken:
         """Today's snapshot from ``source``'s prices (module docstring)."""
@@ -349,7 +401,7 @@ class DeskService:
             comparison, problem = None, str(exc)
         if self._canon is None:
             self._canon = load_canon()
-        papers = {v.voice: tuple(self._canon.paper(p) for p in PAPERS.get(v.voice, ())
+        papers = {v.voice: tuple(self._canon.paper(p) for p in self._papers.get(v.voice, ())
                                  if p in self._canon) for v in snapshot.voices}
         record = self.record()
         return DeskView(summaries, chosen, snapshot, comparison, problem,
