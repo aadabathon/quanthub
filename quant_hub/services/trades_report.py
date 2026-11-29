@@ -16,7 +16,8 @@ computed by the models it uses:
   window rank of each decision's day against luck, markouts after it, MFE,
   MAE and capture.
 * **Returns as held** (TR6, ``models/held.py``): time- and money-weighted,
-  beside the same deposits put in the market.
+  beside the same deposits put in the market, and the stretch of history
+  before the window that couldn't be priced, with why (``unpriced``).
 
 Nothing here trades.
 """
@@ -27,6 +28,7 @@ from collections.abc import Sequence
 from datetime import date, datetime
 
 from quant_hub.data.activity import Kind, Transaction
+from quant_hub.models.held import unpriced
 from quant_hub.services.desk_report import document
 
 UNITS = {
@@ -134,8 +136,12 @@ def held(report, missing: dict[str, str], now: datetime) -> dict:
     path summarized, its returns, and the market's on the same deposits."""
     r, m = report.returns, report.market
     value = report.value
+    gap = unpriced(report)
     return document(
         "held", now, glossary=UNITS, start=_day(report.start), end=_day(report.end),
+        history_start=_day(report.history_start), served_from=_day(report.served_from),
+        unpriced=({"from": gap.first.isoformat(), "before": gap.before.isoformat(),
+                   "why": gap.why} if gap else None),
         value_start_usd=float(value.iloc[0]) if len(value) else None,
         value_end_usd=float(value.iloc[-1]) if len(value) else None,
         deposits_usd=report.deposits, withdrawals_usd=report.withdrawals,

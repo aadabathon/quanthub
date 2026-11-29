@@ -10,7 +10,7 @@ protocol without this module ever importing broker code.
 from __future__ import annotations
 
 import zlib
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol, runtime_checkable
 
 import numpy as np
@@ -71,6 +71,13 @@ class BarSource(Protocol):
         basis: PriceBasis = PriceBasis.TRADED,
     ) -> pd.DataFrame:
         """Raw bars covering [start, end] on ``basis``; may be empty. Raises on failure."""
+        ...
+
+    def serves_from(self) -> date | None:
+        """The first day the provider serves bars for today, or None when it
+        sets no such limit. A plan's limit, such as two years back on
+        Massive's free plan (D97), moves forward each day. The cache never
+        asks for bars before it (``services/cached_source.py``)."""
         ...
 
 

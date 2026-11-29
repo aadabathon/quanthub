@@ -132,13 +132,29 @@ in dollars, what holding what you held earned over holding the market.
 
 7. The window
 -------------
-The returns run over the sessions the price source covers for what was
-held (two years on Massive's free plan) **from the first session where
-the book's value is known**. Before that, the history still gives the
-units, but not the prices.
+The book is replayed from the history's first day. The returns run **from
+the first session where the book's value is known** to the last: where the
+price source, and what the store kept of it, has closes for what was held.
+Massive's free plan serves two years back, a limit that moves forward each
+day. Before the window, the history still gives the units, but not the
+prices.
 
 **Review:** the start is the first session on which the book is at least
 90% priced by closes, not carried. An IBKR backfill extends it back.
+
+**For review (2026-11-28): and the market's.** Section 6 needs the
+market's adjusted close on the window's first session. So the window
+starts no earlier than the market's first close. Before this, a window
+that began even one session before the market's closes had no market
+book at all, and nothing said why. If the market has no close early
+enough to leave two sessions, the window stays and the market book is
+left out.
+
+The report names what it couldn't price: the sessions from the history's
+first (``history_start``) to the window's start. When the source's plan
+is why, it also gives the first day the source serves (``served_from``,
+from the service). The names "carried at a last trade price" are those
+carried inside the window.
 
 8. The page
 -----------
@@ -224,7 +240,8 @@ class Valued:
     value: pd.Series               # V_t
     carried: pd.Series             # the share of gross value at a carried price
     price: pd.DataFrame            # session x symbol: the price used, per unit
-    carried_names: tuple[str, ...]
+    carried_names: tuple[str, ...]  # held on some session without a close, any session
+    is_close: pd.DataFrame | None = None   # session x symbol: priced by a close that day
 
 
 def value(b: Book, closes: Mapping[str, pd.Series]) -> Valued:
@@ -243,9 +260,14 @@ def value(b: Book, closes: Mapping[str, pd.Series]) -> Valued:
     gross = exposure.abs().sum(axis=1)
     carried_value = exposure.where(~is_close, 0.0).abs().sum(axis=1)
     carried = (carried_value / gross).where(gross > 0, 0.0)
-    held_any = (b.units != 0)
-    names = tuple(sorted(s for s in b.units.columns if (held_any[s] & ~is_close[s]).any()))
-    return Valued(held_value + b.cash, carried, used, names)
+    return Valued(held_value + b.cash, carried, used, _carried_names(b.units, is_close),
+                  is_close)
+
+
+def _carried_names(units: pd.DataFrame, is_close: pd.DataFrame) -> tuple[str, ...]:
+    """The names held on some session without a close that day."""
+    held_any = units != 0
+    return tuple(sorted(s for s in units.columns if (held_any[s] & ~is_close[s]).any()))
 
 
 # ------------------------------------------------------------ 3
@@ -407,10 +429,41 @@ class HeldReport:
     carried: pd.Series
     returns: Returns | None
     market: MarketBook | None
-    carried_names: tuple[str, ...]
+    carried_names: tuple[str, ...]  # carried inside the window (section 7)
     deposits: float
     withdrawals: float
     reason: str                    # why there's no window, else ""
+    history_start: date | None = None   # the first session replayed (section 7)
+    served_from: date | None = None     # the source's first served day, when it limits
+
+
+@dataclass(frozen=True)
+class Unpriced:
+    """The history before the window (section 7): from its first session
+    to the day before ``before``, and why."""
+
+    first: date
+    before: date
+    why: str
+
+
+def unpriced(report: HeldReport) -> Unpriced | None:
+    """What the report couldn't price, and why; None when the window starts
+    with the history."""
+    first, start = report.history_start, report.start
+    if first is None or start is None or start <= first:
+        return None
+    why = "until then, closes covered under 90% of the book's value, or the market had none"
+    if report.served_from is not None and report.served_from > first:
+        why += (f"; the price source serves closes from {report.served_from} only, so older "
+                "ones need another source, such as IBKR's history or an imported file")
+    return Unpriced(first, start, why)
+
+
+def first_close(prices: pd.Series, sessions: pd.DatetimeIndex) -> int | None:
+    """The first of ``sessions`` with a price, by position; None without one."""
+    known = np.flatnonzero(prices.reindex(sessions).notna().to_numpy())
+    return int(known[0]) if len(known) else None
 
 
 def held(transactions: Sequence[Transaction], cash_funds: set[str],
@@ -420,15 +473,23 @@ def held(transactions: Sequence[Transaction], cash_funds: set[str],
     b = book(transactions, cash_funds, sessions)
     valued = value(b, closes)
     flow = flows(transactions, b, valued.price)
+    first = sessions[0].date() if len(sessions) else None
     k = window_start(valued)
+    if k is not None and market is not None:          # section 7: the market's too
+        m = first_close(market[1], sessions)
+        if m is None or max(k, m) >= len(sessions) - 1:
+            market = None
+        else:
+            k = max(k, m)
     if k is None or k >= len(sessions) - 1:
         return HeldReport(None, None, valued.value.iloc[:0], flow.iloc[:0], valued.carried,
                           None, None, valued.carried_names, 0.0, 0.0,
-                          "no stretch of sessions is 90% priced by closes")
+                          "no stretch of sessions is 90% priced by closes", first)
     v, f = valued.value.iloc[k:], flow.iloc[k:]
     r = returns(v, f)
     later = f.iloc[1:]
     bench = market_book(market[0], v, f, market[1]) if market is not None else None
+    names = _carried_names(b.units.iloc[k:], valued.is_close.iloc[k:])
     return HeldReport(v.index[0].date(), v.index[-1].date(), v, f, valued.carried.iloc[k:], r,
-                      bench, valued.carried_names, float(later[later > 0].sum()),
-                      float(later[later < 0].sum()), "")
+                      bench, names, float(later[later > 0].sum()),
+                      float(later[later < 0].sum()), "", first)

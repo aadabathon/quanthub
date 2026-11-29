@@ -101,7 +101,9 @@ def text_timing(doc: dict) -> str:
 
 def text_held(doc: dict) -> str:
     if doc["reason"]:
-        return f"no returns as held: {doc['reason']}"
+        return (f"no returns as held: {doc['reason']}"
+                + (f" (the price source serves closes from {doc['served_from']} only)"
+                   if doc["served_from"] else ""))
     m = doc["market"]
     lines = [f"as held, {doc['start']} to {doc['end']}: time-weighted {_pct(doc['twr'])} "
              f"({_pct(doc['twr_annual'])} a year), money-weighted "
@@ -111,6 +113,9 @@ def text_held(doc: dict) -> str:
     if m:
         lines.append(f"  the same deposits in {m['symbol']}: {_pct(m['twr'])}, money-weighted "
                      f"{_pct(m['mwr_annual'])} a year")
+    if doc["unpriced"]:
+        gap = doc["unpriced"]
+        lines.append(f"  not priced from {gap['from']} until {gap['before']}: {gap['why']}")
     if doc["carried_at_cost"]:
         lines.append(f"  carried at a last trade price: {', '.join(doc['carried_at_cost'])}")
     return "\n".join(lines)

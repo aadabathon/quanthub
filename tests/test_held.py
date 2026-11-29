@@ -1,6 +1,7 @@
 """Returns as held (TR6): the cash rule, the book day by day, the two returns."""
 
 import math
+from dataclasses import replace
 from datetime import date, datetime
 
 import numpy as np
@@ -235,3 +236,93 @@ def test_the_desks_cash_comes_from_the_history_once_it_reconciles(tmp_path):
     held = service.current_holdings()
     assert (held.cash, held.cash_from) == (pytest.approx(500.0), "history")
     store.close(), positions.close()
+
+
+class TestWhereTheWindowStarts:
+    """Section 7: where the closes start, and the market's; what's left out."""
+
+    HISTORY = [row(day(0), Kind.DEPOSIT, 1000.0),
+               row(day(0), Kind.BUY, -1000.0, "AAA", 10, 100.0)]
+
+    def test_where_the_closes_start_and_what_it_left_out(self):
+        prices = closes(np.linspace(100, 110, 25), start=5)    # a source serving from day 5
+        report = H.held(self.HISTORY, set(), SESSIONS, {"AAA": prices}, ("SPY", prices))
+        assert (report.history_start, report.start) == (day(0), day(5))
+        assert report.carried_names == ()               # carried only before the window
+        gap = H.unpriced(report)
+        assert (gap.first, gap.before) == (day(0), day(5)) and "90%" in gap.why
+        assert "serves closes" not in gap.why
+        gap = H.unpriced(replace(report, served_from=day(4)))
+        assert f"serves closes from {day(4)} only" in gap.why and "IBKR" in gap.why
+
+    def test_no_earlier_than_the_markets_first_close(self):
+        # Before, a window one session older than the market's closes had no
+        # market book at all.
+        mine = closes(np.linspace(100, 110, 30))
+        market = closes(np.linspace(400, 420, 27), start=3)
+        report = H.held(self.HISTORY, set(), SESSIONS, {"AAA": mine}, ("SPY", market))
+        assert report.start == day(3) and report.market is not None
+        assert report.market.twr == pytest.approx(0.05)
+
+    def test_a_market_too_late_to_compare_is_left_out_not_the_window(self):
+        mine = closes(np.linspace(100, 110, 30))
+        report = H.held(self.HISTORY, set(), SESSIONS, {"AAA": mine},
+                        ("SPY", closes([400.0], start=29)))
+        assert report.start == day(0) and report.market is None
+        assert report.returns.twr == pytest.approx(0.10)
+
+    def test_a_window_from_the_first_session_leaves_nothing_out(self):
+        prices = closes(np.linspace(100, 110, 30))
+        report = H.held(self.HISTORY, set(), SESSIONS, {"AAA": prices}, ("SPY", prices))
+        assert report.start == day(0) and H.unpriced(report) is None
+
+
+def test_the_service_measures_from_the_first_trade_and_names_the_sources_limit(tmp_path):
+    from quant_hub.data.types import PriceHistory
+    from quant_hub.services.activity import ActivityService
+    from quant_hub.services.market_service import MarketService
+    from quant_hub.storage.activity_store import ActivityStore
+
+    class Source:
+        """Closes from ``first`` on, saying so as a plan-limited cache does."""
+
+        name = "test"
+
+        def __init__(self, first=None):
+            self.first = first
+
+        def get_history(self, symbol, start, end, basis):
+            begin = max(start, datetime.combine(self.first, datetime.min.time())) \
+                if self.first else start
+            index = pd.bdate_range(begin, end)
+            c = np.linspace(10, 12, len(index)) if symbol == "MSFT" else \
+                np.linspace(400, 440, len(index))
+            late = self.first if self.first and start.date() < self.first else None
+            return PriceHistory(symbol, "test", pd.DataFrame(
+                {"open": c, "high": c, "low": c, "close": c, "volume": np.full(len(index), 1e6)},
+                index=index), basis, served_from=late)
+
+        def get_quote(self, symbol):
+            raise NotImplementedError
+
+    path = tmp_path / "history.csv"
+    path.write_text("date,account,kind,symbol,quantity,price,commission,fees,amount\n"
+                    "2023-03-01,Brokerage,deposit,,,,,,1000.00\n"
+                    "2023-03-01,Brokerage,buy,MSFT,100,10.00,0,0,-1000.00\n", encoding="utf-8")
+    store = ActivityStore(":memory:")
+    try:
+        service = ActivityService(store)
+        service.import_activity(path)
+        now = datetime(2026, 4, 30, 18)
+        # A source with the whole history prices all of it: no two-year cap.
+        whole, _ = service.held(MarketService([Source()]), "test", now=now)
+        assert whole.start == whole.history_start == date(2023, 3, 1)
+        assert H.unpriced(whole) is None and whole.served_from is None
+        # A source whose plan stops short: priced from its first day, and why.
+        late, missing = service.held(MarketService([Source(date(2024, 6, 3))]), "test", now=now)
+        assert missing == {} and late.market is not None
+        assert (late.history_start, late.start) == (date(2023, 3, 1), date(2024, 6, 3))
+        assert late.served_from == date(2024, 6, 3)
+        assert "serves closes from 2024-06-03 only" in H.unpriced(late).why
+    finally:
+        store.close()

@@ -28,7 +28,7 @@ Some of IBKR's older history isn't split-adjusted in either basis (D57):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 
 import numpy as np
@@ -98,6 +98,12 @@ class PriceHistory:
     are the bars it had stored (V0): why it was offline. The frame then ends
     at the last stored completed session, which may be before the request's
     end, so every caller that shows a result says so.
+
+    ``served_from`` is set when the request began before the first day the
+    source serves (a plan's limit, ``BarSource.serves_from``): that day. The
+    source was asked for nothing older, so the frame starts at the oldest
+    bar the store kept from earlier days, which may be after the request's
+    start.
     """
 
     symbol: str
@@ -105,6 +111,7 @@ class PriceHistory:
     frame: pd.DataFrame = field(repr=False)
     basis: PriceBasis = PriceBasis.TRADED
     offline_reason: str | None = None
+    served_from: date | None = None
 
     def __post_init__(self) -> None:
         if not self.symbol:

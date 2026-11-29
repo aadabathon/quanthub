@@ -42,6 +42,27 @@ a hole:
   store does. The stretch may also start after the request's start. Callers
   show both; nothing about it is silent.
 
+What the source doesn't serve
+-----------------------------
+A provider may serve only so far back, a limit that moves forward daily:
+Massive's free plan, two years (D97). ``BarSource.serves_from`` says
+where it is today, and nothing before it is ever fetched
+(``services/sync.py``):
+
+* **No refusals.** Massive refuses a request entirely before its limit
+  (HTTP 403) instead of returning nothing, and the whole history request
+  used to fail with it, though the store held everything after.
+* **No false coverage.** It answers a request that straddles the limit
+  with only what it serves. Recorded as asked, that coverage claimed years
+  the store never received.
+* **No asking again.** Years it can't serve are never re-requested, at
+  five requests a minute.
+
+The store's own older bars, fetched on earlier days when the limit was
+further back, are still served. The history carries ``served_from``
+when the request began before the limit, so a caller can say why its
+series starts late.
+
 Same-day bars: a daily bar for *today* is provisional until the session
 closes, so coverage is only ever recorded up to **yesterday**. A request
 ending "now" therefore always re-fetches today's sliver (one bar), which
@@ -88,7 +109,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
@@ -151,8 +172,13 @@ class CachedSource:
         )
 
         covered = self._store.coverage(key, self.name, self._bar_size)
-        plan = plan_sync(requested, covered)
+        first = self._delegate.serves_from()
+        floor = None if first is None else datetime.combine(first, datetime.min.time())
+        plan = plan_sync(requested, covered, floor)
         _logger.info("cache decision for %s: %s", symbol, plan.describe())
+        # Set when the request reaches before what the source serves (module
+        # docstring): the series may start late, and this says why.
+        served_from = first if floor is not None and requested.start < floor else None
 
         try:
             if plan.status is not SyncStatus.FULL_HIT:
@@ -161,28 +187,31 @@ class CachedSource:
             # it always spans the traded coverage; otherwise only an adjusted
             # request refreshes it.
             if basis is PriceBasis.ADJUSTED or self._adjusted_current(key):
-                self._sync_adjusted(key, plan.missing)
+                self._sync_adjusted(key, plan.missing, floor)
         except SourceOfflineError as exc:
-            return self._serve_offline(key, requested, basis, exc)
+            return self._serve_offline(key, requested, basis, exc, served_from)
 
         frame = self._store.query_bars(key, self.name, self._bar_size, start, end, basis)
         if len(frame) == 0:
             raise ValueError(
                 f"no {self._bar_size} bars available for {symbol} in {requested}"
-            )
+                + (f"; {self.name} serves bars from {first:%Y-%m-%d} only"
+                   if plan.unserved else ""))
         _logger.info("serving %s: %d %s bars from local store", symbol, len(frame),
                      basis.value)
         # Columns the provider never supplied are stored as NULL; drop them
         # rather than hand analytics all-NaN columns.
         frame = frame.dropna(axis=1, how="all")
-        return PriceHistory(symbol=symbol, source=self.name, frame=frame, basis=basis)
+        return PriceHistory(symbol=symbol, source=self.name, frame=frame, basis=basis,
+                            served_from=served_from)
 
     def get_quote(self, symbol: str) -> Quote:
         """Quotes are moments, not history: always pass through, never cached."""
         return self._delegate.get_quote(symbol)
 
     def _serve_offline(self, key: InstrumentKey, requested: DateRange, basis: PriceBasis,
-                       error: SourceOfflineError) -> PriceHistory:
+                       error: SourceOfflineError,
+                       served_from: date | None = None) -> PriceHistory:
         """The stored bars for ``requested``, if they answer it without a
         hole (module docstring, Offline); else the offline error."""
         covered = self._store.coverage(key, self.name, self._bar_size)
@@ -215,7 +244,8 @@ class CachedSource:
                         f"{frame.index[0]:%Y-%m-%d}", f"{frame.index[-1]:%Y-%m-%d}")
         return PriceHistory(symbol=key.symbol, source=self.name,
                             frame=frame.dropna(axis=1, how="all"), basis=basis,
-                            offline_reason=str(error) or type(error).__name__)
+                            offline_reason=str(error) or type(error).__name__,
+                            served_from=served_from)
 
     # ------------------------------------------------------------------- sync
     def _sync_missing(self, key: InstrumentKey, missing: tuple[DateRange, ...]) -> None:
@@ -252,8 +282,11 @@ class CachedSource:
                                              PriceBasis.ADJUSTED)
         return refreshed is not None and refreshed >= floor_day(self._now())
 
-    def _sync_adjusted(self, key: InstrumentKey, missing: tuple[DateRange, ...]) -> None:
-        """Keep the adjusted series whole and current (module docstring)."""
+    def _sync_adjusted(self, key: InstrumentKey, missing: tuple[DateRange, ...],
+                       floor: datetime | None = None) -> None:
+        """Keep the adjusted series whole and current (module docstring),
+        from no earlier than ``floor``, the first day the source serves: it
+        is refetched whole, so it never reaches back past that day."""
         today = floor_day(self._now())
         if self._adjusted_current(key):
             for gap in missing:                       # same day, same scale
@@ -264,7 +297,8 @@ class CachedSource:
         covered = self._store.coverage(key, self.name, self._bar_size)
         if not covered:
             return
-        span = DateRange(covered[0].start, max(covered[-1].end, today))
+        span = DateRange(max(covered[0].start, floor or covered[0].start),
+                         max(covered[-1].end, today))
         adjusted = self._fetch(key, span, PriceBasis.ADJUSTED)
         traded = self._store.query_bars(key, self.name, self._bar_size, span.start,
                                         span.end, PriceBasis.TRADED)

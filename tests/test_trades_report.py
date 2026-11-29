@@ -109,3 +109,34 @@ def test_trips_since_keeps_whats_open_or_touched():
     live = NS(**{**old.__dict__, "symbol": "LIVE", "closed": None, "open_units": 1.0})
     doc = trades_report.trips((old, live), (), date(2026, 1, 1), datetime(2026, 11, 27))
     assert [t["symbol"] for t in doc["trips"]] == ["LIVE"]
+
+
+def test_held_says_what_it_couldnt_price_and_why():
+    from dataclasses import replace
+
+    import numpy as np
+    import pandas as pd
+
+    from quant_hub import trades as cli
+    from quant_hub.data.activity import Kind, Transaction
+    from quant_hub.models.held import held
+    from quant_hub.services import trades_report
+
+    sessions = pd.bdate_range("2026-03-02", periods=30)
+    history = [Transaction(sessions[0].date(), Kind.DEPOSIT, 1000.0, account="B"),
+               Transaction(sessions[0].date(), Kind.BUY, -1000.0, account="B", symbol="MSFT",
+                           quantity=10, price=100.0)]
+    prices = pd.Series(np.linspace(100, 110, 25), index=sessions[5:])
+    report = replace(held(history, set(), sessions, {"MSFT": prices}, ("SPY", prices)),
+                     served_from=sessions[4].date())
+    doc = trades_report.held(report, {}, datetime(2026, 4, 14))
+    json.dumps(doc, allow_nan=False)
+    assert (doc["history_start"], doc["start"], doc["served_from"]) == (
+        "2026-03-02", "2026-03-09", "2026-03-06")
+    assert doc["unpriced"]["from"] == "2026-03-02" and doc["unpriced"]["before"] == "2026-03-09"
+    assert "serves closes from 2026-03-06 only" in doc["unpriced"]["why"]
+    assert "  not priced from 2026-03-02 until 2026-03-09: " in cli.text_held(doc)
+    none = trades_report.held(replace(report, start=None, reason="no stretch"), {},
+                              datetime(2026, 4, 14))
+    assert cli.text_held(none) == ("no returns as held: no stretch (the price source serves "
+                                   "closes from 2026-03-06 only)")

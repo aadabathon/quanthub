@@ -33,6 +33,21 @@ then trims to the window: two requests (the bars and the dividends), against
 one for traded. ``CachedSource`` refetches the adjusted span whole once a
 day anyway, since each new dividend rescales everything before it.
 
+**How far back.** The free plan serves two years back from today, a
+limit that moves forward each day. Checked live 2026-11-28: asked for
+2024-11-20..2024-11-25, Massive refused the whole request (HTTP 403, "not
+on your plan"); asked for 2024-11-20..2024-12-04, it returned bars from
+2024-11-29 only, the first session on or after 2024-11-28, with no word
+that it had cut the window. So ``serves_from`` says where the limit is:
+the same day ``PLAN_YEARS`` (two) years ago, plus ``PLAN_MARGIN`` (two
+days). The margin covers two things not known about Massive's count. Its
+today may be a day ahead of this machine's (its clock in New York or
+UTC). And "two years" may be 730 days or two calendar years, which differ
+by a day across a 29 February. It costs the two oldest days the plan
+would serve. A window wholly before the first day is refused here,
+without asking; one that straddles it is asked for from that day.
+``CachedSource`` asks for neither (``services/sync.py``).
+
 No time-of-day quote: the free plan is end of day, so ``get_quote`` says
 so, and callers use the last close (``services/underlying.py``). For the
 same reason it refuses (HTTP 403) a request for bars that starts today,
@@ -62,6 +77,16 @@ from quant_hub.providers.massive import (
 )
 
 _LEAD = timedelta(days=7)
+PLAN_YEARS = 2                       # the free plan: two years of daily bars (D97)
+PLAN_MARGIN = timedelta(days=2)      # module docstring, How far back
+
+
+def years_before(day: date, years: int) -> date:
+    """The same calendar day ``years`` earlier; 28 February for a 29th."""
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:
+        return day.replace(year=day.year - years, day=28)
 
 
 class MassiveOffline(SourceOfflineError):
@@ -110,20 +135,34 @@ class MassiveSource:
 
     name = SOURCE
 
-    def __init__(self, client: MassiveClient, today=date.today) -> None:
+    def __init__(self, client: MassiveClient, today=date.today,
+                 plan_years: int = PLAN_YEARS) -> None:
+        if plan_years < 1:
+            raise ValueError(f"plan_years must be at least 1, not {plan_years}")
         self._client = client
         self._today = today
+        self._years = plan_years
+
+    def serves_from(self) -> date:
+        """The first day the plan surely serves (module docstring)."""
+        return years_before(self._today(), self._years) + PLAN_MARGIN
 
     def fetch_bars(self, symbol: str, start: datetime, end: datetime, bar_size: str = "1 day",
                    basis: PriceBasis = PriceBasis.TRADED) -> pd.DataFrame:
         if bar_size != "1 day":
             raise ValueError(f"Massive serves daily bars here, not {bar_size!r}")
         symbol = symbol.upper().strip()
+        first = self.serves_from()
+        if end.date() < first:
+            raise MassiveError(f"Massive's plan serves daily bars from {first} only; "
+                               f"{symbol} {start:%Y-%m-%d}..{end:%Y-%m-%d} is older")
+        start = max(start, datetime.combine(first, datetime.min.time()))
         try:
             if basis is PriceBasis.TRADED:
                 bars = self._client.bars(symbol, start.date(), end.date())
             else:
-                lead, today = start.date() - _LEAD, max(end.date(), self._today())
+                lead = max(start.date() - _LEAD, first)
+                today = max(end.date(), self._today())
                 traded = self._client.bars(symbol, lead, today)
                 bars = dividend_adjusted(traded, self._client.dividends(symbol, lead, today))
         except MassiveUnreachable as exc:
