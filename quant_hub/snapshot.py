@@ -2,11 +2,12 @@
 
     python -m quant_hub.snapshot [--source ibkr|file]
 
-Builds the core from your settings (no window), first resolves every claim
-whose day has passed (D4, ``DeskService.resolve``), then takes one snapshot
-of the book with every voice's claims (``services/desk.py``), stores it,
-writes its JSON beside the store (``<store folder>/desk/``), and prints
-where. A failure to resolve doesn't stop the snapshot, and neither stops
+Builds the core from your settings (no window) and adds installed
+extensions' voices to the desk (``extensions.extend_desk``, D2e; a problem
+loading them is one of the run's). It first resolves every claim whose day
+has passed (D4, ``DeskService.resolve``), then takes one snapshot of the
+book with every voice's claims (``services/desk.py``), stores it, writes
+its JSON beside the store (``<store folder>/desk/``), and prints where. A failure to resolve doesn't stop the snapshot, and neither stops
 the backup.
 The source defaults to Massive when ``[massive] key`` is set (daily bars
 without TWS, D97), else IBKR when it's on in settings (stored bars serve
@@ -39,6 +40,7 @@ from pathlib import Path
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
 from quant_hub.data.desk import Run
+from quant_hub.extensions import Extension, extend_desk, shut_down
 from quant_hub.services.desk import default_source
 from quant_hub.storage.backup import backup_store
 
@@ -62,7 +64,14 @@ def main(argv: list[str] | None = None) -> int:
     snapshot_id = None
     source = args.source or default_source(bool(core.config.massive_key),
                                            core.config.ibkr_enabled)
+    extensions: list[Extension] = []
     try:
+        # Installed extensions' voices speak here too (D2e). A problem loading
+        # them leaves a voice out of the record, so it's one of the run's.
+        extensions, loading = extend_desk(core)
+        for line in loading:
+            print(f"extension {line}", file=sys.stderr)
+        problems += [f"extension {line}" for line in loading]
         try:
             resolved = core.desk.resolve()
             stored, pending = resolved.stored, len(resolved.pending)
@@ -117,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     finally:
         core.shutdown()
+        shut_down(extensions)        # after the core, as the app does
     return 0 if run.ok else 1
 
 if __name__ == "__main__":

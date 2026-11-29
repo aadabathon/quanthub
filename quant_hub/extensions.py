@@ -1,5 +1,5 @@
-"""Extensions: pages, commands and today's book from other installed
-packages, found at startup (D86, D87, D89).
+"""Extensions: pages, commands, today's book and the desk's voices from
+other installed packages, found at startup (D86, D87, D89, D2e).
 
 Quant Hub can be extended without editing it. A package declares an entry
 point in the ``quant_hub.extensions`` group of its ``pyproject.toml``::
@@ -10,8 +10,9 @@ point in the ``quant_hub.extensions`` group of its ``pyproject.toml``::
 ``contribute(core)`` receives the wired ``Core`` and returns an
 ``Extension``: the pages to add to the sidebar, the Ctrl+K commands to add,
 and a ``shutdown`` that closes whatever the extension opened. ``app.py``
-calls ``load_extensions`` after ``build_core``, then ``merge_pages`` and
-``merge_commands`` before it builds the window.
+calls ``extend_desk`` after ``build_core`` (it loads them with
+``load_extensions`` and adds their voices to the desk), then
+``merge_pages`` and ``merge_commands`` before it builds the window.
 
 A command is a ``Callable[[], None]`` that Ctrl+K runs on the GUI thread,
 so anything slow submits itself to ``core.tasks``. A name the window
@@ -27,15 +28,43 @@ already uses, or one an earlier extension took, is refused and reported.
 ``merge_book`` picks them: the first extension to supply each keeps it, and
 any later one is refused and reported, as titles and commands are.
 
+**Voices on the desk** (``services/desk.py``). An extension may also add
+voices, each a ``VoiceSpec``:
+- ``name``: what it speaks under, its ``VoiceOutput.voice``, unique on the
+  desk;
+- ``speak(book, log_returns) -> VoiceOutput``: the same call as the desk's
+  own voices, run where theirs are (the task worker in the app, the
+  command line's own thread);
+- ``papers``: its canon ids, which the Desk page and ``desk view`` list.
+
+``merge_voices`` collects them in order, and ``DeskService.extend`` adds
+them after the desk's own:
+- **A name already on the desk** (its own, or an earlier extension's) is
+  refused and reported (``extend`` returns the names it refused).
+- **An extension's voice never stops a take.** Anything it raises leaves
+  it silent for that snapshot, with the reason, as a ``ValueError`` does
+  for the desk's own voices. So does an output under another name.
+
+**Where they speak:** wherever the desk's own do. ``app.py``,
+``python -m quant_hub.snapshot`` (the daily run) and ``python -m
+quant_hub.desk`` (``whatif`` re-runs them; ``view`` lists their papers)
+each load the extensions, under the same off switch, and add their voices
+before the first take (``extend_desk``).
+- **The command lines use only the voices.** They build no pages, and
+  shut the extensions down after the core.
+- **The daily run counts a problem loading them as a problem:** a voice
+  missing from the record is something broken (A1's rule), so the run
+  exits 1 and ``desk status`` names it.
+
 The rules:
 
 * **Discovery is the standard library's** (``importlib.metadata``). An
   editable install carries its entry points, so ``pip install -e`` is all
   an extension needs. There's no new dependency.
 * **An extension never stops the app.** A problem is logged and reported,
-  and only the extension or page at fault is skipped. Problems are an entry
-  point that won't load, a ``contribute`` that raises or returns something
-  else, and a page title that's already taken.
+  and only the extension, page or voice at fault is skipped. Problems are
+  an entry point that won't load, a ``contribute`` that raises or returns
+  something else, and a page title or voice name that's already taken.
 * **Quant Hub never names an extension.** Its modules import only the
   standard library, ``quant_hub`` and its declared dependencies, which
   ``tests/test_layering.py`` checks. The dependency points one way: an
@@ -66,9 +95,12 @@ This module is toolkit-free. A page factory is opaque here, a
 Qt and is tested without a display.
 
 Lifecycle: ``contribute`` runs once, after the core is built and before any
-window exists. ``shutdown`` runs once at quit, after the pages have saved
-their state and after ``Core.shutdown``, so the task worker has stopped
-before an extension closes what its jobs might use.
+window exists (or, in a command line, before its first take). ``shutdown``
+runs once at quit, after the pages have saved their state and after
+``Core.shutdown``, so the task worker has stopped before an extension
+closes what its jobs might use. A ``contribute`` that only builds its
+pages' factories costs a command line nothing: the factories are never
+called there.
 """
 
 from __future__ import annotations
@@ -81,8 +113,11 @@ from importlib import metadata
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
+    import pandas as pd
+
     from quant_hub.config import AppConfig
     from quant_hub.core import Core
+    from quant_hub.data.desk import Book, VoiceOutput
     from quant_hub.services.book import BookSource, Grader
 
 ENTRY_POINT_GROUP = "quant_hub.extensions"
@@ -121,6 +156,26 @@ class PageSpec:
 
 
 @dataclass(frozen=True)
+class VoiceSpec:
+    """One voice an extension adds to the desk (module docstring)."""
+
+    name: str                     # what it speaks under, its VoiceOutput.voice
+    # (the book, its holdings' daily log returns) -> its VoiceOutput, as the
+    # desk's own voices (services/desk.Voice)
+    speak: Callable[[Book, pd.DataFrame], VoiceOutput]
+    papers: tuple[str, ...] = ()  # its canon ids, for the Desk page and desk view
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("a voice needs a name")
+        if not callable(self.speak):
+            raise ValueError(f"voice {self.name!r} needs something to speak with")
+        if isinstance(self.papers, str) or not all(
+                isinstance(paper, str) and paper.strip() for paper in self.papers):
+            raise ValueError(f"voice {self.name!r}: papers are canon ids, one per paper")
+
+
+@dataclass(frozen=True)
 class Extension:
     """What ``contribute(core)`` returns."""
 
@@ -134,12 +189,16 @@ class Extension:
     # vectors (services/book.py's BookSource and Grader); None: Quant Hub's.
     book: BookSource | None = None
     grader: Grader | None = None
+    # Voices the desk runs beside its own (services/desk.py).
+    voices: Sequence[VoiceSpec] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("an extension needs a name")
         if not all(isinstance(page, PageSpec) for page in self.pages):
             raise ValueError(f"extension {self.name!r}: pages must be PageSpecs")
+        if not all(isinstance(voice, VoiceSpec) for voice in self.voices):
+            raise ValueError(f"extension {self.name!r}: voices must be VoiceSpecs")
         if not callable(self.shutdown):
             raise ValueError(f"extension {self.name!r}: shutdown must be callable")
         for command, run in self.commands.items():
@@ -167,7 +226,7 @@ def extensions_wanted(config: AppConfig) -> bool:
     """Whether to look for extensions at all: on in settings, and not turned
     off for this run by ``QUANT_HUB_NO_EXTENSIONS`` (any value but ``0``)."""
     switch = os.environ.get(DISABLE_ENV, "").strip()
-    return config.extensions_enabled and switch in ("", "0")
+    return switch in ("", "0") and config.extensions_enabled
 
 
 def _discover() -> Iterable[EntryPointLike]:
@@ -278,6 +337,43 @@ def merge_book(extensions: Iterable[Extension]
                 problems.append(f"{extension.name}: the grader is already {grader_owner}'s,"
                                 " so this one is skipped")
     return book, grader, problems
+
+
+def merge_voices(extensions: Iterable[Extension]) -> tuple[list[VoiceSpec], list[str]]:
+    """Every extension's voices, in order, and every name refused. The first
+    extension to use a name keeps it; the desk refuses names it already
+    speaks under itself (``DeskService.extend``)."""
+    voices: list[VoiceSpec] = []
+    owner: dict[str, str] = {}
+    problems: list[str] = []
+    for extension in extensions:
+        for voice in extension.voices:
+            if voice.name in owner:
+                problems.append(f"{extension.name}: the voice {voice.name!r} is already"
+                                f" {owner[voice.name]}'s, so this one is skipped")
+                continue
+            voices.append(voice)
+            owner[voice.name] = extension.name
+    return voices, problems
+
+
+def extend_desk(core: Core, entry_points: Iterable[EntryPointLike] | None = None,
+                ) -> tuple[list[Extension], list[str]]:
+    """The extensions, loaded (none when they're switched off), with their
+    voices added to ``core.desk``, and every problem found. ``app.py`` and
+    the command lines call it once, before the first take; the caller shuts
+    the extensions down after the core (``shut_down``)."""
+    if not extensions_wanted(core.config):
+        return [], []
+    extensions, problems = load_extensions(core, entry_points)
+    voices, refused = merge_voices(extensions)
+    owner: dict[str, str] = {}
+    for extension in extensions:
+        for voice in extension.voices:
+            owner.setdefault(voice.name, extension.name)
+    taken = [f"{owner[name]}: a voice named {name!r} is already on the desk, so this one"
+             " is skipped" for name in core.desk.extend(voices)]
+    return extensions, [*problems, *refused, *taken]
 
 
 def shut_down(extensions: Iterable[Extension]) -> None:

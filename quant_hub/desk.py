@@ -29,6 +29,11 @@ Text is for reading; ``--json`` is for an agent, every unit named
 (``services/desk_report.py``). Everything here only reads: nothing is
 stored, and nothing trades. Decisions are recorded with ``python -m
 quant_hub.decide``.
+
+``view`` and ``whatif`` load installed extensions first
+(``extensions.extend_desk``, D2e): ``view`` lists their voices' papers, and
+``whatif`` re-runs their voices. A problem loading one goes to stderr, and
+the command still answers.
 """
 
 from __future__ import annotations
@@ -41,6 +46,7 @@ from pathlib import Path
 
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
+from quant_hub.extensions import Extension, extend_desk, shut_down
 from quant_hub.models.weighing import parse_move
 from quant_hub.services import desk_report as report
 from quant_hub.storage.desk_store import DeskStoreError
@@ -306,7 +312,12 @@ def main(argv: list[str] | None = None) -> int:
     safe_console()
     now = datetime.now()
     core = build_core()
+    extensions: list[Extension] = []
     try:
+        if args.command in ("view", "whatif"):
+            extensions, problems = extend_desk(core)
+            for line in problems:
+                print(f"extension {line}", file=sys.stderr)
         desk = core.desk
         if args.command == "status":
             config = core.config
@@ -344,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     finally:
         core.shutdown()
+        shut_down(extensions)        # after the core, as the app does
 
 
 if __name__ == "__main__":

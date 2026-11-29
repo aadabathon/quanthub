@@ -568,6 +568,15 @@ Portfolio's settings. It can supply a **grader** too, which grades every
 What-if vector against its own rules and adds Fails and Warns to the
 comparison. `quant_hub/services/book.py` defines both.
 
+An extension can add **voices to the desk** too, each a `VoiceSpec`: a
+name, a function from the book and its daily returns to the voice's
+claims, and its papers from the canon. The desk runs them after its own,
+wherever its own run: the app's takes, `python -m quant_hub.snapshot`
+and `python -m quant_hub.desk whatif`. Their claims are journaled and
+scored like any voice's. A name already on the desk is refused, and a
+voice that raises is silent for that snapshot, with the reason, instead
+of stopping it.
+
 `[extensions] enabled = false`, or `QUANT_HUB_NO_EXTENSIONS=1` for one
 run, turns them off. `quant_hub/extensions.py` has the details.
 
@@ -588,7 +597,7 @@ in the literature canon (`quant_hub/data/canon/`), with its DOI checked.
 Version 1.1 runs on Windows with Python 3.12. The suite needs no display
 and no network. Still to come:
 - more desk voices: the option market's price of volatility (from FRED's
-  VIX), and voices from installed extensions
+  VIX)
 - option strategy backtests
 
 ## License
