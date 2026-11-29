@@ -71,7 +71,7 @@ from quant_hub.gui.components import (
 )
 from quant_hub.gui.pages.base import ScrollPage, saved_grid
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L
-from quant_hub.models.held import HeldReport, drawdown, growth
+from quant_hub.models.held import HeldReport, drawdown, growth, unpriced
 from quant_hub.models.ledger import Reconciliation
 from quant_hub.models.lots import BasisCheck, Piece, RoundTrip
 from quant_hub.models.timing import PieceTiming, TimingReport
@@ -439,6 +439,9 @@ class TradesPage(ScrollPage):
         text = (f"Over {report.start} to {report.end}. Time-weighted: what the holdings did, "
                 "deposits and withdrawals left out. Money-weighted: the rate your actual "
                 "dollars earned, timing in.")
+        gap = unpriced(report)
+        if gap is not None:
+            text += f" Not priced from {gap.first} until {gap.before}: {gap.why}."
         if report.carried_names:
             text += (" Carried at a last trade price on some days: "
                      + ", ".join(report.carried_names[:8]) + ".")

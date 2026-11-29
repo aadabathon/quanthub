@@ -13,7 +13,10 @@ Service, both updated 2026-11-03.
   never in a URL, a log line or an error message.
 - **The free plan** gives end-of-day bars, two years of history, and about
   five requests a minute. The client waits ``MIN_INTERVAL_S`` between
-  requests and never retries, so it can't run over the limit.
+  requests and never retries, so it can't run over the limit. A request
+  wholly older than two years is refused (HTTP 403); one that straddles
+  that day comes back cut to it. ``services/massive_source.py`` keeps to
+  the limit, so neither is asked for.
 
 Two endpoints, as documented:
 - **Daily bars:** ``/v2/aggs/ticker/{T}/range/1/day/{from}/{to}``, with

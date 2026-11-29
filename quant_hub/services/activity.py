@@ -37,8 +37,18 @@ as cash is cash.
 
 ``timing`` measures how well each trade was timed (``models/timing.py``,
 TR4): it reads the traded symbols' daily bars and the benchmark's from a
-named source, and names every symbol it couldn't get. It's the one method
-here that reads prices; nothing touches a broker.
+named source, and names every symbol it couldn't get.
+
+``held`` measures returns as held (``models/held.py``, TR6): the book
+replayed from the history's first day, priced by the closes the named
+source serves or the store kept of it. A source's plan may stop short of
+the history: Massive's free plan serves two years back (D97). The cache
+then asks for nothing older (``services/cached_source.py``), and the
+report says from what day the source serves, so the stretch before the
+window is named, not silent.
+
+``timing`` and ``held`` are the methods here that read prices; nothing
+touches a broker.
 
 Runs on the task-worker thread (file and database I/O).
 """
@@ -47,7 +57,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -76,8 +86,6 @@ class ActivityImportError(ValueError):
         super().__init__(f"nothing was imported: {count} problem{'s' * (count != 1)}\n"
                          + "\n".join(self.problems))
 
-
-HELD_LOOKBACK_DAYS = 730      # Massive's free plan: two years of closes
 
 @dataclass(frozen=True)
 class FileImported:
@@ -235,18 +243,19 @@ class ActivityService:
         report = timing(pieces, history, bars, None if bench is None else bench["close"])
         return report, missing
 
-    def held(self, market, source: str, benchmark: str = "SPY", now: datetime | None = None,
-             lookback_days: int = HELD_LOOKBACK_DAYS) -> tuple[HeldReport, dict[str, str]]:
-        """Returns as held (TR6, ``models/held.py``) over the sessions the
-        source can price, through yesterday, and each symbol whose closes
-        couldn't be had, with why. ``market`` is a MarketService."""
+    def held(self, market, source: str, benchmark: str = "SPY",
+             now: datetime | None = None) -> tuple[HeldReport, dict[str, str]]:
+        """Returns as held (TR6, ``models/held.py``) from the history's first
+        day through yesterday, over the sessions the source and the store
+        can price (module docstring), and each symbol whose closes couldn't
+        be had, with why. ``market`` is a MarketService."""
         history = self._store.transactions()
         if not history:
             raise ValueError("no history imported yet")
         snapshots = self._file_snapshots() if self._positions is not None else []
         cash = {p.symbol for s in snapshots for p in s.positions if p.kind is Holding.CASH}
         last = (now or datetime.now()).date() - timedelta(days=1)
-        first = max(min(t.trade_date for t in history), last - timedelta(days=lookback_days))
+        first = min(t.trade_date for t in history)
         sessions = pd.DatetimeIndex([pd.Timestamp(d) for d in trading_days(first, last)])
         if len(sessions) < 2:
             raise ValueError("too few sessions to measure")
@@ -256,22 +265,25 @@ class ActivityService:
                          if s not in options and (held_units[s] != 0).any())
         start = datetime.combine(first - timedelta(days=7), datetime.min.time())
         end = datetime.combine(last, datetime.min.time())
-        closes, missing = {}, {}
+        closes, missing, served = {}, {}, set()
         for symbol in symbols:
             try:
-                frame = market.get_history(symbol, start, end, source,
-                                           basis=PriceBasis.TRADED).frame
-                closes[symbol] = frame["close"].astype(float)
+                prices = market.get_history(symbol, start, end, source, basis=PriceBasis.TRADED)
+                closes[symbol] = prices.frame["close"].astype(float)
+                served.add(prices.served_from)
             except Exception as exc:     # any source failure: carried at cost, named
                 missing[symbol] = str(exc)
         try:
-            adjusted = market.get_history(benchmark, start, end, source,
-                                          basis=PriceBasis.ADJUSTED).frame["close"].astype(float)
-            bench = (benchmark, adjusted)
+            prices = market.get_history(benchmark, start, end, source, basis=PriceBasis.ADJUSTED)
+            bench = (benchmark, prices.frame["close"].astype(float))
+            served.add(prices.served_from)
         except Exception as exc:         # no market book; the returns still stand
             missing[benchmark] = str(exc)
             bench = None
-        return held(history, cash, sessions, closes, bench), missing
+        # One source, one day: every history that started late says the same.
+        served_from = max((d for d in served if d is not None), default=None)
+        return replace(held(history, cash, sessions, closes, bench),
+                       served_from=served_from), missing
 
     def _file_snapshots(self) -> list[PositionSnapshot]:
         """The snapshots imported from files (not a live broker's), the newest

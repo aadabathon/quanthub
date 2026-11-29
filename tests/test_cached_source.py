@@ -6,7 +6,7 @@ caused — including the milestone's core promise, "repeat request = zero
 fetches". No TWS, no network; the store is in-memory or tmp_path.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pandas as pd
 import pytest
@@ -37,8 +37,17 @@ def master_frame() -> pd.DataFrame:
     )
 
 
+class PlanRefusal(Exception):
+    """What Massive does with a window wholly before its plan's limit."""
+
+
 class FakeSource:
-    """BarSource returning slices of a master frame; records every fetch."""
+    """BarSource returning slices of a master frame; records every fetch.
+
+    ``first_day`` is a plan's limit, None for none. Set, the fake serves the
+    way Massive's free plan does (checked live 2026-11-28): a window wholly
+    before it is refused, and one that straddles it is cut to start there,
+    without saying so."""
 
     name = "fake"
 
@@ -47,6 +56,10 @@ class FakeSource:
         self.fetch_calls: list[tuple[datetime, datetime]] = []
         self.fail_next = False
         self.offline = False
+        self.first_day: date | None = None
+
+    def serves_from(self) -> date | None:
+        return self.first_day
 
     def fetch_bars(self, symbol, start, end, bar_size) -> pd.DataFrame:
         if self.fail_next:
@@ -54,6 +67,11 @@ class FakeSource:
         if self.offline:
             raise SourceOfflineError("fake is disconnected")
         self.fetch_calls.append((start, end))
+        if self.first_day is not None:
+            first = datetime.combine(self.first_day, datetime.min.time())
+            if end < first:
+                raise PlanRefusal("HTTP 403: not on your plan")
+            start = max(start, first)
         return self.frame.loc[start:end]
 
     def get_quote(self, symbol) -> Quote:
@@ -311,7 +329,11 @@ class IBKRLikeFake:
         self.split_on = pd.Timestamp(split_on) if split_on else None
         self.split_ratio = split_ratio
         self.today = NOW
+        self.first_day: date | None = None     # a plan's limit, as FakeSource's
         self.calls: list[tuple[PriceBasis, datetime, datetime]] = []
+
+    def serves_from(self) -> date | None:
+        return self.first_day
 
     def traded(self) -> pd.DataFrame:
         frame = self.continuous.loc[: self.today].copy()
@@ -477,3 +499,61 @@ class TestAdjustedOffline:
         with pytest.raises(BasisUnavailableError, match="offline"):
             cached.get_history("SPY", datetime(2024, 1, 1), datetime(2024, 1, 31),
                                PriceBasis.ADJUSTED)
+
+
+class TestWhatTheSourceDoesntServe:
+    """A plan's limit (``serves_from``, module docstring): nothing before it
+    is asked for, the store's older bars still serve, and the history says
+    why it starts late."""
+
+    def test_a_gap_wholly_before_the_limit_is_never_asked_for(self, cached, fake):
+        # The live failure: bars stored while the limit was further back, then
+        # a request from a week before them, once the limit had moved on. The
+        # head gap was asked for, refused, and the whole request failed.
+        fake.first_day = date(2024, 1, 15)
+        cached.get_history("SPY", datetime(2024, 1, 15), datetime(2024, 3, 29))
+        fake.first_day = date(2024, 1, 22)
+        fake.fetch_calls.clear()
+        history = cached.get_history("SPY", datetime(2024, 1, 8), datetime(2024, 3, 29))
+        assert fake.fetch_calls == []
+        assert history.start == datetime(2024, 1, 15)        # the store's older bars
+        assert history.served_from == date(2024, 1, 22)
+
+    def test_a_straddling_request_is_asked_from_the_limit_and_covered_from_there(
+            self, cached, fake, store):
+        from quant_hub.storage.bar_store import InstrumentKey
+        fake.first_day = date(2024, 2, 1)
+        history = cached.get_history("SPY", datetime(2024, 1, 2), datetime(2024, 3, 29))
+        assert fake.fetch_calls == [(datetime(2024, 2, 1), datetime(2024, 3, 29))]
+        assert history.start == datetime(2024, 2, 1) and history.served_from == date(2024, 2, 1)
+        # Coverage says what came back, not what was asked: January isn't
+        # recorded as a stretch the source had nothing for.
+        covered = store.coverage(InstrumentKey("SPY"), "fake", "1 day")
+        assert [str(r) for r in covered] == ["2024-02-01..2024-03-29"]
+        fake.fetch_calls.clear()
+        cached.get_history("SPY", datetime(2024, 1, 2), datetime(2024, 3, 29))
+        assert fake.fetch_calls == []                        # and isn't asked for again
+
+    def test_a_request_inside_the_limit_says_nothing(self, cached, fake):
+        fake.first_day = date(2024, 1, 2)
+        history = cached.get_history("SPY", datetime(2024, 2, 1), datetime(2024, 2, 29))
+        assert history.served_from is None
+
+    def test_nothing_stored_and_nothing_served_says_why(self, cached, fake):
+        fake.first_day = date(2024, 3, 1)
+        with pytest.raises(ValueError, match="serves bars from 2024-03-01 only"):
+            cached.get_history("SPY", datetime(2024, 1, 2), datetime(2024, 2, 15))
+        assert fake.fetch_calls == []
+
+    def test_the_adjusted_refresh_starts_at_the_limit(self, store):
+        fake = IBKRLikeFake({"2024-02-01": 1.5})
+        fake.today = datetime(2024, 3, 10)
+        CachedSource(fake, store, now=lambda: fake.today).get_history(
+            "SPY", datetime(2024, 1, 2), datetime(2024, 3, 8))
+        # A day on, the limit has passed the stored span's start.
+        fake.today, fake.first_day = datetime(2024, 3, 11), date(2024, 1, 16)
+        history = CachedSource(fake, store, now=lambda: fake.today).get_history(
+            "SPY", datetime(2024, 1, 2), datetime(2024, 3, 8), PriceBasis.ADJUSTED)
+        (call,) = fake.adjusted_calls()
+        assert call[1] == datetime(2024, 1, 16)
+        assert history.start == datetime(2024, 1, 16) and history.served_from == date(2024, 1, 16)

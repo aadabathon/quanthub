@@ -83,6 +83,10 @@ class IBKRSource:
         # The broker may over-fetch (durations round up, D11); trim to the window.
         return frame.loc[start:end]
 
+    def serves_from(self) -> None:
+        """No plan limit to keep to: IBKR serves daily bars years back."""
+        return None
+
     def get_history(self, symbol: str, start: datetime, end: datetime,
                     basis: PriceBasis = PriceBasis.TRADED) -> PriceHistory:
         symbol = symbol.upper().strip()

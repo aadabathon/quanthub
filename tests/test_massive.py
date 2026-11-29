@@ -3,7 +3,7 @@
 import io
 import json
 import urllib.error
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
 import pytest
@@ -18,7 +18,11 @@ from quant_hub.providers.massive import (
     MassiveUnreachable,
 )
 from quant_hub.services.cached_source import CachedSource
-from quant_hub.services.massive_source import MassiveSource, dividend_adjusted
+from quant_hub.services.massive_source import (
+    MassiveSource,
+    dividend_adjusted,
+    years_before,
+)
 from quant_hub.storage.bar_store import BarStore
 
 KEY = "k" * 32
@@ -235,3 +239,75 @@ def test_todays_session_not_yet_published_is_no_bars_not_a_failure():
     with pytest.raises(MassiveError, match="403"):           # an older window is a real refusal
         source.fetch_bars("AAA", datetime(2026, 11, 2), datetime(2026, 11, 25))
 
+
+
+class PlanClient(FakeClient):
+    """Massive's free plan as it answered live (2026-11-28): a window wholly
+    before two years back is refused (HTTP 403), and one that straddles
+    that day comes back cut to it, with nothing said."""
+
+    def __init__(self, today):
+        super().__init__()
+        self.today = today
+
+    def bars(self, ticker, start, end):
+        self.calls.append(("bars", start, end))
+        first = years_before(self.today(), 2)
+        if end < first:
+            raise MassiveError(f"Massive returned HTTP 403 for {ticker}: not on your plan", 403)
+        return [Bar(d.date(), 10.0, 10.0, 10.0, 10.0, 5.0)
+                for d in pd.bdate_range(max(start, first), end)]
+
+
+class TestThePlansLimit:
+    """How far back (``services/massive_source.py``)."""
+
+    def test_two_years_back_and_a_margin(self):
+        source = MassiveSource(FakeClient(), today=lambda: date(2026, 11, 28))
+        assert source.serves_from() == date(2024, 11, 30)
+        leap = MassiveSource(FakeClient(), today=lambda: date(2028, 2, 29))
+        assert leap.serves_from() == date(2026, 3, 2)                 # from 28 February
+        longer = MassiveSource(FakeClient(), today=lambda: date(2026, 11, 28), plan_years=5)
+        assert longer.serves_from() == date(2021, 11, 30)
+        with pytest.raises(ValueError, match="plan_years"):
+            MassiveSource(FakeClient(), plan_years=0)
+
+    def test_a_window_before_it_is_refused_without_asking(self):
+        fake = FakeClient()
+        source = MassiveSource(fake, today=lambda: date(2026, 11, 28))
+        with pytest.raises(MassiveError, match="serves daily bars from 2024-11-30 only"):
+            source.fetch_bars("MSFT", datetime(2024, 11, 20), datetime(2024, 11, 25))
+        assert fake.calls == []
+
+    def test_a_straddling_window_is_asked_for_from_it(self):
+        fake = FakeClient()
+        source = MassiveSource(fake, today=lambda: date(2026, 11, 28))
+        traded = source.fetch_bars("MSFT", datetime(2024, 11, 20), datetime(2024, 12, 6))
+        assert fake.calls[0][1] == date(2024, 11, 30)
+        assert traded.index[0] == pd.Timestamp("2024-12-02")
+        source.fetch_bars("MSFT", datetime(2024, 12, 2), datetime(2024, 12, 6),
+                          basis=PriceBasis.ADJUSTED)
+        assert fake.calls[1][1] == date(2024, 11, 30)    # the week's lead, cut at it too
+
+    def test_the_request_that_failed_live_is_served_from_the_store(self, tmp_path):
+        # 2026-11-26: the daily snapshot stores two years back from its today.
+        # 2026-11-28: held asks from a week before those bars. The head gap
+        # lies wholly before the plan's limit; asked for, it was refused, and
+        # the whole history failed with it, for every symbol.
+        day = {"today": date(2026, 11, 26)}
+        client = PlanClient(lambda: day["today"])
+        store = BarStore(tmp_path / "s.db")
+        try:
+            cached = CachedSource(
+                MassiveSource(client, today=lambda: day["today"]), store,
+                now=lambda: datetime.combine(day["today"], datetime.min.time())
+                + timedelta(hours=12))
+            cached.get_history("MSFT", datetime(2024, 11, 26), datetime(2026, 11, 25))
+            day["today"] = date(2026, 11, 28)
+            client.calls.clear()
+            history = cached.get_history("MSFT", datetime(2024, 11, 20), datetime(2026, 11, 27))
+            assert client.calls == [("bars", date(2026, 11, 26), date(2026, 11, 27))]
+            assert history.start == datetime(2024, 11, 28)     # kept from two days ago
+            assert history.served_from == date(2024, 11, 30)
+        finally:
+            store.close()

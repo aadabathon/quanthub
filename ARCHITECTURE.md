@@ -301,7 +301,7 @@ Layer by layer. Each module's docstring has the detail.
 - `services/chain_collector.py` — the watchlist's chains once a trading day after 09:45 NY, wide band, one symbol per task (D63)
 - `services/book.py` — today's book for What-if and the Hedge Lab: `Book` (the analysed snapshot, its settings, sleeves and core), the `BookSource` and `Grader` protocols, `Grades`, and `PortfolioBook`: the newest Portfolio snapshot with the Portfolio page's own settings record, the example portfolio before any import (D89)
 - `services/whatif.py` — the What-if job: today's context from the book source, builders, references, each vector analysed, crash-replayed and (with a grader) graded; named sets (A3, D72, D89)
-- `services/massive_source.py` — Massive as a BarSource under CachedSource, like IBKR: traded = split-adjusted bars; adjusted = traded × Π f_e over later ex-dates, f = 1 − D/P_before, both on one split scale; unreachable is offline (D97)
+- `services/massive_source.py` — Massive as a BarSource under CachedSource, like IBKR: traded = split-adjusted bars; adjusted = traded × Π f_e over later ex-dates, f = 1 − D/P_before, both on one split scale; unreachable is offline; `serves_from` is the plan's limit, two years back plus two days' margin, and nothing older is asked for (D97)
 - `services/hedge.py` — hedges on stored data: the β proxy and a mix's book, today's shape (ρ, smile, spread), every candidate at every size, today's prices; offline (D70)
 - `importers/shiller_csv.py` — Shiller's ie_data Data sheet saved as CSV → monthly series by header label; Oct = 1871.1, provisional last month dropped (T1, D61)
 - `providers/ken_french.py` — Ken French's daily FF3, FF5 and momentum zips through the stdlib: client + pure parser, percent → fraction, terms in the docstring (D60)
@@ -346,7 +346,7 @@ really had.
 - `models/ledger.py` — the history replayed against the positions exports: each holding's residual, same-day trades placed either way, opening gaps; each export's cash checked to the cent (`cash_lines`: settled cash and margin types, short cash aside, no line for a margin loan) (D92, D106)
 - `models/lots.py` — FIFO lots and round trips flat to flat, P&L from the cash, income beside it; the open lots' basis against an export's (D94)
 - `models/timing.py` — how well each trade was timed: the exact P&L split, better days in ±5/±10 sessions against the exact null (the arcsine law convolved), markouts net of β with a sign test, MFE/MAE/capture (D100)
-- `models/held.py` — returns as held: units and all the cash day by day, value at traded closes, external flows, time- and money-weighted returns, the same flows in SPY, growth of $1 and its drawdown (D106, D107)
+- `models/held.py` — returns as held: units and all the cash day by day, value at traded closes, external flows, time- and money-weighted returns, the same flows in SPY, growth of $1 and its drawdown (D106, D107); the book replayed from the history's first day, the window from the first session 90% priced by closes where SPY has a close too, and `unpriced` naming the stretch before it and why
 - `services/activity.py` — imports (every file read first, then all stored or none), `reconcile`, `round_trips`, `basis_checks`, `timing`, `held`, and `current_holdings` (the newest export rolled forward, its cash from the history when it reconciles) (D90–D107)
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
 - `gui/pages/trades.py` — the Trades page: imports, round trips and their pieces, the check against the exports, timing, and returns as held (D95, D100, D107)
@@ -516,6 +516,15 @@ Key properties (decisions D17–D21):
     one stretch inside the request. A real interior gap still fails.
   - The history carries `offline_reason`, and every page that shows the
     result says so.
+- **What the source doesn't serve**: a provider may serve only so far
+  back, a limit that moves forward daily (Massive's free plan: two years,
+  D97). `BarSource.serves_from` says where it is today. `plan_sync` lists
+  the missing ranges before it as unserved, and nothing there is fetched.
+  Massive refuses a window wholly before it (HTTP 403, which used to fail
+  the whole request) and quietly cuts one that straddles it (which used to
+  be recorded as coverage the store never got). The store's older bars
+  still serve, and the history carries `served_from` so a caller can say
+  why its series starts late.
 - **Fetch semantics**: D11 stands — IBKR requests end "now" with a duration;
   the adapter slices. A leading/interior coverage gap therefore fetches
   from the gap to now; harmless, because inserts upsert and coverage merges.
