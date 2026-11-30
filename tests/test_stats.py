@@ -10,6 +10,7 @@ from quant_hub.data.stats import (
     analyze_history,
     annualized_volatility,
     cagr,
+    chi2_sf,
     drawdown_series,
     estimate_gbm,
     excess_kurtosis,
@@ -240,3 +241,44 @@ class TestAnalyzeHistory:
         assert a.gbm.sigma_hat == pytest.approx(a.stats.annualized_vol)
         assert a.vol_window == 21
         assert a.periods_per_year == 252
+
+
+# --------------------------------------------------------------------------
+# χ² tails (R1)
+# --------------------------------------------------------------------------
+
+class TestChi2:
+    # The 5% quantiles, from scipy's chi2.isf(0.05, df), checked by hand once.
+    QUANTILES = {1: 3.8414588206941285, 2: 5.991464547107983, 5: 11.070497693516355,
+                 10: 18.307038053275146}
+
+    def test_five_percent_quantiles_even_and_odd(self):
+        for df, q in self.QUANTILES.items():
+            assert chi2_sf(q, df) == pytest.approx(0.05, abs=1e-12), df
+
+    def test_the_two_starting_cases(self):
+        for x in (0.01, 0.5, 3.0, 40.0):
+            assert chi2_sf(x, 1) == pytest.approx(math.erfc(math.sqrt(x / 2)), rel=1e-14)
+            assert chi2_sf(x, 2) == pytest.approx(math.exp(-x / 2), rel=1e-14)
+
+    def test_the_recursion_and_its_shape(self):
+        # Q(a + 1, y) - Q(a, y) = y^a e^-y / Γ(a + 1), with a = ν/2.
+        x = 7.3
+        y = x / 2
+        for df in range(1, 12):
+            step = math.exp(df / 2 * math.log(y) - y - math.lgamma(df / 2 + 1))
+            assert chi2_sf(x, df + 2) - chi2_sf(x, df) == pytest.approx(step, rel=1e-12)
+        grid = np.linspace(0.1, 60, 200)
+        for df in (1, 4, 9):
+            values = [chi2_sf(v, df) for v in grid]
+            assert all(a > b for a, b in zip(values, values[1:]))
+        assert chi2_sf(0.0, 3) == chi2_sf(-1.0, 3) == 1.0
+        assert chi2_sf(math.inf, 3) == 0.0
+        assert 0.0 < chi2_sf(400.0, 10) < 1e-70                                 # no underflow to 0
+
+    def test_rejections(self):
+        for df in (0, -1, 1.5, True):
+            with pytest.raises(ValueError, match="df"):
+                chi2_sf(1.0, df)
+        with pytest.raises(ValueError, match="NaN"):
+            chi2_sf(math.nan, 2)

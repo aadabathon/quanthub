@@ -87,7 +87,7 @@
     "doi": "10.1093/biomet/65.2.297",
     "question": "Are a fitted model's residuals white noise?",
     "changed": "The Ljung–Box portmanteau test of many autocorrelations at once, with better small-sample behavior than Box–Pierce.",
-    "lives_in": [],
+    "lives_in": ["quant_hub/models/regression.py"],
     "links": [{"to": "yule1927", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },
@@ -139,7 +139,7 @@
     "doi": "10.2307/1912773",
     "question": "Can the variance of a series be forecast from its own recent shocks?",
     "changed": "ARCH: conditional variance as a function of past squared shocks, capturing volatility clustering.",
-    "lives_in": ["quant_hub/models/garch.py"],
+    "lives_in": ["quant_hub/models/garch.py", "quant_hub/models/regression.py"],
     "links": [{"to": "mandelbrot1963", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },
@@ -352,5 +352,44 @@
     "lives_in": [],
     "links": [{"to": "dieboldmariano1995", "kind": "corrects"}],
     "verified": {"via": "crossref", "checked": "2026-11-25", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "neweywest1994",
+    "title": "Automatic Lag Selection in Covariance Matrix Estimation",
+    "authors": ["Whitney K. Newey", "Kenneth D. West"],
+    "year": 1994,
+    "venue": "The Review of Economic Studies",
+    "doi": "10.2307/2297912",
+    "question": "How many lags should a heteroskedasticity- and autocorrelation-consistent covariance use?",
+    "changed": "A data-dependent bandwidth; its growth rate for the Bartlett kernel, T^(2/9), gives the usual default lag, floor(4(T/100)^(2/9)).",
+    "lives_in": ["quant_hub/models/regression.py"],
+    "links": [{"to": "neweywest1987", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "belsleykuhwelsch1980",
+    "title": "Regression Diagnostics: Identifying Influential Data and Sources of Collinearity",
+    "authors": ["David A. Belsley", "Edwin Kuh", "Roy E. Welsch"],
+    "year": 1980,
+    "venue": "Wiley (book)",
+    "doi": "10.1002/0471725153",
+    "question": "Which observations, and which near-dependencies among the regressors, drive a regression's estimates?",
+    "changed": "The standard diagnostics: leverage and DFBETA for influential rows, and condition indexes of the unit-scaled design for collinearity.",
+    "lives_in": ["quant_hub/models/regression.py"],
+    "links": [],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "lobatonankervissavin2001",
+    "title": "Testing for Autocorrelation Using a Modified Box-Pierce Q Test",
+    "authors": ["Ignacio Lobato", "John C. Nankervis", "N. E. Savin"],
+    "year": 2001,
+    "venue": "International Economic Review",
+    "doi": "10.1111/1468-2354.00106",
+    "question": "How do you test for autocorrelation when a series is uncorrelated but not independent, as under volatility clustering?",
+    "changed": "A modified Box–Pierce Q that scales the autocorrelations by an estimate of their variance under the null, so the test keeps its size under conditional heteroskedasticity.",
+    "lives_in": ["quant_hub/models/regression.py"],
+    "links": [{"to": "ljungbox1978", "kind": "generalizes"}],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
   }
 ]

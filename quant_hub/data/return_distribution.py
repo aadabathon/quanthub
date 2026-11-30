@@ -605,7 +605,7 @@ def period_closes(closes: pd.Series,
     periods = closes.index.to_period("W-FRI" if frequency is Frequency.WEEK else "M")
     last_of_period = np.append(np.asarray(periods[1:] != periods[:-1]), True)
     end = closes.index[-1].normalize()
-    return closes[last_of_period], end != _last_weekday(end, frequency)
+    return closes[last_of_period], end != last_weekday(end, frequency)
 
 
 def period_returns(closes: pd.Series, horizon: int = 1,
@@ -622,7 +622,7 @@ def period_returns(closes: pd.Series, horizon: int = 1,
     return pd.Series(returns, index=closes.index[horizon:])
 
 
-def _last_weekday(day: pd.Timestamp, frequency: Frequency) -> pd.Timestamp:
+def last_weekday(day: pd.Timestamp, frequency: Frequency) -> pd.Timestamp:
     """The last weekday of ``day``'s week (its Friday) or month."""
     if frequency is Frequency.WEEK:
         return day + pd.Timedelta(days=(4 - day.weekday()) % 7)

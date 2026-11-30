@@ -360,5 +360,18 @@
     "lives_in": [],
     "links": [{"to": "campbellshiller1998", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-05", "matched": ["title", "first_author", "year"], "note": "An SSRN preprint. Crossref matched the title, the authors and the year. Its abstract doesn't name the excess CAPE yield: dating that measure to 2020 here follows the 2026-10-25 scratch run."}
+  },
+  {
+    "id": "working1960",
+    "title": "Note on the Correlation of First Differences of Averages in a Random Chain",
+    "authors": ["Holbrook Working"],
+    "year": 1960,
+    "venue": "Econometrica",
+    "doi": "10.2307/1907574",
+    "question": "What do changes of period averages of a random walk look like?",
+    "changed": "First differences of averages of a random chain are autocorrelated, approaching 0.25 at lag one, so averaged prices look predictable when they aren't.",
+    "lives_in": ["quant_hub/data/aligned.py"],
+    "links": [{"to": "working1934", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
   }
 ]
