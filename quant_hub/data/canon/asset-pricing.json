@@ -428,5 +428,31 @@
     "lives_in": [],
     "links": [{"to": "jegadeeshtitman1993", "kind": "builds_on"}, {"to": "barrososantaclara2015", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "blume1971",
+    "title": "On the Assessment of Risk",
+    "authors": ["Marshall E. Blume"],
+    "year": 1971,
+    "venue": "The Journal of Finance",
+    "doi": "10.1111/j.1540-6261.1971.tb00584.x",
+    "question": "Are betas estimated in one period good forecasts of betas in the next?",
+    "changed": "Betas regress toward one; regressing later betas on earlier ones gives the adjustment that the familiar 0.67β + 0.33 descends from.",
+    "lives_in": ["quant_hub/models/regression.py"],
+    "links": [{"to": "sharpe1964", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "blume1975",
+    "title": "Betas and Their Regression Tendencies",
+    "authors": ["Marshall E. Blume"],
+    "year": 1975,
+    "venue": "The Journal of Finance",
+    "doi": "10.1111/j.1540-6261.1975.tb01850.x",
+    "question": "Why do betas regress toward one?",
+    "changed": "Part of the tendency is real, not estimation error: firms with extreme risk become less extreme over time, so adjusted betas forecast better.",
+    "lives_in": ["quant_hub/models/regression.py"],
+    "links": [{"to": "blume1971", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
   }
 ]

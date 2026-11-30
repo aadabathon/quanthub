@@ -219,5 +219,32 @@
     "lives_in": [],
     "links": [{"to": "glostenmilgrom1985", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "scholeswilliams1977",
+    "title": "Estimating betas from nonsynchronous data",
+    "authors": ["Myron Scholes", "Joseph Williams"],
+    "year": 1977,
+    "venue": "Journal of Financial Economics",
+    "doi": "10.1016/0304-405X(77)90041-1",
+    "question": "How do you estimate a stock's beta when its prices are stale, taken at its last trade rather than the market's close?",
+    "changed": "Nonsynchronous trading biases OLS betas; a consistent estimator combines regressions on the market's lagged, current and leading returns.",
+    "assumed": "Trading times independent of returns, and the market model in the true, synchronous returns.",
+    "lives_in": ["quant_hub/models/regression.py"],
+    "links": [{"to": "sharpe1964", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "dimson1979",
+    "title": "Risk measurement when shares are subject to infrequent trading",
+    "authors": ["Elroy Dimson"],
+    "year": 1979,
+    "venue": "Journal of Financial Economics",
+    "doi": "10.1016/0304-405X(79)90013-8",
+    "question": "How should beta be measured for shares that trade infrequently?",
+    "changed": "The aggregated coefficients method: regress on lagged, current and leading market returns at once and sum the slopes.",
+    "lives_in": ["quant_hub/models/regression.py"],
+    "links": [{"to": "scholeswilliams1977", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
   }
 ]

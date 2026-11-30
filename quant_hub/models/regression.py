@@ -267,17 +267,431 @@ benchmark and rate:
 - the residual correlation heatmap; it needs a diverging ramp in
   ``theme.py``, a new component token
 - optional extra factors, entered as tickers or spreads
+
+R1: any series on any others
+----------------------------
+**Status: approved 2026-11-30 and built (milestone R1, D120).** The
+choice made in review is marked **Review:**, and was kept as proposed.
+What building added is in "R1: as built", at the end. The sections from
+here on extend W2. W2 regressed holdings on a benchmark; R1 regresses
+any stored series on any others. They serve the Regression page (R2) and
+the Ratio page's regression card (GR1). The inputs are the aligned changes
+of ``data/aligned.py``.
+
+**What stays as it is:** everything above.
+- ``ols``, its three covariances and the lag rule are reused unchanged.
+- ``design(factors, dimson_lags=q)`` builds the same X as before.
+- So the Portfolio's numbers don't change.
+
+**What's new around it:**
+- **Raw changes by default.** No cash is subtracted, because a rate's
+  change isn't a return. A constant rate subtracted from every price moves
+  only α (W2's identity above). So "in excess of cash" is a page option
+  (R2), offered when every input is a price.
+- **Units.** A β on a price regressor is the target's change per 1% of
+  the regressor's: in % for a price target, in points for a rate target.
+  A β on a rate regressor is per point of it, which is 100 bp for a yield.
+
+R1: closes at different times
+-----------------------------
+**The setup.** Take a common factor :math:`F` with independent increments,
+and write :math:`F(a, b]` for its increment over :math:`(a, b]`. The
+regressor closes at :math:`c_t` (a stock); the target closes
+:math:`\delta` hours later (crypto), with :math:`\delta` shorter than the
+time to the next close:
+
+.. math::  x_t = F(c_{t-1}, c_t], \qquad
+           y_t = \beta\, F(c_{t-1} + \delta,\ c_t + \delta] + \varepsilon_t .
+
+Write :math:`V_t = \mathrm{Var}\, x_t`, and :math:`g_t = \mathrm{Var}\,
+F(c_t, c_t + \delta]` for the variance that arrives in the gap after day
+:math:`t`'s close. The target's interval overlaps :math:`x_t`'s on
+:math:`(c_{t-1} + \delta, c_t]` and :math:`x_{t+1}`'s on
+:math:`(c_t, c_t + \delta]`, so
+
+.. math::  \mathrm{Cov}(y_t, x_t) = \beta\,(V_t - g_{t-1}), \qquad
+           \mathrm{Cov}(y_t, x_{t+1}) = \beta\, g_t .
+
+**Daily OLS is biased toward zero:**
+
+.. math::  \operatorname{plim} \hat\beta = \frac{\sum_t \beta (V_t - g_{t-1})}{\sum_t V_t}
+           = \beta\,(1 - \bar s), \qquad \bar s = E[g] / E[V],
+
+where :math:`\bar s` is the gap's share of the regressor's variance,
+averaged over the sample. A Monday's :math:`V` spans the weekend.
+
+**A lead of the regressor recovers β.** The increments are independent,
+so :math:`x_t` and :math:`x_{t+1}` are uncorrelated. Regress :math:`y_t`
+on both, and the two coefficients tend to :math:`\beta(1 - \bar s)` and
+:math:`\beta\bar s`. Their sum is β.
+- **It's Dimson's (1979) sum,** the one W2 already uses for stale prices
+  above. There the stock reacts late, and the sum needs lags of the market.
+  Here the target closes late, and it needs a lead of the regressor.
+  Scholes and Williams (1977) is the other classic estimator for the same
+  problem.
+- **When the regressor closes later** (:math:`\delta < 0`), the roles swap:
+  the fix is a lag, :math:`x_{t-1}`.
+- **The sum costs precision.** Its error is a little under
+  :math:`\sqrt 2` times the plain β's (1.33–1.36 simulated). Each of its
+  two coefficients carries the residual noise over the regressor's whole
+  variance, and the plain fit's residual is only slightly larger. Over two years at
+  :math:`\bar s \approx 0.12`, the plain β's bias is about one of its
+  standard errors. So the plain interval undercovers (82% below), while
+  the sum's holds (94%).
+
+**The rule, from the closes** (``data/aligned.py``'s :math:`\delta_j`).
+For each regressor j:
+- :math:`\delta_j \ge` 1 hour: add :math:`x_{j,t+1}`, a lead;
+- :math:`\delta_j \le -`1 hour: add :math:`x_{j,t-1}`, a lag;
+- otherwise neither. That includes an unknown close on either side.
+- Under an hour, the bias is at most :math:`1/33.6 = 3\%` on a uniform
+  clock (33.6 hours is a weekday's average share of the week's 168).
+  That's far inside β's error over two years, and smaller than the sum's
+  cost in precision.
+- **The override:** 0–2 leads and 0–2 lags per regressor, by hand.
+
+**Weekly changes shrink the bias about five times.** The gap enters once a
+week instead of once a day, so :math:`\operatorname{plim}\hat\beta
+\approx \beta(1 - \bar s/5)`. That's exact when every weekday's gap
+carries the same variance. The weekly error is about :math:`\sqrt 5`
+times the daily one.
+
+**Simulated** for the plan (D118): β = 1.2 over two years, 1,000 runs each.
+The factor moves 1% a weekday; crypto adds noise of 2.8% a calendar day,
+and is sampled at 20:00 every day against the stock's 16:00. Two clocks
+spread the factor's variance:
+- **uniform:** evenly over the week's 168 hours, so :math:`\bar s \approx
+  0.12`;
+- **US hours:** six times the variance per hour from 9:30 to 16:00, with
+  quiet weekends, so :math:`\bar s \approx 0.07`.
+
+Each cell is the mean of :math:`\hat\beta`, with how often the Newey–West
+95% interval covered 1.2 in brackets:
+
+=========================================  ==============  ==============
+method                                     uniform         US hours
+=========================================  ==============  ==============
+daily, plain                               1.06 (82%)      1.12 (91%)
+daily, with the lead (the sum)             1.20 (94%)      1.20 (94%)
+weekly, Fridays                            1.16 (91%)      1.17 (92%)
+crypto's own returns, joined               0.72 (1%)       1.05 (77%)
+=========================================  ==============  ==============
+
+Re-run for this docstring on the uniform clock: 1.05, 1.19 and 1.17
+(Monte Carlo errors 0.005–0.011), against :math:`\beta(1 - \bar s) =
+1.057` and :math:`\beta(1 - \bar s/5) = 1.171`.
+
+**Rows and dates:**
+- **What a row reads:** :math:`y_t` and :math:`x_{j,t+k}`, for each
+  included offset k. The first rows (as many as the largest lag) and the
+  last (as many as the largest lead) lack values, so they're dropped. A
+  lead costs the full fit its last day.
+- **The full fit** labels each row by its target's date :math:`t`.
+- **The rolling chart** labels each window by the latest date any of its
+  rows reads. With a lead, that's the date after its last target date. So
+  a rolling β is still what was knowable on its date (W2's causality).
+
+**The sums.** Each regressor's coefficients, its shifts included, are
+reported as their sum. The error is :math:`\sqrt{\mathbf 1^\top \hat V
+\mathbf 1}` over its block, from ``Regression.total``: the Portfolio's
+Dimson sum.
+
+R1: rolling β and R²
+--------------------
+- **New columns:** ``rolling_regression`` gains each window's
+  :math:`R^2` and residual sd (``r2``, ``residual sd``).
+- **Windows:** 63, 126 (the default) or 252 observations, never under 60.
+  On weekly data, 60 weeks leave about 45 windows from two years.
+- **The band is pointwise:** :math:`\hat\beta_t \pm 1.96\,\mathrm{SE}` is
+  each date's own interval, not a band the whole path stays inside.
+- **R² under no relation.** Suppose the slopes are all zero and the errors
+  are normal, with :math:`p` columns including the constant. Then
+  :math:`\mathrm{ESS}/\sigma^2 \sim \chi^2_{p-1}` and
+  :math:`\mathrm{RSS}/\sigma^2 \sim \chi^2_{W-p}`, independent. So
+  :math:`R^2 \sim \mathrm{Beta}\bigl(\tfrac{p-1}{2}, \tfrac{W-p}{2}\bigr)`,
+  with mean :math:`(p-1)/(W-1)`. At W = 126 that's 0.008 with one
+  regressor, and 0.016 with its lead. A dashed line marks it, so a small
+  :math:`R^2` reads against what noise gives.
+
+R1: residual diagnostics
+------------------------
+Each comes with what it means and what to do about it.
+
+**1. A missing lead or lag.** For each regressor j and each
+:math:`k = -2, \dots, +2`, the residuals' correlation with its shifted
+changes, :math:`r_{jk} = \mathrm{corr}(\hat e_t, x_{j,t+k})`. A bar
+outside the band at :math:`k = +1` means a lead is missing. It's the check
+of "closes at different times" on the data itself.
+- **Zero by construction:** a shift that's already a column of X has
+  :math:`r = 0` exactly, by OLS's orthogonality. That includes
+  :math:`k = 0`.
+- **The band.** Suppose no relation remains, and the products
+  :math:`u_t = \hat e_t \tilde x_{t+k}` are serially uncorrelated
+  (:math:`\tilde x` demeaned). Then :math:`\mathrm{Var}\sum u_t = \sum
+  E[u_t^2]`, so
+
+  .. math::  \mathrm{se}(r_{jk}) = \frac{\sqrt{\sum_t \hat e_t^2\, \tilde x_{t+k}^2}}
+             {\sqrt{\sum_t \hat e_t^2 \sum_t \tilde x_{t+k}^2}} .
+
+  With independence and constant variance, this is about
+  :math:`1/\sqrt T`, the plan's band. But when the residual and the
+  regressor share a variance process, :math:`E[\hat e^2 x^2] > E[\hat
+  e^2]\,E[x^2]` (W2's ρ), and :math:`1/\sqrt T` is too narrow.
+- **Simulated:** a shared GARCH(1,1) variance, with α = 0.08 and β = 0.90,
+  T = 500 and 3,000 runs, no lead in truth. At k = +1 the
+  :math:`\pm 1.96/\sqrt T` band rejects 7.9% at a nominal 5%. The robust
+  band rejects 5.1%.
+
+**2. Autocorrelation.** :math:`\hat\rho_1, \dots, \hat\rho_m`, with m = 10
+for daily data and 5 for weekly or monthly. The regressors are exogenous,
+so no degrees of freedom are lost to fitted ARMA terms.
+- **Ljung–Box,** :math:`Q_{LB} = T(T+2)\sum_{k=1}^{m} \hat\rho_k^2/(T-k)`
+  on :math:`\chi^2_m`, assumes i.i.d. residuals under the null.
+- **Under volatility clustering it doesn't hold.** Take the null to be
+  that :math:`e_t` is a martingale difference. Then :math:`T^{-1/2}\sum_t
+  e_t e_{t-k} \to N\bigl(0, E[e_t^2 e_{t-k}^2]\bigr)`, so :math:`\sqrt T
+  \hat\rho_k` has variance :math:`\tau_k = E[e_t^2 e_{t-k}^2]/\sigma^4`.
+  That's 1 for i.i.d. errors, and more when calm and wild days cluster.
+- **The robust form** divides each term by its own variance:
+
+  .. math::  \tilde Q = T \sum_{k=1}^{m} \frac{\hat\rho_k^2}{\hat\tau_k}, \qquad
+             \hat\tau_k = \frac{T \sum_{t > k} \hat e_t^2\, \hat e_{t-k}^2}{\bigl(\sum_t \hat e_t^2\bigr)^2} .
+
+  It's :math:`\chi^2_m` under the null when the :math:`\hat\rho_k` are
+  asymptotically uncorrelated across k. Symmetric shocks give that, as
+  in GARCH with normal innovations.
+- **Simulated:** the residuals of a regression, T = 500, m = 10, 2,000
+  runs, rejection rates at 5%:
+
+  ================================================  ==========  =============
+  the residuals                                     Ljung–Box   robust Q̃
+  ================================================  ==========  =============
+  i.i.d.                                            5.9%        5.9%
+  GARCH(1,1), α 0.08, β 0.90, no autocorrelation    14.3%       5.9%
+  AR(1), φ = 0.15 (power)                           60.2%       57.8%
+  ================================================  ==========  =============
+
+  So plain Ljung–Box would report volatility clustering as autocorrelation
+  about one time in seven, and the robust form costs almost no power.
+
+**Review (B), approved as written:** robust forms for both checks: the
+band in 1, and :math:`\tilde Q` as the verdict in 2, with Ljung–Box shown
+beside it. The plan (D118) had written the plain forms,
+:math:`1.96/\sqrt T` and Ljung–Box alone. Crypto's and stocks' residuals
+cluster, so the robust forms are the honest ones.
+
+**3. Volatility clustering: ARCH-LM** (Engle 1982). Regress
+:math:`\hat e_t^2` on a constant and :math:`\hat e_{t-1}^2, \dots, \hat
+e_{t-5}^2`; then :math:`LM = (T - 5)R^2` on :math:`\chi^2_5`. When it
+rejects, the classical error is wrong in the way W2 derived (ρ > 1). That's
+why Newey–West is the default, and why 1 and 2 use their robust forms.
+
+**4. Tails.** Anderson–Darling and Jarque–Bera
+(``data/return_distribution.py``) on the standardized residuals
+:math:`\hat e_t/s`, plus the count beyond ±3 against the normal's 0.27%
+of T. Fat tails don't bias β, but they widen any prediction. Under
+clustering these test the pooled residuals, as HRH's caveat says.
+
+**5. Influence.** For each coefficient, the five rows that move it most
+when dropped, each with its date and the coefficient without it. Dropping
+row i changes :math:`X^\top X` by :math:`-x_i x_i^\top`, and
+Sherman–Morrison gives
+
+.. math::  \mathrm{DFBETA}_i = \hat b - \hat b_{(i)}
+           = \frac{(X^\top X)^{-1} x_i\, \hat e_i}{1 - h_{ii}} .
+
+With :math:`X = QR`, row i is :math:`x_i^\top = q_i^\top R`. So
+:math:`(X^\top X)^{-1}x_i = R^{-1}q_i` and :math:`h_{ii} = \|q_i\|^2`, and
+nothing is refitted.
+- A regressor's sum moves by the sum of its block's DFBETAs.
+- A row with :math:`h_{ii} = 1` determines a coefficient alone, so it has
+  no DFBETA (NaN).
+- A crash day can carry a β, and this card shows which day.
+
+**6. Stability.** Each sum on the first and second halves, with
+:math:`z = (b_1 - b_2)/\sqrt{\mathrm{se}_1^2 + \mathrm{se}_2^2}`, using
+Newey–West errors and taking the halves as independent. Chow's and
+Andrews' break tests come later.
+
+**7. Collinearity.** Each regressor's :math:`\mathrm{VIF}_j = 1/(1 -
+R_j^2)`, where :math:`R_j^2` comes from regressing column j on the others
+and the constant. Equivalently, it's the j-th diagonal of the inverse
+correlation matrix of the non-constant columns.
+
+**Found while deriving: W2's condition number depends on units.** For
+:math:`X = [\mathbf 1, x]` with :math:`\bar x = 0` and sd :math:`\sigma`,
+:math:`X^\top X = T\,\mathrm{diag}(1, \sigma^2)`, so :math:`\kappa =
+1/\sigma`. That's 100 for a 1% daily return, with nothing collinear. So
+the page shows Belsley, Kuh and Welsch's scaled form, each column divided
+by its norm first. It's 1 for orthogonal columns. W2's ``condition`` field
+stays as it is; no page shows it.
+
+R1: several regressors, and the Blume line
+------------------------------------------
+- **Up to four regressors,** each with its shifts. Four is the page's
+  limit; the math has none.
+- **Spreads read as tilts** (W2's invariance, :math:`X \to XA`). QQQ − SPY
+  is the growth tilt beyond the market, and it lowers the VIFs.
+- **Mixed units are fine:** a price, a yield and the dollar can sit in one
+  regression, each coefficient in its own unit.
+- **The Blume-adjusted β** (settled at approval, decision 6):
+  :math:`0.67\hat\beta + 0.33`, with error :math:`0.67\,\mathrm{SE}`, for a
+  single price regressor (its sum, with its shifts).
+  - Blume (1971, 1975) found NYSE betas drifting toward 1. These weights
+    are that era's average, and Godel and Bloomberg show them.
+  - For anything else they're a convention, not an estimate, and the label
+    says so.
+
+R1: API sketch
+--------------
+- **``design(factors, dimson_lags=0, shifts=None)``.** ``shifts`` maps a
+  column to its offsets k, from −2 to +2. Offset 0 is always included.
+  - A lead (+1) is named ``"SPY (t+1)"``, by a new ``lead_name``; a lag
+    (−1) is ``"SPY (t-1)"``, by ``lag_name``.
+  - ``dimson_lags=q`` is ``shifts={first: (-1, ..., -q)}``, and builds
+    W2's X.
+- **``automatic_shifts(target_close, closes, dates)``** returns the offsets
+  for each regressor: the rule above.
+- **``rolling_regression``** adds ``r2`` and ``residual sd``. It labels
+  each window by the latest date its rows read, ``asof``, which is W2's
+  index when there are no leads.
+- **``Regression.condition_scaled``,** beside W2's ``condition``.
+- **``diagnostics(fit, X, changes, frequency) -> Diagnostics``:** 1–7
+  above.
+- **``blume(beta, se) -> (adjusted, se)``.**
+- **``data.stats.chi2_sf``** gives the χ² tails.
+
+R1: validation plan (tests)
+---------------------------
+1. **W2 unchanged:** its tests pass as they are. ``dimson_lags=q`` and
+   the equivalent shifts build the same X.
+2. **The rule:**
+   - a lead when the target closes at least an hour later;
+   - a lag when it closes at least an hour earlier;
+   - neither under an hour, or with an unknown close;
+   - none when the answer differs between dates.
+3. **Rows and dates:**
+   - the right rows are dropped;
+   - the full fit is labelled by the target's dates;
+   - with a lead, a rolling window is labelled one date later, and
+     perturbing data after its label leaves it unchanged.
+4. **The asynchrony, simulated** (seeded, with binomial tolerances):
+   - the plain β's mean is within error of :math:`\beta(1 - \bar s)`;
+   - the sum's mean is within error of β, and its Newey–West interval
+     covers within [92%, 97.5%];
+   - the weekly β's mean is within error of :math:`\beta(1 - \bar s/5)`.
+   The factor is simulated by segment (each day's gap, then the rest of
+   the day), not hour by hour, so the test stays fast.
+5. **Simple and log,** through ``data/aligned.py``: the ratio of the two
+   betas matches its formula.
+6. **Rolling:**
+   - each window's :math:`R^2` and residual sd equal a full fit on that
+     slice;
+   - under no relation, the windows' mean :math:`R^2` is within error of
+     :math:`(p-1)/(W-1)`.
+7. **Diagnostics:**
+   - :math:`\tilde Q` and Ljung–Box hold their level on i.i.d. residuals;
+   - under GARCH residuals without autocorrelation, :math:`\tilde Q` holds
+     its level and Ljung–Box overrejects;
+   - both reject a planted AR(1);
+   - ARCH-LM holds its level on i.i.d. residuals and rejects GARCH;
+   - the cross-correlation flags a planted missing lead, and its band
+     holds its level under a shared GARCH variance;
+   - each DFBETA equals a refit without that row, to 1e-10;
+   - VIF equals :math:`1/(1 - R_j^2)` from the auxiliary regressions;
+   - the scaled condition number is 1 for orthogonal columns.
+8. **Blume,** by hand.
+9. **Rejections:**
+   - fewer than 60 observations;
+   - offsets outside −2…+2;
+   - more autocorrelation lags than observations allow.
+
+R1: papers
+----------
+Each joins the canon before the module ships, with its DOI checked (D58).
+- **In the canon already,** gaining this module in ``lives_in``: Ljung
+  and Box (1978); Engle (1982).
+- **New:**
+  - Scholes and Williams (1977) and Dimson (1979), on asynchronous prices;
+  - Newey and West (1994), the lag rule W2 already uses;
+  - Belsley, Kuh and Welsch (1980), on DFBETA, VIF and the scaled
+    condition number;
+  - Blume (1971, 1975), the adjusted β;
+  - Working (1960), on changes of averages (``data/aligned.py``);
+  - for Review B, Lobato, Nankervis and Savin (2001), on the robust
+    portmanteau. Diebold (1986) proposed the same correction under ARCH,
+    in conference proceedings, so it may have no DOI. The canon's rule
+    decides between them.
+
+R1: as built (2026-11-30)
+-------------------------
+**The API, as it came out:**
+- **``regress_aligned(aligned, shifts=None) -> AlignedFit``** fits
+  ``data/aligned.py``'s changes. An ``AlignedFit`` holds the fit, y, X,
+  each regressor's columns (``blocks``) and ``asof``.
+  - ``.sum(regressor)`` gives the sum over a regressor's shifts, with its
+    error.
+  - ``.rolling(window)`` runs the rolling fit with every sum, labelled by
+    ``asof``.
+- **``diagnostics(result)``** takes that ``AlignedFit``, in place of the
+  sketch's ``(fit, X, changes, frequency)``: it carries all four. Each
+  check is also its own function: ``cross_correlation``, ``portmanteau``,
+  ``arch_lm``, ``dfbetas`` with ``influence``, ``halves`` and ``vif``.
+- **Influence and stability are per regressor,** on its sum. That's the
+  coefficient itself when it has no shifts.
+- **``rolling_regression``** takes ``asof`` and ``totals`` as keywords, so
+  every W2 call reads as before. ``read_through`` gives ``asof``; ``blocks``
+  and ``shift_name`` name the columns; ``noise_r2`` draws the dashed line.
+- **Changes to W2:** ``design``'s validation now also refuses a
+  non-integer ``dimson_lags``. ``Regression`` gains ``condition_scaled``,
+  with a default, so code that builds one by position still works.
+  Nothing else in W2 changed, and ``tests/test_regression.py`` is untouched.
+
+**Checks** (``tests/test_regression_aligned.py``, 27 tests, about 15
+seconds):
+- **The asynchrony,** simulated by segment, 1,000 runs of two years. The
+  plain β's mean, the sum's and the weekly β's are each within three
+  Monte Carlo errors of :math:`\beta(1 - \bar s)`, β and
+  :math:`\beta(1 - \bar s/5)`. The sum's Newey–West interval covers inside
+  [92%, 97.5%].
+- **Simple against log,** on 100,000 lognormal pairs: the ratio of the
+  betas is 1.0158 against the formula's 1.0159 (sd 0.0014 across seeds).
+- **Levels,** within binomial bounds, 600 runs each:
+  - :math:`\tilde Q` and Ljung–Box on i.i.d. residuals;
+  - :math:`\tilde Q` under GARCH, where Ljung–Box overrejects;
+  - ARCH-LM on i.i.d. residuals;
+  - the cross-correlation band under a shared GARCH variance.
+- **Power:**
+  - ARCH-LM rejects the plan's GARCH(1,1) 86% of the time at T = 500
+    (the test asks for 70%);
+  - both portmanteaus reject an AR(1) with φ = 0.3.
+- **Exact identities:** DFBETA against refits (1e-10), VIF against the
+  auxiliary regressions, and the scaled condition number of an orthogonal
+  design (1).
+
+**Papers** (D58, Crossref-checked 2026-11-30):
+- **Added to the canon:** Scholes and Williams (1977), Dimson (1979),
+  Blume (1971, 1975), Newey and West (1994), Belsley, Kuh and Welsch (1980),
+  Lobato, Nankervis and Savin (2001), and Working (1960) (for
+  ``data/aligned.py``).
+- **Already there, now living here too:** Ljung and Box (1978); Engle
+  (1982).
+- **Diebold (1986) isn't added:** it has no DOI.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
 
+from quant_hub.data.aligned import Aligned, Close, gap_hours
+from quant_hub.data.return_distribution import Frequency, anderson_darling, jarque_bera
+from quant_hub.data.stats import chi2_sf
 from quant_hub.models.portfolio import MIN_DAYS, TRADING_DAYS
 
 CLASSICAL, WHITE, NEWEY_WEST = "classical", "white", "newey-west"
@@ -285,6 +699,25 @@ METHODS = (CLASSICAL, WHITE, NEWEY_WEST)
 ALPHA = "alpha"
 ROLLING_WINDOW = 126
 """Default rolling window: half a year of sessions (module docstring)."""
+ROLLING_WINDOWS = (63, 126, 252)
+"""The rolling windows a page offers (R1: rolling β and R²)."""
+MAX_SHIFT = 2
+"""The furthest lead or lag a regressor takes (R1: the override)."""
+SHIFT_HOURS = 1.0
+"""The gap between closes from which a lead or lag is added (R1: the rule)."""
+CROSS_OFFSETS = (-2, -1, 0, 1, 2)
+"""The offsets k of diagnostic 1, corr(ê_t, x_{t+k})."""
+ACF_LAGS = {Frequency.DAY: 10, Frequency.WEEK: 5, Frequency.MONTH: 5}
+"""m, the autocorrelations diagnostic 2 tests, by frequency."""
+ARCH_LAGS = 5
+"""The squared-residual lags of ARCH-LM (diagnostic 3)."""
+INFLUENTIAL = 5
+"""How many of the most influential rows diagnostic 5 lists."""
+BLUME_SLOPE, BLUME_PRIOR = 0.67, 0.33
+"""The Blume-adjusted β, 0.67β + 0.33 (R1: the Blume line)."""
+BEYOND_3 = math.erfc(3.0 / math.sqrt(2.0))
+"""A normal's share beyond ±3 sd, 0.27% (diagnostic 4)."""
+_EXACT = 1.0 - 1e-12
 
 Z95 = NormalDist().inv_cdf(0.975)
 """The two-sided 95% normal quantile, 1.96: every interval on the page."""
@@ -302,8 +735,9 @@ class Regression:
     r2: float
     r2_adjusted: float
     residual_sd: float                    # s, daily
-    condition: float                      # of X
+    condition: float                      # of X, as it is (unit-dependent)
     residuals: pd.Series
+    condition_scaled: float = float("nan")  # of X with unit-length columns (R1)
 
     def standard_errors(self, method: str = NEWEY_WEST) -> np.ndarray:
         if method not in self.covariance:
@@ -396,29 +830,95 @@ def ols(y, X, names: tuple[str, ...] | None = None, lags: int | None = None,
     tss = float(centered @ centered)
     r2 = 1.0 - ssr / tss if tss > 0 else float("nan")
     r2_adjusted = 1.0 - (1.0 - r2) * (T - 1) / (T - p)
+    scaled = np.linalg.svd(X / np.linalg.norm(X, axis=0), compute_uv=False)
     return Regression(names, coef, covariance, L, T, r2, r2_adjusted, math.sqrt(s2),
                       float(singular[0] / singular[-1]),
-                      pd.Series(residuals, index=index if index is not None else pd.RangeIndex(T)))
+                      pd.Series(residuals, index=index if index is not None else pd.RangeIndex(T)),
+                      float(scaled[0] / scaled[-1]))
 
 
-def design(factors: pd.DataFrame, dimson_lags: int = 0) -> pd.DataFrame:
-    """X with its constant first, then the factors, then lags of the first
-    factor (the benchmark) for the Dimson sum beta. The first ``dimson_lags``
-    rows, which lack lagged values, are dropped."""
-    if dimson_lags < 0:
-        raise ValueError("dimson_lags must not be negative")
-    if factors.shape[1] == 0:
-        raise ValueError("at least one factor is needed")
+def design(factors: pd.DataFrame, dimson_lags: int = 0,
+           shifts: Mapping[str, Sequence[int]] | None = None) -> pd.DataFrame:
+    """X with its constant first, then the factors, then shifted copies:
+    lags of the first factor (the benchmark) for the Dimson sum beta
+    (``dimson_lags``, W2), or any factor's leads and lags (``shifts``, R1:
+    offsets k from -2 to +2, the column :math:`x_{t+k}`). Rows that lack a
+    shifted value are dropped, so each row keeps its target's date."""
+    offsets = _offsets(factors, dimson_lags, shifts)
     columns = {ALPHA: pd.Series(1.0, index=factors.index)}
     columns.update({str(name): factors[name] for name in factors.columns})
-    benchmark = factors.columns[0]
-    for j in range(1, dimson_lags + 1):
-        columns[lag_name(benchmark, j)] = factors[benchmark].shift(j)
-    return pd.DataFrame(columns).iloc[dimson_lags:]
+    for name, ks in offsets.items():
+        for k in ks:
+            columns[shift_name(name, k)] = factors[name].shift(-k)
+    first, last = _edges(offsets)
+    return pd.DataFrame(columns).iloc[first:len(factors.index) - last]
+
+
+def read_through(factors: pd.DataFrame, dimson_lags: int = 0,
+                 shifts: Mapping[str, Sequence[int]] | None = None) -> pd.DatetimeIndex:
+    """For each row of ``design``'s X, the latest date it reads: its
+    target's date, or later with a lead (R1, "Rows and dates"). Rolling
+    windows are labelled by it, so they stay causal."""
+    first, last = _edges(_offsets(factors, dimson_lags, shifts))
+    return factors.index[first + last:]
+
+
+def blocks(factors: pd.DataFrame, shifts: Mapping[str, Sequence[int]] | None = None
+           ) -> dict[str, tuple[str, ...]]:
+    """Each factor's columns in ``design``'s X: itself, then its shifts. Its
+    sum is ``Regression.total`` over them."""
+    offsets = _offsets(factors, 0, shifts)
+    return {str(name): (str(name), *(shift_name(name, k) for k in offsets.get(name, ())))
+            for name in factors.columns}
 
 
 def lag_name(factor: str, lag: int) -> str:
     return f"{factor} (t-{lag})"
+
+
+def lead_name(factor: str, lead: int) -> str:
+    return f"{factor} (t+{lead})"
+
+
+def shift_name(factor: str, offset: int) -> str:
+    """The column :math:`x_{t+k}`: a lead for k > 0, a lag for k < 0."""
+    if offset == 0:
+        return str(factor)
+    return lead_name(factor, offset) if offset > 0 else lag_name(factor, -offset)
+
+
+def _offsets(factors: pd.DataFrame, dimson_lags: int,
+             shifts: Mapping[str, Sequence[int]] | None) -> dict[str, tuple[int, ...]]:
+    """The validated shifts, each factor's lags first, then its leads."""
+    if isinstance(dimson_lags, bool) or not isinstance(dimson_lags, (int, np.integer)) \
+            or dimson_lags < 0:
+        raise ValueError("dimson_lags must be a whole number, not negative")
+    if factors.shape[1] == 0:
+        raise ValueError("at least one factor is needed")
+    if dimson_lags and shifts:
+        raise ValueError("give dimson_lags or shifts, not both")
+    if dimson_lags:
+        return {factors.columns[0]: tuple(-j for j in range(1, dimson_lags + 1))}
+    out = {}
+    for name, ks in (shifts or {}).items():
+        if name not in factors.columns:
+            raise ValueError(f"shifts name {name!r}, which isn't a factor; have {list(factors.columns)}")
+        chosen = set()
+        for k in ks:
+            if isinstance(k, bool) or not isinstance(k, (int, np.integer)) \
+                    or not -MAX_SHIFT <= k <= MAX_SHIFT:
+                raise ValueError(f"{name}: offsets run from -{MAX_SHIFT} to +{MAX_SHIFT}, not {k!r}")
+            if k:
+                chosen.add(int(k))
+        if chosen:
+            out[name] = tuple(sorted(chosen, key=lambda k: (k > 0, abs(k))))
+    return out
+
+
+def _edges(offsets: dict[str, tuple[int, ...]]) -> tuple[int, int]:
+    """How many rows the lags cost at the start, and the leads at the end."""
+    ks = [k for group in offsets.values() for k in group]
+    return max((-k for k in ks if k < 0), default=0), max((k for k in ks if k > 0), default=0)
 
 
 def regress_returns(returns: pd.DataFrame, factors: pd.DataFrame, rate: float, *,
@@ -442,17 +942,27 @@ def regress_returns(returns: pd.DataFrame, factors: pd.DataFrame, rate: float, *
 
 
 def rolling_regression(y: pd.Series, X: pd.DataFrame, window: int = ROLLING_WINDOW,
-                       total: tuple[str, ...] = ()) -> pd.DataFrame:
+                       total: tuple[str, ...] = (), *, asof: pd.Index | None = None,
+                       totals: Mapping[str, Sequence[str]] | None = None) -> pd.DataFrame:
     """Each coefficient over the ``window`` days ending at each date, with
     its Newey–West error (``<name> se``): causal, as the module docstring says.
     With ``total``, also the sum of those coefficients (``total``, ``total se``),
-    e.g. the Dimson sum beta."""
+    e.g. the Dimson sum beta.
+
+    R1 adds each window's ``r2`` and ``residual sd``; ``totals``, several
+    sums by label (``<label> sum``, ``<label> sum se``); and ``asof``, the
+    latest date each row reads (``read_through``), which labels the windows.
+    Without it they're labelled by ``y``'s index, as in W2."""
     if window < MIN_DAYS:
         raise ValueError(f"a rolling window needs at least {MIN_DAYS} days, not {window}")
     if len(y) != len(X) or not y.index.equals(X.index):
         raise ValueError("y and X must share their index")
     if len(y) < window:
         raise ValueError(f"{len(y)} days are fewer than the {window}-day window")
+    labels = y.index if asof is None else pd.Index(asof)
+    if len(labels) != len(y):
+        raise ValueError(f"asof has {len(labels)} dates for {len(y)} rows")
+    totals = {str(label): tuple(group) for label, group in (totals or {}).items()}
     names = tuple(X.columns)
     values, targets = X.to_numpy(dtype=float), y.to_numpy(dtype=float)
     lags = newey_west_lags(window)
@@ -460,9 +970,343 @@ def rolling_regression(y: pd.Series, X: pd.DataFrame, window: int = ROLLING_WIND
     for end in range(window, len(y) + 1):
         fit = ols(targets[end - window:end], values[end - window:end], names, lags)
         rows.append([*fit.coef, *fit.standard_errors(NEWEY_WEST),
-                     *(fit.total(total) if total else ())])
-    columns = [*names, *(f"{name} se" for name in names), *(("total", "total se") if total else ())]
-    return pd.DataFrame(rows, index=y.index[window - 1:], columns=columns)
+                     *(fit.total(total) if total else ()),
+                     *(v for group in totals.values() for v in fit.total(group)),
+                     fit.r2, fit.residual_sd])
+    columns = [*names, *(f"{name} se" for name in names), *(("total", "total se") if total else ()),
+               *(c for label in totals for c in (f"{label} sum", f"{label} sum se")),
+               "r2", "residual sd"]
+    return pd.DataFrame(rows, index=labels[window - 1:], columns=columns)
+
+
+def noise_r2(columns: int, observations: int) -> float:
+    """The mean :math:`R^2` when no relation exists, :math:`(p-1)/(W-1)`,
+    with ``columns`` = p counting the constant (R1: rolling β and R²)."""
+    if columns < 1 or observations <= columns:
+        raise ValueError(f"{observations} observations can't fit {columns} columns")
+    return (columns - 1) / (observations - 1)
+
+
+def blume(beta: float, se: float) -> tuple[float, float]:
+    """The Blume-adjusted β and its error: :math:`0.67\\hat\\beta + 0.33`,
+    :math:`0.67\\,\\mathrm{SE}`. A convention, not an estimate (R1)."""
+    return BLUME_SLOPE * beta + BLUME_PRIOR, BLUME_SLOPE * se
+
+
+# --------------------------------------------------------------------------
+# R1: any series on any others
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class AutoShift:
+    """The rule's answer for one regressor (R1: "The rule, from the closes")."""
+
+    offsets: tuple[int, ...]       # (1,) a lead, (-1,) a lag, () neither
+    gap_hours: float | None        # the median δ; None when a close is unknown
+    reason: str
+
+
+def automatic_shifts(target_close: Close | None, closes: Mapping[str, Close | None],
+                     dates) -> dict[str, AutoShift]:
+    """Each regressor's lead or lag from the closes, checked on every date:
+    a lead when the target closes at least ``SHIFT_HOURS`` later, a lag when
+    it closes that much earlier, otherwise neither."""
+    dates = pd.DatetimeIndex(dates)
+    if len(dates) == 0:
+        raise ValueError("the rule needs the window's dates")
+    out = {}
+    for name, close in closes.items():
+        if target_close is None or close is None:
+            whose = "the target's" if target_close is None else "its"
+            out[name] = AutoShift((), None, f"{whose} close isn't known: no automatic lead or lag")
+            continue
+        delta = gap_hours(target_close, close, dates)
+        answer = np.where(delta >= SHIFT_HOURS, 1, np.where(delta <= -SHIFT_HOURS, -1, 0))
+        typical = float(np.median(delta))
+        if len(set(answer.tolist())) > 1:
+            out[name] = AutoShift((), typical, "the closes' order changes within the window: "
+                                               "no automatic lead or lag")
+        elif answer[0] == 1:
+            out[name] = AutoShift((1,), typical, f"closes {typical:.1f} h before the target: a lead")
+        elif answer[0] == -1:
+            out[name] = AutoShift((-1,), typical, f"closes {-typical:.1f} h after the target: a lag")
+        else:
+            out[name] = AutoShift((), typical, "closes within an hour of the target: no lead or lag")
+    return out
+
+
+@dataclass(frozen=True)
+class AlignedFit:
+    """A regression of ``data/aligned.py``'s changes: the target on the
+    regressors with their shifts."""
+
+    aligned: Aligned
+    fit: Regression
+    y: pd.Series
+    X: pd.DataFrame
+    blocks: dict[str, tuple[str, ...]]     # each regressor's columns
+    asof: pd.DatetimeIndex                 # the latest date each row reads
+    shifts: dict[str, tuple[int, ...]]     # each regressor's offsets
+
+    def sum(self, regressor: str, method: str = NEWEY_WEST) -> tuple[float, float]:
+        """A regressor's coefficients summed over its shifts, and the error."""
+        try:
+            group = self.blocks[regressor]
+        except KeyError:
+            raise KeyError(f"no regressor {regressor!r}; have {tuple(self.blocks)}") from None
+        return self.fit.total(group, method)
+
+    def rolling(self, window: int = ROLLING_WINDOW) -> pd.DataFrame:
+        """Rolling coefficients, each regressor's sum, R² and residual sd,
+        labelled by the latest date each window reads."""
+        return rolling_regression(self.y, self.X, window, asof=self.asof, totals=self.blocks)
+
+
+def regress_aligned(aligned: Aligned, shifts: Mapping[str, Sequence[int]] | None = None,
+                    lags: int | None = None) -> AlignedFit:
+    """OLS of the target's changes on the regressors' and their shifts, with
+    W2's three covariances. Needs ``MIN_DAYS`` observations at any frequency."""
+    factors = aligned.changes[list(aligned.regressors)]
+    X = design(factors, shifts=shifts)
+    if len(X) < MIN_DAYS:
+        raise ValueError(f"{len(X)} observations; a regression needs {MIN_DAYS}")
+    y = aligned.changes[aligned.target].loc[X.index]
+    fit = ols(y.to_numpy(), X.to_numpy(), tuple(X.columns), lags, index=X.index)
+    offsets = _offsets(factors, 0, shifts)
+    return AlignedFit(aligned, fit, y, X, blocks(factors, shifts),
+                      read_through(factors, shifts=shifts),
+                      {name: offsets.get(name, ()) for name in aligned.regressors})
+
+
+@dataclass(frozen=True)
+class CrossCorrelation:
+    """Diagnostic 1 for one regressor: corr(ê_t, x_{t+k}) with robust errors."""
+
+    regressor: str
+    offsets: tuple[int, ...]
+    r: np.ndarray
+    se: np.ndarray
+    in_design: tuple[bool, ...]    # this shift is a column of X, so r = 0
+
+    def outside(self) -> tuple[int, ...]:
+        """The offsets whose correlation is beyond its 95% band."""
+        return tuple(k for k, r, se, used in zip(self.offsets, self.r, self.se, self.in_design)
+                     if not used and abs(r) > Z95 * se)
+
+
+@dataclass(frozen=True)
+class Portmanteau:
+    """Diagnostic 2: the residuals' autocorrelations, the robust Q̃ (the
+    verdict) and Ljung–Box beside it."""
+
+    lags: int
+    acf: np.ndarray
+    statistic: float
+    p: float
+    ljung_box: float
+    ljung_box_p: float
+
+
+@dataclass(frozen=True)
+class ArchLM:
+    """Diagnostic 3: Engle's LM test for ARCH in the residuals."""
+
+    lags: int
+    statistic: float
+    p: float
+
+
+@dataclass(frozen=True)
+class Tails:
+    """Diagnostic 4: the standardized residuals against a normal."""
+
+    anderson_darling: float
+    anderson_darling_p: float
+    p_is_bound: bool
+    jarque_bera: float
+    jarque_bera_p: float
+    beyond_3: int
+    expected_beyond_3: float
+
+
+@dataclass(frozen=True)
+class Influential:
+    """Diagnostic 5: one row and how much dropping it moves a regressor's sum."""
+
+    date: pd.Timestamp
+    dfbeta: float
+    without: float
+
+
+@dataclass(frozen=True)
+class Halves:
+    """Diagnostic 6: a regressor's sum on each half, and their z."""
+
+    regressor: str
+    first: tuple[float, float]
+    second: tuple[float, float]
+    z: float
+
+
+@dataclass(frozen=True)
+class Diagnostics:
+    """Diagnostics 1–7 of a fit (R1: residual diagnostics)."""
+
+    cross: tuple[CrossCorrelation, ...]
+    autocorrelation: Portmanteau
+    arch: ArchLM
+    tails: Tails
+    influence: dict[str, tuple[Influential, ...]]
+    stability: tuple[Halves, ...]
+    vif: dict[str, float]
+    condition_scaled: float
+
+
+def diagnostics(result: AlignedFit) -> Diagnostics:
+    """Diagnostics 1–7 of ``result`` (R1: residual diagnostics)."""
+    fit = result.fit
+    if not fit.r2 < _EXACT:
+        raise ValueError("an exact fit leaves no residuals to diagnose")
+    residuals = fit.residuals.to_numpy()
+    return Diagnostics(
+        cross=tuple(cross_correlation(result, name) for name in result.aligned.regressors),
+        autocorrelation=portmanteau(residuals, ACF_LAGS[result.aligned.frequency]),
+        arch=arch_lm(residuals, ARCH_LAGS),
+        tails=_tails(residuals, fit.residual_sd),
+        influence=influence(result),
+        stability=halves(result),
+        vif=vif(result.X),
+        condition_scaled=fit.condition_scaled,
+    )
+
+
+def cross_correlation(result: AlignedFit, regressor: str) -> CrossCorrelation:
+    """Diagnostic 1: :math:`\\mathrm{corr}(\\hat e_t, x_{j,t+k})` for
+    k = -2…+2 on the rows where the shift exists, each with its
+    heteroskedasticity-robust error."""
+    changes = result.aligned.changes[regressor]
+    index = result.X.index
+    residuals = result.fit.residuals.to_numpy()
+    columns = set(result.X.columns)
+    rs, ses, used = [], [], []
+    for k in CROSS_OFFSETS:
+        shifted = changes.shift(-k).reindex(index).to_numpy(dtype=float)
+        present = np.isfinite(shifted)
+        e = residuals[present] - residuals[present].mean()
+        x = shifted[present] - shifted[present].mean()
+        scale = math.sqrt(float(e @ e) * float(x @ x))
+        rs.append(float(e @ x) / scale if scale > 0 else math.nan)
+        ses.append(math.sqrt(float(np.sum(e * e * x * x))) / scale if scale > 0 else math.nan)
+        used.append(shift_name(regressor, k) in columns)
+    return CrossCorrelation(regressor, CROSS_OFFSETS, np.array(rs), np.array(ses), tuple(used))
+
+
+def portmanteau(residuals, lags: int) -> Portmanteau:
+    """Diagnostic 2: :math:`\\hat\\rho_1 … \\hat\\rho_m`, the robust
+    :math:`\\tilde Q = T\\sum \\hat\\rho_k^2/\\hat\\tau_k` and Ljung–Box, each
+    on :math:`\\chi^2_m`."""
+    e = np.asarray(residuals, dtype=float)
+    T = len(e)
+    if isinstance(lags, bool) or not isinstance(lags, (int, np.integer)) or not 1 <= lags < T - 1:
+        raise ValueError(f"{T} residuals can't test {lags!r} autocorrelations")
+    e = e - e.mean()
+    denominator = float(e @ e)
+    if denominator <= 0:
+        raise ValueError("the residuals have no variance")
+    k = np.arange(1, lags + 1)
+    acf = np.array([float(e[j:] @ e[:-j]) / denominator for j in k])
+    tau = np.array([T * float(np.sum(e[j:] ** 2 * e[:-j] ** 2)) / denominator**2 for j in k])
+    robust = float(T * np.sum(acf**2 / tau))
+    ljung_box = float(T * (T + 2) * np.sum(acf**2 / (T - k)))
+    return Portmanteau(int(lags), acf, robust, chi2_sf(robust, lags),
+                       ljung_box, chi2_sf(ljung_box, lags))
+
+
+def arch_lm(residuals, lags: int = ARCH_LAGS) -> ArchLM:
+    """Diagnostic 3: regress :math:`\\hat e_t^2` on a constant and its
+    ``lags`` lags; :math:`LM = (T - q)R^2` on :math:`\\chi^2_q`."""
+    u = np.asarray(residuals, dtype=float) ** 2
+    T = len(u)
+    if isinstance(lags, bool) or not isinstance(lags, (int, np.integer)) or lags < 1 \
+            or T - lags <= lags + 1:
+        raise ValueError(f"{T} residuals can't fit an ARCH-LM with {lags!r} lags")
+    target = u[lags:]
+    Z = np.column_stack([np.ones(T - lags), *(u[lags - j:T - j] for j in range(1, lags + 1))])
+    coef = np.linalg.lstsq(Z, target, rcond=None)[0]
+    rest = target - Z @ coef
+    centered = target - target.mean()
+    tss = float(centered @ centered)
+    r2 = 1.0 - float(rest @ rest) / tss if tss > 0 else 0.0
+    statistic = (T - lags) * r2
+    return ArchLM(int(lags), statistic, chi2_sf(statistic, lags))
+
+
+def _tails(residuals: np.ndarray, sd: float) -> Tails:
+    z = residuals / sd
+    a_star, p_ad, bound = anderson_darling(z)
+    jb, p_jb = jarque_bera(z)
+    return Tails(a_star, p_ad, bound, jb, p_jb, int(np.sum(np.abs(z) > 3.0)), len(z) * BEYOND_3)
+
+
+def dfbetas(X: pd.DataFrame, residuals) -> np.ndarray:
+    """:math:`\\hat b - \\hat b_{(i)}` for every row at once: row i is
+    :math:`R^{-1}q_i\\,\\hat e_i/(1 - \\|q_i\\|^2)` from X = QR, so nothing is
+    refitted. NaN where :math:`h_{ii} = 1`."""
+    values = X.to_numpy(dtype=float)
+    Q, R = np.linalg.qr(values)
+    leverage = np.sum(Q**2, axis=1)
+    effect = np.linalg.solve(R, Q.T).T        # row i: (X'X)^-1 x_i
+    e = np.asarray(residuals, dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = effect * (e / (1.0 - leverage))[:, None]
+    out[leverage >= _EXACT] = np.nan
+    return out
+
+
+def influence(result: AlignedFit) -> dict[str, tuple[Influential, ...]]:
+    """Diagnostic 5: for each regressor's sum, the ``INFLUENTIAL`` rows
+    that move it most when dropped."""
+    names = list(result.X.columns)
+    every = dfbetas(result.X, result.fit.residuals)
+    out = {}
+    for regressor, group in result.blocks.items():
+        moves = every[:, [names.index(c) for c in group]].sum(axis=1)
+        total = result.fit.total(group)[0]
+        size = np.abs(moves)
+        size[~np.isfinite(size)] = -np.inf
+        order = np.argsort(-size, kind="stable")[:INFLUENTIAL]
+        out[regressor] = tuple(Influential(result.X.index[i], float(moves[i]),
+                                           total - float(moves[i]))
+                               for i in order if np.isfinite(moves[i]))
+    return out
+
+
+def halves(result: AlignedFit) -> tuple[Halves, ...]:
+    """Diagnostic 6: each regressor's sum on the first and second halves,
+    Newey–West errors, :math:`z = (b_1 - b_2)/\\sqrt{se_1^2 + se_2^2}`."""
+    y, X = result.y.to_numpy(), result.X.to_numpy()
+    names = tuple(result.X.columns)
+    half = len(y) // 2
+    first, second = ols(y[:half], X[:half], names), ols(y[half:], X[half:], names)
+    out = []
+    for regressor, group in result.blocks.items():
+        a, b = first.total(group), second.total(group)
+        spread = math.sqrt(a[1] ** 2 + b[1] ** 2)
+        out.append(Halves(regressor, a, b, (a[0] - b[0]) / spread if spread > 0 else math.nan))
+    return tuple(out)
+
+
+def vif(X: pd.DataFrame) -> dict[str, float]:
+    """Diagnostic 7: each non-constant column's
+    :math:`\\mathrm{VIF}_j = 1/(1 - R_j^2)`, the diagonal of the inverse of
+    their correlation matrix."""
+    if X.columns[0] != ALPHA:
+        raise ValueError("X must carry its constant first, as design builds it")
+    rest = X.drop(columns=[ALPHA])
+    if rest.shape[1] == 1:
+        return {str(rest.columns[0]): 1.0}
+    inverse = np.linalg.inv(np.corrcoef(rest.to_numpy(dtype=float), rowvar=False))
+    return {str(name): float(inverse[j, j]) for j, name in enumerate(rest.columns)}
 
 
 def residual_correlation(residuals: pd.DataFrame

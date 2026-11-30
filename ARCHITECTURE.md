@@ -158,7 +158,8 @@ quant_hub/
 │   │                          bands; closed forms documented)
 │   └── stats.py               full analytics layer: returns/CAGR/rolling vol/
 │                              drawdown/moments, GBM estimation (μ̂, σ̂),
-│                              ReturnStats + SeriesAnalysis bundles
+│                              ReturnStats + SeriesAnalysis bundles; χ² tails
+│                              in closed form (R1, D120)
 ├── models/
 │   ├── backtest.py            daily self-financing portfolio accounting,
 │   │                          explicit decision/earning dates, drift-aware
@@ -207,7 +208,9 @@ quant_hub/
 │   ├── regression.py          OLS of daily excess returns: classical, White
 │   │                          and Newey–West errors, Dimson sum beta, causal
 │   │                          rolling fits, Fisher-z residual correlations
-│   │                          (W2, D44)
+│   │                          (W2, D44); any series on any others: leads and
+│   │                          lags from the closes, rolling R², robust
+│   │                          diagnostics, the Blume line (R1, D120)
 │   ├── strategies.py          six causal daily rules, rolling fits and
 │   │                          capped portfolio risk sizing (D42)
 │   ├── research_worlds.py     seeded null, trend and reversion controls
@@ -289,6 +292,7 @@ Layer by layer. Each module's docstring has the detail.
 - `data/series.py` — SeriesMeta/FetchedSeries/StoredSeries: outside series as fetched, with unit, citation and vintage; fractions for returns (D60)
 - `data/holdings.py` — Holding/FundHoldings: one N-PORT report as filed; weights as fractions of net assets (D62)
 - `data/trading_calendar.py` — NYSE holidays by rule from 1998 (Easter, observed days, special closures); trading_days (D63)
+- `data/aligned.py` — the regression's inputs: mixed series (prices, compounded returns, rates in points, monthly averages) as changes over common periods, never filled; the close-time table and δ between closes (R1, D120)
 - `data/return_distribution.py` — HRH's math: period returns and windows, tails, the latest move's rank, A-D and JB on a non-overlapping sample, FD bins, the Q-Q band with fitted parameters (H1, D84)
 - `models/implied_variance.py` — model-free implied variance: the fitted smile's K_var (quoted range + wings), the VIX-style quote sum and its bid/ask band, constant- maturity tenors, forward variances (D75)
 - `models/variance_premium.py` — realized variance over NYSE trading-day windows, GARCH's expected total, the three premiums, ex-post series + Newey–West mean (D76)

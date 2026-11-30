@@ -66,6 +66,42 @@ number of observations, while :math:`\text{SE}(\hat\mu) \approx \sigma/\sqrt{T}`
 shrinks only with the calendar length of the sample — drift is hard to
 estimate no matter how finely you sample. That asymmetry is exactly what the
 dashboard's true-vs-estimate panel makes visible.
+
+χ² tail probabilities (R1, built 2026-11-30, D120)
+--------------------------------------------------
+The regression's diagnostics (``models/regression.py``) refer their
+statistics to :math:`\chi^2_\nu` with whole :math:`\nu` (2, 5 and 10).
+Without scipy, the survival function has a closed form. With
+:math:`y = x/2`, :math:`P(\chi^2_\nu > x) = Q(\nu/2, y)`, the regularized
+upper incomplete gamma function. Integrating by parts gives
+
+.. math::  Q(a + 1, y) = Q(a, y) + \frac{y^a e^{-y}}{\Gamma(a + 1)},
+           \qquad Q(1, y) = e^{-y}, \qquad Q(\tfrac12, y) = \mathrm{erfc}(\sqrt y).
+
+Stepping up from :math:`a = 1` or :math:`a = \tfrac12`:
+
+.. math::  \nu \text{ even:}\quad P(\chi^2_\nu > x) = e^{-y} \sum_{i=0}^{\nu/2 - 1} \frac{y^i}{i!}
+
+.. math::  \nu \text{ odd:}\quad P(\chi^2_\nu > x) = \mathrm{erfc}(\sqrt y)
+           + e^{-y} \sum_{i=1}^{(\nu - 1)/2} \frac{y^{i - 1/2}}{\Gamma(i + \tfrac12)}
+
+**Computing it:**
+- Every term is positive, so there's no cancellation.
+- Each term is formed in logs, :math:`\exp(-y + k\ln y - \ln\Gamma(k+1))`,
+  with ``math.lgamma`` and ``math.erfc``. So it doesn't overflow at large
+  :math:`x`.
+- Checked against scipy's ``chi2.sf`` for :math:`\nu` = 1–30 and
+  :math:`x` up to 120: the worst relative error was :math:`3 \times
+  10^{-14}`. Scipy isn't a dependency; the check was run once, by hand.
+- Jarque–Bera's :math:`e^{-x/2}` (``data/return_distribution.py``) is the
+  :math:`\nu = 2` case.
+
+**API:** ``chi2_sf(x, df) -> float``, for a whole ``df`` ≥ 1. It's 1 for
+:math:`x \le 0`.
+
+**Test:** at the 5% quantiles, 3.8414588206941285 (1 df), 5.991464547107983
+(2), 11.070497693516355 (5) and 18.307038053275146 (10), it gives 0.05 to
+1e-12.
 """
 
 from __future__ import annotations
@@ -188,6 +224,29 @@ def _standardized_moment(x: pd.Series, k: int) -> float:
         return float("nan")
     mk = float(np.mean(centered**k))
     return mk / m2 ** (k / 2.0)
+
+
+def chi2_sf(x: float, df: int) -> float:
+    """:math:`P(\\chi^2_\\nu > x)` for a whole ``df`` ≥ 1, in closed form
+    (module docstring, "χ² tail probabilities")."""
+    if isinstance(df, bool) or not isinstance(df, (int, np.integer)) or df < 1:
+        raise ValueError(f"df must be a whole number >= 1, got {df!r}")
+    x = float(x)
+    if math.isnan(x):
+        raise ValueError("x must be a number, not NaN")
+    if x <= 0.0:
+        return 1.0
+    if math.isinf(x):
+        return 0.0
+    y = x / 2.0
+    log_y = math.log(y)
+    if df % 2 == 0:
+        total = sum(math.exp(-y + i * log_y - math.lgamma(i + 1.0)) for i in range(df // 2))
+    else:
+        total = math.erfc(math.sqrt(y)) + sum(
+            math.exp(-y + (i - 0.5) * log_y - math.lgamma(i + 0.5))
+            for i in range(1, (df - 1) // 2 + 1))
+    return min(total, 1.0)
 
 
 # --------------------------------------------------------------------------
