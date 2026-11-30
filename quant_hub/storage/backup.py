@@ -21,7 +21,7 @@ def copy_database(db_path: Path, target: Path) -> Path:
     """A consistent copy of the store at ``target``, through a read-only
     connection and SQLite's online backup, so it's safe while the app or
     the daily run has the file open. The export copies the store this way
-    too (D119)."""
+    too (D121)."""
     if not db_path.is_file():
         raise FileNotFoundError(f"no store at {db_path}")
     source = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)

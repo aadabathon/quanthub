@@ -23,7 +23,7 @@ file is easy to find and edit. What a user can set (D34):
   trading day, when TWS connects after the open (D63). Empty, nothing is
   collected.
 * ``[export] include``: folders an export takes along with the store and
-  this file's folder (D119), such as your broker downloads or an agent's
+  this file's folder (D121), such as your broker downloads or an agent's
   memory. Each must be under your home folder, so a restore on another
   machine can put it back.
 
@@ -97,7 +97,7 @@ class AppConfig:
     # Symbols whose chain is snapshotted once a trading day (D63).
     collect_chains: tuple[str, ...] = ()
 
-    # Folders an export takes too (D119).
+    # Folders an export takes too (D121).
     export_include: tuple[Path, ...] = ()
 
     default_symbol: str = "SPY"

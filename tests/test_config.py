@@ -122,7 +122,7 @@ def test_the_chain_watchlist_is_a_list_of_symbols(tmp_path):
 
 
 def test_the_export_takes_a_list_of_folders(tmp_path):
-    # D119: ~ is the home folder, a relative path is relative to the file.
+    # D121: ~ is the home folder, a relative path is relative to the file.
     config, problems = load_config(write(tmp_path, '[export]\ninclude = ["~/downloads", '
                                                    '"notes", "notes"]\n'))
     assert config.export_include == (Path.home() / "downloads", (tmp_path / "notes").resolve())
