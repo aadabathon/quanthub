@@ -12,6 +12,8 @@ holds, one card per kind:
 * **Option chains** (D63): the snapshots per symbol, and the watchlist that
   collects them daily.
 * **Price history:** the daily bars per symbol, source and basis.
+* **Everything** (D118): one archive of all of it, and of the state folder,
+  to keep somewhere else or to move to another machine.
 
 The page's buttons run the same Ctrl+K commands (``Shell.run``), so a
 button and the search always do the same thing. Reads are one TaskRunner
@@ -79,7 +81,8 @@ class DataPage(ScrollPage):
         grid.add_column([("series", self._build_series(), None),
                          ("holdings", self._build_holdings(), None),
                          ("chains", self._build_chains(), None),
-                         ("bars", self._build_bars(), None)], x=0, w=8)
+                         ("bars", self._build_bars(), None),
+                         ("export", self._build_export(), None)], x=0, w=8)
         # 8 + 4, as on Valuation: three columns are narrower than the
         # side panel's minimum at common window widths (D56).
         grid.add_column([("preview", self._build_preview(), None)], x=8, w=4,
@@ -161,6 +164,13 @@ class DataPage(ScrollPage):
              ("From", "left"), ("Through", "left")], 0,
             "No daily bars yet: sync a symbol on Markets, or import a CSV on the Dashboard.")
         card.add_action(button("Refresh", icon_name="ph.arrows-clockwise", on_click=self.refresh))
+        return card
+
+    def _build_export(self) -> Card:
+        card = Card("Everything", "The store, its tables as CSV, and your files, in one zip; "
+                                  "keys left out")
+        card.add_action(button("Export everything…", "primary", "ph.archive",
+                               on_click=lambda: self._act("Export everything…")))
         return card
 
     def _build_preview(self) -> Card:

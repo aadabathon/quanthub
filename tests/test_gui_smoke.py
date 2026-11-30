@@ -19,7 +19,8 @@ pytest.importorskip("pyqtgraph")
 pytest.importorskip("qtawesome")
 
 from quant_hub.app import create_app  # noqa: E402
-from quant_hub.config import AppConfig  # noqa: E402
+from quant_hub.config import SETTINGS_ENV, AppConfig  # noqa: E402
+from quant_hub.services.export import verify  # noqa: E402
 from quant_hub.storage.bar_store import BarStore, InstrumentKey  # noqa: E402
 
 
@@ -798,6 +799,26 @@ def test_ctrl_k_imports_a_shiller_csv_on_the_worker(qt_app, monkeypatch):
     assert "Import Shiller CSV…" in window._top.search._commands
     window.import_shiller("C:/somewhere/ie_data.csv")       # the dialog's answer, given
     wait_for(app, lambda: paths == ["C:/somewhere/ie_data.csv"])
+
+
+def test_ctrl_k_exports_everything_on_the_worker(qt_app, tmp_path, monkeypatch):
+    # D118: a scratch settings file names the state folder; the store is the
+    # fixture's, which the app has open while it's copied.
+    app, window = qt_app
+    settings = tmp_path / "home" / "settings.toml"
+    settings.parent.mkdir()
+    settings.write_text("", encoding="utf-8")
+    monkeypatch.setenv(SETTINGS_ENV, str(settings))
+    assert "Export everything…" in window._top.search._commands
+    target = tmp_path / "everything.zip"
+    window.export_everything(str(target))                    # the dialog's answer, given
+    wait_for(app, target.is_file)
+    manifest, problems = verify(target)
+    assert problems == [] and manifest.store_file == "store/market_data.db"
+    assert {t.name for t in manifest.tables} >= {"bars", "instruments"}
+    from PySide6.QtWidgets import QPushButton
+    page = window.show_page("Data")
+    assert "Export everything…" in [b.text() for b in page.findChildren(QPushButton)]
 
 
 def test_ctrl_k_fetches_fund_holdings_on_the_worker(qt_app, monkeypatch):

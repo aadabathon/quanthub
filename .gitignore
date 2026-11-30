@@ -19,3 +19,6 @@ venv/
 
 # Throwaway prototypes (e.g. spikes/spike_3d.py): kept locally, never committed.
 spikes/
+
+# An export holds your data (D118): never commit one.
+quanthub-export-*
