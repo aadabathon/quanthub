@@ -1,4 +1,4 @@
-"""The export archive's manifest (D118): its JSON, and the checks that keep
+"""The export archive's manifest (D119): its JSON, and the checks that keep
 a restore inside its target."""
 
 from datetime import datetime

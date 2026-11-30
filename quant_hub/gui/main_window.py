@@ -233,7 +233,7 @@ class MainWindow(QMainWindow):
                 on_error=lambda exc: _logger.warning("fund holdings: %s", exc))
 
     def export_everything(self, path: str | None = None) -> None:
-        """Everything git doesn't hold, in one archive (D118), on the worker:
+        """Everything git doesn't hold, in one archive (D119), on the worker:
         the store through SQLite's online backup, so the app keeps running.
         Asks where unless ``path`` is given; the log says what was written."""
         if path is None:

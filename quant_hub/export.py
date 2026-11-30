@@ -1,4 +1,4 @@
-"""Export everything git doesn't hold into one archive, or check one (D118).
+"""Export everything git doesn't hold into one archive, or check one (D119).
 
     python -m quant_hub.export [--out PATH] [--with-keys] [--with-backups] [--json]
     python -m quant_hub.export --verify ARCHIVE [--json]

@@ -1,4 +1,4 @@
-"""The export archive's manifest: what an archive holds, checked (D118).
+"""The export archive's manifest: what an archive holds, checked (D119).
 
 An export (``services/export.py``) writes everything git doesn't hold into
 one zip: the store, every table as CSV, the state folder and any folders

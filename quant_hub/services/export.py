@@ -1,4 +1,4 @@
-"""Export everything git doesn't hold into one portable archive (D118).
+"""Export everything git doesn't hold into one portable archive (D119).
 
     export_everything(settings_path, config, out)   -> Exported
     verify(archive)                                  -> (manifest, problems)

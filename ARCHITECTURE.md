@@ -351,7 +351,7 @@ really had.
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
 - `gui/pages/trades.py` — the Trades page: imports, round trips and their pieces, the check against the exports, timing, and returns as held (D95, D100, D107)
 
-### Exporting everything (D118)
+### Exporting everything (D119)
 
 Everything git doesn't hold, in one zip you can read without Quant Hub:
 the store (by SQLite's online backup), every table as CSV from that same
