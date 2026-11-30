@@ -46,7 +46,7 @@ def test_a_manifest_reads_back_as_it_was_written():
 
 
 def test_where_the_settings_and_the_include_folders_went_reads_back_too():
-    # D120: Restore reads the store's place from the settings, and moves
+    # D122: Restore reads the store's place from the settings, and moves
     # each include folder aside as a whole.
     files = (*manifest().files, FileEntry("home/settings.toml", 9, SHA))
     m = manifest(files=files, settings="home/settings.toml",

@@ -295,7 +295,7 @@ def load_config(path: Path | None = None) -> tuple[AppConfig, list[str]]:
 def store_path(text: str, settings_path: Path) -> Path:
     """Where the settings ``text``, read from ``settings_path``, put the
     store: its ``[store] path`` as ``load_config`` reads it, else the
-    default. Restore uses it before the file exists (D120)."""
+    default. Restore uses it before the file exists (D122)."""
     try:
         store = tomllib.loads(text).get("store")
     except tomllib.TOMLDecodeError:

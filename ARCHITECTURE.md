@@ -366,7 +366,7 @@ store's older copies are left out unless asked for. It only reads.
 - `export.py` — `python -m quant_hub.export [--out] [--with-keys] [--with-backups] [--json]`, and `--verify ARCHIVE`
 - `gui/main_window.py`, `gui/pages/data.py` — Ctrl+K's "Export everything…" and the Data page's Everything card, on the worker
 
-Restore puts an archive back, with the app closed (D120). It never
+Restore puts an archive back, with the app closed (D122). It never
 deletes: whatever is in the way is renamed aside first, and if a rename
 fails (Windows refuses one while the app holds the store), every rename
 is undone and nothing has changed.

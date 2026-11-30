@@ -1,4 +1,4 @@
-"""Put an export back: verify it, move what's there aside, unpack (D120).
+"""Put an export back: verify it, move what's there aside, unpack (D122).
 
     plan_restore(archive, home=None, ...)   -> Plan   (only reads)
     restore(plan)                           -> Plan   (does it)

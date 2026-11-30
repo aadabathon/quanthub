@@ -140,7 +140,7 @@ def test_the_export_takes_a_list_of_folders(tmp_path):
 ])
 def test_where_a_settings_text_puts_the_store_is_where_load_config_reads_it(tmp_path, text,
                                                                            expected):
-    # D120: Restore asks before the file exists; the answer must be the app's.
+    # D122: Restore asks before the file exists; the answer must be the app's.
     settings = tmp_path / "settings.toml"
     assert store_path(text, settings) == expected(tmp_path)
     settings.write_text(text, encoding="utf-8")

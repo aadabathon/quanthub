@@ -1,4 +1,4 @@
-"""Put an export back, with Quant Hub closed (D120).
+"""Put an export back, with Quant Hub closed (D122).
 
     python -m quant_hub.restore ARCHIVE [--home DIR] [--include-to DIR] [--dry-run] [--json]
 

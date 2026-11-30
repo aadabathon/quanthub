@@ -17,7 +17,7 @@ trusts it.
   They're a record; Restore decides where things go.
 * ``store_file``: the store's copy inside the archive, or null.
 * ``settings``: the settings file inside the archive (``home/…``), or null;
-  Restore reads where the store goes from it (D120).
+  Restore reads where the store goes from it (D122).
 * ``includes``: each ``[export] include`` folder taken, as its place in the
   archive (``include/…``), so Restore knows what to move aside.
 * ``files``: every file in the archive except the manifest: its path, its
