@@ -22,6 +22,10 @@ file is easy to find and edit. What a user can set (D34):
 * ``[collect] chains``: symbols whose option chain is snapshotted once a
   trading day, when TWS connects after the open (D63). Empty, nothing is
   collected.
+* ``[export] include``: folders an export takes along with the store and
+  this file's folder (D121), such as your broker downloads or an agent's
+  memory. Each must be under your home folder, so a restore on another
+  machine can put it back.
 
 A bad file never stops the app. Each problem (a syntax error, an unknown
 section or key, a wrong type) is reported, and that setting keeps its
@@ -93,6 +97,9 @@ class AppConfig:
     # Symbols whose chain is snapshotted once a trading day (D63).
     collect_chains: tuple[str, ...] = ()
 
+    # Folders an export takes too (D121).
+    export_include: tuple[Path, ...] = ()
+
     default_symbol: str = "SPY"
 
     # Simulator defaults (annualized decimals; 252 steps = 1 year).
@@ -155,6 +162,12 @@ enabled = true
 # Option chains snapshotted once a trading day, the first time TWS connects
 # after the open, with a wide strike band. Each takes about a minute.
 # chains = ["SPX", "SPY"]
+
+[export]
+# "Export everything" (the Data page, or python -m quant_hub.export) writes
+# one archive of the store and this folder. Folders listed here go in too,
+# such as your broker downloads. Each must be under your home folder.
+# include = ["~/Documents/broker-downloads"]
 """
 
 
@@ -195,6 +208,12 @@ def _symbols(value: Any, _base: Path) -> tuple[str, ...]:
     return tuple(dict.fromkeys(v.strip().upper() for v in value))
 
 
+def _folders(value: Any, base: Path) -> tuple[Path, ...]:
+    if not isinstance(value, list):
+        raise ValueError('must be a list of folders in quotes, e.g. ["~/Documents/downloads"]')
+    return tuple(dict.fromkeys(_path(v, base) for v in value))
+
+
 def _identity(value: Any, _base: Path) -> str:
     if not isinstance(value, str) or "@" not in value or not value.strip():
         raise ValueError('must be your name and email in quotes, e.g. "Jane Doe jane@example.com"')
@@ -231,6 +250,7 @@ _SETTINGS = {
     "backup": {"folder": ("backup_folder", _path), "keep": ("backup_keep", _keep)},
     "extensions": {"enabled": ("extensions_enabled", _boolean)},
     "collect": {"chains": ("collect_chains", _symbols)},
+    "export": {"include": ("export_include", _folders)},
 }
 
 

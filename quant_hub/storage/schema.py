@@ -282,6 +282,16 @@ def prepare_store(db_path: str | Path,
         conn.close()
 
 
+def file_version(db_path: Path) -> int | None:
+    """The version of the file at ``db_path``, read without changing it
+    (None for an empty file): what an export records (D121)."""
+    conn = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        return _version(conn)
+    finally:
+        conn.close()
+
+
 def _version(conn: sqlite3.Connection) -> int | None:
     """The file's version; None for a new (empty) file."""
     tables = {row[0] for row in conn.execute(

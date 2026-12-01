@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QTimer
 from PySide6.QtGui import QKeySequence, QScreen, QShortcut
@@ -30,7 +31,9 @@ from PySide6.QtWidgets import (
 )
 
 from quant_hub.broker.base import ConnectionEvent, ConnectionState
+from quant_hub.config import default_settings_path
 from quant_hub.core import Core
+from quant_hub.data.archive import archive_name
 from quant_hub.data.types import PriceBasis
 from quant_hub.gui.components import CardGrid
 from quant_hub.gui.pages.base import Commands, Page, Shell
@@ -38,6 +41,8 @@ from quant_hub.gui.sidebar import Sidebar
 from quant_hub.gui.status_bar import LogDrawer, StatusBar
 from quant_hub.gui.top_bar import TopBar
 from quant_hub.gui.workspace import Workspace
+from quant_hub.services.export import Exported
+from quant_hub.services.export import export_everything as export_archive
 
 _logger = logging.getLogger(__name__)
 
@@ -118,6 +123,7 @@ class MainWindow(QMainWindow):
             "Import Shiller CSV…": self.import_shiller,
             "Fetch fund holdings…": self.fetch_fund_holdings,
             "Collect today's chains": self.collect_chains,
+            "Export everything…": self.export_everything,
             **({"Sync index history from IBKR": self.sync_indices}
                if core.config.ibkr_enabled else {}),
         })
@@ -225,6 +231,28 @@ class MainWindow(QMainWindow):
             self._core.tasks.submit(
                 lambda: self._core.fund_holdings.holdings(fund, refresh=True),
                 on_error=lambda exc: _logger.warning("fund holdings: %s", exc))
+
+    def export_everything(self, path: str | None = None) -> None:
+        """Everything git doesn't hold, in one archive (D121), on the worker:
+        the store through SQLite's online backup, so the app keeps running.
+        Asks where unless ``path`` is given; the log says what was written."""
+        if path is None:
+            suggested = Path.home() / f"{archive_name(datetime.now())}.zip"
+            path, _ = QFileDialog.getSaveFileName(self, "Export everything", str(suggested),
+                                                  "Zip archives (*.zip)")
+        if path:
+            config = self._core.config
+            self._core.tasks.submit(lambda: export_archive(default_settings_path(), config,
+                                                           Path(path)),
+                                    on_done=self._exported,
+                                    on_error=lambda exc: _logger.warning("export failed: %s", exc))
+
+    def _exported(self, done: Exported) -> None:
+        m = done.manifest
+        _logger.info("exported everything to %s: %d files, %d tables, %.1f MB; %d left out, "
+                     "%d keys left out. It holds your data: keep it private", done.path,
+                     len(m.files), len(m.tables), done.size / 1024 / 1024, len(m.left_out),
+                     len(m.blanked))
 
     def _on_connection(self, event: ConnectionEvent) -> None:
         if event.state is ConnectionState.CONNECTED and self._core.chain_collector.watchlist:

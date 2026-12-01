@@ -177,6 +177,7 @@ defaults. Edit it and restart. It sets:
 - where the daily run copies the store, and how many copies it keeps
 - which option chains to snapshot each trading day
 - whether installed extensions add their pages
+- which other folders an export takes along
 
 **Don't use IBKR?** Set `enabled = false` under `[ibkr]`, and its controls
 and sources disappear. The app is complete on synthetic data without it.
@@ -188,6 +189,37 @@ and that setting keeps its default.
 **The store is versioned.** Before an update changes its schema, the app
 copies the whole database into `~/.quant_hub/backups/`. It never deletes
 those copies itself.
+
+## Exporting everything
+
+Git holds the code. Everything else, including the desk's record, your
+decisions and your imports, lives in `~/.quant_hub`, and none of it can be
+rebuilt. **Export everything…** (on the Data page, or in Ctrl+K) writes it
+all into one zip:
+
+| in the zip | what |
+|---|---|
+| `store/` | the store, copied consistently while the app runs |
+| `tables/` | every table as CSV, with `schema.sql` to recreate them in any SQLite |
+| `home/` | the state folder as it is on disk |
+| `include/` | the folders in `[export] include`, such as your broker downloads |
+| `README.md` | what each part is, what was left out, and how to read it without Quant Hub |
+| `MANIFEST.json` | every file's size and SHA-256, and every table's rows |
+
+```bash
+py -3.12 -m quant_hub.export                       # into your home folder
+py -3.12 -m quant_hub.export --out D:/backups      # or a folder, or a .zip path
+py -3.12 -m quant_hub.export --verify quanthub-export-20261130-070512.zip
+```
+
+- **What's left out by default:** keys in TOML files (fetch them again
+  from their provider; `--with-keys` keeps them) and the store's older
+  copies (`--with-backups` takes them). The README lists everything that
+  was left out, and why.
+- **It only reads.** The store is copied through SQLite's online backup,
+  so the app and the daily run can keep it open.
+- **It holds your data.** Keep the archive as private as a bank
+  statement.
 
 ## Free data
 

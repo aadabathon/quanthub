@@ -357,6 +357,21 @@ really had.
 - `gui/pages/regression.py` — the Regression page (Ctrl+K: HRA, BETA): the fit, β by sampling, the added-variable scatter, rolling β and R², diagnostics, influence, Sync history, the data line (R2, D124)
 - `gui/pages/trades.py` — the Trades page: imports, round trips and their pieces, the check against the exports, timing, and returns as held (D95, D100, D107)
 
+### Exporting everything (D121)
+
+Everything git doesn't hold, in one zip you can read without Quant Hub:
+the store (by SQLite's online backup), every table as CSV from that same
+copy, the state folder, the folders in `[export] include`, a generated
+README and a manifest of every file's SHA-256. Keys in TOML files and the
+store's older copies are left out unless asked for. It only reads.
+
+- `data/archive.py` — the manifest: `FileEntry`, `TableEntry`, `LeftOut`, `Manifest`; its JSON, sorted so the same state writes the same text; every path checked so a restore can't leave its target; a newer format refused
+- `storage/export.py` — every table of a store's copy as CSV in key order, each value exact (integers in full, floats in their shortest round-trip form, RFC 4180 text; only NULL and empty text look alike), `schema.sql`, row counts, `integrity_check`; a table holding a BLOB is left to the store's copy
+- `storage/backup.py` — `copy_database`, the online backup both the daily copy and the export use
+- `services/export.py` — `export_everything`: what's collected and what's left out, secrets blanked line by line and the result parsed again (a file it can't prove clean is left out whole), written to `.partial` and renamed when complete, the README with a sentence per table; `verify`: every name, size, hash, header and row count, and the store's integrity
+- `export.py` — `python -m quant_hub.export [--out] [--with-keys] [--with-backups] [--json]`, and `--verify ARCHIVE`
+- `gui/main_window.py`, `gui/pages/data.py` — Ctrl+K's "Export everything…" and the Data page's Everything card, on the worker
+
 ## Concurrency model
 
 Threads that exist: **GUI/main** (the Qt event loop), **task-worker** (one,

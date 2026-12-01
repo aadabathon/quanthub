@@ -118,3 +118,13 @@ def test_the_chain_watchlist_is_a_list_of_symbols(tmp_path):
     assert config.collect_chains == ("SPX", "SPY") and problems == []
     config, problems = load_config(write(tmp_path, '[collect]\nchains = "SPX"\n'))
     assert config.collect_chains == () and "list of symbols" in problems[0]
+
+
+def test_the_export_takes_a_list_of_folders(tmp_path):
+    # D121: ~ is the home folder, a relative path is relative to the file.
+    config, problems = load_config(write(tmp_path, '[export]\ninclude = ["~/downloads", '
+                                                   '"notes", "notes"]\n'))
+    assert config.export_include == (Path.home() / "downloads", (tmp_path / "notes").resolve())
+    assert problems == []
+    config, problems = load_config(write(tmp_path, '[export]\ninclude = "~/downloads"\n'))
+    assert config.export_include == () and "list of folders" in problems[0]
