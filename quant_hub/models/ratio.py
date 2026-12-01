@@ -203,6 +203,241 @@ As built (2026-11-30)
     (1915) also lives in ``models/regression.py``, whose W2 residual
     correlations use the same band.
 - **Tests:** ``tests/test_ratio.py`` (9), following the plan above.
+
+GR2: the spread and cointegration
+---------------------------------
+**Status: approved 2026-12-01 and built (milestone GR2, D126).** The
+choice made in review is marked **Review:**, kept as proposed; what
+building added is in "GR2: as built", at the end.
+
+GR1's bands say how far the ratio is from its recent average, not whether
+it comes back. GR2 asks that question: is there a long-run relation that
+the pair returns to?
+
+GR2.1 The spread, and two betas
+-------------------------------
+.. math::  e_t = \ln A_t - \beta \ln B_t - \mu,
+
+with :math:`\mu` and :math:`\beta` from OLS of :math:`\ln A` on
+:math:`(1, \ln B)`. That :math:`\beta` is the *cointegrating* β, and the
+log ratio is the special case :math:`\beta = 1`. The card shows two betas
+side by side:
+- **the return β:** the regression card's, the one-period
+  minimum-variance hedge;
+- **the cointegrating β:** the long-run relation, if there is one.
+
+**Spurious regression.** Suppose both log prices are random walks and
+aren't cointegrated. Then the levels regression's :math:`R^2` and
+t-statistics mean nothing (Granger and Newbold 1974; Phillips 1986): the
+t-statistics diverge as T grows, and :math:`R^2` has a random limit, not
+zero. So the page never shows them. It shows Engle–Granger instead.
+
+GR2.2 Engle–Granger
+-------------------
+1. **Step 1:** OLS of :math:`\ln A` on :math:`(1, \ln B)` over
+   :math:`T + 1` periods gives :math:`\hat e_t`.
+2. **Step 2:** an augmented Dickey–Fuller regression on :math:`\hat e`,
+   with no constant, because step 1 already has one (MacKinnon 2010,
+   eq. 3):
+
+   .. math::  \Delta\hat e_t = \gamma\,\hat e_{t-1}
+              + \sum_{j=1}^{p} \phi_j\,\Delta\hat e_{t-j} + u_t
+
+   - **The lag p** is chosen by AIC from 0 to :math:`p_{max} =
+     \lfloor 12(T/100)^{1/4}\rfloor` (Schwert 1989). Every p is fitted on
+     the same rows, the ones where all :math:`p_{max}` lags exist, so
+     their AICs compare.
+   - **The statistic** is :math:`\hat\gamma`'s t. The T in the critical
+     value is the number of observations in this regression.
+3. **The critical values** are MacKinnon's (2010) response surfaces,
+   :math:`C(T) = \beta_\infty + \beta_1/T + \beta_2/T^2 + \beta_3/T^3`.
+   They're checked against the paper itself (Queen's working paper 1227,
+   read 2026-12-01):
+
+   ========  =====  ==========  =========  ========  =========  ==========
+   table     level  β∞          β1         β2        β3         C(500)
+   ========  =====  ==========  =========  ========  =========  ==========
+   2, N=2    1%     −3.89644    −10.9519   −22.527   —          −3.918
+   2, N=2    5%     −3.33613    −6.1101    −6.823    —          −3.348
+   2, N=2    10%    −3.04445    −4.2412    −2.720    —          −3.053
+   2, N=1    1%     −3.43035    −6.5393    −16.786   −79.433    −3.443
+   2, N=1    5%     −2.86154    −2.8903    −4.234    −40.040    −2.867
+   2, N=1    10%    −2.56677    −1.5384    −2.809    —          −2.570
+   ========  =====  ==========  =========  ========  =========  ==========
+
+   Table 2 is the constant-only case, :math:`\tau_c`. N = 2 is
+   Engle–Granger for two series, and N = 1 is each leg's own
+   Dickey–Fuller test. The plan's values were right, but it had left out
+   the cubic terms of the N = 1 rows; they're in.
+
+   **Found while checking:** statsmodels' transcription of this table
+   (``tau_c_2010`` in ``tsa/adfvalues.py``) has −33.527 for N = 2's β2 at
+   1%. The paper prints −22.527. At T = 500 the difference moves the
+   critical value by only :math:`4\times10^{-5}`, but this module uses the
+   paper's figure.
+4. **Each leg's own ADF** (N = 1, with a constant) goes beside it.
+   Cointegration presumes both legs have a unit root.
+5. **No p-value.** Three critical values are enough, and they spare us a
+   second table.
+6. **Both directions.** A on B and B on A give different statistics in
+   finite samples, though they have the same distribution (MacKinnon's
+   words). The card shows both.
+
+**Drift.** MacKinnon warns that the constant-only values assume the series
+have no drift, and log prices drift. Simulated: 1,000 pairs of
+independent random walks at 1% a day, with lags by AIC, rejecting at the
+5% critical value.
+
+=================  =========================  =====================
+drift a day        constant only (τ_c), T=500  with trend (τ_ct), T=500
+=================  =========================  =====================
+0                  4.5%                        4.8%
+0.05% (13% a yr)   4.5%                        5.0%
+0.1% (25% a yr)    5.9%                        3.4%
+0.2% (50% a yr)    5.1%                        4.2%
+=================  =========================  =====================
+
+At T = 250 the constant-only rates were 4.0% without drift and 4.7% at
+0.05%.
+
+The trend variant puts a trend in step 1. Table 3 of the paper gives its
+N = 2 constants: −4.32762, −15.4387, −35.679 at 1%; −3.78057, −9.5106,
+−12.074 at 5%; and −3.49631, −7.0815, −7.538, 21.892 at 10%. It costs
+power. For a truly cointegrated pair (T = 500, 500 runs) it rejects:
+
+==================  ============  ==========
+the spread's AR(1)  constant only  with trend
+==================  ============  ==========
+φ = 0.90            99.8%         98.8%
+φ = 0.95            79%           68%
+==================  ============  ==========
+
+**Review (A), approved:** the constant-only test, as planned. At any drift a stock
+plausibly has, its level holds, and the trend variant gives up 11 points
+of power at φ = 0.95. The alternative is the trend variant, which holds
+its level under any drift.
+
+**Power is about the span, not the count** (Shiller and Perron 1985).
+Sampling two years daily doesn't lengthen the span, so a "no" from two
+years is weak evidence, and the card says so. Crypto against stocks isn't
+expected to cointegrate, so the usual answer there will be "no". That's an
+answer too: the ratio drifts, and GR1's bands describe it.
+
+GR2.3 The half-life
+-------------------
+- **Fit** :math:`\hat e_t = \phi\,\hat e_{t-1} + u_t`, with no constant.
+  For :math:`0 < \hat\phi < 1`, :math:`HL = -\ln 2/\ln\hat\phi` periods.
+  For :math:`\hat\phi \ge 1` there's no half-life: the sample shows no
+  reversion.
+- **Its error,** by the delta method:
+  :math:`\mathrm{se}(HL) = \ln 2\cdot\mathrm{se}(\hat\phi) /
+  \bigl(\hat\phi\,(\ln\hat\phi)^2\bigr)`.
+- **Its bias.** In short samples :math:`\hat\phi` is biased down, by
+  about :math:`(1+3\phi)/T` when the mean is estimated (Kendall 1954), and
+  by more on Engle–Granger's residuals, which are themselves estimated.
+- **Simulated:** true φ = 0.95, a half-life of 13.5 days, 1,000 runs.
+
+  =====  ===========  ============  =========  ==============  ===========
+  T      mean φ̂       Kendall says  median HL  delta-method se  actual sd
+  =====  ===========  ============  =========  ==============  ===========
+  250    0.921        0.935         8.9        3.0              3.9
+  500    0.938        0.942         11.2       2.9              3.2
+  =====  ===========  ============  =========  ==============  ===========
+
+  So half-lives come out short, which is optimistic about reversion, and
+  the card says so. The delta-method error is fair at T = 500 and too
+  small at 250.
+
+GR2.4 The spread's z, in hindsight and causally
+-----------------------------------------------
+- **In hindsight:** μ and β from the whole window, labelled as hindsight.
+  The chart draws this spread with its ±1σ and ±2σ.
+- **Causally:** at each t, :math:`\mu_t`, :math:`\beta_t` and the residual
+  sd :math:`s_t` come from OLS over the W periods before t. Then
+  :math:`z_t = (\ln A_t - \mu_t - \beta_t \ln B_t)/s_t`.
+  - Today's causal z is the card's figure.
+  - With β forced to 1, it's GR1's z.
+- **It's descriptive too.** Simulated, with W = 60 and 120:
+  - for two independent random walks, it's beyond ±2σ on 17% of days;
+  - for a truly cointegrated pair with φ = 0.9, it's still 8%, not 4.6%.
+
+  The bands describe. Engle–Granger is the test.
+
+**Context, not a rule (D93).** Pairs trading trades these spreads (Gatev,
+Goetzmann and Rouwenhorst 2006). The page describes them and proposes
+nothing.
+
+GR2: API sketch
+---------------
+- **``mackinnon_critical(n, level, T)``:** the table above, n = 1 or 2.
+- **``adf(series, constant=True) -> ADF``:** t, the lag chosen by AIC, T,
+  and the three critical values.
+- **``engle_granger(log_a, log_b) -> EngleGranger``:** μ, β, the
+  residuals, the ADF on them, and the half-life with its error and φ̂.
+- **``causal_spread(log_a, log_b, window) -> pd.DataFrame``:** μ, β, s
+  and z, each from the W periods before each date.
+- **``cointegration(levels, window) -> Cointegration``:** both directions,
+  each leg's ADF, the in-hindsight spread and its bands, and the causal
+  z now. The Ratio service adds it to its result.
+
+GR2: validation plan (tests)
+----------------------------
+1. **The constants** equal the paper's table, digit for digit, and
+   ``mackinnon_critical`` gives −3.348 at T = 500 (5%, N = 2).
+2. **Level** (seeded, binomial bounds): on independent random walks at
+   T = 250 and 500, Engle–Granger rejects about 5% at its 5% value.
+3. **Power:** it rejects a cointegrated pair with φ = 0.9 at T = 500 in
+   more than 95% of runs.
+4. **Half-life:** a planted φ = 0.95 gives a half-life within the delta
+   method's error of 13.5, with the downward bias visible. φ̂ ≥ 1 gives
+   none.
+5. **The AIC lag:** every p is fitted on the same rows. A planted AR(2) in
+   Δê picks p ≥ 1 most of the time.
+6. **The causal spread** reads only the W periods before t: changing
+   today's prices leaves μ, β and s unchanged. With β fixed at 1 it equals
+   GR1's z.
+7. **Both directions** are computed, and they differ.
+8. **Rejections:** fewer than 60 periods, and non-positive prices.
+
+GR2: papers
+-----------
+All joined the canon, with their DOIs checked or a note (D58):
+- **In the canon already, gaining this module in ``lives_in``:** Engle
+  and Granger (1987); Dickey and Fuller (1979).
+- **New:**
+  - MacKinnon (2010), a working paper with no DOI, entered with a note;
+  - Schwert (1989);
+  - Granger and Newbold (1974), and Phillips (1986);
+  - Shiller and Perron (1985);
+  - Kendall (1954);
+  - Gatev, Goetzmann and Rouwenhorst (2006), as context.
+
+GR2: as built (2026-12-01)
+--------------------------
+- **Review (A), approved:** the constant-only test, as planned.
+- **The API is the sketch's:** ``mackinnon_critical``, ``adf``,
+  ``ar1_half_life``, ``engle_granger``, ``causal_spread`` and
+  ``cointegration``.
+  - The constants are ``MACKINNON_C``, and ``LEVELS`` holds the three test
+    levels.
+  - ``ADF.strongest`` is the smallest level at which a test rejects.
+- **The causal spread** uses rolling sums: β is cov/var and μ is the mean
+  of A less β times the mean of B, over the W periods before each date.
+  ``fixed_beta`` fits only μ, and β = 1 gives GR1's z exactly.
+- **Engle–Granger needs 60 periods** (``MIN_PERIODS``, the risk model's
+  ``MIN_DAYS``). A shorter window gives the page a reason, not a test.
+- **Papers** (D58, checked 2026-12-01):
+  - Granger and Newbold (1974), Phillips (1986), Schwert (1989), Kendall
+    (1954) and Shiller and Perron (1985), Crossref-checked;
+  - MacKinnon (2010), a working paper with no DOI, entered with a note
+    saying its tables were read from the PDF;
+  - Gatev, Goetzmann and Rouwenhorst (2006), as context, not living in
+    any module.
+  - Engle and Granger (1987) and Dickey and Fuller (1979) now live here
+    too.
+- **Tests:** eight more in ``tests/test_ratio.py``, following the plan
+  above. The level runs 600 pairs at each T, plus a drifting set; the
+  power runs 200 pairs.
 """
 
 from __future__ import annotations
@@ -384,3 +619,207 @@ def _validated_levels(levels: pd.DataFrame) -> pd.DataFrame:
     if not np.isfinite(values).all() or (values <= 0).any():
         raise ValueError("a ratio needs positive, finite prices on every date")
     return levels.astype(float)
+
+
+# --------------------------------------------------------------------------
+# GR2: the spread and cointegration
+# --------------------------------------------------------------------------
+
+LEVELS = (0.01, 0.05, 0.10)
+"""The test levels the card reports (GR2.2)."""
+MIN_PERIODS = 60
+"""Fewest levels Engle–Granger runs on: models.portfolio's MIN_DAYS, as everywhere."""
+MACKINNON_C = {
+    1: {0.01: (-3.43035, -6.5393, -16.786, -79.433),
+        0.05: (-2.86154, -2.8903, -4.234, -40.040),
+        0.10: (-2.56677, -1.5384, -2.809, 0.0)},
+    2: {0.01: (-3.89644, -10.9519, -22.527, 0.0),
+        0.05: (-3.33613, -6.1101, -6.823, 0.0),
+        0.10: (-3.04445, -4.2412, -2.720, 0.0)},
+}
+"""MacKinnon (2010), Table 2, the constant-only case τ_c, as printed:
+β∞, β1, β2, β3 for N = 1 (Dickey–Fuller) and N = 2 (Engle–Granger), a
+blank β3 as 0. Read from the paper on 2026-12-01 (GR2.2)."""
+
+
+def mackinnon_critical(n: int, level: float, observations: int) -> float:
+    """:math:`C(T) = \\beta_\\infty + \\beta_1/T + \\beta_2/T^2 + \\beta_3/T^3`
+    for ``n`` series at ``level``, T the test regression's observations."""
+    if n not in MACKINNON_C or level not in LEVELS:
+        raise ValueError(f"critical values exist for n in {tuple(MACKINNON_C)} and levels "
+                         f"{LEVELS}, not n={n!r}, level={level!r}")
+    if observations < 1:
+        raise ValueError("the test regression needs observations")
+    b, T = MACKINNON_C[n][level], float(observations)
+    return b[0] + b[1] / T + b[2] / T**2 + b[3] / T**3
+
+
+@dataclass(frozen=True)
+class ADF:
+    """An augmented Dickey–Fuller t and what it's measured against (GR2.2)."""
+
+    statistic: float
+    lags: int                       # p, chosen by AIC
+    observations: int               # T of the test regression
+    critical: dict[float, float]    # by level
+
+    def rejects(self, level: float = 0.05) -> bool:
+        return self.statistic < self.critical[level]
+
+    @property
+    def strongest(self) -> float | None:
+        """The smallest level at which the unit root is rejected, or None."""
+        return next((level for level in LEVELS if self.rejects(level)), None)
+
+
+def adf(series, *, constant: bool = True, n: int = 1) -> ADF:
+    """ADF t for :math:`\\gamma` in :math:`\\Delta y_t = [a +] \\gamma y_{t-1}
+    + \\sum_{j\\le p} \\phi_j \\Delta y_{t-j} + u_t`. p is chosen by AIC from
+    0 to :math:`\\lfloor 12(T/100)^{1/4}\\rfloor` (Schwert), every p on the
+    same rows. ``n`` picks MacKinnon's table: 1 for a series' own test
+    (with a constant), 2 for Engle–Granger's residuals (without one)."""
+    y = np.asarray(series, dtype=float)
+    if y.ndim != 1 or len(y) < MIN_PERIODS:
+        raise ValueError(f"{len(y)} periods; a unit-root test needs {MIN_PERIODS}")
+    if not np.isfinite(y).all():
+        raise ValueError("the series must be finite")
+    pmax = int(math.floor(12.0 * (len(y) / 100.0) ** 0.25))
+    d = np.diff(y)
+    target = d[pmax:]
+    T = len(target)
+    lagged = y[pmax:-1]
+    best = None
+    for p in range(pmax + 1):
+        columns = ([np.ones(T)] if constant else []) + [lagged] + \
+                  [d[pmax - j:len(d) - j] for j in range(1, p + 1)]
+        X = np.column_stack(columns)
+        coef, _ssr, rank, _sv = np.linalg.lstsq(X, target, rcond=None)
+        if rank < X.shape[1]:
+            continue
+        residuals = target - X @ coef
+        ssr = float(residuals @ residuals)
+        if ssr <= 0:
+            raise ValueError("the series is a perfect fit of its own lags")
+        aic = T * math.log(ssr / T) + 2 * X.shape[1]
+        if best is None or aic < best[0]:
+            s2 = ssr / (T - X.shape[1])
+            g = 1 if constant else 0
+            se = math.sqrt(s2 * np.linalg.inv(X.T @ X)[g, g])
+            best = (aic, coef[g] / se, p)
+    if best is None:
+        raise ValueError("the series has no variation to test")
+    return ADF(float(best[1]), best[2], T,
+               {level: mackinnon_critical(n, level, T) for level in LEVELS})
+
+
+def ar1_half_life(residuals) -> tuple[float, float, float | None, float | None]:
+    """GR2.3: :math:`\\hat e_t = \\phi\\,\\hat e_{t-1} + u_t` (no constant),
+    and :math:`HL = -\\ln 2/\\ln\\hat\\phi` with its delta-method error, or
+    None when :math:`\\hat\\phi \\notin (0, 1)`: no reversion in the sample.
+    Returns (φ̂, se(φ̂), HL, se(HL))."""
+    e = np.asarray(residuals, dtype=float)
+    x, y = e[:-1], e[1:]
+    xx = float(x @ x)
+    if len(e) < 3 or xx <= 0:
+        raise ValueError("the half-life needs a varying series of three or more")
+    phi = float(x @ y) / xx
+    rest = y - phi * x
+    se = math.sqrt(float(rest @ rest) / (len(y) - 1) / xx)
+    if not 0.0 < phi < 1.0:
+        return phi, se, None, None
+    log_phi = math.log(phi)
+    return phi, se, -math.log(2.0) / log_phi, math.log(2.0) * se / (phi * log_phi**2)
+
+
+@dataclass(frozen=True)
+class EngleGranger:
+    """Engle–Granger for one direction: ``dependent`` on ``regressor``."""
+
+    dependent: str
+    regressor: str
+    mu: float
+    beta: float                     # the cointegrating β
+    residuals: pd.Series            # the spread in hindsight
+    test: ADF
+    phi: float
+    phi_se: float
+    half_life: float | None
+    half_life_se: float | None
+
+
+def engle_granger(log_y: pd.Series, log_x: pd.Series) -> EngleGranger:
+    """GR2.2: OLS of ``log_y`` on (1, ``log_x``), then the ADF on the
+    residuals without a constant, against MacKinnon's N = 2 values; and the
+    residuals' AR(1) half-life (GR2.3)."""
+    if not log_y.index.equals(log_x.index):
+        raise ValueError("the two series must share their dates")
+    if len(log_y) < MIN_PERIODS:
+        raise ValueError(f"{len(log_y)} periods; Engle–Granger needs {MIN_PERIODS}")
+    X = np.column_stack([np.ones(len(log_x)), log_x.to_numpy(dtype=float)])
+    coef = np.linalg.lstsq(X, log_y.to_numpy(dtype=float), rcond=None)[0]
+    residuals = log_y - (coef[0] + coef[1] * log_x)
+    phi, phi_se, hl, hl_se = ar1_half_life(residuals.to_numpy())
+    return EngleGranger(str(log_y.name), str(log_x.name), float(coef[0]), float(coef[1]),
+                        residuals.rename("spread"), adf(residuals.to_numpy(), constant=False, n=2),
+                        phi, phi_se, hl, hl_se)
+
+
+def causal_spread(log_a: pd.Series, log_b: pd.Series, window: int,
+                  fixed_beta: float | None = None) -> pd.DataFrame:
+    """GR2.4: each date's μ, β and residual sd from OLS of ``log_a`` on
+    (1, ``log_b``) over the ``window`` periods before it, and its spread and
+    z. With ``fixed_beta`` only μ is fitted, and β = 1 gives GR1's z."""
+    _validated_window(window)
+    if len(log_a) < window + 1:
+        raise ValueError(f"{len(log_a)} levels are too few for a {window}-period window")
+    a, b = log_a.astype(float), log_b.astype(float)
+    if fixed_beta is None:
+        mean_a = a.rolling(window).mean().shift(1)
+        mean_b = b.rolling(window).mean().shift(1)
+        cov = a.rolling(window).cov(b).shift(1)
+        var_a = a.rolling(window).var().shift(1)
+        var_b = b.rolling(window).var().shift(1)
+        beta = cov / var_b
+        mu = mean_a - beta * mean_b
+        sd = np.sqrt((window - 1) * (var_a - beta * cov) / (window - 2))
+    else:
+        level = a - fixed_beta * b
+        beta = pd.Series(float(fixed_beta), index=a.index)
+        mu = level.rolling(window).mean().shift(1)
+        sd = level.rolling(window).std(ddof=1).shift(1)
+    spread = a - mu - beta * b
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z = spread / sd
+    frame = pd.DataFrame({"mu": mu, "beta": beta, "sd": sd, "spread": spread, "z": z})
+    return frame.iloc[window:]
+
+
+@dataclass(frozen=True)
+class Cointegration:
+    """GR2 for one pair: both Engle–Granger directions, each leg's own ADF,
+    the spread in hindsight with its sd, and the causal spread."""
+
+    a_on_b: EngleGranger
+    b_on_a: EngleGranger
+    leg_a: ADF
+    leg_b: ADF
+    spread_sd: float                # the hindsight spread's sd (two fitted parameters)
+    causal: pd.DataFrame
+    window: int
+
+    @property
+    def causal_z_now(self) -> float:
+        return float(self.causal["z"].iloc[-1])
+
+
+def cointegration(levels: pd.DataFrame, window: int = BAND_WINDOW) -> Cointegration:
+    """GR2 on two price columns on a common calendar, the numerator first."""
+    levels = _validated_levels(levels)
+    if len(levels) < MIN_PERIODS:
+        raise ValueError(f"{len(levels)} periods; Engle–Granger needs {MIN_PERIODS}")
+    log_a = np.log(levels.iloc[:, 0]).rename(str(levels.columns[0]))
+    log_b = np.log(levels.iloc[:, 1]).rename(str(levels.columns[1]))
+    a_on_b = engle_granger(log_a, log_b)
+    return Cointegration(
+        a_on_b, engle_granger(log_b, log_a), adf(log_a.to_numpy()), adf(log_b.to_numpy()),
+        float(a_on_b.residuals.std(ddof=2)), causal_spread(log_a, log_b, window), window)

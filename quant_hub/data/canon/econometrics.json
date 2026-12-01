@@ -100,7 +100,7 @@
     "doi": "10.1080/01621459.1979.10482531",
     "question": "How do you test whether a series is a random walk?",
     "changed": "Under a unit root the usual t-statistic has a non-standard distribution; tabulated its critical values.",
-    "lives_in": [],
+    "lives_in": ["quant_hub/models/ratio.py"],
     "links": [{"to": "yule1927", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },
@@ -179,7 +179,7 @@
     "doi": "10.2307/1913236",
     "question": "What if two random walks share a long-run relation?",
     "changed": "Cointegration: a stationary combination of nonstationary series, with error-correction dynamics. The statistics of pairs trading.",
-    "lives_in": [],
+    "lives_in": ["quant_hub/models/ratio.py"],
     "links": [{"to": "dickeyfuller1979", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },
@@ -391,5 +391,70 @@
     "lives_in": ["quant_hub/models/regression.py"],
     "links": [{"to": "ljungbox1978", "kind": "generalizes"}],
     "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "grangernewbold1974",
+    "title": "Spurious regressions in econometrics",
+    "authors": ["C. W. J. Granger", "P. Newbold"],
+    "year": 1974,
+    "venue": "Journal of Econometrics",
+    "doi": "10.1016/0304-4076(74)90034-7",
+    "question": "What does a regression of one random walk on another, unrelated one look like?",
+    "changed": "High R² and 'significant' t-statistics with residuals that are themselves a random walk: levels regressions of trending series can be pure artefact.",
+    "lives_in": ["quant_hub/models/ratio.py"],
+    "links": [],
+    "verified": {"via": "crossref", "checked": "2026-12-01", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "phillips1986",
+    "title": "Understanding spurious regressions in econometrics",
+    "authors": ["P. C. B. Phillips"],
+    "year": 1986,
+    "venue": "Journal of Econometrics",
+    "doi": "10.1016/0304-4076(86)90001-1",
+    "question": "Why do spurious regressions look significant?",
+    "changed": "The asymptotics: between independent random walks the t-statistics diverge with the sample and R² has a random, nonzero limit, so no sample is large enough to make them meaningful.",
+    "lives_in": ["quant_hub/models/ratio.py"],
+    "links": [{"to": "grangernewbold1974", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-12-01", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "schwert1989",
+    "title": "Tests for Unit Roots: A Monte Carlo Investigation",
+    "authors": ["G. William Schwert"],
+    "year": 1989,
+    "venue": "Journal of Business & Economic Statistics",
+    "doi": "10.1080/07350015.1989.10509723",
+    "question": "How do unit-root tests behave in samples the size economists have?",
+    "changed": "Their size depends heavily on the lag length; the rule p_max = 12(T/100)^(1/4) became the standard upper bound for the augmented test's lags.",
+    "lives_in": ["quant_hub/models/ratio.py"],
+    "links": [{"to": "dickeyfuller1979", "kind": "tests"}],
+    "verified": {"via": "crossref", "checked": "2026-12-01", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "kendall1954",
+    "title": "Note on Bias in the Estimation of Autocorrelation",
+    "authors": ["M. G. Kendall"],
+    "year": 1954,
+    "venue": "Biometrika",
+    "doi": "10.1093/biomet/41.3-4.403",
+    "question": "How far off is a sample's first-order autocorrelation in short series?",
+    "changed": "With the mean estimated, the AR(1) coefficient is biased down by about (1 + 3φ)/T, so short samples make persistence look weaker and half-lives shorter.",
+    "lives_in": ["quant_hub/models/ratio.py"],
+    "links": [],
+    "verified": {"via": "crossref", "checked": "2026-12-01", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "mackinnon2010",
+    "title": "Critical Values for Cointegration Tests",
+    "authors": ["James G. MacKinnon"],
+    "year": 2010,
+    "venue": "Queen's Economics Department Working Paper No. 1227",
+    "url": "https://ideas.repec.org/p/qed/wpaper/1227.html",
+    "question": "What are accurate critical values for Engle–Granger and Dickey–Fuller tests at any sample size?",
+    "changed": "Response surfaces C(T) = β∞ + β1/T + β2/T² + β3/T³ fitted to large simulations, so finite-sample critical values come from a hand calculation; the 2010 version updates the 1990 and 1996 tables.",
+    "lives_in": ["quant_hub/models/ratio.py"],
+    "links": [{"to": "englegranger1987", "kind": "builds_on"}],
+    "verified": {"via": "none", "checked": "2026-12-01", "note": "A working paper with no DOI (RePEc qed/wpaper/1227). Tables 2 and 3 were read from the PDF itself on 2026-12-01, and models/ratio.py's constants match them digit for digit."}
   }
 ]

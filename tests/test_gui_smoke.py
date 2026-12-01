@@ -1695,6 +1695,20 @@ def test_ratio_opens_the_pair_in_regression(regression_app):
     assert regression._regressors[1].current() == "—"
 
 
+def test_ratio_tests_the_pair_for_cointegration(regression_app):
+    app, window = regression_app
+    page = _ratio(app, window)
+    c = page._result.cointegration
+    assert c is not None
+    assert page._coint_stats.value_text("ab").startswith(f"{c.a_on_b.test.statistic:+.2f}")
+    assert page._coint_stats.value_text("beta") == f"{c.a_on_b.beta:.3f}"
+    assert page._coint_stats.value_text("z") == f"{c.causal_z_now:+.2f}σ"
+    assert "in hindsight" in page._spread._plots[0].titleLabel.text
+    assert not page._spread_reason.isVisibleTo(page)
+    if c.a_on_b.half_life is not None and not c.a_on_b.test.rejects():
+        assert "not a reversion speed" in page._coint_stats._truths["half"].text()
+
+
 def test_ratio_is_in_the_command_search_as_gr(regression_app):
     app, window = regression_app
     window._top.search._commands["GR: go to Ratio"]()

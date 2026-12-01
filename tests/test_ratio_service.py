@@ -12,7 +12,7 @@ from quant_hub.data.aligned import Input, Kind, align, close_for
 from quant_hub.data.return_distribution import Frequency, ReturnKind
 from quant_hub.data.series import FetchedSeries, SeriesMeta
 from quant_hub.data.types import PriceBasis
-from quant_hub.models.ratio import analyze_pair
+from quant_hub.models.ratio import analyze_pair, cointegration
 from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.ratio import RatioRequest, RatioService
 from quant_hub.services.regression import RegressionService
@@ -116,3 +116,15 @@ def test_aligned_levels_are_the_inputs_on_the_calendar(stores):
     assert aligned.levels.at[friday, "QQQ"] == pytest.approx(qqq[friday])
     assert np.allclose(aligned.levels["SPY"].pct_change().iloc[1:], aligned.changes["SPY"])
 
+
+def test_the_result_carries_the_cointegration_tests(stores):
+    _, _, service = stores
+    result = service.run(RatioRequest("QQQ", "SPY", window="All"))
+    reference = cointegration(result.aligned.levels, 120)
+    assert result.cointegration.a_on_b.test.statistic == pytest.approx(
+        reference.a_on_b.test.statistic)
+    assert result.cointegration.causal_z_now == pytest.approx(reference.causal_z_now)
+    short = service.run(RatioRequest("QQQ", "SPY", window="6M", frequency=Frequency.WEEK,
+                                     band_window=20))
+    assert short.cointegration is None and "needs 60" in short.cointegration_note
+    assert short.analysis.window == 20                         # the rest still draws

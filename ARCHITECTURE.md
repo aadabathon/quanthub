@@ -207,7 +207,9 @@ quant_hub/
 │   │                          with errors, what-if, book greeks (W3, D45)
 │   ├── ratio.py               a pair's ratio: causal z-bands (descriptive: a random
 │   │                          walk crosses ±2σ ~16% of days), its volatility and
-│   │                          its exact decomposition, rolling correlation (GR1, D125)
+│   │                          its exact decomposition, rolling correlation (GR1, D125);
+│   │                          the spread, Engle–Granger on MacKinnon's 2010 values,
+│   │                          each leg's ADF, the half-life (GR2, D126)
 │   ├── regression.py          OLS of daily excess returns: classical, White
 │   │                          and Newey–West errors, Dimson sum beta, causal
 │   │                          rolling fits, Fisher-z residual correlations
@@ -359,7 +361,7 @@ really had.
 - `services/activity.py` — imports (every file read first, then all stored or none), `reconcile`, `round_trips`, `basis_checks`, `timing`, `held`, and `current_holdings` (the newest export rolled forward, its cash from the history when it reconciles) (D90–D107)
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
 - `gui/pages/regression.py` — the Regression page (Ctrl+K: HRA, BETA): the fit, β by sampling, the added-variable scatter, rolling β and R², diagnostics, influence, Sync history, the data line (R2, D124)
-- `gui/pages/ratio.py` — the Ratio page (Ctrl+K: GR): both legs rebased, the ratio on a log scale with causal ±1σ/±2σ bands, where it is now against a random walk's rate, its volatility and decomposition, rolling correlation, the regression card and "Open in Regression" (GR1, D125)
+- `gui/pages/ratio.py` — the Ratio page (Ctrl+K: GR): both legs rebased, the ratio on a log scale with causal ±1σ/±2σ bands, where it is now against a random walk's rate, its volatility and decomposition, rolling correlation, the spread and cointegration (GR2, D126), the regression card and "Open in Regression" (GR1, D125)
 - `gui/pages/trades.py` — the Trades page: imports, round trips and their pieces, the check against the exports, timing, and returns as held (D95, D100, D107)
 
 ### Exporting everything (D121)

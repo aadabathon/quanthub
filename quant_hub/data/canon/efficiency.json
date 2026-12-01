@@ -373,5 +373,31 @@
     "lives_in": ["quant_hub/data/aligned.py"],
     "links": [{"to": "working1934", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "shillerperron1985",
+    "title": "Testing the random walk hypothesis: Power versus frequency of observation",
+    "authors": ["Robert J. Shiller", "Pierre Perron"],
+    "year": 1985,
+    "venue": "Economics Letters",
+    "doi": "10.1016/0165-1765(85)90058-8",
+    "question": "Does sampling more often make a unit-root test more powerful?",
+    "changed": "Hardly: power depends on the span of the data in years, not the number of observations, so two years sampled daily is still a short test.",
+    "lives_in": ["quant_hub/models/ratio.py"],
+    "links": [{"to": "dickeyfuller1979", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-12-01", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "gatevgoetzmannrouwenhorst2006",
+    "title": "Pairs Trading: Performance of a Relative-Value Arbitrage Rule",
+    "authors": ["Evan Gatev", "William N. Goetzmann", "K. Geert Rouwenhorst"],
+    "year": 2006,
+    "venue": "The Review of Financial Studies",
+    "doi": "10.1093/rfs/hhj020",
+    "question": "Does trading the spread between historically paired stocks earn excess returns?",
+    "changed": "A simple distance rule earned excess returns for decades, shrinking over time: the empirical case behind spread trading, here only context (the page proposes nothing).",
+    "lives_in": [],
+    "links": [],
+    "verified": {"via": "crossref", "checked": "2026-12-01", "matched": ["title", "first_author", "year"]}
   }
 ]

@@ -10,8 +10,16 @@ import pytest
 
 from quant_hub.models.ratio import (
     BAND_WINDOW,
+    LEVELS,
+    MACKINNON_C,
+    adf,
     analyze_pair,
+    ar1_half_life,
     causal_bands,
+    causal_spread,
+    cointegration,
+    engle_granger,
+    mackinnon_critical,
     random_walk_rate,
     ratio_volatility,
     rebase,
@@ -150,3 +158,148 @@ def test_rejections():
         analyze_pair(levels.iloc[::-1], window=20)
     with pytest.raises(ValueError, match="no variance"):
         variance_decomposition(np.ones(10), np.ones(10))
+
+
+# ======================================================================
+# GR2: the spread and cointegration (its validation plan)
+# ======================================================================
+
+def _walks(rng, T, drift=0.0):
+    index = pd.bdate_range("2000-01-03", periods=T + 1)
+    a = pd.Series(np.cumsum(drift + rng.normal(0, 0.01, T + 1)), index, name="A")
+    b = pd.Series(np.cumsum(drift + rng.normal(0, 0.01, T + 1)), index, name="B")
+    return a, b
+
+
+def _planted(rng, T=500, phi=0.9, beta=1.2):
+    """A cointegrated pair: B a random walk, the spread an AR(1)."""
+    index = pd.bdate_range("2000-01-03", periods=T + 1)
+    b = np.cumsum(rng.normal(0, 0.01, T + 1))
+    u = rng.normal(0, 0.01, T + 1)
+    s = np.zeros(T + 1)
+    for t in range(1, T + 1):
+        s[t] = phi * s[t - 1] + u[t]
+    return (pd.Series(0.5 + beta * b + s, index, name="A"), pd.Series(b, index, name="B"))
+
+
+def _bound(p, runs):
+    return 3 * math.sqrt(p * (1 - p) / runs)
+
+
+# 1. the constants
+def test_mackinnons_constants_are_the_papers():
+    assert MACKINNON_C[2][0.01] == (-3.89644, -10.9519, -22.527, 0.0)
+    assert MACKINNON_C[2][0.05] == (-3.33613, -6.1101, -6.823, 0.0)
+    assert MACKINNON_C[2][0.10] == (-3.04445, -4.2412, -2.720, 0.0)
+    assert MACKINNON_C[1][0.01] == (-3.43035, -6.5393, -16.786, -79.433)
+    assert MACKINNON_C[1][0.05] == (-2.86154, -2.8903, -4.234, -40.040)
+    assert MACKINNON_C[1][0.10] == (-2.56677, -1.5384, -2.809, 0.0)
+    assert round(mackinnon_critical(2, 0.05, 500), 3) == -3.348
+    assert round(mackinnon_critical(2, 0.01, 500), 3) == -3.918
+    assert round(mackinnon_critical(1, 0.05, 500), 3) == -2.867
+    assert LEVELS == (0.01, 0.05, 0.10)
+
+
+# 2. level
+def test_engle_granger_holds_its_level_on_independent_random_walks():
+    rng = np.random.default_rng(10)
+    runs = 600
+    for T in (250, 500):
+        rejected = sum(engle_granger(*_walks(rng, T)).test.rejects(0.05) for _ in range(runs))
+        assert abs(rejected / runs - 0.05) < _bound(0.05, runs), T
+    drifting = sum(engle_granger(*_walks(rng, 500, 0.0005)).test.rejects(0.05)
+                   for _ in range(runs))                       # stock-like drift, 13% a year
+    assert abs(drifting / runs - 0.05) < _bound(0.05, runs)
+
+
+# 3. power
+def test_engle_granger_finds_a_cointegrated_pair():
+    rng = np.random.default_rng(11)
+    runs = 200
+    found = sum(engle_granger(*_planted(rng)).test.rejects(0.05) for _ in range(runs))
+    assert found / runs > 0.95
+    fit = engle_granger(*_planted(rng))
+    assert fit.beta == pytest.approx(1.2, abs=0.1)
+    assert fit.dependent == "A" and fit.regressor == "B"
+
+
+# 4. the half-life
+def test_the_half_life_of_a_planted_ar1_is_short_but_within_its_error():
+    rng = np.random.default_rng(12)
+    lives, errors = [], []
+    for _ in range(200):
+        fit = engle_granger(*_planted(rng, phi=0.95))
+        if fit.half_life is not None:
+            lives.append(fit.half_life)
+            errors.append(fit.half_life_se)
+    true = -math.log(2.0) / math.log(0.95)                     # 13.5
+    assert len(lives) >= 195
+    assert abs(np.median(lives) - true) < 2 * np.median(errors)
+    assert np.mean(lives) < true                               # Kendall's bias, and more
+    phi, se, life, life_se = ar1_half_life(1.01 ** np.arange(100))
+    assert phi >= 1 and life is None and life_se is None
+
+
+# 5. the AIC lag
+def test_adf_fits_every_lag_on_the_same_rows_and_finds_a_planted_ar2():
+    rng = np.random.default_rng(13)
+    n, picked = 501, 0
+    pmax = int(12 * (n / 100) ** 0.25)
+    for _ in range(100):
+        u = rng.standard_normal(n)
+        e = np.zeros(n)
+        for t in range(2, n):
+            e[t] = e[t - 1] - 0.05 * e[t - 1] + 0.5 * (e[t - 1] - e[t - 2]) + u[t]
+        test = adf(e, constant=False, n=2)
+        assert test.observations == n - 1 - pmax
+        picked += test.lags >= 1
+    assert picked >= 90
+
+
+# 6. the causal spread
+def test_the_causal_spread_reads_only_the_window_before_today():
+    rng = np.random.default_rng(14)
+    a, b = _planted(rng, T=300)
+    spread = causal_spread(a, b, 60)
+    t = 200
+    X = np.column_stack([np.ones(60), b.iloc[t - 60:t]])
+    coef = np.linalg.lstsq(X, a.iloc[t - 60:t].to_numpy(), rcond=None)[0]
+    rest = a.iloc[t - 60:t].to_numpy() - X @ coef
+    row = spread.loc[a.index[t]]
+    assert row["beta"] == pytest.approx(coef[1], rel=1e-8)
+    assert row["mu"] == pytest.approx(coef[0], rel=1e-8)
+    assert row["sd"] == pytest.approx(math.sqrt(rest @ rest / 58), rel=1e-8)
+    moved = a.copy()
+    moved.iloc[t] += 1.0                                       # a wild day today
+    again = causal_spread(moved, b, 60).loc[a.index[t]]
+    for key in ("beta", "mu", "sd"):
+        assert again[key] == pytest.approx(row[key], rel=1e-12)
+    assert again["z"] > row["z"] + 10
+    fixed = causal_spread(a, b, 60, fixed_beta=1.0)
+    assert np.allclose(fixed["z"].to_numpy(), causal_bands(a - b, 60)["z"].to_numpy(), atol=1e-9)
+
+
+# 7. both directions, each leg
+def test_both_directions_and_each_leg():
+    rng = np.random.default_rng(15)
+    a, b = _planted(rng)
+    result = cointegration(pd.DataFrame({"A": np.exp(a), "B": np.exp(b)}), window=60)
+    assert result.a_on_b.dependent == "A" and result.b_on_a.dependent == "B"
+    assert result.a_on_b.test.statistic != result.b_on_a.test.statistic
+    assert result.leg_a.observations == result.leg_b.observations
+    assert result.spread_sd == pytest.approx(result.a_on_b.residuals.std(ddof=2))
+    assert result.causal_z_now == pytest.approx(result.causal["z"].iloc[-1])
+    assert result.window == 60
+
+
+# 8. rejections
+def test_gr2_rejections():
+    levels = pair(n=40)
+    with pytest.raises(ValueError, match="needs 60"):
+        cointegration(levels, window=20)
+    with pytest.raises(ValueError, match="positive"):
+        cointegration(pair().assign(B=-pair()["B"]), window=20)
+    with pytest.raises(ValueError, match="critical values exist"):
+        mackinnon_critical(3, 0.05, 100)
+    with pytest.raises(ValueError, match="needs 60"):
+        adf(np.arange(30.0))

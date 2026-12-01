@@ -103,6 +103,33 @@ As built (2026-11-30)
   - a superseded result is dropped;
   - "Open in Regression";
   - Ctrl+K as GR, and the log axis's labels.
+
+GR2: the new card
+-----------------
+**Approved 2026-12-01 and built (milestone GR2, D126).** One card,
+"Spread and cointegration", in the main column after Rolling correlation:
+- **The chart:** the spread in hindsight, :math:`\ln A - \beta\ln B -
+  \mu`, with its ±1σ and ±2σ, titled "in hindsight: β and μ from the
+  whole window".
+- **A table:**
+  - **β:** the cointegrating β beside the regression card's return β;
+  - **the tests:** Engle–Granger's t for A on B and for B on A, each with
+    the lag AIC chose and the 1%, 5% and 10% critical values, and a
+    verdict ("cointegrated at 5%" or "no evidence of cointegration");
+  - **each leg's own ADF;**
+  - **the half-life** with its error, "short in small samples";
+  - **today's causal z.**
+- **Two lines under it:**
+  - two years is a short span, so a "no" is weak evidence;
+  - context, not a rule: the page proposes no trade.
+
+- **As built:** the card is the design's.
+  - **One addition:** when Engle–Granger finds no cointegration at 5%, the
+    half-life's reading says it isn't a reversion speed. The first render,
+    QQQ against SPY on a scratch store, showed a 24-day half-life beside
+    "no evidence of cointegration".
+  - **A test** in ``tests/test_gui_smoke.py`` checks the card's values
+    and that reading.
 """
 
 from __future__ import annotations
@@ -167,6 +194,14 @@ _VOLATILITY = (("Over the window", (("vol", "The ratio, annualized"), ("weekly",
 _REGRESSION = (("A on B, log returns", (("beta", "β, Newey–West"), ("classical", "Classical SE"),
                                          ("r2", "R²"), ("obs", "Observations T"),
                                          ("shifts", "Leads and lags"))),)
+_COINTEGRATION = (
+    ("Two betas", (("beta", "Cointegrating β, levels"),
+                   ("return_beta", "Return β, the regression card's"))),
+    ("Engle–Granger", (("ab", "A on B"), ("ba", "B on A"),
+                       ("crit", "Critical values, 1% · 5% · 10%"))),
+    ("Each leg alone", (("leg_a", "ADF, A"), ("leg_b", "ADF, B"))),
+    ("The spread", (("half", "Half-life"), ("z", "Causal z now"))),
+)
 
 
 class RatioPage(ScrollPage):
@@ -193,6 +228,7 @@ class RatioPage(ScrollPage):
                          ("now", self._build_now(), None),
                          ("volatility", self._build_volatility(), 9),
                          ("correlation", self._build_correlation(), 8),
+                         ("spread", self._build_spread(), 9),
                          ("regression", self._build_regression(), None)], x=0, w=9)
         grid.add_column([("inputs", self._build_inputs(saved), None),
                          ("data", self._build_data(), None)],
@@ -252,6 +288,24 @@ class RatioPage(ScrollPage):
         self._corr.setMinimumHeight(180)
         self._corr_card.body.addWidget(self._corr, 1)
         return self._corr_card
+
+    def _build_spread(self) -> Card:
+        self._spread_card = Card("Spread and cointegration", "")
+        self._spread = StackedTimeSeries()
+        self._spread.setMinimumHeight(180)
+        self._coint_stats = StatTable(_COINTEGRATION, value_header="RESULT",
+                                      truth_header="READING")
+        self._coint_stats.show_truth(True)
+        self._spread_reason = Note("ph.info", "info")
+        self._spread_reason.setVisible(False)
+        caveat = Note("ph.info", "info")
+        caveat.set_text("Two years is a short span, so a “no” is weak evidence. Context, not "
+                        "a rule: the page proposes no trade.")
+        self._spread_card.body.addWidget(self._spread, 1)
+        self._spread_card.body.addWidget(self._spread_reason)
+        self._spread_card.body.addWidget(self._coint_stats)
+        self._spread_card.body.addWidget(caveat)
+        return self._spread_card
 
     def _build_regression(self) -> Card:
         self._reg_card = Card("Regression", "A on B in log returns: R1's fit, as the Regression "
@@ -381,6 +435,7 @@ class RatioPage(ScrollPage):
         self._render_now(result)
         self._render_volatility(result)
         self._render_correlation(result)
+        self._render_spread(result)
         self._render_regression(result)
         self._render_data(result)
 
@@ -399,8 +454,9 @@ class RatioPage(ScrollPage):
         self._result = None
         self._ratio_empty.set_text(title, body)
         self._ratio_stack.setCurrentWidget(self._ratio_empty)
-        for chart in (self._prices, self._vol, self._corr):
+        for chart in (self._prices, self._vol, self._corr, self._spread):
             chart.clear()
+        self._coint_stats.clear()
         self._scatter.clear()
         self._vol_stats.clear()
         self._reg_stats.clear()
@@ -481,6 +537,58 @@ class RatioPage(ScrollPage):
             zero_line=True)])
         self._corr_card.set_subtitle("With Fisher's 95% band, approximate when volatility "
                                      "clusters · asynchronous closes pull r toward zero (Epps)")
+
+    def _render_spread(self, r: RatioResult) -> None:
+        c = r.cointegration
+        a, b = r.analysis.names
+        self._spread_card.set_subtitle(f"{a} against {b}: is there a long-run relation "
+                                       "the pair returns to?")
+        if c is None:
+            self._spread.clear()
+            self._coint_stats.clear()
+            self._spread_reason.set_text(r.cointegration_note)
+            self._spread_reason.setVisible(True)
+            return
+        self._spread_reason.setVisible(False)
+        e, sd, eg = c.a_on_b.residuals, c.spread_sd, c.a_on_b
+        flat = np.ones(len(e))
+        self._spread.set_panels(e.index, [Panel(
+            f"ln {a} − {eg.beta:.3f}·ln {b} − {eg.mu:.3f}, in hindsight: β and μ from the "
+            "whole window",
+            [Series("Spread", e.to_numpy(), PALETTE.series, 1.4, fmt="{:+.3f}")],
+            bands=[Band("±2σ", -2 * sd * flat, 2 * sd * flat, PALETTE.series_light,
+                        fmt="{:+.3f}"),
+                   Band("±1σ", -sd * flat, sd * flat, PALETTE.series_light, fmt="{:+.3f}")],
+            zero_line=True)])
+        s = self._coint_stats
+        s.set_value("beta", f"{eg.beta:.3f}", "the long-run relation, if there is one")
+        if r.regression is not None:
+            s.set_value("return_beta", f"{r.regression.fit.sum(r.request.denominator)[0]:.3f}",
+                        "the one-period hedge ratio, log returns")
+        else:
+            s.set_value("return_beta", "—", r.regression_note)
+        for key, test in (("ab", c.a_on_b.test), ("ba", c.b_on_a.test)):
+            level = test.strongest
+            s.set_value(key, f"{test.statistic:+.2f} · {test.lags} lags",
+                        f"cointegrated at {level:.0%}" if level is not None else
+                        "no evidence of cointegration")
+        crit = eg.test.critical
+        s.set_value("crit", f"{crit[0.01]:.2f} · {crit[0.05]:.2f} · {crit[0.10]:.2f}",
+                    f"MacKinnon (2010), T = {eg.test.observations:,}")
+        for key, test in (("leg_a", c.leg_a), ("leg_b", c.leg_b)):
+            s.set_value(key, f"{test.statistic:+.2f}",
+                        "unit root not rejected, as cointegration presumes"
+                        if not test.rejects() else
+                        "no unit root at 5%: cointegration presumes one")
+        period = _PERIOD[r.request.frequency]
+        if eg.half_life is None:
+            s.set_value("half", "—", "no reversion in the sample")
+        else:
+            s.set_value("half", f"{eg.half_life:.1f} ± {eg.half_life_se:.1f} {period}s",
+                        "short in small samples, so optimistic" if eg.test.rejects() else
+                        "no cointegration found, so not a reversion speed")
+        s.set_value("z", f"{c.causal_z_now:+.2f}σ",
+                    f"β and μ from the {c.window} {period}s before today")
 
     def _render_regression(self, r: RatioResult) -> None:
         s = self._reg_stats
