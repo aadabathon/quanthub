@@ -2,7 +2,10 @@
 
 Read this first. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the system
 works. Design decisions are cited by number (D17, D31, …) in the code: do
-not relitigate them silently.
+not relitigate them silently. [DECISIONS.md](DECISIONS.md) records each one
+from D127 on (D127): a change and its decision go in one pull request
+here. Check the newest number on `main` and in open pull requests before
+you number one.
 
 ## The maintainer and how to work with them
 

@@ -1,7 +1,9 @@
 # CLAUDE.md — Quant Hub
 
 **Read [AGENTS.md](AGENTS.md) before making changes.** How it works →
-[ARCHITECTURE.md](ARCHITECTURE.md).
+[ARCHITECTURE.md](ARCHITECTURE.md) · why → [DECISIONS.md](DECISIONS.md),
+from D127 on. A change and its decision go in one pull request here; check
+the newest number on `main` and in open PRs before numbering one.
 
 Non-negotiables, in brief:
 
