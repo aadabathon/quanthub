@@ -1047,6 +1047,12 @@ class AlignedFit:
     blocks: dict[str, tuple[str, ...]]     # each regressor's columns
     asof: pd.DatetimeIndex                 # the latest date each row reads
     shifts: dict[str, tuple[int, ...]]     # each regressor's offsets
+    factors: pd.DataFrame                  # each regressor's changes, unshifted (R2: spreads)
+
+    @property
+    def regressors(self) -> tuple[str, ...]:
+        """The regressors as fitted: the aligned ones, or spreads built from them."""
+        return tuple(str(name) for name in self.factors.columns)
 
     def sum(self, regressor: str, method: str = NEWEY_WEST) -> tuple[float, float]:
         """A regressor's coefficients summed over its shifts, and the error."""
@@ -1063,10 +1069,19 @@ class AlignedFit:
 
 
 def regress_aligned(aligned: Aligned, shifts: Mapping[str, Sequence[int]] | None = None,
-                    lags: int | None = None) -> AlignedFit:
+                    lags: int | None = None, factors: pd.DataFrame | None = None) -> AlignedFit:
     """OLS of the target's changes on the regressors' and their shifts, with
-    W2's three covariances. Needs ``MIN_DAYS`` observations at any frequency."""
-    factors = aligned.changes[list(aligned.regressors)]
+    W2's three covariances. Needs ``MIN_DAYS`` observations at any frequency.
+
+    ``factors`` replaces the aligned regressors with columns built from them
+    on the same calendar, such as a spread QQQ − SPY (R2); by default they're
+    the aligned regressors' changes."""
+    if factors is None:
+        factors = aligned.changes[list(aligned.regressors)]
+    elif not factors.index.equals(aligned.changes.index):
+        raise ValueError("factors must be on the aligned calendar")
+    elif aligned.target in factors.columns or factors.columns.has_duplicates:
+        raise ValueError("each factor needs a name of its own, not the target's")
     X = design(factors, shifts=shifts)
     if len(X) < MIN_DAYS:
         raise ValueError(f"{len(X)} observations; a regression needs {MIN_DAYS}")
@@ -1075,7 +1090,34 @@ def regress_aligned(aligned: Aligned, shifts: Mapping[str, Sequence[int]] | None
     offsets = _offsets(factors, 0, shifts)
     return AlignedFit(aligned, fit, y, X, blocks(factors, shifts),
                       read_through(factors, shifts=shifts),
-                      {name: offsets.get(name, ()) for name in aligned.regressors})
+                      {str(name): offsets.get(name, ()) for name in factors.columns}, factors)
+
+
+def added_variable(result: AlignedFit, column: str) -> tuple[np.ndarray, np.ndarray]:
+    """The scatter behind one coefficient (R2, Frisch–Waugh–Lovell): the
+    column and the target, each with every other column of X taken out
+    (their OLS residuals). Regressing the second on the first gives exactly
+    the column's coefficient, with the full fit's residuals."""
+    names = list(result.X.columns)
+    if column == ALPHA or column not in names:
+        raise ValueError(f"no regressor column {column!r}; have {names[1:]}")
+    X = result.X.to_numpy(dtype=float)
+    j = names.index(column)
+    others = np.delete(X, j, axis=1)
+    y = result.y.to_numpy(dtype=float)
+
+    def residual(v: np.ndarray) -> np.ndarray:
+        return v - others @ np.linalg.lstsq(others, v, rcond=None)[0]
+
+    return residual(X[:, j]), residual(y)
+
+
+def excess_alpha(alpha: float, price_beta: float, cash: float) -> float:
+    """α in excess of a constant cash rate ``cash`` per period, from the raw
+    fit (W2's identity): :math:`\\alpha - (1 - \\sum \\beta_\\text{price})c`,
+    where ``price_beta`` sums the price regressors' coefficients over their
+    shifts. Exact when the target is a price; no refit."""
+    return alpha - (1.0 - price_beta) * cash
 
 
 @dataclass(frozen=True)
@@ -1169,7 +1211,7 @@ def diagnostics(result: AlignedFit) -> Diagnostics:
         raise ValueError("an exact fit leaves no residuals to diagnose")
     residuals = fit.residuals.to_numpy()
     return Diagnostics(
-        cross=tuple(cross_correlation(result, name) for name in result.aligned.regressors),
+        cross=tuple(cross_correlation(result, name) for name in result.regressors),
         autocorrelation=portmanteau(residuals, ACF_LAGS[result.aligned.frequency]),
         arch=arch_lm(residuals, ARCH_LAGS),
         tails=_tails(residuals, fit.residual_sd),
@@ -1184,7 +1226,7 @@ def cross_correlation(result: AlignedFit, regressor: str) -> CrossCorrelation:
     """Diagnostic 1: :math:`\\mathrm{corr}(\\hat e_t, x_{j,t+k})` for
     k = -2…+2 on the rows where the shift exists, each with its
     heteroskedasticity-robust error."""
-    changes = result.aligned.changes[regressor]
+    changes = result.factors[regressor]
     index = result.X.index
     residuals = result.fit.residuals.to_numpy()
     columns = set(result.X.columns)

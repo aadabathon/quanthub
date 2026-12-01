@@ -1067,6 +1067,14 @@ class CurveChart(QWidget):
         """Data x -> view x (log10 in log mode)."""
         return np.log10(x) if self._log_x else x
 
+    def set_axes(self, x_axis: str, y_axis: str, x_name: str, x_fmt: str) -> None:
+        """Change what the axes and the readout's x mean, for a chart whose
+        units follow the data (the Regression page's scatter: a % change or
+        a yield's points). Takes effect at the next ``set_curves``."""
+        self._plot.getAxis("bottom")._kind = x_axis
+        self._plot.getAxis("right")._kind = y_axis
+        self._x_name, self._x_fmt = x_name, x_fmt
+
     def set_curves(self, curves: Sequence[Curve], *, vlines: Sequence[tuple[str, float]] = (),
                    zero_line: bool = False, points: Sequence[tuple[float, str]] = (),
                    band: tuple[np.ndarray, np.ndarray, np.ndarray, str] | None = None,

@@ -1498,6 +1498,130 @@ def test_hrh_is_in_the_command_search(qt_app):
     assert window._active == "Return histogram"
 
 
+# -------------------------------------------------------------- Regression
+
+@pytest.fixture
+def regression_app(tmp_path):
+    """Three related stored series (a market, a growth tilt, a stock), so the
+    fits aren't exact as the qt_app fixture's identical bars would be."""
+    db = tmp_path / "market_data.db"
+    store = BarStore(db)
+    dates = pd.bdate_range("2025-01-02", periods=300)
+    rng = np.random.default_rng(5)
+    market = rng.normal(0, 0.01, len(dates))
+    for symbol, r in (("SPY", market), ("QQQ", 1.1 * market + rng.normal(0, 0.005, len(dates))),
+                      ("MSFT", 1.2 * market + rng.normal(0, 0.01, len(dates)))):
+        closes = 100 * np.exp(np.cumsum(r))
+        frame = pd.DataFrame({"open": closes, "high": closes * 1.01, "low": closes * 0.99,
+                              "close": closes, "volume": np.full(len(dates), 2e6)}, index=dates)
+        store.insert_bars(InstrumentKey(symbol), "ibkr", "1 day", frame)
+    store.close()
+    app, window = create_app(AppConfig(db_path=db, default_symbol="SPY"), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _regression(app, window):
+    page = window.show_page("Regression")
+    wait_for(app, lambda: page._result is not None)
+    return page
+
+
+def test_regression_fits_the_stored_series_and_fills_every_card(regression_app):
+    app, window = regression_app
+    page = _regression(app, window)
+    r = page._result
+    assert page._target.current() == "MSFT" and page._regressors[0].current() == "SPY"
+    assert page._fit_table.rowCount() == 1 and page._fit_table.item(0, 0).text() == "SPY"
+    b, se = r.fit.sum("SPY")
+    assert page._fit_table.item(0, 1).text() == f"{b:.3f}"
+    assert page._fit_table.item(0, 2).text() == f"{se:.3f}"
+    assert page._fit_stats.value_text("obs") == f"{r.fit.fit.observations:,}"
+    assert page._fit_stats.value_text("blume").startswith(f"{r.blume[0]:.3f}")
+    assert page._sampling.rowCount() == 3
+    assert page._sampling.item(1, 2).text().startswith("no shift needed")
+    assert page._diagnostics.value_text("q") != "—"
+    assert page._cross.rowCount() == 1 and page._cross.item(0, 3).text() == "in the fit"
+    assert page._influence.rowCount() == 5
+    assert page._scatter_stack.currentWidget() is page._scatter
+    assert page._scatter_pick.current() == "SPY"
+    assert "nothing filled" in page._data_note._text.text()
+    assert "daily simple changes" in page._header._status.full_text()
+
+
+def test_regression_takes_a_spread_and_offsets_by_hand(regression_app):
+    app, window = regression_app
+    page = _regression(app, window)
+    page._minus[1].select.set_current("SPY")
+    page._regressors[1].select.set_current("QQQ")
+    wait_for(app, lambda: "QQQ − SPY" in page._result.fit.regressors)
+    assert page._fit_table.rowCount() == 2
+    assert page._sampling.columnCount() == 4
+    page._shift_mode.select.set_current("By hand")
+    assert page._offsets_box.isVisibleTo(page)
+    page._offsets[0].set_text("+1")
+    page._offsets[0].committed.emit()
+    wait_for(app, lambda: page._result.fit.shifts.get("SPY") == (1,))
+    assert page._fit_table.item(0, 5).text() == "+1"
+    assert "its β adds the shifts" in page._scatter_card.subtitle.full_text()
+    page._offsets[0].set_text("one")
+    page._run()
+    assert page._offsets[0].edit.property("invalid")
+    assert "offsets are whole numbers" in page._header._status.full_text()
+
+
+def test_regression_drops_a_superseded_result_and_explains_a_refusal(regression_app):
+    app, window = regression_app
+    page = _regression(app, window)
+    shown = page._result
+    page._on_done(page._token - 1, None)                        # an older request's result
+    assert page._result is shown
+    page._window.select.set_current("6M")
+    page._frequency.select.set_current("Weekly")
+    wait_for(app, lambda: page._result is None)
+    assert "sync more history" in page._header._status.full_text()
+    assert page._scatter_stack.currentWidget() is page._scatter_empty
+
+
+def test_regression_is_in_the_command_search_as_hra_and_beta(regression_app):
+    app, window = regression_app
+    for alias in ("HRA", "BETA"):
+        window.show_page("Dashboard")
+        window._top.search._commands[f"{alias}: go to Regression"]()
+        assert window._active == "Regression"
+
+
+def test_regression_syncs_only_when_asked(regression_app):
+    app, window = regression_app
+    page = window.show_page("Regression")
+    calls = []
+
+    def sync(symbols, source, years):
+        calls.append((symbols, source, years))
+        return [f"{s}: 5 adjusted bars ({source})" for s in symbols]
+
+    page._service.sync = sync
+    wait_for(app, lambda: page._result is not None)
+    assert calls == []                                          # showing and fitting never fetch
+    assert page._sync_symbols.text() == "MSFT, SPY"             # the chosen bars, prefilled
+    page._sync_span.select.set_current("5Y")
+    page._sync_button.click()
+    wait_for(app, lambda: calls and page._sync_button.isEnabled())
+    assert calls == [(["MSFT", "SPY"], page._sync_source.current(), 5)]
+    assert "MSFT: 5 adjusted bars" in page._sync_note._text.text()
+
+
+def test_regression_offsets_parse_and_refuse():
+    from quant_hub.gui.pages.regression import parse_offsets
+    assert parse_offsets("") == ()
+    assert parse_offsets("+1") == (1,)
+    assert parse_offsets("-1, +1") == (-1, 1)
+    assert parse_offsets(" -2 2 ") == (-2, 2)
+    with pytest.raises(ValueError, match="whole numbers"):
+        parse_offsets("+1.5")
+
+
 def test_histogram_counts_on_a_log_axis_read_out_the_normal(qt_app):
     import numpy as np
 
