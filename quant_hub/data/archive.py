@@ -16,6 +16,10 @@ trusts it.
 * ``home``, ``store``: where the state folder and the store were, as text.
   They're a record; Restore decides where things go.
 * ``store_file``: the store's copy inside the archive, or null.
+* ``settings``: the settings file inside the archive (``home/…``), or null;
+  Restore reads where the store goes from it (D122).
+* ``includes``: each ``[export] include`` folder taken, as its place in the
+  archive (``include/…``), so Restore knows what to move aside.
 * ``files``: every file in the archive except the manifest: its path, its
   size in bytes and its SHA-256. ``verify`` recomputes both.
 * ``tables``: each table's CSV: its name, its columns and its rows.
@@ -122,6 +126,8 @@ class Manifest:
     tables: tuple[TableEntry, ...] = ()
     left_out: tuple[LeftOut, ...] = ()
     blanked: tuple[str, ...] = ()
+    settings: str | None = None
+    includes: tuple[str, ...] = ()
     format: int = FORMAT
 
     def __post_init__(self) -> None:
@@ -129,6 +135,12 @@ class Manifest:
         # by name. So a manifest read back equals the one written.
         object.__setattr__(self, "files", tuple(sorted(self.files, key=lambda f: f.path)))
         object.__setattr__(self, "tables", tuple(sorted(self.tables, key=lambda t: t.name)))
+        object.__setattr__(self, "includes", tuple(sorted(self.includes)))
+        if self.settings is not None and not check_path(self.settings).startswith("home/"):
+            raise ArchiveError(f"the settings file {self.settings} isn't in home/")
+        for place in self.includes:
+            if not (check_path(place) == "include" or place.startswith("include/")):
+                raise ArchiveError(f"an include folder {place} isn't in include/")
         paths = [f.path for f in self.files]
         if len(set(paths)) != len(paths):
             raise ArchiveError("a path appears twice in the manifest")
@@ -163,6 +175,8 @@ def to_json(manifest: Manifest) -> str:
                    for t in manifest.tables],
         "left_out": [{"what": x.what, "why": x.why, "flag": x.flag} for x in manifest.left_out],
         "blanked": list(manifest.blanked),
+        "settings": manifest.settings,
+        "includes": list(manifest.includes),
     }
     return json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
 
@@ -211,9 +225,16 @@ def from_json(text: str) -> Manifest:
         blanked = tuple(_get(doc, "blanked", list))
         if not all(isinstance(b, str) for b in blanked):
             raise ArchiveError("the manifest's 'blanked' must be text")
+        # Optional: the first archives were written before Restore needed them.
+        settings = doc.get("settings")
+        if settings is not None and not isinstance(settings, str):
+            raise ArchiveError("the manifest's 'settings' has the wrong type")
+        includes = tuple(doc.get("includes", []))
+        if not all(isinstance(i, str) for i in includes):
+            raise ArchiveError("the manifest's 'includes' must be text")
         return Manifest(created, _get(doc, "quant_hub", str), schema, _get(doc, "home", str),
                         _get(doc, "store", str), store_file, files, tables, left_out, blanked,
-                        version)
+                        settings=settings, includes=includes, format=version)
     except ValueError as exc:      # ArchiveError, or a bad date
         raise ArchiveError(str(exc)) from exc
 

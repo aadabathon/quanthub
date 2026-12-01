@@ -221,6 +221,25 @@ py -3.12 -m quant_hub.export --verify quanthub-export-20261130-070512.zip
 - **It holds your data.** Keep the archive as private as a bank
   statement.
 
+**Restore puts it back,** with Quant Hub closed:
+
+```bash
+py -3.12 -m quant_hub.restore quanthub-export-20261130-070512.zip --dry-run   # what it would do
+py -3.12 -m quant_hub.restore quanthub-export-20261130-070512.zip             # do it
+py -3.12 -m quant_hub.restore quanthub-export-20261130-070512.zip --home D:/drill --include-to D:/drill-home
+```
+
+- **It checks first.** An archive with any problem, or a store from a
+  newer Quant Hub, is refused before anything changes.
+- **It never deletes.** Whatever is in the way is renamed to
+  `<name>.before-restore-<time>` beside it. If the app still has the store
+  open, that rename fails, every rename is undone, and nothing changes.
+- **`--home` restores into another folder,** for a drill or a look. The
+  store stays inside that folder, whatever the restored settings said, and
+  include folders go back only with `--include-to`, so nothing else is
+  touched.
+- **Keys** come back commented out; it lists each one to put back.
+
 ## Free data
 
 Each source's terms were read before it was added, and each series is

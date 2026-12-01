@@ -45,6 +45,28 @@ def test_a_manifest_reads_back_as_it_was_written():
     assert to_json(manifest(files=tuple(reversed(m.files)))) == to_json(m)
 
 
+def test_where_the_settings_and_the_include_folders_went_reads_back_too():
+    # D122: Restore reads the store's place from the settings, and moves
+    # each include folder aside as a whole.
+    files = (*manifest().files, FileEntry("home/settings.toml", 9, SHA))
+    m = manifest(files=files, settings="home/settings.toml",
+                 includes=("include/Documents/downloads", "include/.claude/memory"))
+    back = from_json(to_json(m))
+    assert back == m and back.includes == ("include/.claude/memory", "include/Documents/downloads")
+    with pytest.raises(ArchiveError, match="isn't in home/"):
+        manifest(settings="store/settings.toml")
+    with pytest.raises(ArchiveError, match="isn't in include/"):
+        manifest(includes=("home/x",))
+
+
+def test_a_manifest_from_before_restore_reads_with_neither():
+    text = to_json(manifest()).replace(' "settings": null,\n', "").replace(
+        ' "includes": [],\n', "")
+    assert '"settings"' not in text and '"includes"' not in text
+    m = from_json(text)
+    assert m.settings is None and m.includes == ()
+
+
 def test_the_name_is_the_time_it_was_made():
     assert archive_name(NOW) == "quanthub-export-20261130-070512"
     assert ARCHIVE_NAME.match("quanthub-export-20261130-070512.zip.partial")

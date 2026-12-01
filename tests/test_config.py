@@ -11,6 +11,7 @@ from quant_hub.config import (
     AppConfig,
     default_settings_path,
     load_config,
+    store_path,
 )
 
 
@@ -128,3 +129,19 @@ def test_the_export_takes_a_list_of_folders(tmp_path):
     assert problems == []
     config, problems = load_config(write(tmp_path, '[export]\ninclude = "~/downloads"\n'))
     assert config.export_include == () and "list of folders" in problems[0]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ('[store]\npath = "data/m.db"\n', lambda t: (t / "data" / "m.db").resolve()),
+    ('[store]\npath = "~/m.db"\n', lambda t: Path.home() / "m.db"),
+    ("[ibkr]\nport = 7497\n", lambda t: AppConfig().db_path),
+    ("[store]\npath = 3\n", lambda t: AppConfig().db_path),
+    ("[store\n", lambda t: AppConfig().db_path),
+])
+def test_where_a_settings_text_puts_the_store_is_where_load_config_reads_it(tmp_path, text,
+                                                                           expected):
+    # D122: Restore asks before the file exists; the answer must be the app's.
+    settings = tmp_path / "settings.toml"
+    assert store_path(text, settings) == expected(tmp_path)
+    settings.write_text(text, encoding="utf-8")
+    assert load_config(settings)[0].db_path == expected(tmp_path)

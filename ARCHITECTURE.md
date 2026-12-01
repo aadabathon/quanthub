@@ -372,6 +372,15 @@ store's older copies are left out unless asked for. It only reads.
 - `export.py` — `python -m quant_hub.export [--out] [--with-keys] [--with-backups] [--json]`, and `--verify ARCHIVE`
 - `gui/main_window.py`, `gui/pages/data.py` — Ctrl+K's "Export everything…" and the Data page's Everything card, on the worker
 
+Restore puts an archive back, with the app closed (D122). It never
+deletes: whatever is in the way is renamed aside first, and if a rename
+fails (Windows refuses one while the app holds the store), every rename
+is undone and nothing has changed.
+
+- `services/restore.py` — `plan_restore` (only reads): verify, refuse a newer schema or a `.gpg` archive, decide where each part goes (into another folder, the store stays inside it and the settings' `[store] path` is set to it, and include folders go back only under `include_to`), what moves aside, each file checked to stay in its place; `restore`: the moves, undone on a failure, then the unpacking, with left-out keys commented out
+- `config.py` — `store_path`: where a settings text puts the store, as `load_config` reads it, before the file exists
+- `restore.py` — `python -m quant_hub.restore ARCHIVE [--home] [--include-to] [--dry-run] [--json]`
+
 ## Concurrency model
 
 Threads that exist: **GUI/main** (the Qt event loop), **task-worker** (one,

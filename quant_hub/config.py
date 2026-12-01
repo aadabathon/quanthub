@@ -290,3 +290,19 @@ def load_config(path: Path | None = None) -> tuple[AppConfig, list[str]]:
             except ValueError as exc:
                 problems.append(f"{path.name}: [{section}] {key} {exc}; using the default")
     return replace(AppConfig(), **values), problems
+
+
+def store_path(text: str, settings_path: Path) -> Path:
+    """Where the settings ``text``, read from ``settings_path``, put the
+    store: its ``[store] path`` as ``load_config`` reads it, else the
+    default. Restore uses it before the file exists (D122)."""
+    try:
+        store = tomllib.loads(text).get("store")
+    except tomllib.TOMLDecodeError:
+        return _default_db_path()
+    if not isinstance(store, dict) or "path" not in store:
+        return _default_db_path()
+    try:
+        return _path(store["path"], settings_path.parent)
+    except ValueError:
+        return _default_db_path()

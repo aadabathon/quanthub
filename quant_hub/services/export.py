@@ -68,7 +68,7 @@ import tempfile
 import tomllib
 import zipfile
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -266,6 +266,7 @@ class _Collector:
     entries: list[_Entry]
     left_out: list[LeftOut]
     blanked: list[str]
+    includes: list[str] = field(default_factory=list)    # where each include went
 
     def skip(self, what: Path | str, why: str, flag: str = "") -> None:
         self.left_out.append(LeftOut(str(what), why, flag))
@@ -353,8 +354,9 @@ def _collect(state: Path, config: AppConfig, store: Path, home_dir: Path,
         else:
             taken.append(folder)
             relative = folder.relative_to(home_dir).as_posix()
-            collector.take_folder(folder, "include" if relative == "." else f"include/{relative}",
-                                  pruned | {state}, stray_sqlite=False)
+            place = "include" if relative == "." else f"include/{relative}"
+            collector.includes.append(place)
+            collector.take_folder(folder, place, pruned | {state}, stray_sqlite=False)
 
 
 # ------------------------------------------------------------ writing
@@ -473,11 +475,16 @@ def readme(manifest: Manifest, settings_name: str, store_stem: str) -> str:
         "",
         "## Putting it back",
         "",
-        "With Quant Hub closed: unzip, move the state folder aside (rename it, don't delete "
-        "it), copy `home/` back as the state folder and `store/` back as the store's folder, "
-        "copy each `include/` folder back under your home folder, then put back any key "
-        "listed above. Quant Hub's next start brings an older store up to date, backing it up "
-        "first.",
+        "With Quant Hub closed, `python -m quant_hub.restore <this zip>` checks every file, "
+        "moves what's there aside (renamed, never deleted), and puts everything back; "
+        "`--dry-run` first shows what it would do, and `--home <folder>` restores into "
+        "another folder, touching nothing else. Keys left out come back commented out, for you "
+        "to put back.",
+        "",
+        "By hand: unzip, rename the state folder aside, copy `home/` back as the state folder "
+        "and `store/` back as the store's folder, copy each `include/` folder back under your "
+        "home folder, then put back any key listed above. Quant Hub's next start brings an "
+        "older store up to date, backing it up first.",
         "",
     ]
     return "\n".join(lines)
@@ -527,9 +534,13 @@ def export_everything(settings_path: Path, config: AppConfig, out: Path, *,
                         files.append(_write(archive, top, entry))
                     except OSError as exc:            # gone, or locked, since it was listed
                         collector.skip(Path(entry.shown or entry.path), f"couldn't be read: {exc}")
+                settings = f"home/{Path(settings_path).name}"
                 manifest = Manifest(now, __version__, schema, str(state), str(store), store_file,
                                     tuple(files), tables, tuple(collector.left_out),
-                                    tuple(collector.blanked))
+                                    tuple(collector.blanked),
+                                    settings=settings if any(f.path == settings for f in files)
+                                    else None,
+                                    includes=tuple(collector.includes))
                 text = readme(manifest, Path(settings_path).name, store.stem).encode("utf-8")
                 files.append(_write(archive, top, _Entry(README, data=text)))
                 manifest = replace(manifest, files=tuple(files))
