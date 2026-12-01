@@ -285,5 +285,19 @@
     "lives_in": ["quant_hub/models/scoring.py"],
     "links": [],
     "verified": {"via": "crossref", "checked": "2026-11-25", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "fisher1915",
+    "title": "Frequency Distribution of the Values of the Correlation Coefficient in Samples from an Indefinitely Large Population",
+    "authors": ["R. A. Fisher"],
+    "year": 1915,
+    "venue": "Biometrika",
+    "doi": "10.2307/2331838",
+    "question": "How is a sample correlation coefficient distributed around the true one?",
+    "changed": "The exact sampling distribution of r for normal samples. Its skew near ±1 is what Fisher's later z = atanh r (Metron, 1921) makes nearly normal, with variance 1/(n − 3): the band every rolling correlation here uses.",
+    "assumed": "Independent draws from a bivariate normal.",
+    "lives_in": ["quant_hub/models/ratio.py", "quant_hub/models/regression.py"],
+    "links": [],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
   }
 ]

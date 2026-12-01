@@ -412,6 +412,7 @@ class Aligned:
     inputs: tuple[Input, ...]  # the target first
     frequency: Frequency
     returns: ReturnKind
+    levels: pd.DataFrame | None = None   # each input's level on the calendar (GR1)
 
     @property
     def target(self) -> str:
@@ -476,7 +477,7 @@ def align(target: Input, regressors: Sequence[Input], *, start=None, end=None,
         raise ValueError(f"the inputs share {len(keys)} period(s) in the window; "
                          "a change needs two")
 
-    columns = {}
+    columns, on_calendar = {}, {}
     for item in inputs:
         level = levels[item.name]
         if item.native == MONTHLY:
@@ -484,6 +485,7 @@ def align(target: Input, regressors: Sequence[Input], *, start=None, end=None,
         else:
             values = level.loc[dates]
         values = values.to_numpy(dtype=float)
+        on_calendar[item.name] = values
         if item.kind is Kind.RATE:
             columns[item.name] = values[1:] - values[:-1]
         elif returns is ReturnKind.SIMPLE:
@@ -496,7 +498,8 @@ def align(target: Input, regressors: Sequence[Input], *, start=None, end=None,
     last = calendar[-1]
     partial = (frequency is not Frequency.DAY and any(item.native == DAILY for item in inputs)
                and last < last_weekday(last, frequency))
-    return Aligned(changes, spans, calendar, bool(partial), inputs, frequency, returns)
+    return Aligned(changes, spans, calendar, bool(partial), inputs, frequency, returns,
+                   pd.DataFrame(on_calendar, index=calendar))
 
 
 def _member(enum, value, what):

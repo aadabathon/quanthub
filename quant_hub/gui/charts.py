@@ -96,6 +96,8 @@ class _ValueAxis(pg.AxisItem):
         if self._kind == "percent":
             decimals = 0 if spacing >= 0.01 else 1
             return [f"{v:.{decimals}%}" for v in values]
+        if self._kind == "ln":   # a log-scale panel: the axis holds ln(value)
+            return [f"{np.exp(v):,.3g}" for v in values]
         decimals = 0 if spacing >= 1 else 2
         return [f"{v:,.{decimals}f}" for v in values]
 
@@ -122,6 +124,13 @@ def _crosshair_pen() -> QPen:
     pen = pg.mkPen(_color(PALETTE.text_secondary, 0.45), width=1)
     pen.setStyle(Qt.DashLine)
     return pen
+
+
+def _ln(values):
+    """Natural logs for a log-scale panel; a non-positive value draws as a gap."""
+    values = np.asarray(values, dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(values > 0, np.log(np.where(values > 0, values, 1.0)), np.nan)
 
 
 def _readout_label() -> QLabel:
@@ -508,7 +517,13 @@ class Panel:
     ``stacked`` draws the series as stacked areas, each on top of the ones
     before (shares that sum to one, such as regime probabilities), while
     the readout still shows each series' own value. ``shades`` tint the
-    background behind everything."""
+    background behind everything.
+
+    ``log_scale`` draws the panel's series, bands, references and range as
+    their natural logs, so equal percentage moves look equal (a ratio), and
+    labels the axis with the values themselves; the readout shows them too.
+    The logs are drawn directly rather than through pyqtgraph's log mode,
+    which ``PlotCurveItem`` ignores. Values must be positive."""
 
     title: str
     series: Sequence[Series]
@@ -520,6 +535,7 @@ class Panel:
     y_range: tuple[float, float] | None = None
     stacked: bool = False
     shades: Sequence[Shade] = ()
+    log_scale: bool = False
 
 
 def _days(dte: float) -> str:
@@ -567,10 +583,11 @@ class StackedTimeSeries(QWidget):
         self._panels, self._dates, self._x = panels, dates, epoch_seconds(dates)
         last = len(panels) - 1
         for row, panel in enumerate(panels):
+            draw = _ln if panel.log_scale else np.asarray
             plot = self._canvas.addPlot(
                 row=row, col=0,
                 axisItems={"bottom": pg.DateAxisItem("bottom", utcOffset=0),
-                           "right": _ValueAxis("right", panel.axis)})
+                           "right": _ValueAxis("right", "ln" if panel.log_scale else panel.axis)})
             _view_only(plot)
             plot.vb.setDefaultPadding(0.06)
             plot.hideAxis("left")
@@ -587,8 +604,8 @@ class StackedTimeSeries(QWidget):
                              ignoreBounds=True)
             self._add_shades(plot, panel)
             for band in panel.bands:
-                lower = pg.PlotCurveItem(self._x, band.lower, pen=pg.mkPen(None))
-                upper = pg.PlotCurveItem(self._x, band.upper, pen=pg.mkPen(None))
+                lower = pg.PlotCurveItem(self._x, draw(band.lower), pen=pg.mkPen(None))
+                upper = pg.PlotCurveItem(self._x, draw(band.upper), pen=pg.mkPen(None))
                 plot.addItem(lower)
                 plot.addItem(upper)
                 plot.addItem(pg.FillBetweenItem(lower, upper, brush=_color(band.color, 0.18)))
@@ -597,7 +614,7 @@ class StackedTimeSeries(QWidget):
             for series in () if panel.stacked else panel.series:
                 pen = pg.mkPen(series.color, width=series.width,
                                style=Qt.DashLine if series.dashed else Qt.SolidLine)
-                curve = pg.PlotDataItem(self._x, series.values, pen=pen)
+                curve = pg.PlotDataItem(self._x, draw(series.values), pen=pen)
                 if series.fill:
                     curve.setFillLevel(0.0)
                     curve.setBrush(_color(series.color, 0.22))
@@ -610,13 +627,13 @@ class StackedTimeSeries(QWidget):
             # References after the series, so their labels paint on top.
             for name, value in panel.references:
                 plot.addItem(pg.InfiniteLine(
-                    pos=value, angle=0, movable=False,
+                    pos=float(draw(value)), angle=0, movable=False,
                     pen=pg.mkPen(_color(PALETTE.text_secondary, 0.7), width=1, style=Qt.DotLine),
                     label=name, labelOpts={"position": 0.99, "color": PALETTE.text_secondary,
                                            "fill": _color(PALETTE.surface, 0.85),
                                            "anchors": [(1, 1), (1, 1)]}))
             if panel.y_range is not None:
-                plot.setYRange(*panel.y_range, padding=0.0)
+                plot.setYRange(*(float(draw(v)) for v in panel.y_range), padding=0.0)
             vline = pg.InfiniteLine(angle=90, pen=_crosshair_pen(), movable=False)
             vline.setVisible(False)
             plot.addItem(vline, ignoreBounds=True)
