@@ -70,6 +70,13 @@ Status
   either way; its cash comes from the history only when the cash
   reconciles (``ActivityService.current_holdings``).
 * **The backup:** the newest copy and its age. A problem when there's none.
+* **The copy off the machine** (D123): the newest encrypted archive in
+  ``[backup] offsite`` and how many sessions old it is. A problem when that
+  folder is set and holds none, or the newest is more than
+  ``OFFSITE_SESSIONS`` sessions old; a note when no folder is set (a
+  machine without one isn't broken, but every copy is on its disk). It's
+  the folder that's read, not the cloud drive's upload, which can't be seen
+  from here.
 * **The record:** what's resolved, what can't be, when the next claim is
   due.
 
@@ -105,6 +112,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from quant_hub.data.archive import archive_time
 from quant_hub.data.desk import LEVELS, MARKET, Claim, Decision, Run, Snapshot
 from quant_hub.data.literature import CanonPaper
 from quant_hub.data.trading_calendar import is_trading_day, trading_days
@@ -113,6 +121,7 @@ from quant_hub.models import tail as tail_model
 from quant_hub.storage.desk_store import SnapshotSummary
 
 SCHEMA = 1
+OFFSITE_SESSIONS = 5           # the newest off-machine copy may be this old (D123)
 UNITS = {
     "_usd": "dollars",
     "weight": "a fraction of the book's value V, holdings and cash",
@@ -512,10 +521,12 @@ def decisions(rows: Sequence[tuple[Decision, SnapshotSummary | None]], now: date
 
 
 # ------------------------------------------------------------------ status
-def status(desk, activity, backup_folder: Path | None, now: datetime) -> dict:
+def status(desk, activity, backup_folder: Path | None, now: datetime, *,
+           offsite: Path | None = None, check_offsite: bool = False) -> dict:
     """Whether the desk is current, and if not, why (module docstring).
     ``desk`` is the ``DeskService``, ``activity`` the ``ActivityService``
-    (None without one)."""
+    (None without one). ``check_offsite``: report on ``offsite``, the
+    ``[backup] offsite`` folder, or say none is set."""
     problems: list[str] = []
     notes: list[str] = []
     today = now.date()
@@ -619,10 +630,32 @@ def status(desk, activity, backup_folder: Path | None, now: datetime) -> dict:
                           "age_hours": round((now - made).total_seconds() / 3600, 1),
                           "copies": len(copies)}
 
+    offsite_out = None
+    if check_offsite and offsite is None:
+        notes.append("no copy off the machine is set up ([backup] offsite and recipient): "
+                     "every copy of the store is on this disk")
+    elif check_offsite:
+        folder = Path(offsite)
+        found = ([(archive_time(p.name), p) for p in folder.glob("*.zip.gpg")]
+                 if folder.is_dir() else [])
+        copies = sorted((t, p) for t, p in found if t is not None)
+        if not copies:
+            problems.append(f"no copy off the machine in {offsite}")
+        else:
+            made, newest = copies[-1]
+            age = sessions_behind(made.date(), today)
+            if age > OFFSITE_SESSIONS:
+                problems.append(f"the newest copy off the machine, {newest.name}, is {age} "
+                                "sessions old")
+            offsite_out = {"folder": str(offsite), "newest": newest.name,
+                           "made_at": made.isoformat(), "sessions_old": age,
+                           "archives": len(copies)}
+
     rec = desk.record()
     record_out = {"resolved": rec.resolved, "unresolvable": rec.unresolvable,
                   "scored": len(rec.scored), "next_due": _day(rec.next_due)}
     return document("status", now, ok=not problems, problems=problems, notes=notes,
                     last_session=last.isoformat(),
                     run=run(last_run) if last_run else None, snapshot=snap_out, book=book_out,
-                    history=history_out, backup=backup_out, record=record_out)
+                    history=history_out, backup=backup_out, offsite=offsite_out,
+                    record=record_out)

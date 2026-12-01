@@ -26,6 +26,11 @@ file is easy to find and edit. What a user can set (D34):
   this file's folder (D121), such as your broker downloads or an agent's
   memory. Each must be under your home folder, so a restore on another
   machine can put it back.
+* ``[backup] offsite, recipient, offsite_keep, offsite_months, gpg``: the
+  daily run's encrypted copy off the machine (D123). ``offsite`` is a folder
+  a cloud drive syncs; ``recipient`` the 40-character fingerprint of the
+  OpenPGP key it's encrypted to; ``gpg`` the program, found on the path or
+  in Git for Windows when unset.
 
 A bad file never stops the app. Each problem (a syntax error, an unknown
 section or key, a wrong type) is reported, and that setting keeps its
@@ -90,6 +95,12 @@ class AppConfig:
     # backups/daily beside the store.
     backup_folder: Path | None = None
     backup_keep: int = 14
+    # The encrypted copy off the machine (D123): None means none is made.
+    backup_offsite: Path | None = None
+    backup_recipient: str = ""         # the key's fingerprint, 40 hex digits
+    backup_offsite_keep: int = 14      # the newest kept,
+    backup_offsite_months: int = 24    # and the newest of each of these months
+    backup_gpg: Path | None = None     # None: on the path, else Git for Windows'
 
     # Installed packages that add pages, found at startup (D86).
     extensions_enabled: bool = True
@@ -152,6 +163,14 @@ client_id = 17
 # a folder on another disk, or one a cloud drive syncs, survives both.
 # folder = "~/.quant_hub/backups/daily"
 # keep = 14
+# Off the machine, encrypted: each daily run also exports everything, encrypts
+# it to an OpenPGP key with gpg, and puts it in a folder a cloud drive syncs.
+# The key's secret half stays off this machine; without it no copy opens.
+# offsite = "~/OneDrive/QuantHub"
+# recipient = "0123456789ABCDEF0123456789ABCDEF01234567"
+# offsite_keep = 14      # the newest kept,
+# offsite_months = 24    # and the newest of each of the last 24 months
+# gpg = "C:/Program Files/Git/usr/bin/gpg.exe"
 
 [extensions]
 # Installed packages can add pages to Quant Hub. Set enabled = false to run
@@ -239,6 +258,21 @@ def _keep(value: Any, _base: Path) -> int:
     return value
 
 
+def _months(value: Any, _base: Path) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 1200:
+        raise ValueError("must be a whole number of months, 0 to 1200")
+    return value
+
+
+def _fingerprint(value: Any, _base: Path) -> str:
+    """gpg prints a fingerprint in groups of four: the spaces are dropped."""
+    text = value.replace(" ", "").upper() if isinstance(value, str) else ""
+    if not re.fullmatch(r"[0-9A-F]{40}", text):
+        raise ValueError("must be the key's fingerprint in quotes: 40 hex digits, from "
+                         "gpg --list-keys")
+    return text
+
+
 # [section] key -> (AppConfig field, parser)
 _SETTINGS = {
     "store": {"path": ("db_path", _path)},
@@ -247,7 +281,12 @@ _SETTINGS = {
     "sec": {"identity": ("sec_identity", _identity)},
     "fred": {"key": ("fred_key", _fred_key)},
     "massive": {"key": ("massive_key", _massive_key)},
-    "backup": {"folder": ("backup_folder", _path), "keep": ("backup_keep", _keep)},
+    "backup": {"folder": ("backup_folder", _path), "keep": ("backup_keep", _keep),
+               "offsite": ("backup_offsite", _path),
+               "recipient": ("backup_recipient", _fingerprint),
+               "offsite_keep": ("backup_offsite_keep", _keep),
+               "offsite_months": ("backup_offsite_months", _months),
+               "gpg": ("backup_gpg", _path)},
     "extensions": {"enabled": ("extensions_enabled", _boolean)},
     "collect": {"chains": ("collect_chains", _symbols)},
     "export": {"include": ("export_include", _folders)},

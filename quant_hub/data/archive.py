@@ -64,6 +64,48 @@ def archive_name(now: datetime) -> str:
     return f"{PREFIX}{now:%Y%m%d-%H%M%S}"
 
 
+def archive_time(name: str) -> datetime | None:
+    """When an archive was made, read from its name (``.zip``, ``.zip.gpg``
+    or any other ending); None for a name that isn't an archive's."""
+    found = ARCHIVE_NAME.match(name)
+    if found is None:
+        return None
+    try:
+        return datetime.strptime(found.group(0).removeprefix(PREFIX), "%Y%m%d-%H%M%S")
+    except ValueError:                 # digits that aren't a date
+        return None
+
+
+def retained(times: list[datetime], now: datetime, keep: int, months: int) -> set[datetime]:
+    """The archives an off-machine folder keeps (D123): the newest ``keep``,
+    and the newest of each of the last ``months`` calendar months, this one
+    included. Every other archive is pruned.
+
+    **The bound.** The first set has at most ``keep`` members, and the second
+    at most one per month, so at most ``keep + months`` are kept, whatever
+    the history. With 14 and 24 that's 38 archives, about 650 MB at 17 MB
+    each. Inside that bound:
+
+    * the newest ``keep`` cover the last few weeks day by day, so a mistake
+      noticed late still has a copy from before it;
+    * the monthly ones reach back two years, one a month, so a slow loss
+      (a table emptied a little at a time) can be traced to its month.
+    """
+    if keep < 1 or months < 0:
+        raise ValueError("keep at least one archive, and zero or more months")
+    newest_first = sorted(set(times), reverse=True)
+    kept = set(newest_first[:keep])
+    current = now.year * 12 + now.month - 1
+    window = range(current - months + 1, current + 1)
+    seen: set[int] = set()
+    for moment in newest_first:
+        month = moment.year * 12 + moment.month - 1
+        if month in window and month not in seen:
+            seen.add(month)
+            kept.add(moment)
+    return kept
+
+
 def check_path(path: str) -> str:
     """``path`` if it's a safe archive path (module docstring); else raise."""
     if not isinstance(path, str) or not path or path.startswith("/") or _UNSAFE.search(path):

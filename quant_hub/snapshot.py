@@ -18,6 +18,12 @@ Then it copies the whole store to ``[backup] folder`` (default:
 copies (``storage/backup.py``, D108), unless ``--no-backup``. The record
 can't be rebuilt, so the copy runs even when the snapshot fails.
 
+With ``[backup] offsite`` set, it then makes the encrypted copy off the
+machine (``services/offsite.py``, D123): everything exported, encrypted to
+``[backup] recipient``, put in that folder, the folder pruned. It runs even
+when the local copy fails; ``--no-backup`` skips it too. Its archive is one
+of the run's notes, and a failure one of its problems.
+
 Last, it stores what it did (``data/desk.Run``, A1): when, the snapshot,
 what it resolved, the backup, what failed and what was left out. That's
 how ``python -m quant_hub.desk status`` knows whether last night's run
@@ -37,11 +43,13 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from quant_hub.config import default_settings_path
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
 from quant_hub.data.desk import Run
 from quant_hub.extensions import Extension, extend_desk, shut_down
 from quant_hub.services.desk import default_source
+from quant_hub.services.offsite import OffsiteError, copy_offsite
 from quant_hub.storage.backup import backup_store
 
 _logger = logging.getLogger(__name__)
@@ -54,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", help="price source: massive, ibkr or file (default: "
                                          "massive if keyed, else ibkr if on)")
     parser.add_argument("--no-backup", action="store_true",
-                        help="skip the daily copy of the store")
+                        help="skip the store's copies, on this disk and off it")
     args = parser.parse_args(argv)
     started = datetime.now().replace(microsecond=0)
     core = build_core()
@@ -117,6 +125,16 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, sqlite3.Error, ValueError) as exc:
                 problems.append(f"no backup: {exc}")
                 print(f"no backup: {exc}", file=sys.stderr)
+            if getattr(config, "backup_offsite", None) is not None:
+                try:
+                    copied = copy_offsite(default_settings_path(), config, datetime.now())
+                    notes.append(f"offsite: {copied.path.name}, {copied.size / 1e6:.1f} MB"
+                                 + (f", {len(copied.pruned)} older pruned" if copied.pruned
+                                    else ""))
+                    print(f"copied off the machine to {copied.path}")
+                except (OffsiteError, OSError, sqlite3.Error, ValueError) as exc:
+                    problems.append(f"no off-machine copy: {exc}")
+                    print(f"no off-machine copy: {exc}", file=sys.stderr)
         run = Run(started, datetime.now().replace(microsecond=0), source, snapshot_id, stored,
                   pending, backup, tuple(problems), tuple(notes))
         try:

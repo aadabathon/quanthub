@@ -9,8 +9,9 @@
                                       [--snapshot N] [--json]
 
 * ``status``: whether the desk is current: the last daily run, the newest
-  snapshot's age, the book's export and history, the backup, the record.
-  It exits 1 when anything is wrong, and says what first.
+  snapshot's age, the book's export and history, the backup, the copy off
+  the machine (D123), the record. It exits 1 when anything is wrong, and
+  says what first.
 * ``view``: the Desk page as data: the book, the regime, every voice's
   claims in fractions and dollars, where they agree and disagree, each
   proposal, each voice's why and papers.
@@ -134,6 +135,11 @@ def text_status(doc: dict) -> str:
         k = doc["backup"]
         lines.append(f"backup    {Path(k['newest']).name}, {k['age_hours']} hours old, "
                      f"{k['copies']} cop{'ies' if k['copies'] != 1 else 'y'}")
+    if doc.get("offsite"):
+        o = doc["offsite"]
+        lines.append(f"offsite   {o['newest']}, {o['sessions_old']} session"
+                     f"{'s' if o['sessions_old'] != 1 else ''} old, {o['archives']} in "
+                     f"{o['folder']}")
     rec = doc["record"]
     lines.append(f"record    {rec['resolved']} resolved, {rec['unresolvable']} unresolvable, "
                  f"{rec['scored']} claims scored" +
@@ -322,7 +328,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "status":
             config = core.config
             folder = (config.backup_folder or Path(config.db_path).parent / "backups" / "daily")
-            doc = report.status(desk, getattr(core, "activity", None), Path(folder), now)
+            doc = report.status(desk, getattr(core, "activity", None), Path(folder), now,
+                                offsite=getattr(config, "backup_offsite", None),
+                                check_offsite=True)
             render = text_status
         elif args.command == "view":
             view = desk.view(args.snapshot)

@@ -131,6 +131,23 @@ def test_the_export_takes_a_list_of_folders(tmp_path):
     assert config.export_include == () and "list of folders" in problems[0]
 
 
+def test_the_copy_off_the_machine_is_set_in_backup(tmp_path):
+    # D123: the fingerprint as gpg prints it, in groups of four, is fine.
+    fingerprint = "0123 4567 89ab CDEF 0123  4567 89AB CDEF 0123 4567"
+    config, problems = load_config(write(tmp_path, (
+        '[backup]\noffsite = "~/OneDrive/QuantHub"\n'
+        f'recipient = "{fingerprint}"\noffsite_keep = 7\noffsite_months = 0\n'
+        'gpg = "C:/Program Files/Git/usr/bin/gpg.exe"\n')))
+    assert problems == []
+    assert config.backup_offsite == Path.home() / "OneDrive" / "QuantHub"
+    assert config.backup_recipient == "0123456789ABCDEF0123456789ABCDEF01234567"
+    assert (config.backup_offsite_keep, config.backup_offsite_months) == (7, 0)
+    assert config.backup_gpg == Path("C:/Program Files/Git/usr/bin/gpg.exe")
+    config, problems = load_config(write(tmp_path, '[backup]\nrecipient = "Quant Hub backup"\n'))
+    assert config.backup_recipient == "" and "40 hex digits" in problems[0]
+    assert AppConfig().backup_offsite is None                  # off until it's set up
+
+
 @pytest.mark.parametrize("text, expected", [
     ('[store]\npath = "data/m.db"\n', lambda t: (t / "data" / "m.db").resolve()),
     ('[store]\npath = "~/m.db"\n', lambda t: Path.home() / "m.db"),
