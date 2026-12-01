@@ -1643,6 +1643,70 @@ def test_regression_offsets_parse_and_refuse():
         parse_offsets("+1.5")
 
 
+# ------------------------------------------------------------------- Ratio
+
+def _ratio(app, window):
+    page = window.show_page("Ratio")
+    wait_for(app, lambda: page._result is not None)
+    return page
+
+
+def test_ratio_draws_the_pair_on_every_card(regression_app):
+    app, window = regression_app
+    page = _ratio(app, window)
+    r = page._result
+    assert page._buy.current() == "MSFT" and page._sell.current() == "SPY"
+    assert page._ratio_stack.currentWidget() is page._ratio
+    assert page._now_z.value_text() == f"{r.analysis.z_now:+.2f}σ"
+    assert page._now_walk.value_text() == f"{r.analysis.random_walk_rate:.0%}"
+    assert page._vol_stats.value_text("beta") == f"{r.analysis.decomposition.beta:.3f}"
+    assert page._reg_stats.value_text("beta").startswith(f"{r.regression.fit.sum('SPY')[0]:.3f}")
+    assert "nothing filled" in page._data_note._text.text()
+    assert "W = 120" in page._header._status.full_text()
+    assert "log scale" in page._ratio._plots[0].titleLabel.text
+
+
+def test_ratio_swaps_its_legs_and_reruns_on_its_settings(regression_app):
+    app, window = regression_app
+    page = _ratio(app, window)
+    before = page._result.analysis.ratio.iloc[-1]
+    page.swap()
+    wait_for(app, lambda: page._result.request.numerator == "SPY")
+    assert page._result.analysis.ratio.iloc[-1] == pytest.approx(1 / before)
+    page._band_window.select.set_current("20")
+    wait_for(app, lambda: page._result.analysis.window == 20)
+    page._frequency.select.set_current("Weekly")
+    wait_for(app, lambda: page._result.request.frequency.value == "week")
+    assert page._result.weekly_volatility is None              # a weekly request has no extra
+    shown = page._result
+    page._on_done(page._token - 1, None)                        # an older request's result
+    assert page._result is shown
+
+
+def test_ratio_opens_the_pair_in_regression(regression_app):
+    app, window = regression_app
+    page = _ratio(app, window)
+    page.open_in_regression()
+    assert window._active == "Regression"
+    regression = window.show_page("Regression")
+    wait_for(app, lambda: regression._result is not None
+             and regression._result.request.target == "MSFT"
+             and regression._result.fit.regressors == ("SPY",))
+    assert regression._regressors[1].current() == "—"
+
+
+def test_ratio_is_in_the_command_search_as_gr(regression_app):
+    app, window = regression_app
+    window._top.search._commands["GR: go to Ratio"]()
+    assert window._active == "Ratio"
+
+
+def test_a_log_scale_panel_labels_its_axis_with_the_values(qt_app):
+    from quant_hub.gui.charts import _ValueAxis
+    axis = _ValueAxis("right", "ln")
+    assert axis.tickStrings([0.0, np.log(2.0), np.log(0.5)], 1.0, 0.1) == ["1", "2", "0.5"]
+
+
 def test_histogram_counts_on_a_log_axis_read_out_the_normal(qt_app):
     import numpy as np
 

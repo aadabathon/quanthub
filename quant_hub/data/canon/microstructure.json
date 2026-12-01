@@ -246,5 +246,18 @@
     "lives_in": ["quant_hub/models/regression.py"],
     "links": [{"to": "scholeswilliams1977", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "epps1979",
+    "title": "Comovements in Stock Prices in the Very Short Run",
+    "authors": ["Thomas W. Epps"],
+    "year": 1979,
+    "venue": "Journal of the American Statistical Association",
+    "doi": "10.1080/01621459.1979.10482508",
+    "question": "Why do stocks' returns look less correlated the shorter the interval they're measured over?",
+    "changed": "The Epps effect: correlations measured over minutes fall far below daily ones, because prices update at different moments; asynchronous closes bias daily correlations toward zero the same way.",
+    "lives_in": ["quant_hub/models/ratio.py"],
+    "links": [{"to": "scholeswilliams1977", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
   }
 ]

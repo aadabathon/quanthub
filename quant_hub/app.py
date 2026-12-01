@@ -38,6 +38,7 @@ from quant_hub.gui.pages.markets import MarketsPage
 from quant_hub.gui.pages.markov_lab import MarkovLabPage
 from quant_hub.gui.pages.options_lab import OptionsLabPage
 from quant_hub.gui.pages.portfolio import PortfolioPage
+from quant_hub.gui.pages.ratio import RatioPage
 from quant_hub.gui.pages.regression import RegressionPage
 from quant_hub.gui.pages.research import ResearchPage
 from quant_hub.gui.pages.returns import ReturnHistogramPage
@@ -49,6 +50,7 @@ from quant_hub.gui.pages.whatif import WhatIfPage
 from quant_hub.gui.theme import apply_theme
 from quant_hub.services.book import BookSource, Grader
 from quant_hub.services.desk import default_source
+from quant_hub.services.ratio import RatioService
 from quant_hub.services.regression import RegressionService
 from quant_hub.services.whatif import WhatIfService
 
@@ -74,6 +76,10 @@ def _sections(core: Core, book: BookSource | None = None,
         RegressionService(core.workstation, core.external_data, core.market_service),
         [s for s in core.market_service.source_names if s not in ("synthetic", "file")],
         default_source(bool(core.config.massive_key), core.config.ibkr_enabled),
+        core.tasks, core.state_store))
+    ratio = ("Ratio", "mdi6.scale-balance", lambda shell: RatioPage(
+        shell, RatioService(RegressionService(core.workstation, core.external_data,
+                                              core.market_service)),
         core.tasks, core.state_store))
     garch = ("GARCH Lab", "ph.activity", lambda _shell: GARCHLabPage(
         core.market_service, core.tasks, core.state_store))
@@ -105,14 +111,14 @@ def _sections(core: Core, book: BookSource | None = None,
     research = ("Research", "ph.file-text", lambda _shell: ResearchPage(
         core.research, core.market_service, core.tasks, core.state_store))
     return [
-        (None, [dashboard, desk, markets, returns, regression, data, portfolio, trades, whatif, hedge_lab,
+        (None, [dashboard, desk, markets, returns, regression, ratio, data, portfolio, trades, whatif, hedge_lab,
                 valuation, simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
 
 
 #: Terminal mnemonics Ctrl+K also finds a page by (Godel's command names).
-PAGE_ALIASES = {"HRH": "Return histogram", "HRA": "Regression", "BETA": "Regression"}
+PAGE_ALIASES = {"HRH": "Return histogram", "HRA": "Regression", "BETA": "Regression", "GR": "Ratio"}
 
 
 def create_app(config: AppConfig | None = None,

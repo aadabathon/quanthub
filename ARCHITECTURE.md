@@ -110,7 +110,7 @@ quant_hub/
 │   ├── sidebar.py / top_bar.py / status_bar.py   shell pieces (nav, Ctrl+K
 │   │                          search + IBKR control, status + log drawer)
 │   └── pages/                 base.py (Page, ScrollPage, Shell, debounce),
-│                              dashboard.py, desk.py (D101, record D105), markets.py, returns.py (HRH), regression.py (HRA, D124),
+│                              dashboard.py, desk.py (D101, record D105), markets.py, returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125),
 │                              data.py (D64), trades.py (D95, timing D100, as held D107), whatif.py (D73),
 │                              hedge_lab.py (D71),
 │                              garch_lab.py,
@@ -205,6 +205,9 @@ quant_hub/
 │   │                          exact attribution, hurdles and verdicts,
 │   │                          min-variance and growth-optimal sleeve sizes
 │   │                          with errors, what-if, book greeks (W3, D45)
+│   ├── ratio.py               a pair's ratio: causal z-bands (descriptive: a random
+│   │                          walk crosses ±2σ ~16% of days), its volatility and
+│   │                          its exact decomposition, rolling correlation (GR1, D125)
 │   ├── regression.py          OLS of daily excess returns: classical, White
 │   │                          and Newey–West errors, Dimson sum beta, causal
 │   │                          rolling fits, Fisher-z residual correlations
@@ -307,6 +310,7 @@ Layer by layer. Each module's docstring has the detail.
 - `services/whatif.py` — the What-if job: today's context from the book source, builders, references, each vector analysed, crash-replayed and (with a grader) graded; named sets (A3, D72, D89)
 - `services/massive_source.py` — Massive as a BarSource under CachedSource, like IBKR: traded = split-adjusted bars; adjusted = traded × Π f_e over later ex-dates, f = 1 − D/P_before, both on one split scale; unreachable is offline; `serves_from` is the plan's limit, two years back plus two days' margin, and nothing older is asked for (D97)
 - `services/regression.py` — the Regression page's work: stored bars and outside series read and aligned, spreads, leads and lags from the closes, every fit the page draws in one `RegressionResult`, α over a constant cash rate; `sync`, the page's only network path, fetches daily bars through `MarketService` on request (R2, D124)
+- `services/ratio.py` — the Ratio page's work: two stored prices read through the Regression service, aligned in logs, `analyze_pair`, the weekly volatility beside a daily request, and the regression card (A on B in logs) from the Regression service (GR1, D125)
 - `services/hedge.py` — hedges on stored data: the β proxy and a mix's book, today's shape (ρ, smile, spread), every candidate at every size, today's prices; offline (D70)
 - `importers/shiller_csv.py` — Shiller's ie_data Data sheet saved as CSV → monthly series by header label; Oct = 1871.1, provisional last month dropped (T1, D61)
 - `providers/ken_french.py` — Ken French's daily FF3, FF5 and momentum zips through the stdlib: client + pure parser, percent → fraction, terms in the docstring (D60)
@@ -355,6 +359,7 @@ really had.
 - `services/activity.py` — imports (every file read first, then all stored or none), `reconcile`, `round_trips`, `basis_checks`, `timing`, `held`, and `current_holdings` (the newest export rolled forward, its cash from the history when it reconciles) (D90–D107)
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
 - `gui/pages/regression.py` — the Regression page (Ctrl+K: HRA, BETA): the fit, β by sampling, the added-variable scatter, rolling β and R², diagnostics, influence, Sync history, the data line (R2, D124)
+- `gui/pages/ratio.py` — the Ratio page (Ctrl+K: GR): both legs rebased, the ratio on a log scale with causal ±1σ/±2σ bands, where it is now against a random walk's rate, its volatility and decomposition, rolling correlation, the regression card and "Open in Regression" (GR1, D125)
 - `gui/pages/trades.py` — the Trades page: imports, round trips and their pieces, the check against the exports, timing, and returns as held (D95, D100, D107)
 
 ### Exporting everything (D121)

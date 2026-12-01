@@ -357,7 +357,7 @@ class RegressionService:
                                                        (s.key, s.minus) if k is not None)]))
         inputs, facts = {}, []
         for key in keys:
-            inputs[key], fact = self._input(choices[key], request.basis)
+            inputs[key], fact = self.read(choices[key], request.basis)
             facts.append(fact)
         start, end = _window(request.window, inputs.values())
         target, regressors = inputs[request.target], [inputs[k] for k in keys[1:]]
@@ -401,7 +401,10 @@ class RegressionService:
             periods, alpha_excess, reasons, tuple(facts), notes,
             noise_r2(len(fit.X.columns), request.rolling_window), prices)
 
-    def _input(self, choice: SeriesChoice, basis: PriceBasis) -> tuple[Input, InputFact]:
+    def read(self, choice: SeriesChoice, basis: PriceBasis) -> tuple[Input, InputFact]:
+        """One stored series as an aligner's ``Input``, and its facts for the
+        data line: bars on ``basis`` (or the one stored), outside series as
+        their unit says. The Ratio page reads its legs through this too."""
         if choice.kind == BARS:
             by_basis = {s.basis: s for s in self._workstation.stored_series(DAILY_BARS)
                         if s.symbol == choice.name and s.source == choice.source}

@@ -261,6 +261,7 @@ class RegressionPage(ScrollPage):
         self._token = 0
         self._scatter_name: str | None = saved.get("scatter")
         self._sync_edited = bool(saved.get("sync_symbols"))
+        self._pending_pair: tuple[str, str] | None = None
 
         self._header = PageHeader(
             "Regression",
@@ -464,6 +465,33 @@ class RegressionPage(ScrollPage):
             current_minus = row.get("minus") if first else minus.current()
             minus.select.set_items([_NONE, *keys],
                                    current_minus if current_minus in keys else _NONE)
+        if self._pending_pair is not None:
+            self._apply_pair()
+        else:
+            self._run()
+
+    def select_pair(self, target: str, regressor: str) -> None:
+        """Public: fit ``target`` on ``regressor`` alone, with automatic
+        shifts (the Ratio page's "Open in Regression"). Applied as soon as
+        the stored series are listed."""
+        self._pending_pair = (target, regressor)
+        if self._listed:
+            self._apply_pair()
+
+    def _apply_pair(self) -> None:
+        target, regressor = self._pending_pair
+        self._pending_pair = None
+        keys = list(self._choices)
+        missing = [k for k in (target, regressor) if k not in keys]
+        if missing:
+            self._header.set_status(f"{missing[0]} isn't stored", error=True)
+            return
+        self._target.select.set_items(keys, target)
+        for i, (pick, minus) in enumerate(zip(self._regressors, self._minus)):
+            pick.select.set_items([_NONE, *keys], regressor if i == 0 else _NONE)
+            minus.select.set_items([_NONE, *keys], _NONE)
+        self._shift_mode.select.set_items(list(SHIFT_MODES), "Automatic")
+        self._offsets_box.setVisible(False)
         self._run()
 
     def _default_regressor(self, keys: list[str]) -> str:
