@@ -368,3 +368,80 @@ def test_decisions_listed_as_json(parts, monkeypatch, capsys):
     assert decision["snapshot"]["sha256"] == desk.summaries()[0].sha256
     assert cli.main(["--json"]) == 1
     assert "names the decision's file" in capsys.readouterr().err
+
+
+class TestOffsite:
+    """The copy off the machine (D123): the run's step, and status's line."""
+
+    def current(self, parts):
+        desk = service(parts, ENDS)
+        desk.take("test", NOW)
+        desk.record_run(run(datetime(2026, 11, 23, 7, 0)))
+        return desk
+
+    def test_without_a_folder_status_notes_it_and_isnt_broken(self, parts, tmp_path):
+        doc = plain(report.status(self.current(parts), parts[0], backups(tmp_path, 2), MONDAY,
+                                  offsite=None, check_offsite=True))
+        assert doc["ok"] and doc["offsite"] is None
+        assert any(n.startswith("no copy off the machine is set up") for n in doc["notes"])
+
+    def test_status_reads_the_newest_archive_and_its_age(self, parts, tmp_path):
+        folder = tmp_path / "cloud"
+        folder.mkdir()
+        for name in ("quanthub-export-20261118-070000.zip.gpg",
+                     "quanthub-export-20261120-070000.zip.gpg",
+                     "quanthub-export-20261123-070000.zip.gpg.partial", "notes.txt"):
+            (folder / name).write_bytes(b"x")
+        doc = plain(report.status(self.current(parts), parts[0], backups(tmp_path, 2), MONDAY,
+                                  offsite=folder, check_offsite=True))
+        assert doc["ok"], doc["problems"]
+        assert doc["offsite"] == {"folder": str(folder),
+                                  "newest": "quanthub-export-20261120-070000.zip.gpg",
+                                  "made_at": "2026-11-20T07:00:00", "sessions_old": 0,
+                                  "archives": 2}
+
+    def test_status_says_when_the_copy_is_missing_or_old(self, parts, tmp_path):
+        desk, folder = self.current(parts), tmp_path / "cloud"
+        doc = plain(report.status(desk, parts[0], backups(tmp_path, 2), MONDAY, offsite=folder,
+                                  check_offsite=True))
+        assert f"no copy off the machine in {folder}" in doc["problems"]
+        folder.mkdir()
+        (folder / "quanthub-export-20261110-070000.zip.gpg").write_bytes(b"x")
+        doc = plain(report.status(desk, parts[0], tmp_path / "backups" / "daily", MONDAY,
+                                  offsite=folder, check_offsite=True))
+        assert ("the newest copy off the machine, quanthub-export-20261110-070000.zip.gpg, "
+                "is 8 sessions old") in doc["problems"]
+
+    def test_the_daily_run_records_the_copy_or_why_not(self, parts, tmp_path, monkeypatch,
+                                                       capsys):
+        from quant_hub import snapshot as cli
+        from quant_hub.services.offsite import Copied, OffsiteError
+
+        class Core:
+            config = type("Config", (), {"ibkr_enabled": False, "massive_key": "",
+                                         "backup_folder": tmp_path / "daily", "backup_keep": 14,
+                                         "db_path": tmp_path / "market_data.db",
+                                         "backup_offsite": tmp_path / "cloud"})()
+            desk = service(parts, ENDS)
+
+            def shutdown(self):
+                pass
+
+        core = Core()
+        monkeypatch.setattr(cli, "build_core", lambda: core)
+        monkeypatch.setattr(core.desk, "take",
+                            lambda source, _take=core.desk.take: _take("test", NOW))
+        monkeypatch.setattr(cli, "backup_store", lambda *a: tmp_path / "daily" / "copy.db")
+        archive = tmp_path / "cloud" / "quanthub-export-20261123-070000.zip.gpg"
+        monkeypatch.setattr(cli, "copy_offsite",
+                            lambda *a: Copied(archive, 2_500_000, (archive.with_name("old"),)))
+        assert cli.main([]) == 0
+        assert ("offsite: quanthub-export-20261123-070000.zip.gpg, 2.5 MB, 1 older pruned"
+                in core.desk.runs(1)[0].notes)
+
+        def refused(*a):
+            raise OffsiteError("[backup] recipient isn't set")
+        monkeypatch.setattr(cli, "copy_offsite", refused)
+        assert cli.main([]) == 1                       # a failed step fails the run
+        assert core.desk.runs(1)[0].problems == (
+            "no off-machine copy: [backup] recipient isn't set",)

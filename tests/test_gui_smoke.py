@@ -802,7 +802,7 @@ def test_ctrl_k_imports_a_shiller_csv_on_the_worker(qt_app, monkeypatch):
 
 
 def test_ctrl_k_exports_everything_on_the_worker(qt_app, tmp_path, monkeypatch):
-    # D119: a scratch settings file names the state folder; the store is the
+    # D121: a scratch settings file names the state folder; the store is the
     # fixture's, which the app has open while it's copied.
     app, window = qt_app
     settings = tmp_path / "home" / "settings.toml"

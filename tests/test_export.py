@@ -1,4 +1,4 @@
-"""Export everything git doesn't hold (D119): what an archive holds, what
+"""Export everything git doesn't hold (D121): what an archive holds, what
 it leaves out and why, every value read back exactly, and verify.
 
 Every test builds its own home in ``tmp_path``: a state folder with a

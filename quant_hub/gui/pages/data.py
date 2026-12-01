@@ -12,7 +12,7 @@ holds, one card per kind:
 * **Option chains** (D63): the snapshots per symbol, and the watchlist that
   collects them daily.
 * **Price history:** the daily bars per symbol, source and basis.
-* **Everything** (D119): one archive of all of it, and of the state folder,
+* **Everything** (D121): one archive of all of it, and of the state folder,
   to keep somewhere else or to move to another machine.
 
 The page's buttons run the same Ctrl+K commands (``Shell.run``), so a

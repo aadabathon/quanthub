@@ -1,4 +1,4 @@
-"""A made-up home for the export and restore tests (D119, D120).
+"""A made-up home for the export and restore tests (D121, D122).
 
 Every builder works in the folder it's given: a state folder with a
 settings file whose ``[store] path`` points at a store made here. Nothing

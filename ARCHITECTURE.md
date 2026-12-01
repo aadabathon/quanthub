@@ -351,7 +351,7 @@ really had.
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
 - `gui/pages/trades.py` — the Trades page: imports, round trips and their pieces, the check against the exports, timing, and returns as held (D95, D100, D107)
 
-### Exporting everything (D119)
+### Exporting everything (D121)
 
 Everything git doesn't hold, in one zip you can read without Quant Hub:
 the store (by SQLite's online backup), every table as CSV from that same
@@ -366,14 +366,25 @@ store's older copies are left out unless asked for. It only reads.
 - `export.py` — `python -m quant_hub.export [--out] [--with-keys] [--with-backups] [--json]`, and `--verify ARCHIVE`
 - `gui/main_window.py`, `gui/pages/data.py` — Ctrl+K's "Export everything…" and the Data page's Everything card, on the worker
 
-Restore puts an archive back, with the app closed (D120). It never
+Restore puts an archive back, with the app closed (D122). It never
 deletes: whatever is in the way is renamed aside first, and if a rename
 fails (Windows refuses one while the app holds the store), every rename
 is undone and nothing has changed.
 
 - `services/restore.py` — `plan_restore` (only reads): verify, refuse a newer schema or a `.gpg` archive, decide where each part goes (into another folder, the store stays inside it and the settings' `[store] path` is set to it, and include folders go back only under `include_to`), what moves aside, each file checked to stay in its place; `restore`: the moves, undone on a failure, then the unpacking, with left-out keys commented out
 - `config.py` — `store_path`: where a settings text puts the store, as `load_config` reads it, before the file exists
-- `restore.py` — `python -m quant_hub.restore ARCHIVE [--home] [--include-to] [--dry-run] [--json]`
+- `restore.py` — `python -m quant_hub.restore ARCHIVE [--home] [--include-to] [--dry-run] [--json]`; a `.zip.gpg` is decrypted first, into a temporary folder (D123)
+
+The copy off the machine (D123): each daily run, after its local copy,
+exports everything, encrypts it with gpg to a public key whose secret half
+lives off the machine, and puts it in a folder a cloud drive syncs. The
+run holds no secret, and the cloud only ever holds ciphertext.
+
+- `data/archive.py` — `archive_time` (an archive's time, from its name) and `retained`: the newest `keep` and the newest of each of the last `months` months, at most `keep + months`
+- `services/offsite.py` — `find_gpg` (settings, the path, then Git for Windows'), `encrypt` (to `.partial`, renamed when whole), `decrypt`, `prune` (only an export's names, and stale partials), `copy_offsite`: export to the state folder, encrypt, delete the plaintext whatever happened, prune; an MSYS2 gpg gets its keyring path in its own form
+- `snapshot.py` — the step after the local copy; its archive is one of the run's notes, a failure one of its problems; `--no-backup` skips it too
+- `services/desk_report.py` — `status`'s off-machine line: the newest archive and its age in sessions; a problem when none, or older than five sessions; a note when none is set up
+- `config.py` — `[backup] offsite`, `recipient` (a fingerprint, spaces allowed), `offsite_keep`, `offsite_months`, `gpg`
 
 ## Concurrency model
 

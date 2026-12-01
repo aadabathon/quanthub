@@ -1,4 +1,4 @@
-"""The store's part of an export: its tables as CSV, its schema as SQL (D119).
+"""The store's part of an export: its tables as CSV, its schema as SQL (D121).
 
 The export first copies the store with ``backup.copy_database`` (SQLite's
 online backup), so the copy is one consistent moment even while the app or

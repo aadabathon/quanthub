@@ -1,4 +1,4 @@
-"""Put an export back, with Quant Hub closed (D120).
+"""Put an export back, with Quant Hub closed (D122).
 
     python -m quant_hub.restore ARCHIVE [--home DIR] [--include-to DIR] [--dry-run] [--json]
 
@@ -19,6 +19,10 @@ nothing changed.
 
 Keys the export left out come back commented out; it lists each one to
 put back.
+
+An encrypted archive (``.zip.gpg``, the copy off the machine, D123) is
+decrypted first, into a temporary folder removed afterwards; gpg asks for
+the key's passphrase.
 """
 
 from __future__ import annotations
@@ -26,10 +30,30 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
+from quant_hub.config import AppConfig, default_settings_path, load_config
 from quant_hub.console import safe_console
+from quant_hub.services.offsite import OffsiteError, decrypt, find_gpg
 from quant_hub.services.restore import Plan, RestoreError, plan_restore, restore
+
+
+def _decrypt(archive: Path, scratch: Path) -> Path:
+    """An encrypted archive (the copy off the machine, D123) decrypted into
+    ``scratch``, which is removed after the restore. gpg asks for the key's
+    passphrase itself. On a new machine, import the key first:
+    ``gpg --import <the key's stored copy>``."""
+    settings = default_settings_path()
+    config = load_config(settings)[0] if settings.exists() else AppConfig()
+    gpg = find_gpg(config.backup_gpg)
+    if gpg is None:
+        raise RestoreError("decrypting needs gpg: install Git for Windows, or set [backup] gpg")
+    try:
+        return decrypt(archive, scratch / archive.name[:-4], gpg)
+    except OffsiteError as exc:
+        raise RestoreError(f"{archive.name} couldn't be decrypted: {exc}. On a new machine, "
+                           "import the key first: gpg --import <its stored copy>") from exc
 
 
 def text_restore(plan: Plan) -> str:
@@ -77,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     safe_console()
     parser = argparse.ArgumentParser(prog="python -m quant_hub.restore",
                                      description="Put an export back, with Quant Hub closed.")
-    parser.add_argument("archive", type=Path, help="the export's .zip")
+    parser.add_argument("archive", type=Path, help="the export's .zip, or .zip.gpg")
     parser.add_argument("--home", type=Path,
                         help="restore into this folder instead of the state folder")
     parser.add_argument("--include-to", type=Path,
@@ -87,9 +111,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="JSON for an agent")
     args = parser.parse_args(argv)
     try:
-        plan = plan_restore(args.archive, args.home, include_to=args.include_to)
-        if not args.dry_run:
-            plan = restore(plan)
+        with tempfile.TemporaryDirectory(prefix="quanthub-decrypting-") as scratch:
+            archive = args.archive
+            if archive.name.lower().endswith(".gpg"):
+                archive = _decrypt(archive, Path(scratch))
+            plan = plan_restore(archive, args.home, include_to=args.include_to)
+            if not args.dry_run:
+                plan = restore(plan)
     except RestoreError as exc:
         if args.json:
             print(json.dumps({"archive": str(args.archive), "done": False, "error": str(exc),

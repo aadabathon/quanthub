@@ -240,6 +240,29 @@ py -3.12 -m quant_hub.restore quanthub-export-20261130-070512.zip --home D:/dril
   touched.
 - **Keys** come back commented out; it lists each one to put back.
 
+**Off the machine, every day, encrypted.** A copy on the same disk doesn't
+survive the disk. With `[backup] offsite` set, each daily run also exports
+everything, encrypts it with gpg (Git for Windows ships one), and puts it
+in a folder a cloud drive syncs, keeping the newest 14 and one a month for
+24 months. The run holds no secret: the archive is encrypted to a key's
+public half, and its secret half lives off the machine. Setting it up, once:
+
+1. **Make the key,** with a passphrase of its own:
+   `gpg --quick-generate-key "Quant Hub backup" default default never`
+   (`never`: an expired key would stop the daily copy).
+2. **Keep its secret half off the machine:**
+   `gpg --export-secret-keys --armor <fingerprint>` into your password
+   manager, and onto a USB stick or paper; then delete the exported file.
+   **Without it no copy can be opened.**
+3. **Set** `offsite` and `recipient` (the fingerprint, from
+   `gpg --list-keys`) under `[backup]` in `settings.toml`.
+4. **Run the daily run once** (`py -3.12 -m quant_hub.snapshot`) and see the
+   `.zip.gpg` arrive; `python -m quant_hub.desk status` shows its age.
+5. **Prove it:** on a scratch keyring, import the key from its stored copy
+   and restore the cloud copy into another folder:
+   `py -3.12 -m quant_hub.restore <the .zip.gpg> --home D:/drill`. gpg asks
+   for the passphrase. Until that works, there's no backup.
+
 ## Free data
 
 Each source's terms were read before it was added, and each series is

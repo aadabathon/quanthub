@@ -122,13 +122,30 @@ def test_the_chain_watchlist_is_a_list_of_symbols(tmp_path):
 
 
 def test_the_export_takes_a_list_of_folders(tmp_path):
-    # D119: ~ is the home folder, a relative path is relative to the file.
+    # D121: ~ is the home folder, a relative path is relative to the file.
     config, problems = load_config(write(tmp_path, '[export]\ninclude = ["~/downloads", '
                                                    '"notes", "notes"]\n'))
     assert config.export_include == (Path.home() / "downloads", (tmp_path / "notes").resolve())
     assert problems == []
     config, problems = load_config(write(tmp_path, '[export]\ninclude = "~/downloads"\n'))
     assert config.export_include == () and "list of folders" in problems[0]
+
+
+def test_the_copy_off_the_machine_is_set_in_backup(tmp_path):
+    # D123: the fingerprint as gpg prints it, in groups of four, is fine.
+    fingerprint = "0123 4567 89ab CDEF 0123  4567 89AB CDEF 0123 4567"
+    config, problems = load_config(write(tmp_path, (
+        '[backup]\noffsite = "~/OneDrive/QuantHub"\n'
+        f'recipient = "{fingerprint}"\noffsite_keep = 7\noffsite_months = 0\n'
+        'gpg = "C:/Program Files/Git/usr/bin/gpg.exe"\n')))
+    assert problems == []
+    assert config.backup_offsite == Path.home() / "OneDrive" / "QuantHub"
+    assert config.backup_recipient == "0123456789ABCDEF0123456789ABCDEF01234567"
+    assert (config.backup_offsite_keep, config.backup_offsite_months) == (7, 0)
+    assert config.backup_gpg == Path("C:/Program Files/Git/usr/bin/gpg.exe")
+    config, problems = load_config(write(tmp_path, '[backup]\nrecipient = "Quant Hub backup"\n'))
+    assert config.backup_recipient == "" and "40 hex digits" in problems[0]
+    assert AppConfig().backup_offsite is None                  # off until it's set up
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -140,7 +157,7 @@ def test_the_export_takes_a_list_of_folders(tmp_path):
 ])
 def test_where_a_settings_text_puts_the_store_is_where_load_config_reads_it(tmp_path, text,
                                                                            expected):
-    # D120: Restore asks before the file exists; the answer must be the app's.
+    # D122: Restore asks before the file exists; the answer must be the app's.
     settings = tmp_path / "settings.toml"
     assert store_path(text, settings) == expected(tmp_path)
     settings.write_text(text, encoding="utf-8")

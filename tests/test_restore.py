@@ -1,4 +1,4 @@
-"""Putting an export back (D120): the same state comes back, what was there
+"""Putting an export back (D122): the same state comes back, what was there
 is moved aside and never deleted, a drill never touches the original, and
 anything wrong stops the restore before it changes a thing.
 
