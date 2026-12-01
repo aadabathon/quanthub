@@ -71,6 +71,22 @@ As built (2026-11-30)
   uses it too. ``Aligned`` gained ``levels``.
 - **Tests:** ``tests/test_ratio_service.py`` (10). They include
   ``Aligned.levels`` against the inputs on the calendar.
+
+GR2: what the service adds
+--------------------------
+**Approved 2026-12-01 and built (milestone GR2, D126).**
+- **``RatioResult`` gains ``cointegration``.** It's
+  ``models.ratio.cointegration`` on the same levels and W: both
+  Engle–Granger directions, each leg's ADF, the in-hindsight spread, and
+  the causal z now.
+- **When the window is too short for a test** (fewer than 60 periods),
+  the field is None and carries the reason. The rest of the page still
+  draws.
+
+- **As built:** ``RatioResult`` gained ``cointegration`` and
+  ``cointegration_note``, with defaults. A test in
+  ``tests/test_ratio_service.py`` checks both, the too-short case
+  included.
 """
 
 from __future__ import annotations
@@ -86,8 +102,10 @@ from quant_hub.data.types import PriceBasis
 from quant_hub.models.ratio import (
     BAND_WINDOW,
     BAND_WINDOWS,
+    Cointegration,
     RatioAnalysis,
     analyze_pair,
+    cointegration,
 )
 from quant_hub.services.regression import (
     AUTOMATIC,
@@ -125,6 +143,8 @@ class RatioResult:
     regression: RegressionResult | None  # A on B in logs, or None with the reason
     regression_note: str
     inputs: tuple[InputFact, ...]
+    cointegration: Cointegration | None = None   # GR2, or None with the reason
+    cointegration_note: str = ""
 
 
 class RatioService:
@@ -172,7 +192,13 @@ class RatioService:
                 request.frequency, ReturnKind.LOG, AUTOMATIC, basis=request.basis))
         except ValueError as exc:
             note = str(exc)
-        return RatioResult(request, aligned, analysis, weekly, regression, note, tuple(facts))
+        test, test_note = None, ""
+        try:
+            test = cointegration(aligned.levels, request.band_window)
+        except ValueError as exc:
+            test_note = str(exc)
+        return RatioResult(request, aligned, analysis, weekly, regression, note, tuple(facts),
+                           test, test_note)
 
     def _align(self, legs: list[Input], window: str, frequency: Frequency,
                need: int) -> Aligned:
