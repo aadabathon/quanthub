@@ -1,0 +1,11 @@
+#!/bin/sh
+# The holdings scan (D131): what you hold or traded, your account ids and
+# your balances, read from your own downloads each time, never go into a
+# commit, and neither do the private marks the hygiene test refuses.
+# Turn it on once per clone: git config core.hooksPath .githooks
+# If it flags an example ticker in your change, use another (MSFT, AAPL).
+# Never bypass it.
+if command -v py >/dev/null 2>&1; then
+    exec py -3.12 -I tools/holdings_scan.py --staged --public
+fi
+exec python3 -I tools/holdings_scan.py --staged --public

@@ -182,11 +182,12 @@ habits.
   heredocs and nested quoting mangle backslashes: `\n` and `\b` came out
   doubled or lost, and once a regex silently matched nothing. When a test
   checks a pattern, give it a line it must catch.
-- **Example tickers are MSFT or AAPL,** never one the maintainer holds. The local
-  pre-commit hook runs the holdings scan
-  (`~/Projects/scripts/holdings_scan.py`) and refuses a commit that carries
-  a held symbol, an account id or a balance. Change the example; don't
-  bypass the hook.
+- **Example tickers are MSFT or AAPL,** never one the maintainer holds. The
+  pre-commit hook (`.githooks/pre-commit`, on once
+  `git config core.hooksPath .githooks` is set) runs the holdings scan,
+  `tools/holdings_scan.py` (D131). It refuses a commit that carries a held
+  symbol, an account id or a balance, read fresh from the profile's
+  download folders. Change the example; never bypass the hook.
 - **Tests don't expire.** Dates are relative to today, never fixed: a fixed
   window once passed and failed the suite.
 - **GUI tests wait for a condition** (`wait_for`), never a fixed number of
@@ -205,6 +206,8 @@ habits.
 - **Nothing private in this public repository:** the private package's
   name, its plan files and its rule file stay out
   (`tests/test_public_hygiene.py`, and the hook's `--public` scan).
+  Neither does anything named like a user's personal state files
+  (`profile.toml`, `thesis.md`): those live in the state folder.
 
 ## Repo layout note
 

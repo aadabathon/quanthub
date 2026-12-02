@@ -227,6 +227,16 @@ py -3.12 -m quant_hub.profile --template   # a commented profile of the defaults
 py -3.12 -m quant_hub.profile              # check yours: each problem, and which fields are defaults
 ```
 
+**A guard for your commits.** Once your profile names your download
+folders, turn on the holdings scan for your clone. Every commit is then
+checked against the symbols, account ids and balances in your own
+downloads, read fresh each time and never written down, and refused if it
+carries any of them. `/setup` offers it.
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Exporting everything
 
 Git holds the code. Everything else, including the desk's record, your

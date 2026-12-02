@@ -139,3 +139,47 @@ the profile.
 - an agent that reads keys, or writes the profile without the user's OK
   of its exact text;
 - a brief that names a command the code doesn't have.
+
+## D131 — The holdings scan, in the repository, for anyone (2026-12-01)
+
+A clone that's used for real trading carries a risk: someone pastes a
+real ticker, an account id or a balance into an example, a test or a doc,
+and commits it. Quant Hub's maintainer has guarded against that with a
+script of their own outside the repository. Now every clone gets the same
+guard, over its own user's downloads.
+
+**Decided:**
+- **`tools/holdings_scan.py`.**
+  - It reads every CSV under the profile's `[accounts] positions_folder`
+    and `activity_folder` (D129).
+  - It collects the symbols held or traded there (2 to 6 capitals, less a
+    few generic ones such as SPY), account-like ids (6 to 12 digits, or
+    masked like `X1234`), and money amounts of $100 or more.
+  - A commit that adds any of them is refused. Only the matching tokens
+    are printed, never a row.
+- **The list is never written down.** It's read from the user's files each
+  time and forgotten, so the guard itself can't leak what it guards.
+- **`--public` also refuses the private marks** the hygiene test refuses
+  (D113). The patterns are built from pieces, so the tool doesn't match
+  itself.
+- **The standard library only,** run with `-I`. So the hook works in a
+  fresh clone before anything is installed. It finds the profile as Quant
+  Hub does: beside the file `QUANT_HUB_SETTINGS` names, else in
+  `~/.quant_hub`.
+- **`.githooks/pre-commit` runs it,** and a clone turns it on with
+  `git config core.hooksPath .githooks`. `/setup` offers that, once the
+  folders are set. Git never turns a repository's hooks on by itself, and
+  it shouldn't.
+- **With no profile, or no folders in it,** it says so in one line and lets
+  the commit through. Blocking every commit until `/setup` would push a
+  newcomer to bypass it.
+- **Checked against the maintainer's own script,** on the maintainer's
+  real downloads through a scratch profile: the same 43 symbols, 16
+  account ids and 455 amounts, nothing in only one of them. (Counts only;
+  no token was printed.)
+
+**What it rules out:**
+- a guard only one person has;
+- a guard that stores what it guards;
+- a hook that needs Quant Hub installed, or that blocks a newcomer before
+  they've set it up.
