@@ -3197,3 +3197,125 @@ def test_financials_formats_values_and_provenance():
                                  "2025-02-15 · acc"]
     assert provenance(Cell(Status.MISSING, None, (), "no X fact")) == "Missing. No X fact"
 
+
+# ----------------------------------------------------------- Earnings matrix
+
+@pytest.fixture
+def em_app(tmp_path):
+    """MSFT's recorded SEC facts, a cover-page share count, and stored MSFT
+    closes at each fiscal year's end and lately; no SEC identity."""
+    import json
+    from datetime import datetime
+    from pathlib import Path
+
+    from quant_hub.data.fundamentals import Fact
+    from quant_hub.data.types import PriceBasis
+    from quant_hub.storage.fundamentals_store import FundamentalsStore
+    from quant_hub.storage.schema import prepare_store
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    doc = json.loads((Path(__file__).parent / "data" / "sec_facts_excerpt.json")
+                     .read_text(encoding="utf-8"))
+    facts = [Fact(f["taxonomy"], f["concept"], f["unit"], f["start"], f["end"], f["value"],
+                  f["fiscal_year"], f["fiscal_period"], f["form"], f["filed"], f["accession"])
+             for f in doc["facts"] if f["cik"] == 789019]
+    facts.append(Fact("dei", "EntityCommonStockSharesOutstanding", "shares", None,
+                      "2017-07-24", 7.7e9, 2017, "FY", "10-K", "2017-08-02", "cover"))
+    store = FundamentalsStore(db)
+    store.save_facts(789019, "MICROSOFT CORP", facts, datetime(2026, 12, 1, 9, 0))
+    store.save_tickers({"MSFT": (789019, "MICROSOFT CORP")}, datetime(2026, 12, 1, 9, 0))
+    store.close()
+    bars = BarStore(db)
+    closes = pd.Series([51.17, 68.93, 70.0],
+                       index=pd.to_datetime(["2016-06-30", "2017-06-30", "2017-09-29"]))
+    frame = pd.DataFrame({"open": closes, "high": closes, "low": closes, "close": closes,
+                          "volume": 1e6}, index=closes.index)
+    bars.insert_bars(InstrumentKey("MSFT"), "ibkr", "1 day", frame, PriceBasis.TRADED)
+    bars.close()
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _earnings(app, window, identifier="MSFT"):
+    page = window.show_page("Earnings matrix")
+    page._identifier.set_text(identifier)
+    page.show(False)
+    wait_for(app, lambda: page.data is not None or "isn't" in page._header._status.full_text())
+    return page
+
+
+def test_em_shows_a_metric_by_quarter_and_year_with_its_source(em_app):
+    app, window = em_app
+    page = _earnings(app, window)
+    page._metric_select.set_current("Net income")
+    table = page._table
+    headers = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
+    assert headers == ["USD millions", "FY2017", "FY2016"]
+    rows = {table.item(r, 0).text(): r for r in range(table.rowCount())}
+    assert list(rows) == ["Q1", "Q2", "Q3", "Q4", "Year"]
+    assert table.item(rows["Q4"], 2).text() == "3,122"
+    assert table.item(rows["Year"], 2).text() == "20,539"
+    assert table.item(rows["Q4"], 2).toolTip().startswith("Reported")
+    assert "closes from IBKR, traded, through 2017-09-29" in page._note._text.text()
+    page._views.changed.emit("Growth")
+    assert page._rates.isVisibleTo(page)
+    assert table.item(rows["Year"], 1).text() == f"{25489 / 20539 - 1:+.1%}"
+    page._rates.changed.emit("PoP")
+    assert table.horizontalHeaderItem(0).text() == "Period over period"
+    assert table.item(rows["Q1"], 1).text() == f"{5667 / 3122 - 1:+.1%}"   # over Q4 FY2016
+
+
+def test_em_multiples_use_market_cap_at_each_close(em_app):
+    app, window = em_app
+    page = _earnings(app, window)
+    page._metric_select.set_current("Net income")
+    table = page._multiples
+    headers = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
+    assert headers[:3] == ["USD millions; multiples", "Last 4Q", "FY2017"]
+    rows = {table.item(r, 0).text(): r for r in range(table.rowCount())}
+    assert table.item(rows["Market cap"], 1).text() == f"{70.0 * 7.7e9 / 1e6:,.0f}"
+    assert table.item(rows["P/E"], 2).text() == f"{68.93 * 7.7e9 / 25489e6:,.1f}x"
+    tip = table.item(rows["P/E"], 1).toolTip()
+    assert tip.startswith("Computed: market cap ÷ net income (last 4Q, Q1 FY2017 to Q4 FY2017)")
+    assert table.item(rows["EV/EBITDA"], 1).text() == "—"         # no D&A in the excerpt
+
+
+def test_em_exports_and_opens_from_ctrl_k(em_app, tmp_path):
+    import json
+    app, window = em_app
+    page = _earnings(app, window)
+    page.export(tmp_path / "em.csv")
+    wait_for(app, lambda: page._header._status.full_text() == "Exported em.csv.")
+    page.export(tmp_path / "em.json")
+    wait_for(app, lambda: page._header._status.full_text() == "Exported em.json.")
+    assert (tmp_path / "em.csv").read_text(encoding="utf-8").splitlines()[0] == \
+        "row,FY2017,FY2016"
+    doc = json.loads((tmp_path / "em.json").read_text(encoding="utf-8"))
+    assert doc["metric"] == "Revenue" and "Last 4Q" in doc["multiples"]
+    window.show_page("Dashboard")
+    window._top.search._commands["EM: go to Earnings matrix"]()
+    assert window._active == "Earnings matrix"
+
+
+def test_em_names_an_unknown_ticker(em_app):
+    app, window = em_app
+    page = _earnings(app, window, "NOPE")
+    assert "isn't in the stored SEC ticker map" in page._header._status.full_text()
+    assert page._stack.currentWidget() is page._empty
+
+
+def test_em_formats_values_and_ratios():
+    from quant_hub.data.earnings_matrix import METRICS
+    from quant_hub.data.statements import Cell, Status
+    from quant_hub.gui.pages.earnings_matrix import metric_text, ratio_text
+    assert metric_text(METRICS["revenue"], 96_571e6) == "96,571"
+    assert metric_text(METRICS["capex"], 45e6) == "-45.0"
+    assert metric_text(METRICS["eps_diluted"], 2.689) == "2.69"
+    assert metric_text(METRICS["ebitda"], None) == "—"
+    assert ratio_text("pe", Cell(Status.COMPUTED, 21.88)) == "21.9x"
+    assert ratio_text("dividend_yield", Cell(Status.COMPUTED, 0.0122)) == "1.22%"
+    assert ratio_text("market_cap", Cell(Status.COMPUTED, 530_761e6)) == "530,761"
+    assert ratio_text("pe", Cell(Status.MISSING, None, (), "n/m: a loss")) == "n/m"
+

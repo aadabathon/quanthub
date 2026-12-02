@@ -34,9 +34,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from quant_hub.data.fundamentals import FinancialHistory
+from quant_hub.data.fundamentals import Fact, FinancialHistory
 from quant_hub.data.statements import CONCEPTS, Statements, quarterly, yearly
 from quant_hub.providers.sec_edgar import (
+    COVER_SHARES,
     DCF_WANTED,
     SecClient,
     SecError,
@@ -73,6 +74,9 @@ class CompanyStatements:
     quarterly: Statements = field(repr=False)
     yearly: Statements = field(repr=False)
     note: str = ""
+    # The cover page's shares outstanding, each as filed (the Earnings
+    # matrix's market cap, EM, D138).
+    cover_shares: tuple[Fact, ...] = field(default=(), repr=False)
 
 
 class FundamentalsService:
@@ -126,8 +130,11 @@ class FundamentalsService:
                 and not any(f.concept in _STATEMENT_ONLY for f in facts)):
             note = (f"the facts stored on {fetched_at:%Y-%m-%d} hold only what the DCF reads: "
                     "Fetch from SEC to fill the statements")
+        cover = tuple(f for f in facts if (f.taxonomy, f.concept) == COVER_SHARES
+                      and f.start is None)
         return CompanyStatements(cik, name, ticker or self._store.ticker_for(cik), fetched_at,
-                                 quarterly(facts, quarters + 4), yearly(facts, years + 1), note)
+                                 quarterly(facts, quarters + 4), yearly(facts, years + 1), note,
+                                 cover)
 
     def _fetch(self, cik: int, filer: tuple[str, datetime] | None
                ) -> tuple[tuple[str, datetime], str]:

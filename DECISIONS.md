@@ -625,3 +625,55 @@ and commodity futures without IBKR market-data subscriptions.
 **For the crypto decision (C0):** Massive's free Currencies plan joins
 the candidates. It wasn't checked before because the Stocks key returned
 404 for crypto. Nothing here builds it.
+
+## D138 — The Earnings matrix (EM): one metric by quarter and year, its growth, trailing multiples (2026-12-02)
+
+EM, the first milestone of
+[docs/godel-priority-3-plan.md](docs/godel-priority-3-plan.md) (D137), on
+FA1's statements (D135). Its design was reviewed first and approved,
+every review point as proposed.
+
+**Decided:**
+- **The page** "Earnings matrix" (`gui/pages/earnings_matrix.py`; Ctrl+K:
+  EM), on `data/earnings_matrix.py` and `services/earnings_matrix.py`.
+  - **A metric:** Godel's eleven first, then every catalog line.
+  - **As a matrix:** Q1–Q4 and the year as rows, fiscal years as columns,
+    latest first.
+  - **Its growth:** year over year, or period over period.
+  - **A chart** of its quarters.
+  - **The multiples.**
+- **EBITDA** is operating income + D&A, computed and labelled (Review E).
+- **The year row** is the year's own figure, not the sum of its quarters,
+  which differ when a year is restated: MSFT's fiscal 2016 shows a 3,122M
+  Q4 beside a restated 20,539M year. A balance-sheet line's year is its
+  year-end balance (Review F).
+- **Growth from a zero or negative base is "n/m"** (Review C), and so is a
+  multiple over a zero or negative denominator.
+- **The multiples are built on market cap and enterprise value**
+  (Reviews A and B):
+  - market cap is the close as quoted × the cover page's shares
+    outstanding, with weighted diluted shares as a labelled stand-in;
+  - EV is market cap + current and long-term debt − cash − short-term
+    investments;
+  - P/E is market cap ÷ net income, not price ÷ a summed EPS, which FA1
+    can't always give.
+  - **EV is missing** when none of its balance-sheet parts is tagged.
+- **No forward estimates** (no free source). One column per past fiscal
+  year, at its year-end close, stands in for them (Review D). A filer
+  reporting in another currency than its closes has no multiples: no FX
+  rate is stored.
+- **The closes** are the ticker's stored daily bars as quoted, from
+  whichever source reaches latest. Without any, the note says to sync
+  them on the Regression page.
+
+**What it rules out:** estimates, summed quarterly EPS, and preferred
+stock and noncontrolling interests in EV (not in the catalog).
+
+**Checks:**
+- 14 tests of the data and the service (`tests/test_earnings_matrix.py`),
+  with hand-computed multiples.
+- 5 of the page (`tests/test_gui_smoke.py`), on MSFT's recorded SEC
+  facts.
+- The full suite passes: 2,500 tests.
+- It was rendered on a scratch store holding MSFT's recorded facts, at
+  1920 px.
