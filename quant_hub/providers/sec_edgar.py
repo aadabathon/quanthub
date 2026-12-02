@@ -120,13 +120,14 @@ SECURITIES_NONCURRENT = ("MarketableSecuritiesNoncurrent",
 SHARES_DILUTED = "WeightedAverageNumberOfDilutedSharesOutstanding"
 COVER_SHARES = ("dei", "EntityCommonStockSharesOutstanding")
 
-WANTED = frozenset(
+# What the DCF reads; WANTED adds the statements' catalog (FA1, D135).
+DCF_WANTED = frozenset(
     {("us-gaap", c) for tags in (*DURATION.values(), *INSTANT.values()) for c in tags}
     | {("us-gaap", c) for c in (DEBT_CURRENT_TOTAL, *DEBT_CURRENT_PARTS, DEBT_NONCURRENT,
                                DEBT_TOTAL_LONG, *SECURITIES_CURRENT, *SECURITIES_NONCURRENT,
                                SHARES_DILUTED)}
-    | {COVER_SHARES}
-    | {("us-gaap", c) for c in STATEMENT_CONCEPTS})
+    | {COVER_SHARES})
+WANTED = DCF_WANTED | {("us-gaap", c) for c in STATEMENT_CONCEPTS}
 
 _EDGAR_CIK = re.compile(r"/data/(\d+)[/-]", re.IGNORECASE)
 _CIK_PREFIX = re.compile(r"^cik[-_]?(\d+)$", re.IGNORECASE)

@@ -1,8 +1,9 @@
 # Godel's next four commands: Prices, Overlay, Financials — the plan
 
 **Status: approved 2026-12-01 (D132), every decision as recommended.
-P1, the Prices page, is built (D133), M1, the Overlay page (D134), and FA1,
-the statements' data (D135).**
+All four are built: P1, the Prices page (D133); M1, the Overlay page
+(D134); FA1, the statements' data (D135); and FA2, the Financials page
+(D136).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -232,7 +233,7 @@ docstring first, for review.
 2. **M1, the Overlay page** (HMS). **Built (D134).**
 3. **FA1, the statements' data,** its derivation reviewed first.
    **Built (D135).**
-4. **FA2, the Financials page.**
+4. **FA2, the Financials page.** **Built (D136).**
 
 Each is one PR here, with the maintainer's go (decision 4). The FRED
 regressors still wait on a FRED key, and crypto daily bars on a crypto

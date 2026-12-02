@@ -18,16 +18,26 @@
 The SEC identity (``[sec] identity`` in settings) is needed only to fetch:
 with stored facts the page works offline without one. Runs on the
 task-worker thread (network and database).
+
+``FundamentalsService.statements`` serves the Financials page (FA2, D136):
+the same facts as ``data.statements``' quarterly and yearly statements. It
+fetches only when asked (``refresh``, "Fetch from SEC"). Otherwise it reads
+the store, and resolves a ticker through the stored map without the
+network. Facts stored before the statements' catalog existed hold only
+the DCF's concepts, and the result says so: a refetch fills them.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from quant_hub.data.fundamentals import FinancialHistory
+from quant_hub.data.statements import CONCEPTS, Statements, quarterly, yearly
 from quant_hub.providers.sec_edgar import (
+    DCF_WANTED,
     SecClient,
     SecError,
     facts_from_companyfacts,
@@ -41,8 +51,28 @@ _logger = logging.getLogger(__name__)
 FACTS_STALE_AFTER = timedelta(days=1)       # module docstring: filings arrive quarterly
 TICKERS_STALE_AFTER = timedelta(days=7)     # new listings
 YEARS = 5                                   # fiscal years mapped, the original's default
+STATEMENT_QUARTERS = 12                     # the Financials page's columns (plan, FA2)
+STATEMENT_YEARS = 10
+# Concepts only the statements read: stored facts with none of them predate FA1.
+_STATEMENT_ONLY = CONCEPTS - {c for _taxonomy, c in DCF_WANTED}
 NO_IDENTITY = ('set [sec] identity = "Your Name you@example.com" in settings.toml, then '
                "restart: the SEC asks programs that download its filings to say who is asking")
+
+
+@dataclass(frozen=True)
+class CompanyStatements:
+    """A company's statements for the Financials page. ``quarterly`` and
+    ``yearly`` hold four more quarters and one more year than the page
+    shows, for year-over-year growth (``data.statements.ratios``). ``note``
+    is a failed refresh, or stored facts that predate the statements."""
+
+    cik: int
+    company: str
+    ticker: str | None
+    fetched_at: datetime
+    quarterly: Statements = field(repr=False)
+    yearly: Statements = field(repr=False)
+    note: str = ""
 
 
 class FundamentalsService:
@@ -68,18 +98,7 @@ class FundamentalsService:
         stale = filer is None or self._now() - filer[1] > FACTS_STALE_AFTER
         note = ""
         if refresh or stale:
-            try:
-                doc = self._sec().companyfacts(cik)
-                facts = facts_from_companyfacts(doc)
-                name = str(doc.get("entityName") or (filer[0] if filer else f"CIK {cik}"))
-                kept = self._store.save_facts(cik, name, facts, self._now())
-                _logger.info("SEC facts for %s (CIK %d): %d kept", name, cik, kept)
-                filer = self._store.filer(cik)
-            except SecError as exc:
-                if filer is None:
-                    raise
-                note = f"refresh failed ({exc}); serving the copy fetched {filer[1]:%Y-%m-%d %H:%M}"
-                _logger.warning("fundamentals: %s", note)
+            filer, note = self._fetch(cik, filer)
         name, fetched_at = filer
         hist = history_from_facts(self._store.facts(cik), years, cik=cik, company=name,
                                   ticker=ticker or self._store.ticker_for(cik))
@@ -87,12 +106,61 @@ class FundamentalsService:
                          + (f"; {note}" if note else ""))
         return hist
 
-    def _resolve(self, identifier: str) -> tuple[int, str | None]:
+    def statements(self, identifier: str, refresh: bool = False,
+                   quarters: int = STATEMENT_QUARTERS,
+                   years: int = STATEMENT_YEARS) -> CompanyStatements:
+        """The company's statements from its stored facts (module
+        docstring), fetched first only on ``refresh``. Raises ``SecError``
+        (a fetch) or ``ValueError`` (nothing stored, or an unknown ticker)."""
+        cik, ticker = self._resolve(identifier, fetch_tickers=refresh)
+        filer = self._store.filer(cik)
+        note = ""
+        if refresh:
+            filer, note = self._fetch(cik, filer)
+        elif filer is None:
+            raise ValueError(f"no SEC filings stored for {identifier.strip().upper()}: "
+                             "press Fetch from SEC")
+        name, fetched_at = filer
+        facts = self._store.facts(cik)
+        if (not refresh and any(f.taxonomy == "us-gaap" for f in facts)
+                and not any(f.concept in _STATEMENT_ONLY for f in facts)):
+            note = (f"the facts stored on {fetched_at:%Y-%m-%d} hold only what the DCF reads: "
+                    "Fetch from SEC to fill the statements")
+        return CompanyStatements(cik, name, ticker or self._store.ticker_for(cik), fetched_at,
+                                 quarterly(facts, quarters + 4), yearly(facts, years + 1), note)
+
+    def _fetch(self, cik: int, filer: tuple[str, datetime] | None
+               ) -> tuple[tuple[str, datetime], str]:
+        """Fetch and store the filer's facts: the filer's record and a note,
+        "" or a failed refresh served from the stored copy."""
+        try:
+            doc = self._sec().companyfacts(cik)
+            facts = facts_from_companyfacts(doc)
+            name = str(doc.get("entityName") or (filer[0] if filer else f"CIK {cik}"))
+            kept = self._store.save_facts(cik, name, facts, self._now())
+            _logger.info("SEC facts for %s (CIK %d): %d kept", name, cik, kept)
+            return self._store.filer(cik), ""
+        except SecError as exc:
+            if filer is None:
+                raise
+            note = f"refresh failed ({exc}); serving the copy fetched {filer[1]:%Y-%m-%d %H:%M}"
+            _logger.warning("fundamentals: %s", note)
+            return filer, note
+
+    def _resolve(self, identifier: str, fetch_tickers: bool = True) -> tuple[int, str | None]:
+        """A CIK as given, or a ticker through the stored map. The map is
+        refreshed when a week old or missing the ticker, unless
+        ``fetch_tickers`` is False (the Financials page's offline read)."""
         parsed = parse_identifier(identifier)
         if isinstance(parsed, int):
             return parsed, None
         fetched = self._store.tickers_fetched_at()
         found = self._store.ticker(parsed)
+        if not fetch_tickers:
+            if found is None:
+                raise ValueError(f"{parsed} isn't in the stored SEC ticker map: Fetch from SEC "
+                                 "updates it, or use the CIK")
+            return found[0], parsed
         if found is None or fetched is None or self._now() - fetched > TICKERS_STALE_AFTER:
             try:
                 self._store.save_tickers(self._sec().tickers(), self._now())

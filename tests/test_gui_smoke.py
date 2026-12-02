@@ -3072,3 +3072,128 @@ def test_a_bridged_series_draws_through_its_gaps_and_the_readout_breaks_rows(qt_
     assert text.count("<br>") == 1 and "6.00 · 5" in text
     chart._show_readout(1)
     assert "a <b" in chart._readout.text() and "—" in chart._readout.text()
+
+
+# --------------------------------------------------------------- Financials
+
+@pytest.fixture
+def financials_app(tmp_path):
+    """MSFT's recorded SEC facts (net income and revenue, fiscal 2016-2017)
+    in the store, and the ticker map; no SEC identity set."""
+    import json
+    from datetime import datetime
+    from pathlib import Path
+
+    from quant_hub.data.fundamentals import Fact
+    from quant_hub.storage.fundamentals_store import FundamentalsStore
+    from quant_hub.storage.schema import prepare_store
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    doc = json.loads((Path(__file__).parent / "data" / "sec_facts_excerpt.json")
+                     .read_text(encoding="utf-8"))
+    facts = [Fact(f["taxonomy"], f["concept"], f["unit"], f["start"], f["end"], f["value"],
+                  f["fiscal_year"], f["fiscal_period"], f["form"], f["filed"], f["accession"])
+             for f in doc["facts"] if f["cik"] == 789019]
+    store = FundamentalsStore(db)
+    store.save_facts(789019, "MICROSOFT CORP", facts, datetime(2026, 12, 1, 9, 0))
+    store.save_tickers({"MSFT": (789019, "MICROSOFT CORP")}, datetime(2026, 12, 1, 9, 0))
+    store.close()
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _financials(app, window, identifier="MSFT"):
+    page = window.show_page("Financials")
+    page._identifier.set_text(identifier)
+    page.show(False)
+    wait_for(app, lambda: page.result is not None or "isn't" in page._header._status.full_text())
+    return page
+
+
+def test_financials_shows_msft_from_the_store_with_provenance(financials_app):
+    app, window = financials_app
+    page = _financials(app, window)
+    table = page._table
+    headers = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
+    assert headers[:3] == ["USD millions", "TTM", "Q4 FY2017"] and headers[-1] == "Q1 FY2016"
+    assert table.rowCount() == 14
+    labels = [table.item(r, 0).text() for r in range(table.rowCount())]
+    net = labels.index("Net income")
+    q4_2016 = headers.index("Q4 FY2016")
+    assert table.item(net, q4_2016).text() == "3,122"
+    tip = table.item(net, q4_2016).toolTip()
+    assert tip.startswith("Reported") and "NetIncomeLoss · 2016-04-01 to 2016-06-30" in tip
+    assert "10-K filed 2017-08-02" in tip                         # the latest filing of it
+    revenue = labels.index("Revenue")
+    assert table.item(revenue, headers.index("TTM")).text() == "96,571"
+    assert table.item(labels.index("Gross profit"), 2).text() == "—"
+    assert page._identity_note.isVisibleTo(page)               # no identity: fetching needs one
+    assert page._header._status.full_text().startswith("MICROSOFT CORP (MSFT) · CIK 789019")
+    ratio_labels = [page._ratios.item(r, 0).text() for r in range(page._ratios.rowCount())]
+    net_margin = page._ratios.item(ratio_labels.index("Net margin"), 1)
+    assert net_margin.text() == f"{8069 / 25605:.1%}"
+    assert net_margin.toolTip().startswith("Computed: net income ÷ revenue")
+
+
+def test_financials_switches_statements_and_views(financials_app):
+    app, window = financials_app
+    page = _financials(app, window)
+    page._views.changed.emit("Yearly")
+    headers = [page._table.horizontalHeaderItem(c).text()
+               for c in range(page._table.columnCount())]
+    assert headers == ["USD millions", "FY2017", "FY2016"]       # no TTM on a yearly view
+    page._statements.changed.emit("Cash flow")
+    assert page._table.rowCount() == 12
+    assert page._table.item(0, 1).text() == "—"
+    assert page._table.item(0, 1).toolTip().startswith(
+        "Missing. No NetCashProvidedByUsedInOperatingActivities")
+    page._statements.changed.emit("Balance sheet")
+    assert page._table.rowCount() == 16
+
+
+def test_financials_exports_the_statement_shown(financials_app, tmp_path):
+    import json
+    app, window = financials_app
+    page = _financials(app, window)
+    page.export(tmp_path / "msft.csv")
+    wait_for(app, lambda: page._header._status.full_text() == "Exported msft.csv.")
+    page.export(tmp_path / "msft.json")
+    wait_for(app, lambda: page._header._status.full_text() == "Exported msft.json.")
+    rows = (tmp_path / "msft.csv").read_text(encoding="utf-8").splitlines()
+    assert rows[0].startswith("line,label,Q4 FY2017,")
+    doc = json.loads((tmp_path / "msft.json").read_text(encoding="utf-8"))
+    assert doc["ticker"] == "MSFT" and doc["cik"] == 789019
+    net = next(line for line in doc["lines"] if line["key"] == "net_income")
+    assert net["cells"][0]["facts"][0]["form"] == "10-K"
+
+
+def test_financials_names_an_unknown_ticker_and_fa_opens_it(financials_app):
+    app, window = financials_app
+    page = _financials(app, window, "NOPE")
+    assert "isn't in the stored SEC ticker map" in page._header._status.full_text()
+    assert page._stack.currentWidget() is page._empty
+    window.show_page("Dashboard")
+    window._top.search._commands["FA: go to Financials"]()
+    assert window._active == "Financials"
+
+
+def test_financials_formats_values_and_provenance():
+    from quant_hub.data.fundamentals import Fact
+    from quant_hub.data.statements import LINES, Cell, Status
+    from quant_hub.gui.pages.financials import provenance, value_text
+    assert value_text(LINES["revenue"], 96_571e6) == "96,571"
+    assert value_text(LINES["revenue"], 12.34e6) == "12.3"
+    assert value_text(LINES["capex"], 45e6) == "-45.0"
+    assert value_text(LINES["eps_diluted"], 2.689) == "2.69"
+    assert value_text(LINES["shares_diluted"], 7_465.4e6) == "7,465.4"
+    assert value_text(LINES["revenue"], None) == "—"
+    fact = Fact("us-gaap", "Revenues", "USD", "2024-01-01", "2024-12-31", 460.0, 2024, "FY",
+                "10-K", "2025-02-15", "acc")
+    text = provenance(Cell(Status.DERIVED, 156.0, (fact,), "derived: year − nine months"))
+    assert text.splitlines() == ["Derived: year − nine months",
+                                 "Revenues · 2024-01-01 to 2024-12-31 · 460 USD · 10-K filed "
+                                 "2025-02-15 · acc"]
+    assert provenance(Cell(Status.MISSING, None, (), "no X fact")) == "Missing. No X fact"
+

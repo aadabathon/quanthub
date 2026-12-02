@@ -454,7 +454,11 @@ class DataTable(QTableWidget):
         for c in cols:
             header.resizeSection(c, natural[c] + (share if c in flexible else 0))
 
-    def set_rows(self, rows: Sequence[Sequence[Cell]]) -> None:
+    def set_rows(self, rows: Sequence[Sequence[Cell]],
+                 tooltips: Sequence[Sequence[str]] | None = None) -> None:
+        """Replace the rows. ``tooltips``, shaped like ``rows``, gives each
+        text cell a hover text ("" for none): the Financials page's
+        provenance."""
         # Retire old cell widgets *now*: Qt only deletes a replaced widget on
         # the next event-loop pass, and until then it would paint over (or
         # beside) its replacement.
@@ -481,6 +485,8 @@ class DataTable(QTableWidget):
                 item.setTextAlignment(self._aligns[c])
                 if color:
                     item.setForeground(QBrush(QColor(color)))
+                if tooltips is not None and tooltips[r][c]:
+                    item.setToolTip(tooltips[r][c])
                 self.setItem(r, c, item)
         self.verticalScrollBar().setValue(scroll)
         self._balance()

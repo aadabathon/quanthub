@@ -309,16 +309,35 @@ As built (2026-12-01, D135)
   - MSFT's fiscal 2017 revenue reads two tags and its quarters sum to the
     restated year (96,571M). AAPL's fiscal 2023 cash flows derive every
     quarter and sum to the year.
+
+FA2: ratios and exports (D136)
+------------------------------
+For the Financials page, labelled as computed (decided in the plan):
+
+- **Margins:** gross profit, operating income and net income, each over
+  revenue, for a period whose revenue is positive. Gross margin needs a
+  tagged gross profit (Review D): it's never revenue less cost of revenue.
+- **Revenue growth:** :math:`R_t / R_{t'} - 1`, where :math:`t'` is the
+  same quarter of the year before (quarterly) or the year before
+  (yearly). It must be in the statements, so the service builds four more
+  quarters and one more year than the page shows.
+- **Exports** write a statement as shown: latest first, with outflows
+  negated (``Line.shown``), in the filing's currency, unscaled. The CSV
+  holds the values. The JSON holds every cell's status, note and source
+  facts, so each number can be traced to its filing.
 """
 
 from __future__ import annotations
 
+import csv
+import json
 import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from enum import Enum
+from pathlib import Path
 from types import MappingProxyType
 
 from quant_hub.data.fundamentals import Fact
@@ -524,6 +543,13 @@ class Statements:
 
     def row(self, key: str) -> tuple[Cell, ...]:
         return self.rows[key]
+
+    def last(self, count: int) -> Statements:
+        """The same statements, keeping only the last ``count`` periods."""
+        cut = max(len(self.periods) - count, 0)
+        return Statements(self.view, self.currency, self.periods[cut:],
+                          MappingProxyType({k: cells[cut:] for k, cells in self.rows.items()}),
+                          self.note)
 
     def cell(self, key: str, period: Period | str) -> Cell:
         labels = [p.label for p in self.periods]
@@ -871,3 +897,104 @@ def trailing_twelve_months(statements: Statements, key: str) -> Cell:
     return Cell(Status.COMPUTED, sum(c.value for c in cells),
                 tuple(f for c in cells for f in c.facts),
                 f"computed: {periods[0].label} to {periods[-1].label}")
+
+# -------------------------------------------------------- ratios (FA2, D136)
+#: The ratios beside the statements: (key, label, the line it's made of).
+RATIOS = (("gross_margin", "Gross margin", "gross_profit"),
+          ("operating_margin", "Operating margin", "operating_income"),
+          ("net_margin", "Net margin", "net_income"),
+          ("revenue_growth", "Revenue growth, year over year", "revenue"))
+
+
+def ratios(statements: Statements) -> Mapping[str, tuple[Cell, ...]]:
+    """Each ratio for each period of ``statements`` (module docstring,
+    "FA2"), computed or missing with the reason."""
+    revenue = statements.row("revenue")
+    out: dict[str, tuple[Cell, ...]] = {}
+    for key, _label, line in RATIOS[:3]:
+        name = LINES[line].label.lower()
+        cells = []
+        for r, x in zip(revenue, statements.row(line), strict=True):
+            if r.value is None or not r.value > 0:
+                cells.append(_missing("no positive revenue for the period"))
+            elif x.value is None:
+                cells.append(_missing(f"no {name}: {x.note}"))
+            else:
+                cells.append(Cell(Status.COMPUTED, x.value / r.value, x.facts + r.facts,
+                                  f"computed: {name} ÷ revenue"))
+        out[key] = tuple(cells)
+    index = {p.label: i for i, p in enumerate(statements.periods)}
+    growth = []
+    for period, r in zip(statements.periods, revenue, strict=True):
+        prior = Period(period.fiscal_year - 1, period.quarter, period.start, period.end).label
+        before = revenue[index[prior]] if prior in index else None
+        if before is None:
+            growth.append(_missing(f"no {prior} in the statements"))
+        elif r.value is None or before.value is None or not before.value > 0:
+            growth.append(_missing(f"needs positive revenue for {period.label} and {prior}"))
+        else:
+            growth.append(Cell(Status.COMPUTED, r.value / before.value - 1.0,
+                               r.facts + before.facts,
+                               f"computed: revenue, {period.label} over {prior}"))
+    out["revenue_growth"] = tuple(growth)
+    return MappingProxyType(out)
+
+
+# ------------------------------------------------------- exports (FA2, D136)
+def statement_lines(statement: Statement) -> tuple[Line, ...]:
+    return tuple(line for line in CATALOG if line.statement is statement)
+
+
+def _fact_dict(f: Fact) -> dict:
+    return {"concept": f.concept, "unit": f.unit, "start": f.start, "end": f.end,
+            "value": f.value, "form": f.form, "filed": f.filed, "accession": f.accession}
+
+
+def export_dict(statements: Statements, statement: Statement, *, company: str = "",
+                cik: int | None = None, ticker: str | None = None) -> dict:
+    """``statement`` as shown, latest first, every cell with its provenance
+    (module docstring, "FA2")."""
+    order = range(len(statements.periods) - 1, -1, -1)
+    periods = [statements.periods[i] for i in order]
+    lines = []
+    for line in statement_lines(statement):
+        row = statements.row(line.key)
+        lines.append({"key": line.key, "label": line.label, "kind": line.kind.value,
+                      "cells": [{"period": statements.periods[i].label,
+                                 "value": line.shown(row[i].value),
+                                 "status": row[i].status.value, "note": row[i].note,
+                                 "facts": [_fact_dict(f) for f in row[i].facts]}
+                                for i in order]})
+    money = statements.currency
+    return {"company": company, "cik": cik, "ticker": ticker, "statement": statement.value,
+            "view": statements.view, "currency": money,
+            "values": (f"as filed, in {money} (per-share figures in {money} a share, share "
+                       "counts in shares); outflows negative, as the statement prints them"),
+            "source": "SEC EDGAR XBRL companyfacts",
+            "periods": [{"label": p.label, "start": p.start.isoformat(),
+                         "end": p.end.isoformat()} for p in periods],
+            "lines": lines}
+
+
+def write_json(statements: Statements, statement: Statement, path: str | Path,
+               **company) -> Path:
+    path = Path(path)
+    doc = export_dict(statements, statement, **company)
+    path.write_text(json.dumps(doc, indent=1, allow_nan=False) + "\n", encoding="utf-8")
+    return path
+
+
+def write_csv(statements: Statements, statement: Statement, path: str | Path) -> Path:
+    """``statement`` as shown: a row per line, a column per period, latest
+    first. A missing cell is blank."""
+    path = Path(path)
+    order = range(len(statements.periods) - 1, -1, -1)
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["line", "label", *(statements.periods[i].label for i in order)])
+        for line in statement_lines(statement):
+            row = statements.row(line.key)
+            writer.writerow([line.key, line.label,
+                             *("" if row[i].value is None else line.shown(row[i].value)
+                               for i in order)])
+    return path

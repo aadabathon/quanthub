@@ -31,6 +31,7 @@ from quant_hub.gui.main_window import MainWindow, PageSections
 from quant_hub.gui.pages.dashboard import DashboardPage
 from quant_hub.gui.pages.data import DataPage
 from quant_hub.gui.pages.desk import DeskPage
+from quant_hub.gui.pages.financials import FinancialsPage
 from quant_hub.gui.pages.garch_lab import GARCHLabPage
 from quant_hub.gui.pages.hedge_lab import HedgeLabPage
 from quant_hub.gui.pages.kalman_lab import KalmanLabPage
@@ -109,6 +110,8 @@ def _sections(core: Core, book: BookSource | None = None,
         core.activity, core.market_service, core.tasks, core.state_store))
     valuation = ("Valuation", "ph.scales", lambda _shell: ValuationPage(
         core.valuation, core.portfolio, core.tasks, core.state_store))
+    financials = ("Financials", "ph.files", lambda _shell: FinancialsPage(
+        core.fundamentals, core.tasks, core.state_store))
     data = ("Data", "ph.database", lambda shell: DataPage(
         shell, core.external_data, core.fund_holdings, core.chains, core.chain_collector,
         core.workstation, core.tasks, core.state_store))
@@ -121,14 +124,15 @@ def _sections(core: Core, book: BookSource | None = None,
         core.research, core.market_service, core.tasks, core.state_store))
     return [
         (None, [dashboard, desk, markets, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
-                valuation, simulator, options]),
+                valuation, financials, simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
 
 
 #: Terminal mnemonics Ctrl+K also finds a page by (Godel's command names).
 PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
-                "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay"}
+                "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
+                "FA": "Financials"}
 
 
 def create_app(config: AppConfig | None = None,
