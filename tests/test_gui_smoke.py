@@ -1719,6 +1719,8 @@ def test_a_log_scale_panel_labels_its_axis_with_the_values(qt_app):
     from quant_hub.gui.charts import _ValueAxis
     axis = _ValueAxis("right", "ln")
     assert axis.tickStrings([0.0, np.log(2.0), np.log(0.5)], 1.0, 0.1) == ["1", "2", "0.5"]
+    assert axis.tickStrings([np.log(8103.0), np.log(665.2), np.log(42.25)], 1.0, 0.1) == [
+        "8,103", "665", "42.2"]                       # no e-notation for prices
 
 
 def test_histogram_counts_on_a_log_axis_read_out_the_normal(qt_app):
@@ -2979,3 +2981,94 @@ def test_a_shown_table_refills_quickly_and_keeps_its_scroll(qt_app):
     app.processEvents()
     assert table.rowCount() == 400 and table.verticalScrollBar().value() == 1500
     table.close()
+
+
+# ----------------------------------------------------------------- Overlay
+
+@pytest.fixture
+def overlay_app(tmp_path):
+    """SPY, QQQ and MSFT on NYSE trading days, adjusted and traded."""
+    from datetime import date
+
+    from quant_hub.data.trading_calendar import trading_days
+    from quant_hub.data.types import PriceBasis
+    from quant_hub.storage.schema import prepare_store
+    db = tmp_path / "market_data.db"
+    prepare_store(db)       # migrated first, as the app does, so both bases fit
+    store = BarStore(db)
+    days = pd.DatetimeIndex(trading_days(date(2024, 6, 3), date(2026, 1, 30)))
+    for seed, symbol in enumerate(("SPY", "QQQ", "MSFT")):
+        closes = 100 * np.exp(np.cumsum(np.random.default_rng(seed).normal(0, 0.01, len(days))))
+        frame = pd.DataFrame({"open": closes, "high": closes, "low": closes, "close": closes,
+                              "volume": np.full(len(days), 1e6)}, index=days)
+        for basis in (PriceBasis.ADJUSTED, PriceBasis.TRADED):
+            store.insert_bars(InstrumentKey(symbol), "ibkr", "1 day", frame, basis)
+    store.close()
+    app, window = create_app(AppConfig(db_path=db, default_symbol="SPY"), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _overlay(app, window):
+    page = window.show_page("Overlay")
+    wait_for(app, lambda: page.result is not None)
+    return page
+
+
+def test_overlay_opens_on_spy_and_another_series_from_one_base_date(overlay_app):
+    from quant_hub.gui.theme import PALETTE
+    app, window = overlay_app
+    page = _overlay(app, window)
+    ov = page.result.overlay
+    assert [line.key for line in ov.lines] == ["SPY", "MSFT"]
+    assert page._window.current() == "1Y" and page._metric == "Change %"
+    assert page._table.rowCount() == 2
+    assert page._table.item(0, 1).text() == "SPY"
+    assert page._table.item(0, 2).text() == f"{ov.lines[0].total_change:+.2%}"
+    assert page._table.item(1, 0).foreground().color().name() == PALETTE.categorical[1]
+    assert page._header._status.full_text().startswith(f"2 series · {ov.base:%b %d, %Y}")
+    assert not page._log_button.isVisibleTo(page)
+    readout = page._chart._readout.text()
+    assert "SPY" in readout and "MSFT" in readout and "%" in readout
+
+
+def test_overlay_colors_follow_the_slot_and_value_draws_traded_prices(overlay_app):
+    from quant_hub.gui.theme import PALETTE
+    app, window = overlay_app
+    page = _overlay(app, window)
+    page._pickers[2].select.set_current("QQQ")
+    wait_for(app, lambda: len(page.result.overlay.lines) == 3)
+    page._pickers[0].select.set_current("—")
+    wait_for(app, lambda: [ln.key for ln in page.result.overlay.lines] == ["MSFT", "QQQ"])
+    assert page._table.item(0, 0).foreground().color().name() == PALETTE.categorical[1]
+    assert page._table.item(1, 0).foreground().color().name() == PALETTE.categorical[2]
+    page._metrics.changed.emit("Value")
+    assert page._log_button.isVisibleTo(page)
+    assert page._chart._panels[0].log_scale and page._chart._panels[0].axis == "price"
+    page._pickers[1].select.set_current("QQQ")                        # QQQ twice
+    assert page._header._status.full_text() == "Each series can be chosen once."
+
+
+def test_hms_opens_the_overlay_page(overlay_app):
+    app, window = overlay_app
+    window.show_page("Dashboard")
+    window._top.search._commands["HMS: go to Overlay"]()
+    assert window._active == "Overlay"
+
+
+def test_a_bridged_series_draws_through_its_gaps_and_the_readout_breaks_rows(qt_app):
+    from quant_hub.gui.charts import Panel, Series, StackedTimeSeries
+    app, _window = qt_app
+    dates = pd.bdate_range("2026-01-05", periods=6)
+    gappy = np.array([1.0, np.nan, 3.0, np.nan, 5.0, 6.0])
+    chart = StackedTimeSeries(readout_columns=2)
+    chart.set_panels(dates, [Panel("p", [
+        Series("a", gappy, bridge=True, detail=np.arange(6.0), detail_fmt="{:.0f}"),
+        Series("b", gappy), Series("c", np.ones(6))])])
+    bridged, plain = chart._plots[0].listDataItems()[:2]
+    assert len(bridged.getData()[0]) == 4 and len(plain.getData()[0]) == 6
+    text = chart._readout.text()
+    assert text.count("<br>") == 1 and "6.00 · 5" in text
+    chart._show_readout(1)
+    assert "a <b" in chart._readout.text() and "—" in chart._readout.text()

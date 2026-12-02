@@ -60,6 +60,10 @@ closed forms.
   with each day's change. NYSE holidays are named rows, and a gap in the
   store shows as missing, never filled. Exports to CSV and JSON. Ctrl+K
   finds it as `HP` and `HCP` too.
+- **Overlay:** up to eight stored prices on one chart, each from the same
+  base date: total return on adjusted closes, or the prices as quoted on
+  a log scale, with each series' change, volatility and drawdown over the
+  window. Ctrl+K finds it as `HMS` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,

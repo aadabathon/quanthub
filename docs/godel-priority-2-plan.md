@@ -1,7 +1,7 @@
 # Godel's next four commands: Prices, Overlay, Financials — the plan
 
 **Status: approved 2026-12-01 (D132), every decision as recommended.
-P1, the Prices page, is built (D133).**
+P1, the Prices page, is built (D133), and M1, the Overlay page (D134).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -114,6 +114,16 @@ refill was fixed, so no model/view table.
   value at the hovered date. Over the window, each series' change, its
   annualized volatility and its maximum drawdown, all from `data/stats.py`.
 
+**As built (D134):**
+- The base date is the last date every series has on or before the
+  window's start, so "1M" is the month's move, as on the Prices page.
+  When it's more than a week before the start (a monthly series has one
+  date a month), the chart says why.
+- Each line is drawn through its own dates instead of breaking at dates
+  it lacks. A monthly series among daily ones would otherwise draw
+  nothing. No value is filled, and the readout shows "—" where a series
+  has none.
+
 ## 4. FA: "Financials", as two milestones
 
 **What's stored today:**
@@ -207,7 +217,7 @@ docstring first, for review.
 
 1. **P1, the Prices page** (HP and HCP): the smallest, on bars already
    stored. **Built (D133).**
-2. **M1, the Overlay page** (HMS).
+2. **M1, the Overlay page** (HMS). **Built (D134).**
 3. **FA1, the statements' data,** its derivation reviewed first.
 4. **FA2, the Financials page.**
 

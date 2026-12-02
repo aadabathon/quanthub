@@ -110,7 +110,7 @@ quant_hub/
 │   ├── sidebar.py / top_bar.py / status_bar.py   shell pieces (nav, Ctrl+K
 │   │                          search + IBKR control, status + log drawer)
 │   └── pages/                 base.py (Page, ScrollPage, Shell, debounce),
-│                              dashboard.py, desk.py (D101, record D105), markets.py, prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125),
+│                              dashboard.py, desk.py (D101, record D105), markets.py, prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125), overlay.py (HMS, D134),
 │                              data.py (D64), trades.py (D95, timing D100, as held D107), whatif.py (D73),
 │                              hedge_lab.py (D71),
 │                              garch_lab.py,
@@ -299,6 +299,7 @@ Layer by layer. Each module's docstring has the detail.
 - `data/trading_calendar.py` — NYSE holidays by rule from 1998 (Easter, observed days, special closures); trading_days (D63); each closure's name, `holiday_names` (D133)
 - `data/aligned.py` — the regression's inputs: mixed series (prices, compounded returns, rates in points, monthly averages) as changes over common periods, never filled; the close-time table and δ between closes (R1, D120)
 - `data/return_distribution.py` — HRH's math: period returns and windows, tails, the latest move's rank, A-D and JB on a non-overlapping sample, FD bins, the Q-Q band with fitted parameters (H1, D84)
+- `data/overlay.py` — HMS's math: up to eight series of levels on their own dates, the base date (the last date all have on or before the window's start), each one's change, annualized volatility and maximum drawdown on adjusted levels, the union of dates, nothing filled (M1, D134)
 - `data/price_table.py` — HP/HCP's table: a stored series' bars over a window on the NYSE calendar (holidays named, missing days shown, never filled), each change against the previous stored close, the summary from the close before the window, CSV and JSON exports (P1, D133)
 - `models/implied_variance.py` — model-free implied variance: the fitted smile's K_var (quoted range + wings), the VIX-style quote sum and its bid/ask band, constant- maturity tenors, forward variances (D75)
 - `models/variance_premium.py` — realized variance over NYSE trading-day windows, GARCH's expected total, the three premiums, ex-post series + Newey–West mean (D76)
@@ -313,6 +314,7 @@ Layer by layer. Each module's docstring has the detail.
 - `services/whatif.py` — the What-if job: today's context from the book source, builders, references, each vector analysed, crash-replayed and (with a grader) graded; named sets (A3, D72, D89)
 - `services/massive_source.py` — Massive as a BarSource under CachedSource, like IBKR: traded = split-adjusted bars; adjusted = traded × Π f_e over later ex-dates, f = 1 − D/P_before, both on one split scale; unreachable is offline; `serves_from` is the plan's limit, two years back plus two days' margin, and nothing older is asked for (D97)
 - `services/regression.py` — the Regression page's work: stored bars and outside series read and aligned, spreads, leads and lags from the closes, every fit the page draws in one `RegressionResult`, α over a constant cash rate; `sync`, the page's only network path, fetches daily bars through `MarketService` on request (R2, D124)
+- `services/overlay.py` — the Overlay page's work: prices only, each bar series read on adjusted (changes) and traded (values) prices through the Regression service, notes for a basis not stored and for Shiller's monthly averages (M1, D134)
 - `services/ratio.py` — the Ratio page's work: two stored prices read through the Regression service, aligned in logs, `analyze_pair`, the weekly volatility beside a daily request, and the regression card (A on B in logs) from the Regression service (GR1, D125)
 - `services/hedge.py` — hedges on stored data: the β proxy and a mix's book, today's shape (ρ, smile, spread), every candidate at every size, today's prices; offline (D70)
 - `importers/shiller_csv.py` — Shiller's ie_data Data sheet saved as CSV → monthly series by header label; Oct = 1871.1, provisional last month dropped (T1, D61)
@@ -364,6 +366,7 @@ really had.
 - `models/held.py` — returns as held: units and all the cash day by day, value at traded closes, external flows, time- and money-weighted returns, the same flows in SPY, growth of $1 and its drawdown (D106, D107); the book replayed from the history's first day, the window from the first session 90% priced by closes where SPY has a close too, and `unpriced` naming the stretch before it and why
 - `services/activity.py` — imports (every file read first, then all stored or none), `reconcile`, `round_trips`, `basis_checks`, `timing`, `held`, and `current_holdings` (the newest export rolled forward, its cash from the history when it reconciles) (D90–D107)
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
+- `gui/pages/overlay.py` — the Overlay page (Ctrl+K: HMS): Change % (adjusted) or Value (traded, log scale), the readout's change and price, the table over the window, colors by picker slot from `PALETTE.categorical` (eight, checked as lines); `Series.bridge` and `.detail` and `readout_columns` in `charts.py` (M1, D134)
 - `gui/pages/prices.py` — the Prices page (Ctrl+K: HP, HCP): the daily table newest first, the summary tiles, Traded or Adjusted, the windows or two dates, CSV and JSON export (P1, D133). `DataTable.set_rows` drops old rows before refilling, since refilling laid-out rows was quadratic (D133)
 - `gui/pages/regression.py` — the Regression page (Ctrl+K: HRA, BETA): the fit, β by sampling, the added-variable scatter, rolling β and R², diagnostics, influence, Sync history, the data line (R2, D124)
 - `gui/pages/ratio.py` — the Ratio page (Ctrl+K: GR): both legs rebased, the ratio on a log scale with causal ±1σ/±2σ bands, where it is now against a random walk's rate, its volatility and decomposition, rolling correlation, the spread and cointegration (GR2, D126), the regression card and "Open in Regression" (GR1, D125)
