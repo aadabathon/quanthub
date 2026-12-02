@@ -1,7 +1,8 @@
 # Godel's next four commands: Prices, Overlay, Financials — the plan
 
 **Status: approved 2026-12-01 (D132), every decision as recommended.
-P1, the Prices page, is built (D133), and M1, the Overlay page (D134).**
+P1, the Prices page, is built (D133), M1, the Overlay page (D134), and FA1,
+the statements' data (D135).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -192,6 +193,17 @@ docstring first, for review.
   only, on a recorded companyfacts sample. It couldn't be checked against
   stored filings while planning.
 
+**As built (FA1, D135):**
+- **Not always year-to-date only.** AAPL's 10-Q cash flows are, but
+  MSFT's report the quarter too. So a reported quarter is used where it
+  exists, and derived only where it doesn't.
+- **Restatements needed a rule of their own:** pieces must have been
+  restated together, or the cell is missing (`data/statements.py`,
+  section 4).
+- **126 real SEC facts are under test.**
+- **The catalog has 14, 16 and 12 lines** (the plan said about 15, 16
+  and 12).
+
 **FA2, the page** (one PR): "Financials" (Ctrl+K: FA).
 - **The company:** by ticker or CIK, through the stored SEC ticker map.
   - "Fetch from SEC" fetches companyfacts on request, as the Valuation
@@ -219,6 +231,7 @@ docstring first, for review.
    stored. **Built (D133).**
 2. **M1, the Overlay page** (HMS). **Built (D134).**
 3. **FA1, the statements' data,** its derivation reviewed first.
+   **Built (D135).**
 4. **FA2, the Financials page.**
 
 Each is one PR here, with the maintainer's go (decision 4). The FRED

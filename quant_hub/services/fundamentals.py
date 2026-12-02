@@ -8,7 +8,7 @@
    listings), or when a ticker isn't in it.
 2. **Facts.** The filer's stored facts serve when they're under a day old;
    otherwise (or on ``refresh``) companyfacts is fetched, flattened to the
-   concepts the mapping reads, and stored in place of the old ones. Filings
+   concepts the mapping and the statements read (``data/statements.py``), and stored in place of the old ones. Filings
    arrive a few times a quarter, so a day-old copy can only have missed a
    filing made since; Refresh fetches at once. A failed fetch serves the
    stored copy when there is one, and says so in ``sources``.

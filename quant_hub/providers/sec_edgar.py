@@ -9,7 +9,9 @@ at or under ten a second. This module is the only code that talks to it.
   companyfacts, with the identity header, gzip, a ten-a-second throttle,
   timeouts and typed errors.
 * ``facts_from_companyfacts`` flattens the JSON into ``data.fundamentals.Fact``
-  records as filed, keeping only the concepts below.
+  records as filed, keeping only the concepts below and every concept the
+  financial statements' catalog reads (``data/statements.py``, FA1, D135),
+  so one fetch serves the DCF and the statements.
 * ``history_from_facts`` maps facts to a ``FinancialHistory``: pure, with
   no network, by the rules below.
 
@@ -75,6 +77,17 @@ from collections.abc import Callable, Iterable
 from datetime import date
 
 from quant_hub.data.fundamentals import Fact, FinancialHistory, YearData
+from quant_hub.data.statements import (
+    CAPEX,
+    DEBT_CURRENT_PARTS,
+    DEBT_CURRENT_TOTAL,
+    DEBT_NONCURRENT,
+    DEBT_TOTAL_LONG,
+    DEPRECIATION,
+    PRETAX,
+    REVENUE,
+)
+from quant_hub.data.statements import CONCEPTS as STATEMENT_CONCEPTS
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
@@ -83,21 +96,15 @@ TIMEOUT_S = 30.0
 ANNUAL_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"})
 ANNUAL_DAYS = (350, 380)                 # a fiscal year's span, 52- and 53-week years included
 
-# Duration (flow) lines: the first concept with a fact for a year wins.
+# Duration (flow) lines: the first concept with a fact for a year wins. The
+# lists the statements share live in data/statements.py, kept once.
 DURATION = {
-    "revenue": ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
-                "SalesRevenueNet", "RevenueFromContractWithCustomerIncludingAssessedTax",
-                "SalesRevenueGoodsNet"),
+    "revenue": REVENUE,
     "operating_income": ("OperatingIncomeLoss",),
-    "income_before_tax": (
-        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
-        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
-        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic"),
+    "income_before_tax": PRETAX,
     "income_tax_expense": ("IncomeTaxExpenseBenefit",),
-    "depreciation_amortization": ("DepreciationDepletionAndAmortization",
-                                  "DepreciationAmortizationAndAccretionNet",
-                                  "DepreciationAndAmortization", "Depreciation"),
-    "capex": ("PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"),
+    "depreciation_amortization": DEPRECIATION,
+    "capex": CAPEX,
 }
 POSITIVE = ("depreciation_amortization", "capex")
 # Instant (balance-sheet) lines.
@@ -106,10 +113,6 @@ INSTANT = {
     "current_liabilities": ("LiabilitiesCurrent",),
     "cash_and_equivalents": ("CashAndCashEquivalentsAtCarryingValue", "Cash"),
 }
-DEBT_CURRENT_TOTAL = "DebtCurrent"
-DEBT_CURRENT_PARTS = ("CommercialPaper", "ShortTermBorrowings", "LongTermDebtCurrent")
-DEBT_NONCURRENT = "LongTermDebtNoncurrent"
-DEBT_TOTAL_LONG = "LongTermDebt"
 SECURITIES_CURRENT = ("MarketableSecuritiesCurrent", "ShortTermInvestments",
                       "AvailableForSaleSecuritiesDebtSecuritiesCurrent")
 SECURITIES_NONCURRENT = ("MarketableSecuritiesNoncurrent",
@@ -122,7 +125,8 @@ WANTED = frozenset(
     | {("us-gaap", c) for c in (DEBT_CURRENT_TOTAL, *DEBT_CURRENT_PARTS, DEBT_NONCURRENT,
                                DEBT_TOTAL_LONG, *SECURITIES_CURRENT, *SECURITIES_NONCURRENT,
                                SHARES_DILUTED)}
-    | {COVER_SHARES})
+    | {COVER_SHARES}
+    | {("us-gaap", c) for c in STATEMENT_CONCEPTS})
 
 _EDGAR_CIK = re.compile(r"/data/(\d+)[/-]", re.IGNORECASE)
 _CIK_PREFIX = re.compile(r"^cik[-_]?(\d+)$", re.IGNORECASE)
