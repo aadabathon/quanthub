@@ -578,3 +578,50 @@ free source), as planned.
 - The full suite passes: 2,481 tests. The first-visit window test caught the identity note being shown before it had a parent (a stray window); it's attached first now.
 - It was rendered on a scratch store holding MSFT's recorded facts, at
   1920 px.
+
+## D137 — Godel's remaining commands, planned: a company workbench, then the market (2026-12-02)
+
+**Approved, every decision as recommended:**
+[docs/godel-priority-3-plan.md](docs/godel-priority-3-plan.md). Planning
+only: no code changes. The original map left 15 of Godel's commands
+"later". Godel's docs for each were read, and the data each needs was
+checked (2026-12-02).
+
+**Found:**
+- **Two free SEC APIs:** submissions (a company's profile and filing
+  index) and frames (one concept for every filer in one call).
+- **Massive's free Stocks plan,** the one Quant Hub already uses, also
+  has the daily market summary (every US stock's day in one call),
+  dividends and FINRA's short interest, 2 years back.
+- **Its free Currencies plan** has end-of-day forex and crypto.
+
+So 14 of the 15 now have a free source.
+
+**Decided:**
+- **Two tranches, the company first:**
+  - **A:** EM (the earnings matrix, on FA's statements); SEC submissions
+    and CF (filings); Massive's dividends and short interest, with DVD
+    and SI; then DES, which gathers them.
+  - **B:** the daily market summary in the store, then MOST, HMAP,
+    World, G, EQS and SECF.
+- **IMAP is folded into HMAP:** one heatmap page, a treemap grouped by
+  sector.
+- **WEI and GLCO** are one "World" board on US-listed ETFs as stand-ins,
+  labelled as such, with FX.
+- **The daily market summary is kept:** every session from now on, with
+  two years' backfill on request (about 500 calls at Massive's free
+  rate).
+- **FX** comes from Massive's free Currencies plan, once the key is
+  confirmed to cover it.
+- **SECF** grows Ctrl+K instead of being a page.
+- **HDS waits** for a CUSIP mapping source whose terms are checked.
+- **Each milestone** is one PR with its own decision, planned in full
+  when it's next.
+
+**What it rules out:** forward estimates, employee counts, and insider
+and institutional percentages (no free source), and live world indices
+and commodity futures without IBKR market-data subscriptions.
+
+**For the crypto decision (C0):** Massive's free Currencies plan joins
+the candidates. It wasn't checked before because the Stocks key returned
+404 for crypto. Nothing here builds it.
