@@ -151,3 +151,39 @@ class TestService:
         store.save_tickers({"DEMO": (1234, "DEMO Corp")}, T0)
         with pytest.raises(SecError, match="offline"):
             service(store, FakeSec(fail=True), Clock()).history("DEMO")
+
+# ------------------------------------------------------------ statements (FA2)
+class TestStatements:
+    def test_show_reads_the_store_and_never_the_network(self, store):
+        sec = FakeSec()
+        svc = service(store, sec, Clock())
+        with pytest.raises(ValueError, match="isn't in the stored SEC ticker map"):
+            svc.statements("DEMO")
+        store.save_tickers({"DEMO": (1234, "DEMO Corp")}, T0 - timedelta(days=30))  # stale
+        with pytest.raises(ValueError, match="press Fetch from SEC"):
+            svc.statements("DEMO")
+        assert sec.calls == []                       # no map refresh, no fetch
+
+    def test_fetch_from_sec_fetches_then_builds_both_views(self, store):
+        sec = FakeSec()
+        result = service(store, sec, Clock()).statements("DEMO", refresh=True)
+        assert sec.calls == ["tickers", "facts 1234"]
+        assert (result.cik, result.company, result.ticker) == (1234, "DEMO Corp", "DEMO")
+        assert result.fetched_at == T0 and result.note == ""
+        assert result.yearly.cell("revenue", "FY2025").value == 1000.0
+        assert result.quarterly.view == "quarterly" and result.yearly.view == "yearly"
+
+    def test_stored_facts_from_before_the_statements_say_so(self, store):
+        store.save_facts(1234, "DEMO Corp", facts_from_companyfacts(companyfacts()), T0)
+        result = service(store, FakeSec(), Clock(), identity="").statements("1234")
+        assert result.note == ("the facts stored on 2026-10-21 hold only what the DCF reads: "
+                               "Fetch from SEC to fill the statements")
+        assert result.ticker is None and result.yearly.periods
+
+    def test_a_failed_fetch_serves_the_stored_copy(self, store):
+        store.save_tickers({"DEMO": (1234, "DEMO Corp")}, T0)
+        store.save_facts(1234, "DEMO Corp", facts_from_companyfacts(companyfacts()), T0)
+        result = service(store, FakeSec(fail=True), Clock()).statements("DEMO", refresh=True)
+        assert result.note.startswith("refresh failed (couldn't reach the SEC: offline)")
+        assert result.yearly.cell("revenue", "FY2025").value == 1000.0
+

@@ -512,3 +512,69 @@ flow), and IFRS filers' statements (named as missing, as in the DCF).
 - The SEC provider's tests, with the flattening test's unread example now
   a concept nothing reads.
 - The full suite passes: 2,468 tests (and the Volatility Lab's 3D test skipped, as it does when offscreen WebGL can't compile shaders).
+
+## D136 — The Financials page (FA): three statements, every cell traced (2026-12-02)
+
+FA2 of [docs/godel-priority-2-plan.md](docs/godel-priority-2-plan.md)
+(D132), on FA1's statements (D135). With it, the plan's four milestones
+are built.
+
+**Decided:**
+- **One page, "Financials"** (`gui/pages/financials.py`; Ctrl+K: FA): a
+  company by ticker or CIK, three statements, quarterly (the last 12) or
+  yearly (the last 10). Lines are rows and periods are columns, latest
+  first.
+- **"Show" reads the store with no network; "Fetch from SEC" fetches
+  first,** as the plan said.
+  - `FundamentalsService.statements` resolves a ticker through the stored
+    map alone, unless fetching: the Valuation page's lookup refreshes a
+    week-old map, and this one doesn't.
+  - Without stored filings, it says to press Fetch from SEC.
+  - A failed fetch serves the stored copy and says so.
+  - **Facts stored before FA1** hold only the DCF's concepts. The page
+    then says a fetch will fill the statements (only when reading the
+    store, and only for a us-gaap filer).
+- **Values** are shown in millions of the filing's currency, with EPS in
+  the currency and share counts in millions. Payments show as outflows,
+  negative.
+  - The quarterly view of a flow statement opens with the trailing twelve
+    months.
+  - Derived and computed cells are in lighter ink, and a missing cell is
+    "—".
+- **Every cell's provenance on hover:** each fact behind it (concept,
+  period, value, form, filing date and accession), with the derivation
+  or the reason it's missing. `DataTable.set_rows` gains per-cell
+  tooltips for this.
+- **Ratios under the statement,** each computed (`data.statements.ratios`):
+  - gross, operating and net margin, over positive revenue (gross margin
+    only where gross profit is tagged, per D135's Review D);
+  - revenue growth against the same quarter, or year, a year before.
+  - The service builds four more quarters and one more year than the
+    page shows, so the oldest columns have their comparison.
+- **Exports** write the statement shown, latest first, outflows negative,
+  unscaled: CSV of the values, or JSON with every cell's status, note and
+  source facts.
+
+**What it rules out:** a non-US filer's quarters (20-F filers file
+annually, and the page says so), ETFs (no statements), and estimates (no
+free source), as planned.
+
+**Checks:**
+- In `tests/test_fundamentals_service.py`:
+  - "Show" never touches the network, even with a stale map;
+  - Fetch from SEC builds both views;
+  - the pre-FA1 note;
+  - a failed fetch serving the stored copy.
+- In `tests/test_statements.py`: `last`, the ratios and the exports.
+- In `tests/test_gui_smoke.py`, on MSFT's recorded SEC facts:
+  - the table and its hover;
+  - the trailing twelve months;
+  - the ratios;
+  - the views and statements;
+  - both exports;
+  - an unknown ticker;
+  - FA;
+  - the formats.
+- The full suite passes: 2,481 tests. The first-visit window test caught the identity note being shown before it had a parent (a stray window); it's attached first now.
+- It was rendered on a scratch store holding MSFT's recorded facts, at
+  1920 px.

@@ -110,7 +110,7 @@ quant_hub/
 │   ├── sidebar.py / top_bar.py / status_bar.py   shell pieces (nav, Ctrl+K
 │   │                          search + IBKR control, status + log drawer)
 │   └── pages/                 base.py (Page, ScrollPage, Shell, debounce),
-│                              dashboard.py, desk.py (D101, record D105), markets.py, prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125), overlay.py (HMS, D134),
+│                              dashboard.py, desk.py (D101, record D105), markets.py, prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125), overlay.py (HMS, D134), financials.py (FA, D136),
 │                              data.py (D64), trades.py (D95, timing D100, as held D107), whatif.py (D73),
 │                              hedge_lab.py (D71),
 │                              garch_lab.py,
@@ -367,6 +367,7 @@ really had.
 - `models/held.py` — returns as held: units and all the cash day by day, value at traded closes, external flows, time- and money-weighted returns, the same flows in SPY, growth of $1 and its drawdown (D106, D107); the book replayed from the history's first day, the window from the first session 90% priced by closes where SPY has a close too, and `unpriced` naming the stretch before it and why
 - `services/activity.py` — imports (every file read first, then all stored or none), `reconcile`, `round_trips`, `basis_checks`, `timing`, `held`, and `current_holdings` (the newest export rolled forward, its cash from the history when it reconciles) (D90–D107)
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
+- `gui/pages/financials.py` — the Financials page (Ctrl+K: FA): three statements, quarterly (with the trailing twelve months) or yearly, latest first, in millions; derived and computed cells lighter; every cell's provenance on hover (`DataTable.set_rows` tooltips); the ratios; CSV and JSON exports. "Show" reads the store with no network, "Fetch from SEC" fetches first (`FundamentalsService.statements`) (FA2, D136)
 - `gui/pages/overlay.py` — the Overlay page (Ctrl+K: HMS): Change % (adjusted) or Value (traded, log scale), the readout's change and price, the table over the window, colors by picker slot from `PALETTE.categorical` (eight, checked as lines); `Series.bridge` and `.detail` and `readout_columns` in `charts.py` (M1, D134)
 - `gui/pages/prices.py` — the Prices page (Ctrl+K: HP, HCP): the daily table newest first, the summary tiles, Traded or Adjusted, the windows or two dates, CSV and JSON export (P1, D133). `DataTable.set_rows` drops old rows before refilling, since refilling laid-out rows was quadratic (D133)
 - `gui/pages/regression.py` — the Regression page (Ctrl+K: HRA, BETA): the fit, β by sampling, the added-variable scatter, rolling β and R², diagnostics, influence, Sync history, the data line (R2, D124)

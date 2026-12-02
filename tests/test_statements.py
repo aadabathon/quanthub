@@ -1,6 +1,7 @@
 """The financial statements (FA1, data/statements.py): the catalog, the
 periods, reported and derived quarters, the restatement check, the years,
 and the same rules on a recorded excerpt of real SEC facts."""
+import csv
 import json
 from dataclasses import replace
 from datetime import date
@@ -18,7 +19,10 @@ from quant_hub.data.statements import (
     Statement,
     Status,
     quarterly,
+    ratios,
     trailing_twelve_months,
+    write_csv,
+    write_json,
     yearly,
 )
 from quant_hub.providers.sec_edgar import WANTED
@@ -319,3 +323,65 @@ def test_on_the_excerpt_only_the_two_dividend_quarters_disagree():
             notes += [(cik, p.label) for p, c in zip(st.periods, st.row(key), strict=True)
                       if "imply" in c.note]
     assert notes == [(AAPL, "Q4 FY2016"), (AAPL, "Q2 FY2017")]
+
+# ------------------------------------------------------ ratios and exports (FA2)
+def two_years():
+    """Revenue, gross profit and net income for 2023 and 2024, year to date,
+    and capex: enough for every ratio, quarterly and yearly."""
+    facts = []
+    for year, scale in ((2023, 1.0), (2024, 1.2)):
+        s = f"{year}-01-01"
+        ends = (f"{year}-03-31", f"{year}-06-30", f"{year}-09-30", f"{year}-12-31")
+        filings = ("q1", "q2", "q3", "k") if year == 2024 else ("q1", "q1", "q1", "q1")
+        for concept, values in (("Revenues", (100, 210, 330, 460)),
+                                ("GrossProfit", (40, 84, 132, 184)),
+                                ("NetIncomeLoss", (10, 21, 33, 46)),
+                                ("PaymentsToAcquirePropertyPlantAndEquipment", (5, 10, 15, 20))):
+            for end, value, filing in zip(ends, values, filings, strict=True):
+                facts.append(fact(concept, s, end, value * scale, filing))
+    return facts
+
+
+def test_last_keeps_the_latest_periods():
+    st = quarterly(two_years())
+    assert len(st.periods) == 8
+    last = st.last(3)
+    assert labels(last) == ["Q2 FY2024", "Q3 FY2024", "Q4 FY2024"]
+    assert last.row("revenue") == st.row("revenue")[-3:]
+    assert st.last(20).periods == st.periods
+
+
+def test_margins_and_growth_are_computed_with_their_parts():
+    st = quarterly(two_years())
+    table = ratios(st)
+    assert [round(c.value, 6) for c in table["gross_margin"]] == [0.4] * 8
+    assert table["net_margin"][7].note == "computed: net income ÷ revenue"
+    growth = table["revenue_growth"]
+    assert growth[0].status is Status.MISSING and growth[0].note == "no Q1 FY2022 in the statements"
+    assert growth[4].value == pytest.approx(0.2)
+    assert growth[4].note == "computed: revenue, Q1 FY2024 over Q1 FY2023"
+    assert len(growth[4].facts) == 2
+    yearly_growth = ratios(yearly(two_years()))["revenue_growth"]
+    assert yearly_growth[1].value == pytest.approx(0.2)
+    untagged = ratios(quarterly(ytd("Revenues", (100, 210, 330, 460))))["gross_margin"][0]
+    assert untagged.note == "no gross profit: no GrossProfit fact for Q1 FY2024"
+
+
+def test_exports_write_the_statement_as_shown(tmp_path):
+    st = quarterly(two_years()).last(4)
+    path = write_csv(st, Statement.CASH_FLOW, tmp_path / "cf.csv")
+    rows = list(csv.reader(path.open(encoding="utf-8", newline="")))
+    assert rows[0] == ["line", "label", "Q4 FY2024", "Q3 FY2024", "Q2 FY2024", "Q1 FY2024"]
+    capex = next(r for r in rows if r[0] == "capex")
+    assert [float(v) for v in capex[2:]] == [-6.0, -6.0, -6.0, -6.0]       # outflows negative
+    assert next(r for r in rows if r[0] == "acquisitions")[2:] == ["", "", "", ""]
+    doc = json.loads(write_json(st, Statement.INCOME, tmp_path / "is.json", company="DEMO",
+                                cik=1234, ticker="DEMO").read_text(encoding="utf-8"))
+    assert doc["statement"] == "Income statement" and doc["view"] == "quarterly"
+    assert [p["label"] for p in doc["periods"]][0] == "Q4 FY2024"
+    revenue = next(line for line in doc["lines"] if line["key"] == "revenue")
+    q4 = revenue["cells"][0]
+    assert q4["status"] == "derived" and q4["value"] == pytest.approx(156.0)
+    assert [f["end"] for f in q4["facts"]] == ["2024-12-31", "2024-09-30"]
+    assert q4["facts"][0]["accession"] == "k-2025-02-15"
+

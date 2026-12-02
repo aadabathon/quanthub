@@ -64,6 +64,11 @@ closed forms.
   base date: total return on adjusted closes, or the prices as quoted on
   a log scale, with each series' change, volatility and drawdown over the
   window. Ctrl+K finds it as `HMS` too.
+- **Financials:** a company's income statement, balance sheet and cash
+  flow from its SEC filings, quarterly or yearly. Quarters a filing
+  doesn't report are derived from its year-to-date figures, but only
+  from figures restated together. Hover any number for the filing behind
+  it; export to CSV or JSON. Ctrl+K finds it as `FA` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,
