@@ -73,6 +73,10 @@ closed forms.
   year, its growth year over year or quarter over quarter, and trailing
   multiples (P/E, P/S, EV/EBITDA and more) at the latest close and at
   each past year's end. Ctrl+K finds it as `EM` too.
+- **Filings:** a company's SEC profile (sector, exchanges, fiscal-year
+  end, former names) and every filing it has made, latest first,
+  filtered by kind, form or date, each opening on EDGAR. Ctrl+K finds it
+  as `CF` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,

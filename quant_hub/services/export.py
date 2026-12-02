@@ -134,6 +134,8 @@ TABLE_NOTES = {
     "schema_migrations": "the store's schema version, a row per step applied (D36)",
     "sec_facts": "SEC company facts as filed (D47)",
     "sec_filers": "the SEC filers fetched, by CIK (D47)",
+    "sec_filings": "each SEC filer's filing index, a row per accession (D139)",
+    "sec_profiles": "each SEC filer's profile: name, sector, exchanges, fiscal year end (D139)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",

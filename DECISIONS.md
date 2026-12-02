@@ -677,3 +677,71 @@ stock and noncontrolling interests in EV (not in the catalog).
 - The full suite passes: 2,500 tests.
 - It was rendered on a scratch store holding MSFT's recorded facts, at
   1920 px.
+
+## D139 — SEC profiles and filing indexes in the store, and the Filings page (CF) (2026-12-02)
+
+S1 and CF of [docs/godel-priority-3-plan.md](docs/godel-priority-3-plan.md)
+(D137): the first new source of tranche A, and the page on it.
+
+**Decided:**
+- **The SEC's submissions API** (`data.sec.gov/submissions/CIK….json`)
+  is read through the existing SEC client, with its identity and its
+  throttle.
+  - **One request** for the main document, then one for each older file
+    it names. Its `filings.recent` holds about the latest 1,000 filings,
+    and the older files hold the rest in the same arrays. MSFT's three
+    hold 1,002, 2,009 and 1,539 filings, back to 1994.
+  - **Parsed by `data/filings.py`:** the profile (name, entity type, SIC
+    and its description, tickers, exchanges, fiscal-year end, state of
+    incorporation, EIN, filer category, business address, phone, website,
+    former names) and every filing.
+  - **Each filing:** accession, form, filing and report dates, acceptance
+    time, 8-K items, primary document and its description, size, XBRL.
+    Each accession is kept once, and a row missing an accession, a form
+    or a date is skipped.
+- **Schema v15** adds `sec_profiles` (the profile, as a JSON document)
+  and `sec_filings` (a row per accession), after the usual backup.
+  - A refetch replaces a filer's whole profile and index, as companyfacts
+    does.
+  - The export's README names both tables.
+- **`FundamentalsService.filings`:** "Show" reads the store with no
+  network (the ticker resolves through the stored map), and "Fetch from
+  SEC" fetches first. A failed fetch serves the stored copy and says so,
+  as on the Financials page.
+- **The page "Filings"** (`gui/pages/filings.py`; Ctrl+K: CF):
+  - **The profile,** in two columns, with former names below.
+  - **Every filing, latest first:** filing date, form, what it is,
+    period, size, XBRL. "What it is" names an 8-K's items (from Form
+    8-K's own list) or a form, else gives the document's description.
+  - **Filters:** by group (annual and quarterly, current reports, proxies,
+    insiders and holders, registrations and offerings, other), by form
+    and by date.
+  - **Opening:** a double-click or "Open on EDGAR" opens the primary
+    document in the browser, and "Open the index" lists every document
+    in the filing.
+  - **CSV** of the filings shown, with their EDGAR addresses.
+  - The profile feeds DES later.
+
+**What it rules out:** a market-wide feed of every company's filings
+(EDGAR's own page does that), and reading filings inside Quant Hub: they
+open on EDGAR, as filed.
+
+**Checks:**
+- 10 tests in `tests/test_filings.py` on rows from MSFT's real index
+  (2026-12-02):
+  - the profile;
+  - recent and older filings, each once;
+  - titles and URLs;
+  - the filters;
+  - the export;
+  - the store;
+  - the 14 → 15 migration shaped like a new file;
+  - the client fetching older files;
+  - "Show" offline, and Fetch;
+  - a failed fetch.
+- 5 tests of the page: the profile and the filings, the filters and
+  opening on EDGAR (captured, not opened), the export and CF, what isn't
+  stored, and sizes.
+- The schema and export tests now expect v15 and the two tables.
+- The full suite passes: 2,515 tests.
+- It was rendered on a scratch store holding those rows, at 1920 px.
