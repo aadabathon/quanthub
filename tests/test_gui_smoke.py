@@ -3319,3 +3319,112 @@ def test_em_formats_values_and_ratios():
     assert ratio_text("market_cap", Cell(Status.COMPUTED, 530_761e6)) == "530,761"
     assert ratio_text("pe", Cell(Status.MISSING, None, (), "n/m: a loss")) == "n/m"
 
+
+# ------------------------------------------------------------------ Filings
+
+@pytest.fixture
+def filings_app(tmp_path):
+    """MSFT's profile and a few real filings in the store, and the ticker
+    map; no SEC identity set."""
+    from datetime import datetime
+
+    from quant_hub.data.filings import (
+        filings_from_submissions,
+        profile_from_submissions,
+    )
+    from quant_hub.storage.fundamentals_store import FundamentalsStore
+    from quant_hub.storage.schema import prepare_store
+    from test_filings import OLDER, arrays, submissions
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    store = FundamentalsStore(db)
+    doc = submissions([{"name": "MICROSOFT CORP OLD", "from": "1994-01-01T00:00:00.000Z",
+                        "to": "2001-05-01T00:00:00.000Z"}])
+    store.save_submissions(profile_from_submissions(doc),
+                           filings_from_submissions(doc, [arrays(OLDER)]),
+                           datetime(2026, 12, 2, 9, 0))
+    store.save_tickers({"MSFT": (789019, "MICROSOFT CORP")}, datetime(2026, 12, 2, 9, 0))
+    store.close()
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _filings(app, window, identifier="MSFT"):
+    page = window.show_page("Filings")
+    page._identifier.set_text(identifier)
+    page.show(False)
+    wait_for(app, lambda: page.result is not None or "isn't" in page._header._status.full_text())
+    return page
+
+
+def test_cf_shows_the_profile_and_every_filing(filings_app):
+    app, window = filings_app
+    page = _filings(app, window)
+    left, right = page._profile_left, page._profile_right
+    assert left.value_text("name") == "MICROSOFT CORP" and left.value_text("cik") == "789019"
+    assert left.value_text("sic") == "7372 · Services-Prepackaged Software"
+    assert right.value_text("fye") == "June 30"
+    assert right.value_text("address") == "ONE MICROSOFT WAY, REDMOND, WA 98052-6399"
+    assert page._former.isVisibleTo(page) and "MICROSOFT CORP OLD" in page._former._text.text()
+    table = page._table
+    assert table.rowCount() == 8 and table.item(0, 0).text() == "2026-12-01"
+    titles = [table.item(r, 2).text() for r in range(table.rowCount())]
+    assert "Other events; Financial statements and exhibits" in titles
+    assert table.item(0, 1).toolTip().startswith("4 · accession 0000789019-26-000240")
+    assert page._header._status.full_text().startswith("MICROSOFT CORP · CIK 789019 · 8 filings")
+
+
+def test_cf_filters_and_opens_filings_on_edgar(filings_app):
+    app, window = filings_app
+    page = _filings(app, window)
+    opened = []
+    page._open_url = opened.append
+    page._group.select.set_current("Current reports")
+    assert [f.form for f in page.shown] == ["8-K", "8-K"]
+    assert page._filings_card.subtitle.full_text().startswith("2 of 8 filings")
+    page._group.select.set_current("All")
+    page._form.set_text("10-q")
+    page._form.edit.textChanged.emit("10-q")
+    assert [f.form for f in page.shown] == ["10-Q"]
+    page.open_selected()
+    assert page._header._status.full_text() == "Select a filing first."
+    page._table.selectRow(0)
+    page.open_selected()
+    page.open_selected(index=True)
+    page._table.cellDoubleClicked.emit(0, 2)
+    assert opened == [
+        "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/msft-20260930.htm",
+        "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/"
+        "0001193125-26-436133-index.htm",
+        "https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/msft-20260930.htm"]
+
+
+def test_cf_exports_and_opens_from_ctrl_k(filings_app, tmp_path):
+    app, window = filings_app
+    page = _filings(app, window)
+    page.export(tmp_path / "f.csv")
+    wait_for(app, lambda: page._header._status.full_text() == "Exported f.csv.")
+    lines = (tmp_path / "f.csv").read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("accession,filed,form,title") and len(lines) == 9
+    window.show_page("Dashboard")
+    window._top.search._commands["CF: go to Filings"]()
+    assert window._active == "Filings"
+
+
+def test_cf_names_what_isnt_stored(filings_app):
+    app, window = filings_app
+    page = _filings(app, window, "NOPE")
+    assert "isn't in the stored SEC ticker map" in page._header._status.full_text()
+    assert page._stack.currentWidget() is page._empty
+    page._identifier.set_text("1234")
+    page.show(False)
+    wait_for(app, lambda: "no SEC filing index stored" in page._header._status.full_text())
+
+
+def test_cf_formats_sizes():
+    from quant_hub.gui.pages.filings import size_text
+    assert size_text(24_310_972) == "24.3 MB" and size_text(9_990) == "10 KB"
+    assert size_text(512) == "512 B" and size_text(0) == ""
+

@@ -25,6 +25,11 @@ fetches only when asked (``refresh``, "Fetch from SEC"). Otherwise it reads
 the store, and resolves a ticker through the stored map without the
 network. Facts stored before the statements' catalog existed hold only
 the DCF's concepts, and the result says so: a refetch fills them.
+
+``FundamentalsService.filings`` serves the Filings page (S1, CF, D139):
+the filer's profile and filing index from the SEC's submissions API, read
+from the store, or fetched first on ``refresh``, with the same identity,
+offline lookup and fallback.
 """
 
 from __future__ import annotations
@@ -34,6 +39,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from quant_hub.data.filings import (
+    CompanyProfile,
+    Filing,
+    filings_from_submissions,
+    profile_from_submissions,
+)
 from quant_hub.data.fundamentals import Fact, FinancialHistory
 from quant_hub.data.statements import CONCEPTS, Statements, quarterly, yearly
 from quant_hub.providers.sec_edgar import (
@@ -77,6 +88,19 @@ class CompanyStatements:
     # The cover page's shares outstanding, each as filed (the Earnings
     # matrix's market cap, EM, D138).
     cover_shares: tuple[Fact, ...] = field(default=(), repr=False)
+
+
+@dataclass(frozen=True)
+class CompanyFilings:
+    """A filer's profile and filing index for the Filings page, latest
+    filed first. ``note`` is a failed refresh, or ""."""
+
+    cik: int
+    profile: CompanyProfile
+    filings: tuple[Filing, ...] = field(repr=False)
+    fetched_at: datetime
+    ticker: str | None = None
+    note: str = ""
 
 
 class FundamentalsService:
@@ -135,6 +159,36 @@ class FundamentalsService:
         return CompanyStatements(cik, name, ticker or self._store.ticker_for(cik), fetched_at,
                                  quarterly(facts, quarters + 4), yearly(facts, years + 1), note,
                                  cover)
+
+    def filings(self, identifier: str, refresh: bool = False) -> CompanyFilings:
+        """The filer's profile and filing index (module docstring), fetched
+        first only on ``refresh``. Raises ``SecError`` (a fetch with nothing
+        stored) or ``ValueError`` (nothing stored, or an unknown ticker)."""
+        cik, ticker = self._resolve(identifier, fetch_tickers=refresh)
+        stored = self._store.profile(cik)
+        note = ""
+        if refresh:
+            try:
+                doc, older = self._sec().submissions(cik)
+                profile = profile_from_submissions(doc)
+                filings = filings_from_submissions(doc, older)
+                kept = self._store.save_submissions(profile, filings, self._now())
+                _logger.info("SEC filings for %s (CIK %d): %d kept", profile.name, cik, kept)
+                stored = self._store.profile(cik)
+            except SecError as exc:
+                if stored is None:
+                    raise
+                note = (f"refresh failed ({exc}); serving the copy fetched "
+                        f"{stored[1]:%Y-%m-%d %H:%M}")
+                _logger.warning("filings: %s", note)
+        elif stored is None:
+            raise ValueError(f"no SEC filing index stored for {identifier.strip().upper()}: "
+                             "press Fetch from SEC")
+        profile, fetched_at = stored
+        ticker = ticker or (profile.tickers[0] if profile.tickers else None) \
+            or self._store.ticker_for(cik)
+        return CompanyFilings(cik, profile, tuple(self._store.filings(cik)), fetched_at,
+                              ticker, note)
 
     def _fetch(self, cik: int, filer: tuple[str, datetime] | None
                ) -> tuple[tuple[str, datetime], str]:

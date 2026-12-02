@@ -91,6 +91,9 @@ from quant_hub.data.statements import CONCEPTS as STATEMENT_CONCEPTS
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
+# A filer's profile and filing index, and the older files it names (S1, D139).
+SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+SUBMISSIONS_FILE_URL = "https://data.sec.gov/submissions/{name}"
 MIN_INTERVAL_S = 0.1                     # the SEC's fair-access limit: ten requests a second
 TIMEOUT_S = 30.0
 ANNUAL_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"})
@@ -186,6 +189,15 @@ class SecClient:
 
     def companyfacts(self, cik: int) -> dict:
         return json.loads(self._get(FACTS_URL.format(cik=int(cik))))
+
+    def submissions(self, cik: int) -> tuple[dict, list[dict]]:
+        """A filer's submissions document, and each older file it names
+        (``data/filings.py``): one request each, under the same policy."""
+        from quant_hub.data.filings import older_files
+        doc = json.loads(self._get(SUBMISSIONS_URL.format(cik=int(cik))))
+        older = [json.loads(self._get(SUBMISSIONS_FILE_URL.format(name=name)))
+                 for name in older_files(doc)]
+        return doc, older
 
     def get(self, url: str) -> bytes:
         """Any SEC URL under the same policy: identity, throttle, typed errors.

@@ -6,6 +6,9 @@
   latest-filed rule (``providers/sec_edgar.py``) can be re-run offline.
 * ``sec_filers``: each filer's name and when its facts were fetched.
 * ``sec_tickers``: the SEC's ticker map, so a ticker resolves offline.
+* ``sec_profiles`` and ``sec_filings`` (schema v15, S1, D139): each filer's
+  profile from the SEC's submissions API, kept as a JSON document, and its
+  filing index, a row per accession. A refetch replaces both whole.
 
 Schema v4 (``storage/schema.py``) adds the three tables to older files,
 after the backup. Every public method holds the connection lock, as the
@@ -19,6 +22,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+from quant_hub.data.filings import CompanyProfile, Filing
 from quant_hub.data.fundamentals import Fact
 from quant_hub.storage.bar_store import StorageError
 
@@ -38,6 +42,17 @@ V4_TABLES = (
     "name TEXT NOT NULL, fetched_at TEXT NOT NULL) WITHOUT ROWID",
 )
 
+# Frozen v15 definitions (S1, D139), also used by the 14 -> 15 migration.
+V15_TABLES = (
+    "CREATE TABLE IF NOT EXISTS sec_profiles (cik INTEGER PRIMARY KEY, profile TEXT NOT NULL, "
+    "fetched_at TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS sec_filings (cik INTEGER NOT NULL, accession TEXT NOT NULL, "
+    "form TEXT NOT NULL, filed TEXT NOT NULL, report_date TEXT NOT NULL, accepted TEXT NOT NULL, "
+    "items TEXT NOT NULL, primary_document TEXT NOT NULL, description TEXT NOT NULL, "
+    "size INTEGER NOT NULL, xbrl INTEGER NOT NULL, PRIMARY KEY (cik, accession)) WITHOUT ROWID",
+    "CREATE INDEX IF NOT EXISTS sec_filings_by_date ON sec_filings (cik, filed)",
+)
+
 
 class FundamentalsStore:
     """See module docstring. ``db_path`` may be ``":memory:"`` (tests)."""
@@ -49,7 +64,7 @@ class FundamentalsStore:
         try:
             self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
             with self._conn:
-                for statement in V4_TABLES:
+                for statement in (*V4_TABLES, *V15_TABLES):
                     self._conn.execute(statement)
         except sqlite3.Error as exc:
             raise StorageError(f"could not open the fundamentals store: {exc}") from exc
@@ -114,6 +129,45 @@ class FundamentalsStore:
         rows = self._read("SELECT ticker FROM sec_tickers WHERE cik=? ORDER BY ticker LIMIT 1",
                           (cik,))
         return rows[0][0] if rows else None
+
+    def save_submissions(self, profile: CompanyProfile, filings: list[Filing],
+                         fetched_at: datetime) -> int:
+        """Replace a filer's profile and filing index (one transaction); the
+        number of filings kept."""
+        cik = profile.cik
+        rows = [(cik, f.accession, f.form, f.filed, f.report_date, f.accepted, f.items,
+                 f.primary_document, f.description, f.size, int(f.xbrl)) for f in filings]
+        with self._lock:
+            try:
+                with self._conn:
+                    self._conn.execute("DELETE FROM sec_filings WHERE cik=?", (cik,))
+                    self._conn.executemany(
+                        "INSERT OR REPLACE INTO sec_filings VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+                    self._conn.execute(
+                        "INSERT INTO sec_profiles VALUES (?,?,?) ON CONFLICT(cik) DO UPDATE SET "
+                        "profile=excluded.profile, fetched_at=excluded.fetched_at",
+                        (cik, profile.to_json(), fetched_at.strftime(_TIME_FORMAT)))
+                return int(self._conn.execute("SELECT COUNT(*) FROM sec_filings WHERE cik=?",
+                                              (cik,)).fetchone()[0])
+            except sqlite3.Error as exc:
+                raise StorageError(f"could not save filings for CIK {cik}: {exc}") from exc
+
+    def profile(self, cik: int) -> tuple[CompanyProfile, datetime] | None:
+        """The filer's stored profile and when it was fetched, if ever."""
+        rows = self._read("SELECT profile, fetched_at FROM sec_profiles WHERE cik=?", (cik,))
+        if not rows:
+            return None
+        return (CompanyProfile.from_json(rows[0][0]),
+                datetime.strptime(rows[0][1], _TIME_FORMAT))
+
+    def filings(self, cik: int) -> list[Filing]:
+        """The filer's stored filing index, latest filed first."""
+        rows = self._read("SELECT accession, form, filed, report_date, accepted, items, "
+                          "primary_document, description, size, xbrl FROM sec_filings "
+                          "WHERE cik=? ORDER BY filed DESC, accepted DESC, accession DESC",
+                          (cik,))
+        return [Filing(a, form, filed, report, accepted, items, doc, desc, int(size), bool(x))
+                for a, form, filed, report, accepted, items, doc, desc, size, x in rows]
 
     def tickers_fetched_at(self) -> datetime | None:
         rows = self._read("SELECT MIN(fetched_at) FROM sec_tickers")

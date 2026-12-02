@@ -32,6 +32,7 @@ from quant_hub.gui.pages.dashboard import DashboardPage
 from quant_hub.gui.pages.data import DataPage
 from quant_hub.gui.pages.desk import DeskPage
 from quant_hub.gui.pages.earnings_matrix import EarningsMatrixPage
+from quant_hub.gui.pages.filings import FilingsPage
 from quant_hub.gui.pages.financials import FinancialsPage
 from quant_hub.gui.pages.garch_lab import GARCHLabPage
 from quant_hub.gui.pages.hedge_lab import HedgeLabPage
@@ -114,6 +115,8 @@ def _sections(core: Core, book: BookSource | None = None,
         core.valuation, core.portfolio, core.tasks, core.state_store))
     financials = ("Financials", "ph.files", lambda _shell: FinancialsPage(
         core.fundamentals, core.tasks, core.state_store))
+    filings = ("Filings", "ph.folder-open", lambda _shell: FilingsPage(
+        core.fundamentals, core.tasks, core.state_store))
     earnings = ("Earnings matrix", "ph.grid-four", lambda _shell: EarningsMatrixPage(
         EarningsMatrixService(core.fundamentals, core.workstation), core.tasks,
         core.state_store))
@@ -129,7 +132,7 @@ def _sections(core: Core, book: BookSource | None = None,
         core.research, core.market_service, core.tasks, core.state_store))
     return [
         (None, [dashboard, desk, markets, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
-                valuation, financials, earnings, simulator, options]),
+                valuation, financials, earnings, filings, simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
 
@@ -137,7 +140,8 @@ def _sections(core: Core, book: BookSource | None = None,
 #: Terminal mnemonics Ctrl+K also finds a page by (Godel's command names).
 PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
-                "FA": "Financials", "EM": "Earnings matrix"}
+                "FA": "Financials", "EM": "Earnings matrix",
+                "CF": "Filings"}
 
 
 def create_app(config: AppConfig | None = None,
