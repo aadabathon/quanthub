@@ -190,6 +190,21 @@ and that setting keeps its default.
 copies the whole database into `~/.quant_hub/backups/`. It never deletes
 those copies itself.
 
+## Your profile
+
+The agent's routines read `~/.quant_hub/profile.toml`, beside the
+settings: what to call you, how much to explain, your goals in your
+words, your schedule, how blunt to be, and what risk you've said you'd
+accept, which the agent argues with but never enforces. Every field is
+optional, and it never holds holdings, balances or account numbers; the
+desk reads those from your broker's files. Your thesis goes in
+`thesis.md` beside it.
+
+```bash
+py -3.12 -m quant_hub.profile --template   # a commented profile of the defaults: save it as profile.toml, in UTF-8
+py -3.12 -m quant_hub.profile              # check yours: each problem, and which fields are defaults
+```
+
 ## Exporting everything
 
 Git holds the code. Everything else, including the desk's record, your

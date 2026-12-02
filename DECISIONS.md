@@ -36,3 +36,50 @@ a stranger who clones the code couldn't read the reasoning it cites.
 **What it rules out:**
 - a second, private place that must change in step with this one;
 - numbers taken in two logs at once.
+
+## D129 — Your profile: how you want the agent to work for you (2026-12-01)
+
+The agent's routines need to know who they're working for:
+- what to call you;
+- how much to explain, and how far to derive;
+- your goals, in your words;
+- your schedule;
+- how blunt to be, and whether to teach.
+
+None of that should be written into the routines themselves, or they'd
+serve one person. So each user gets a profile: `~/.quant_hub/profile.toml`,
+beside the settings, outside git. It's read and checked by
+`python -m quant_hub.profile [--json] [--template]`.
+
+**Decided:**
+- **TOML, checked as the settings are** (D34). Every field is optional.
+  An unknown section or key, a wrong type, or a value out of range is
+  reported, and that field keeps its default. A missing file reads as
+  every default with `exists: false`. Reading writes nothing.
+- **It never holds holdings, balances, loan amounts or account numbers.**
+  The desk reads what you hold from your broker's files; the profile is
+  only how you want to work. Account kinds are words (`roth`), never
+  names or numbers. Needs for cash are dates and what for, never amounts.
+- **`[risk]` is context, never a rule.** It's what you've said you'd
+  accept: the agent argues with it, and nothing enforces it. There are no
+  rule sets and no orders.
+- **Your thesis is a file of its own,** `thesis.md` beside the profile, in
+  your words, since prose doesn't belong in TOML.
+- **Schema 1:** the fields are listed in `quant_hub/profile.py`'s
+  docstring. `--template` prints a commented profile of the defaults; a
+  test holds every example in it valid and every field named.
+- **The command exits 1 when the file has a problem,** so a routine can
+  say so before it starts.
+- **Claim forms are checked against the desk's targets:** a target, a
+  horizon in sessions, and an optional event threshold (`book.return@21`,
+  `book.fall@63>=10%`).
+
+**What it rules out:**
+- **Markdown with a header block:** friendlier, but nothing can check it.
+- **A section of `settings.toml`:** that mixes the app's settings with the
+  agent's.
+- **A profile committed to the repository:** it's one person's, so it
+  stays in their state folder (hard rule 6).
+
+**Next:** the agent's routines move into this repository and read the
+profile. Then `/setup`, which writes it by interviewing you.
