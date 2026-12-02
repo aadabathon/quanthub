@@ -31,6 +31,7 @@ from quant_hub.gui.main_window import MainWindow, PageSections
 from quant_hub.gui.pages.dashboard import DashboardPage
 from quant_hub.gui.pages.data import DataPage
 from quant_hub.gui.pages.desk import DeskPage
+from quant_hub.gui.pages.dividends import DividendsPage
 from quant_hub.gui.pages.earnings_matrix import EarningsMatrixPage
 from quant_hub.gui.pages.filings import FilingsPage
 from quant_hub.gui.pages.financials import FinancialsPage
@@ -47,6 +48,7 @@ from quant_hub.gui.pages.ratio import RatioPage
 from quant_hub.gui.pages.regression import RegressionPage
 from quant_hub.gui.pages.research import ResearchPage
 from quant_hub.gui.pages.returns import ReturnHistogramPage
+from quant_hub.gui.pages.short_interest import ShortInterestPage
 from quant_hub.gui.pages.simulator import SimulatorPage
 from quant_hub.gui.pages.trades import TradesPage
 from quant_hub.gui.pages.valuation import ValuationPage
@@ -117,6 +119,10 @@ def _sections(core: Core, book: BookSource | None = None,
         core.fundamentals, core.tasks, core.state_store))
     filings = ("Filings", "ph.folder-open", lambda _shell: FilingsPage(
         core.fundamentals, core.tasks, core.state_store))
+    dividends = ("Dividends", "ph.money", lambda _shell: DividendsPage(
+        core.corporate, core.tasks, core.state_store))
+    short_interest = ("Short interest", "ph.trend-down", lambda _shell: ShortInterestPage(
+        core.corporate, core.tasks, core.state_store))
     earnings = ("Earnings matrix", "ph.grid-four", lambda _shell: EarningsMatrixPage(
         EarningsMatrixService(core.fundamentals, core.workstation), core.tasks,
         core.state_store))
@@ -132,7 +138,8 @@ def _sections(core: Core, book: BookSource | None = None,
         core.research, core.market_service, core.tasks, core.state_store))
     return [
         (None, [dashboard, desk, markets, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
-                valuation, financials, earnings, filings, simulator, options]),
+                valuation, financials, earnings, filings, dividends, short_interest,
+                simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
 
@@ -141,7 +148,7 @@ def _sections(core: Core, book: BookSource | None = None,
 PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
                 "FA": "Financials", "EM": "Earnings matrix",
-                "CF": "Filings"}
+                "CF": "Filings", "DVD": "Dividends", "SI": "Short interest"}
 
 
 def create_app(config: AppConfig | None = None,

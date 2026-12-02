@@ -164,7 +164,7 @@ def test_version_14_gains_the_submissions_tables_shaped_like_a_new_files(tmp_pat
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=14)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (14, 15) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (14, 16) and result.backup.is_file()
     prepare_store(new, clock)
     FundamentalsStore(new).close()
     sql = ("SELECT type, name, sql FROM sqlite_master WHERE name IN ('sec_profiles', "

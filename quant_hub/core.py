@@ -25,6 +25,7 @@ from quant_hub.services.activity import ActivityService
 from quant_hub.services.book import PortfolioBook
 from quant_hub.services.cached_source import CachedSource
 from quant_hub.services.chain_collector import ChainCollector
+from quant_hub.services.corporate_actions import CorporateActionsService
 from quant_hub.services.desk import VOICES, DeskService, tail_voice
 from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.file_import import FileImportService, FileSource
@@ -42,6 +43,7 @@ from quant_hub.services.workstation import WorkstationService
 from quant_hub.storage.activity_store import ActivityStore
 from quant_hub.storage.bar_store import BarStore
 from quant_hub.storage.chain_store import ChainStore
+from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.desk_store import DeskStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.holdings_store import HoldingsStore
@@ -93,6 +95,9 @@ class Core:
     desk_store: DeskStore
     desk: DeskService
     tasks: TaskRunner
+    # Massive's dividends and short interest (S2, D140).
+    corporate_store: CorporateStore
+    corporate: CorporateActionsService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -113,6 +118,7 @@ class Core:
             ("closing holdings store", self.holdings_store.close),
             ("closing activity store", self.activity_store.close),
             ("closing desk store", self.desk_store.close),
+            ("closing corporate-actions store", self.corporate_store.close),
         ):
             try:
                 step()
@@ -185,8 +191,11 @@ def build_core(config: AppConfig | None = None) -> Core:
     # sources, and pages offer only the rest.
     ibkr = config.ibkr_enabled
     # Massive's daily bars, cached the same way, when [massive] key is set (D97).
-    massive = ([CachedSource(MassiveSource(MassiveClient(config.massive_key)), store)]
-               if config.massive_key else [])
+    # One client for every Massive call, so its spacing keeps them all under
+    # the free plan's five a minute (dividends and short interest too, D140).
+    massive_client = MassiveClient(config.massive_key) if config.massive_key else None
+    massive = ([CachedSource(MassiveSource(massive_client), store)]
+               if massive_client is not None else [])
     market_service = MarketService(
         sources=[SyntheticSource(), FileSource(store),
                  *([CachedSource(IBKRSource(broker), store)] if ibkr else []), *massive],
@@ -219,6 +228,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     activity = ActivityService(activity_store, position_store)
     # The desk's snapshots and decisions, same database; JSON beside it (D96).
     desk_store = DeskStore(config.db_path)
+    # Massive's dividends and short interest, same database (S2, D140).
+    corporate_store = CorporateStore(config.db_path)
     desk = DeskService(desk_store, market_service, activity,
                        Path(config.db_path).parent / "desk",
                        voices=(*VOICES, tail_voice(external_data)), external=external_data)
@@ -238,5 +249,8 @@ def build_core(config: AppConfig | None = None) -> Core:
         hedge=HedgeService(external_data, chains, store),
         book=PortfolioBook(portfolio, market_service, state_store),
         activity_store=activity_store, activity=activity, desk_store=desk_store, desk=desk,
+        corporate_store=corporate_store,
+        corporate=CorporateActionsService(corporate_store, massive_client,
+                                          WorkstationService(store)),
         accounts=AccountService(broker) if ibkr else None,
     )

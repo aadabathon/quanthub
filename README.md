@@ -77,6 +77,10 @@ closed forms.
   end, former names) and every filing it has made, latest first,
   filtered by kind, form or date, each opening on EDGAR. Ctrl+K finds it
   as `CF` too.
+- **Dividends and Short interest:** a stock's dividend history with its
+  12-month and indicated yields and growth, and FINRA's twice-monthly
+  short interest with days to cover, from Massive's free plan, kept so
+  the history grows. Ctrl+K finds them as `DVD` and `SI` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,

@@ -3428,3 +3428,95 @@ def test_cf_formats_sizes():
     assert size_text(24_310_972) == "24.3 MB" and size_text(9_990) == "10 KB"
     assert size_text(512) == "512 B" and size_text(0) == ""
 
+
+# ------------------------------------------------- Dividends, Short interest
+
+@pytest.fixture
+def corporate_app(tmp_path):
+    """MSFT's dividends and short interest in the store, with closes; no
+    Massive key."""
+    from datetime import date, datetime
+
+    from quant_hub.data.short_interest import ShortInterest
+    from quant_hub.storage.corporate_store import CorporateStore
+    from quant_hub.storage.schema import prepare_store
+    from test_corporate_actions import CLOSES, COVERS, history
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    store = CorporateStore(db)
+    store.save_dividends("massive", "MSFT", history(), datetime(2026, 11, 28, 9, 0), COVERS)
+    store.save_short_interest("massive", "MSFT", [
+        ShortInterest(date(2026, 10, 15), 50e6, 20e6, 2.5),
+        ShortInterest(date(2026, 10, 31), 55e6, 22e6, 2.5),
+        ShortInterest(date(2026, 11, 14), 60e6, 20e6, 3.0)], datetime(2026, 11, 28, 9, 0), COVERS)
+    store.close()
+    bars = BarStore(db)
+    frame = pd.DataFrame({"open": CLOSES, "high": CLOSES, "low": CLOSES, "close": CLOSES,
+                          "volume": 1e6}, index=CLOSES.index)
+    bars.insert_bars(InstrumentKey("MSFT"), "massive", "1 day", frame)
+    bars.close()
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _corporate(app, window, page_name, ticker="MSFT"):
+    page = window.show_page(page_name)
+    page._ticker.set_text(ticker)
+    page.show(False)
+    wait_for(app, lambda: page.data is not None or "stored" in page._header._status.full_text())
+    return page
+
+
+def test_dvd_shows_the_yields_growth_and_history(corporate_app):
+    app, window = corporate_app
+    page = _corporate(app, window, "Dividends")
+    assert page._yield.value_text() == f"{4.64 / 400:.2%}"
+    assert page._indicated.value_text() == f"{3.64 / 400:.2%}"
+    assert page._growth_1y.value_text() == f"{3.64 / 3.32 - 1:+.1%}"
+    assert page._growth_3y.value_text() == "—"
+    assert page._frequency.value_text() == "Quarterly"
+    assert page._close.value_text() == "400.00"
+    table = page._table
+    assert table.rowCount() == 9 and table.item(0, 0).text() == "2026-11-19"
+    kinds = [table.item(r, 7).text() for r in range(table.rowCount())]
+    assert kinds.count("Special") == 1
+    assert page._stack.currentWidget() is page._chart
+    assert page._key_note.isVisibleTo(page)                          # no Massive key here
+    assert page._header._status.full_text().startswith("MSFT · 9 dividends stored, covering "
+                                                       "from 2024-11-28")
+
+
+def test_si_shows_the_latest_report_and_the_history(corporate_app):
+    app, window = corporate_app
+    page = _corporate(app, window, "Short interest")
+    assert page._shares.value_text() == "60.00M"
+    assert page._change.value_text() == f"{60 / 55 - 1:+.1%}"
+    assert page._days.value_text() == "3.00"
+    assert page._latest_card.subtitle.full_text() == "Settled 2026-11-14"
+    table = page._table
+    assert table.rowCount() == 3 and table.item(0, 0).text() == "2026-11-14"
+    assert table.item(0, 2).text() == "+5.00M" and table.item(2, 2).text() == "—"
+    assert table.item(0, 6).text() == "390.00"                       # the last stored close then
+    assert len(page._chart._plots) == 3
+
+
+def test_dvd_and_si_name_what_isnt_stored_and_open_from_ctrl_k(corporate_app):
+    app, window = corporate_app
+    page = _corporate(app, window, "Dividends", "AAPL")
+    assert page._header._status.full_text() == ("no dividends stored for AAPL: press Fetch "
+                                                "from Massive")
+    page.show(True)
+    wait_for(app, lambda: "massive] key" in page._header._status.full_text())
+    for alias, name in (("DVD", "Dividends"), ("SI", "Short interest")):
+        window.show_page("Dashboard")
+        window._top.search._commands[f"{alias}: go to {name}"]()
+        assert window._active == name
+
+
+def test_si_formats_shares():
+    from quant_hub.gui.pages.short_interest import shares_text
+    assert shares_text(60e6) == "60.00M" and shares_text(512_300) == "512.3K"
+    assert shares_text(None) == "—"
+
