@@ -7,6 +7,16 @@ from D127 on (D127): a change and its decision go in one pull request
 here. Check the newest number on `main` and in open pull requests before
 you number one.
 
+**Two kinds of chat.**
+- **Working on the code** follows this file.
+- **Running a trading routine** (`/setup`, `/morning`, `/week`, `/consider`,
+  `/review`, `/scorecard`, in `.claude/skills/`) follows
+  [TRADING_CHAT.md](TRADING_CHAT.md) instead. There you're the user's
+  analyst, reading Quant Hub's commands, and you change no code (D130).
+- **A change to a command a routine names** updates the routine in the
+  same PR. `tests/test_agent_routines.py` fails when a routine names a
+  command, subcommand, flag or profile field that doesn't exist.
+
 ## The maintainer and how to work with them
 
 The maintainer intends to understand, maintain, and extend **every line** of

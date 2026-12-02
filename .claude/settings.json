@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(py -3.12 -m quant_hub.profile:*)",
+      "Bash(py -3.12 -m quant_hub.desk:*)",
+      "Bash(py -3.12 -m quant_hub.trades trips:*)",
+      "Bash(py -3.12 -m quant_hub.trades timing:*)",
+      "Bash(py -3.12 -m quant_hub.trades held:*)",
+      "Bash(py -3.12 -m quant_hub.decide --list:*)"
+    ]
+  }
+}
