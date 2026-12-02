@@ -69,6 +69,10 @@ closed forms.
   doesn't report are derived from its year-to-date figures, but only
   from figures restated together. Hover any number for the filing behind
   it; export to CSV or JSON. Ctrl+K finds it as `FA` too.
+- **Earnings matrix:** one line of the statements by quarter and fiscal
+  year, its growth year over year or quarter over quarter, and trailing
+  multiples (P/E, P/S, EV/EBITDA and more) at the latest close and at
+  each past year's end. Ctrl+K finds it as `EM` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,

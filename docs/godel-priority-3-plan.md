@@ -1,6 +1,7 @@
 # Godel's remaining commands: a company workbench, then the market — the plan
 
-**Status: approved 2026-12-02 (D137), every decision as recommended.**
+**Status: approved 2026-12-02 (D137), every decision as recommended. EM
+is built (D138).**
 Planning only: no code has changed. Each milestone needs the maintainer's go (**do not build
 ahead**, AGENTS.md hard rule 5). The examples use MSFT and AAPL; SPY
 stands for the market.
@@ -234,7 +235,7 @@ Each is end of day: the store and the desk are daily.
 ## 6. The order: two tranches
 
 **Tranche A, the company workbench** (on FA's data):
-1. **EM** (no new data).
+1. **EM** (no new data). **Built (D138).**
 2. **S1 + CF.**
 3. **S2 + DVD + SI.**
 4. **DES**, which gathers them.
