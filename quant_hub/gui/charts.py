@@ -97,7 +97,10 @@ class _ValueAxis(pg.AxisItem):
             decimals = 0 if spacing >= 0.01 else 1
             return [f"{v:.{decimals}%}" for v in values]
         if self._kind == "ln":   # a log-scale panel: the axis holds ln(value)
-            return [f"{np.exp(v):,.3g}" for v in values]
+            # Three significant digits, without e-notation for prices in
+            # the thousands (8,100, not 8.1e+03).
+            return [f"{np.exp(v):,.0f}" if np.exp(v) >= 100 else f"{np.exp(v):,.3g}"
+                    for v in values]
         decimals = 0 if spacing >= 1 else 2
         return [f"{v:,.{decimals}f}" for v in values]
 
@@ -470,7 +473,13 @@ class FanChart(QWidget):
 
 @dataclass(frozen=True)
 class Series:
-    """One line in a ``Panel``. ``fmt`` formats its value in the readout."""
+    """One line in a ``Panel``. ``fmt`` formats its value in the readout.
+
+    ``bridge`` draws the line through dates where it has no value (NaN), for
+    a series on its own calendar among others: a monthly series among daily
+    ones would otherwise draw nothing. The readout still shows "—" there.
+    ``detail`` is a second value the readout shows after the first, in
+    ``detail_fmt`` (the Overlay page's price beside its change)."""
 
     name: str
     values: np.ndarray
@@ -479,6 +488,9 @@ class Series:
     dashed: bool = False
     fmt: str = "{:,.2f}"
     fill: bool = False      # shade between the line and zero (drawdowns)
+    bridge: bool = False
+    detail: np.ndarray | None = None
+    detail_fmt: str = "{:,.2f}"
 
 
 @dataclass(frozen=True)
@@ -554,11 +566,14 @@ class StackedTimeSeries(QWidget):
     them and a readout of every series at the hovered date.
 
     ``readout_per_panel`` gives each panel its own readout line, for charts
-    with more values than one line holds."""
+    with more values than one line holds. ``readout_columns`` breaks a
+    panel's readout after every that many series (0: never), for a panel of
+    many lines (the Overlay page's eight)."""
 
-    def __init__(self, readout_per_panel: bool = False) -> None:
+    def __init__(self, readout_per_panel: bool = False, readout_columns: int = 0) -> None:
         super().__init__()
         self._per_panel = readout_per_panel
+        self._columns = readout_columns
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACE_XS)
@@ -614,7 +629,11 @@ class StackedTimeSeries(QWidget):
             for series in () if panel.stacked else panel.series:
                 pen = pg.mkPen(series.color, width=series.width,
                                style=Qt.DashLine if series.dashed else Qt.SolidLine)
-                curve = pg.PlotDataItem(self._x, draw(series.values), pen=pen)
+                x, y = self._x, draw(series.values)
+                if series.bridge:
+                    drawn = np.isfinite(y)
+                    x, y = x[drawn], y[drawn]
+                curve = pg.PlotDataItem(x, y, pen=pen)
                 if series.fill:
                     curve.setFillLevel(0.0)
                     curve.setBrush(_color(series.color, 0.22))
@@ -729,12 +748,19 @@ class StackedTimeSeries(QWidget):
             for series in panel.series:
                 value = series.values[i]
                 text = "—" if not np.isfinite(value) else series.fmt.format(value)
+                if series.detail is not None and np.isfinite(value) \
+                        and np.isfinite(series.detail[i]):
+                    text += f" · {series.detail_fmt.format(series.detail[i])}"
                 parts.append(f"{_swatch(series)} {series.name} <b style='{strong}'>{text}</b>")
             for band in panel.bands:
                 parts.append(f"<span style='color:{band.color}'>▮</span> {band.name} "
                              f"<b style='{strong}'>{band.fmt.format(band.lower[i])} – "
                              f"{band.fmt.format(band.upper[i])}</b>")
-            lines.append(sep.join(parts))
+            if self._columns:
+                rows = [parts[k:k + self._columns] for k in range(0, len(parts), self._columns)]
+                lines.append("<br>".join(sep.join(row) for row in rows))
+            else:
+                lines.append(sep.join(parts))
         date = f"<b style='{strong}'>{self._dates[i]:%b %d, %Y}</b>{sep}"
         self._readout.setText(date + ("<br>" if self._per_panel else sep).join(lines))
 

@@ -374,3 +374,73 @@ and the basis fallback, the exports, HP and HCP, the formats, the
 refill). The full suite passes: 2,431 tests. It was rendered on a scratch copy of a real store (QQQ,
 two years of daily bars) at 1920 and 1280 px. At 1280 the side panels
 drop between the cards, as on every page with a side panel.
+
+## D134 — The Overlay page (HMS): eight prices from one base date (2026-12-01)
+
+M1 of [docs/godel-priority-2-plan.md](docs/godel-priority-2-plan.md)
+(D132), built as planned, with two refinements found on a real store.
+
+**Decided:**
+- **One page, "Overlay"** (`gui/pages/overlay.py`; Ctrl+K: HMS), on
+  `data/overlay.py` and `services/overlay.py`. It shows up to eight stored
+  prices: daily bars, or outside series that are levels, such as
+  Shiller's price. It reads them through the Regression service, as the
+  Ratio page does.
+- **Change % draws total returns on adjusted closes;** Value draws traded
+  prices, on a log scale by default (decision 3, D38). In both views the
+  readout shows each series' change and its price at the hovered date.
+- **A table over the window:** each series' change, annualized volatility
+  and maximum drawdown (on adjusted closes, from `data/stats.py`), its
+  last traded price, the dates it's stored from and through, and notes: a
+  basis that isn't stored, Shiller's monthly averages, a series stored
+  from later, one with no later values.
+- **The base date is the last date every series has on or before the
+  window's start.** The plan said "the window's first common date". This
+  way "1M" is the month's move, measured as the Prices page measures it
+  (D133). A series stored from later moves the base to its start, and is
+  named. All starts at the first common date.
+- **When the base is more than a week before the start, the chart says
+  why.** Found on a real store: Shiller's price is dated the 1st of each
+  month, so with it in the set, a 1Y overlay ending Nov 27, 2026 had its
+  last common date on Oct 1, 2025, 57 days before the window's start.
+- **Each line is drawn through its own dates, and nothing is filled.** The
+  plan had a series absent on a date draw a gap. On the union of daily and
+  monthly dates, a monthly series would then draw nothing (each point
+  sits between gaps), and a daily series would break at every month's
+  1st that isn't a trading day. Where a series has no value, the readout
+  shows "—", and no number uses a filled value.
+- **Eight colors:** `PALETTE.categorical` keeps slots 1–3 and adds the
+  data-viz reference palette's dark yellow, magenta, green, violet and
+  red, in its fixed order.
+  - **Checked as lines (adjacent pairs) on the card surface `#0f1522`:**
+    worst CVD ΔE 8.5, normal-vision ΔE 20.7, every slot at least 3:1.
+  - **Beyond three, not every pair passes** (orange and yellow), so the
+    readout and the table always name each line.
+  - **A line's color follows its picker slot,** so clearing one series
+    never repaints the others.
+- **The chart gains three small pieces** (`gui/charts.py`):
+  - `Series.bridge` draws through dates without a value.
+  - `Series.detail` is a second value in the readout.
+  - `StackedTimeSeries(readout_columns=…)` breaks the readout every few
+    series, four for the Overlay.
+  - The log axis now labels prices of 100 and up without e-notation
+    (8,100, not 8.1e+03).
+
+**What it rules out:** filling a series to a common calendar, and
+counting a monthly average as a close (the table names Shiller's).
+
+**Checks:** 13 tests of the overlay and its service
+(`tests/test_overlay.py`):
+- the base date: before the start, a missing date, a late start, All,
+  YTD;
+- the refusals;
+- volatility, drawdown and the last price;
+- adjusted against traded prices;
+- a monthly series among daily ones;
+- what's offered, and the notes.
+
+There are 5 more in `tests/test_gui_smoke.py`: the page and its
+defaults, colors by slot and the Value view, HMS, the bridged line and
+the readout's rows, and the log axis's labels. The full suite passes: 2,448 tests. It was rendered on
+a scratch copy of a real store: QQQ, SPY from two sources and Shiller's
+price, at 1920 px.

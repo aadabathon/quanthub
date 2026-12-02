@@ -9,6 +9,13 @@ Color provenance:
   aqua), re-checked against the navy card surface ``#0f1522`` with the
   data-viz validator: all-pairs CVD ΔE ≥ 9.4, normal-vision ΔE ≥ 20.9,
   contrast ≥ 3:1.
+* ``categorical`` extends them to eight lines (the Overlay page, D134) with
+  the data-viz reference palette's dark steps for slots 4–8 (yellow,
+  magenta, green, violet, red), in its fixed order. As lines they're
+  checked on adjacent pairs, on ``#0f1522``: worst CVD ΔE 8.5,
+  normal-vision ΔE 20.7, every slot ≥ 3:1. Past three, all-pairs fails
+  (orange and yellow), so a chart of more than three keeps a legend and a
+  table beside the color. Assign them in order, never cycled.
 * Status and text inks were chosen by WCAG contrast on that surface: text
   15.5:1, secondary 8.2:1, muted 5.0:1, good 7.7:1, warning 8.5:1, critical
   5.7:1 (all ≥ 4.5:1 for small text). Status colors mean *state* only and
@@ -58,6 +65,10 @@ class Palette:
                                    "#cde2fb")
     series_2: str = "#d95926"
     series_3: str = "#199e70"
+    # Eight lines in a fixed order: slots 1-3 above, then the reference
+    # palette's dark yellow, magenta, green, violet and red (module docstring).
+    categorical: tuple[str, ...] = ("#3987e5", "#d95926", "#199e70", "#d28e05", "#e24d8b",
+                                    "#0aac23", "#9887ef", "#eb6263")
     # Status (state only)
     good: str = "#2fbf71"
     warning: str = "#e5a50a"
