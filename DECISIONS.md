@@ -274,3 +274,41 @@ guard, over its own user's downloads.
 - a guard that stores what it guards;
 - a hook that needs Quant Hub installed, or that blocks a newcomer before
   they've set it up.
+
+## D132 — Godel's next four commands, planned: Prices, Overlay, Financials (2026-12-01)
+
+**Approved, every decision as recommended:**
+[docs/godel-priority-2-plan.md](docs/godel-priority-2-plan.md). Planning
+only: no code changes. Quant Hub rebuilds Godel Terminal's commands one at
+a time from its public docs; the regression and ratio tools are built
+(D120, D124–D126). This plans the next four, HP, HCP, HMS and FA, on data
+already stored or fetched.
+
+**Decided:**
+- **One "Prices" page for HP and HCP** (Ctrl+K finds it by both names): a
+  daily OHLCV table with change and change %, a summary bar, NYSE holidays
+  as named gray rows and missing bars shown as missing, split days named
+  (D57), Traded prices by default (D38).
+- **An "Overlay" page for HMS:** up to eight stored series, nothing
+  filled. Change % rebases every series at the window's first common
+  date, on Adjusted closes (total return); Value shows Traded prices, on a
+  log scale by default.
+- **"Financials" for FA, in two milestones.** FA1 builds the statements'
+  data: a catalog of about 45 lines with concept priority lists, and
+  quarters derived from the filings. FA2 is the page, with each cell's
+  provenance.
+- **Exports are CSV and JSON,** with no new dependency.
+- **The order:** P1 (Prices), M1 (Overlay), FA1, FA2, one PR each, each
+  with the maintainer's go.
+
+**The one derivation, FA1's quarters:** 10-Q cash-flow statements report
+year-to-date figures only, and no filing reports a fourth quarter. So
+Q2 = H1 − Q1, Q3 = 9M − H1 and Q4 = FY − 9M, from pieces that share the
+fiscal year's start date, each derived cell labelled. Per-share lines
+don't subtract (share counts change), so a derived quarter's EPS is
+missing, with the reason. That 10-Q cash flows are year-to-date only is
+verified at FA1, on a recorded companyfacts sample.
+
+**What it rules out:** intraday prices (the store and the desk are
+daily), Excel files through a new dependency, a non-US filer's quarters
+(20-F filers file annually), and estimates (no free source).
