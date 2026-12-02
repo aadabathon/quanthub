@@ -1,0 +1,4 @@
+# Hooks run under sh, which reads a carriage return as part of a word: a CRLF
+# checkout would pass "--public\r" and quietly skip that check, or not start
+# at all on macOS and Linux (D131). Keep them LF everywhere.
+.githooks/* text eol=lf

@@ -69,6 +69,28 @@ The synthetic labs know the true process, so they show the truth and the
 estimate side by side. **Quant Hub never places orders.** Brokerage access
 is read-only, and there is no order code.
 
+## Clone it, and an agent is ready
+
+Open a [Claude Code](https://claude.com/claude-code) chat in this
+repository and its routines are there. The agent runs Quant Hub's own
+commands, never analytics of its own, and you make every trade.
+
+| type | when | what you get |
+|---|---|---|
+| `/setup` | first | an interview that writes your profile: how you want the agent to work |
+| `/morning` | before the open | the desk's health, what moved, today's events |
+| `/week` | once a week | every voice in your units, the record, the news, the questions to settle |
+| `/consider trim MSFT by 5` | before a trade | the desk on it, your record on trades like it, the strongest case against |
+| `/review` | after trades | each trade beside what the desk said that day and what you expected |
+| `/scorecard` | monthly | you, the agent and every model against a no-edge baseline, on the same claims |
+
+- **The agent is a voice too.** Its forecasts are recorded and scored
+  like the models', and so are yours when you record them.
+- **Your profile** (below) is how it talks to you, never what you hold.
+- **What carries between chats is in files:** its briefs and claims go to
+  `~/.quant_hub/agent/`, outside the repository. [TRADING_CHAT.md](TRADING_CHAT.md)
+  is the brief it follows.
+
 | | |
 |---|---|
 | ![Simulator](docs/images/simulator.png) | ![Volatility Lab](docs/images/volatility-lab.png) |
@@ -189,6 +211,31 @@ and that setting keeps its default.
 **The store is versioned.** Before an update changes its schema, the app
 copies the whole database into `~/.quant_hub/backups/`. It never deletes
 those copies itself.
+
+## Your profile
+
+The agent's routines read `~/.quant_hub/profile.toml`, beside the
+settings: what to call you, how much to explain, your goals in your
+words, your schedule, how blunt to be, and what risk you've said you'd
+accept, which the agent argues with but never enforces. Every field is
+optional, and it never holds holdings, balances or account numbers; the
+desk reads those from your broker's files. Your thesis goes in
+`thesis.md` beside it.
+
+```bash
+py -3.12 -m quant_hub.profile --template   # a commented profile of the defaults: save it as profile.toml, in UTF-8
+py -3.12 -m quant_hub.profile              # check yours: each problem, and which fields are defaults
+```
+
+**A guard for your commits.** Once your profile names your download
+folders, turn on the holdings scan for your clone. Every commit is then
+checked against the symbols, account ids and balances in your own
+downloads, read fresh each time and never written down, and refused if it
+carries any of them. `/setup` offers it.
+
+```bash
+git config core.hooksPath .githooks
+```
 
 ## Exporting everything
 
