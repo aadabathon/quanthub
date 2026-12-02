@@ -45,6 +45,10 @@ national days of mourning for Presidents Reagan (2004-06-11), Ford
 Hurricane Sandy (2012-10-29, 30). A future one must be added here when it
 happens.
 
+**Names** (``holiday_names``): each closure by its rule's name, with
+"(observed)" when the rule moved it off its date, for tables that show the
+calendar (the Prices page).
+
 **Not modeled:** early closes (13:00 New York on some days around July 4,
 Thanksgiving and Christmas). A day that closes early is still a trading
 day.
@@ -52,15 +56,25 @@ day.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, timedelta
 from functools import cache
+from types import MappingProxyType
 
 FIRST_YEAR = 1998
-SPECIAL_CLOSURES = frozenset({
-    date(2001, 9, 11), date(2001, 9, 12), date(2001, 9, 13), date(2001, 9, 14),
-    date(2004, 6, 11), date(2007, 1, 2), date(2012, 10, 29), date(2012, 10, 30),
-    date(2018, 12, 5), date(2025, 1, 9),
+SPECIAL_CLOSURE_NAMES: Mapping[date, str] = MappingProxyType({
+    date(2001, 9, 11): "September 11 attacks",
+    date(2001, 9, 12): "September 11 attacks",
+    date(2001, 9, 13): "September 11 attacks",
+    date(2001, 9, 14): "September 11 attacks",
+    date(2004, 6, 11): "National Day of Mourning, President Reagan",
+    date(2007, 1, 2): "National Day of Mourning, President Ford",
+    date(2012, 10, 29): "Hurricane Sandy",
+    date(2012, 10, 30): "Hurricane Sandy",
+    date(2018, 12, 5): "National Day of Mourning, President George H. W. Bush",
+    date(2025, 1, 9): "National Day of Mourning, President Carter",
 })
+SPECIAL_CLOSURES = frozenset(SPECIAL_CLOSURE_NAMES)
 
 
 def easter(year: int) -> date:
@@ -98,27 +112,36 @@ def _observed(day: date) -> date:
 
 
 @cache
-def holidays(year: int) -> frozenset[date]:
-    """NYSE full-day closures in ``year``: the rules, plus special closures."""
+def holiday_names(year: int) -> Mapping[date, str]:
+    """NYSE full-day closures in ``year``, oldest first, each with its name:
+    the rules, plus special closures."""
     if year < FIRST_YEAR:
         raise ValueError(f"NYSE holidays are modeled from {FIRST_YEAR}; {year} uses older rules")
-    days = {
-        _nth_weekday(year, 1, 0, 3),          # Martin Luther King Jr. Day
-        _nth_weekday(year, 2, 0, 3),          # Washington's Birthday
-        easter(year) - timedelta(days=2),     # Good Friday
-        _last_weekday(year, 5, 0),            # Memorial Day
-        _observed(date(year, 7, 4)),          # Independence Day
-        _nth_weekday(year, 9, 0, 1),          # Labor Day
-        _nth_weekday(year, 11, 3, 4),         # Thanksgiving
-        _observed(date(year, 12, 25)),        # Christmas
+    names = {
+        _nth_weekday(year, 1, 0, 3): "Martin Luther King Jr. Day",
+        _nth_weekday(year, 2, 0, 3): "Washington's Birthday",
+        easter(year) - timedelta(days=2): "Good Friday",
+        _last_weekday(year, 5, 0): "Memorial Day",
+        _nth_weekday(year, 9, 0, 1): "Labor Day",
+        _nth_weekday(year, 11, 3, 4): "Thanksgiving Day",
     }
+    fixed = [(date(year, 7, 4), "Independence Day"), (date(year, 12, 25), "Christmas Day")]
     new_year = date(year, 1, 1)
     if new_year.weekday() != 5:               # a Saturday New Year isn't observed
-        days.add(_observed(new_year))
+        fixed.append((new_year, "New Year's Day"))
     if year >= 2022:
-        days.add(_observed(date(year, 6, 19)))  # Juneteenth
-    days |= {d for d in SPECIAL_CLOSURES if d.year == year}
-    return frozenset(d for d in days if d.year == year)
+        fixed.append((date(year, 6, 19), "Juneteenth"))
+    for day, name in fixed:
+        observed = _observed(day)
+        names[observed] = name if observed == day else f"{name} (observed)"
+    names.update({d: n for d, n in SPECIAL_CLOSURE_NAMES.items() if d.year == year})
+    return MappingProxyType({d: names[d] for d in sorted(names) if d.year == year})
+
+
+@cache
+def holidays(year: int) -> frozenset[date]:
+    """NYSE full-day closures in ``year``: the rules, plus special closures."""
+    return frozenset(holiday_names(year))
 
 
 def is_trading_day(day: date) -> bool:

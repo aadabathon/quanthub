@@ -464,7 +464,12 @@ class DataTable(QTableWidget):
                 if old is not None:
                     old.hide()
                     self.removeCellWidget(r, c)
-        self.clearContents()
+        # Drop the old rows rather than clearContents(). Refilling rows the
+        # view has laid out re-measures a resize-to-contents column on every
+        # cell: quadratic, 8 s for 260 rows. New rows are measured once.
+        # Dropping them scrolls to the top, so the position is put back.
+        scroll = self.verticalScrollBar().value()
+        self.setRowCount(0)
         self.setRowCount(len(rows))
         for r, row in enumerate(rows):
             for c, cell in enumerate(row):
@@ -477,6 +482,7 @@ class DataTable(QTableWidget):
                 if color:
                     item.setForeground(QBrush(QColor(color)))
                 self.setItem(r, c, item)
+        self.verticalScrollBar().setValue(scroll)
         self._balance()
 
 
