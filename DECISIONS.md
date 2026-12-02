@@ -444,3 +444,71 @@ defaults, colors by slot and the Value view, HMS, the bridged line and
 the readout's rows, and the log axis's labels. The full suite passes: 2,448 tests. It was rendered on
 a scratch copy of a real store: QQQ, SPY from two sources and Shiller's
 price, at 1920 px.
+
+## D135 — Financial statements from SEC facts: quarters across restatements (2026-12-01)
+
+FA1 of [docs/godel-priority-2-plan.md](docs/godel-priority-2-plan.md)
+(D132): the data behind Godel's FA. The derivation was reviewed first and
+approved, every review point as proposed. FA2 is the page.
+
+**Decided:**
+- **`data/statements.py`:** a catalog of three statements, built from
+  stored SEC facts. Pure: facts in, statements out.
+  - 14 income-statement lines, 16 balance-sheet lines and 12 cash-flow
+    lines.
+  - Each line has a priority list of us-gaap concepts. The first with a
+    fact for the period wins, as in the DCF.
+  - The views are `quarterly(facts)` (the last 12 quarters) and
+    `yearly(facts)` (the last 10 years), with `trailing_twelve_months`.
+  - Every cell is reported, derived, computed or missing, with its source
+    facts, or with its reason.
+- **Checked on real filings first** (the SEC's companyconcept API, MSFT
+  and AAPL). The plan assumed 10-Q cash flows are year-to-date only.
+  AAPL's are, but MSFT's 10-Qs report the quarter too. So a reported
+  quarter is used where it exists, and derived only where it doesn't:
+  Q2 = half − Q1, Q3 = nine months − half, Q4 = year − nine months.
+- **Restatements decide which version of each piece:**
+  - *Latest-filed pieces can mix bases.* MSFT's 2018 10-K restated fiscal
+    2016's net income, and nothing restated that year's nine months. So
+    Q4 came out 6,863M against the 3,122M reported.
+  - *First-filed pieces fail the other way,* at AAPL's 2009 start of XBRL
+    (164M against 1,229M).
+  - **The rule:** each piece is its latest version, and its
+    current-since date is the first filing carrying that value. For
+    X = B − A, with A the shorter period, X is derived only when B's date
+    is 0 to 365 days after A's. Otherwise the cell is missing: "its pieces
+    come from different restatements".
+  - **Tested on both filers,** 17 lines: of 612 checkable derivations
+    accepted, 610 were exact, and 2 AAPL dividend quarters were 0.5–0.7%
+    off. In both, the reported quarter was never restated and the year to
+    date was. 16 derivations were refused, 11 of which would have been
+    exact.
+- **A reported quarter wins.** Where a derivation disagrees with it, the
+  cell says "the year-to-date figures imply …".
+- **Per-share figures and share counts are never derived,** and are
+  missing with the reason.
+- **Signs:** values are kept as filed. `Line.outflow` and `Line.shown`
+  print the five payment lines as outflows. Free cash flow is the one
+  computed line: operating cash flow − capex. Gross profit and total
+  liabilities appear only where the filer tags them.
+- **One list each:** the DCF's concept lists (revenue, pretax income,
+  D&A, capex, the debt parts) moved to `data/statements.py`, and the SEC
+  provider imports them. Its `WANTED` grows to every catalog concept (77
+  pairs). A refetch fills a filer's statements, and the store's table is
+  unchanged (schema v4).
+- **Real facts under test:** `tests/data/sec_facts_excerpt.json` holds 126
+  public facts from the SEC: MSFT's fiscal 2016–2017 net income and
+  fiscal 2017 revenue under two tags, and AAPL's fiscal 2009 net income,
+  fiscal 2016–2017 dividends and fiscal 2023 operating cash flow. The
+  restatement rule is tested where it was found to matter.
+
+**What it rules out:** deriving across restatements, derived per-share
+figures, computing a line the filer doesn't tag (other than free cash
+flow), and IFRS filers' statements (named as missing, as in the DCF).
+
+**Checks:**
+- 21 tests in `tests/test_statements.py`: 15 synthetic and 6 on the real
+  excerpt.
+- The SEC provider's tests, with the flattening test's unread example now
+  a concept nothing reads.
+- The full suite passes: 2,468 tests (and the Volatility Lab's 3D test skipped, as it does when offscreen WebGL can't compile shaders).

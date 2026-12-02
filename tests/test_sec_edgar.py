@@ -77,7 +77,7 @@ def companyfacts(**overrides):
         "LongTermDebtNoncurrent": {"USD": [instant(end25, 200.0, "A25")]},
         "LongTermDebt": {"USD": [instant(end24, 248.0, "A24")]},          # total, incl. current
         "WeightedAverageNumberOfDilutedSharesOutstanding": {"shares": [flow(2025, 1.0e6, "A25")]},
-        "NetIncomeLoss": {"USD": [flow(2025, 240.0, "A25")]},              # not read: dropped
+        "AdvertisingExpense": {"USD": [flow(2025, 24.0, "A25")]},          # not read: dropped
     }
     dei = {"EntityCommonStockSharesOutstanding": {"shares": [instant("2025-10-17", 9.9e5, "A25")]}}
     us.update(overrides)
@@ -98,7 +98,7 @@ def test_flattening_keeps_the_mapped_concepts_as_filed():
     doc["facts"]["us-gaap"]["OperatingIncomeLoss"]["units"]["USD"].append({"val": 1.0})  # malformed
     facts = facts_from_companyfacts(doc)
     concepts = {f.concept for f in facts}
-    assert "NetIncomeLoss" not in concepts and "EntityCommonStockSharesOutstanding" in concepts
+    assert "AdvertisingExpense" not in concepts and "EntityCommonStockSharesOutstanding" in concepts
     cash = [f for f in facts if f.concept == "CashAndCashEquivalentsAtCarryingValue"]
     assert cash == [Fact("us-gaap", "CashAndCashEquivalentsAtCarryingValue", "USD", None,
                          FY[2025][1], 120.0, 2025, "FY", "10-K", "2025-10-31", "A25")]
