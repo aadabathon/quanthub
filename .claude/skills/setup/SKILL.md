@@ -87,7 +87,18 @@ can stop at any point, and a second run edits what's there.
     Show them the whole file. On their OK, write it in UTF-8 to the `path`
     that `profile --json` reported. Then run `py -3.12 -m quant_hub.profile
     --json` again: it must show no problems. Fix any with them.
-13. **First steps:**
+13. **The guard,** once the download folders are set. Offer to turn on the
+    holdings scan for this clone. It refuses any commit that adds what
+    they hold or traded, an account id or a balance, read fresh from their
+    downloads each time and never written down:
+    - show the line, `git config core.hooksPath .githooks`, and on their
+      OK run it in this repository;
+    - check it with `py -3.12 -I tools/holdings_scan.py --staged`: it should
+      say nothing about missing folders.
+
+    If they'd rather not, it stays off; say that a commit could then carry
+    their data unnoticed.
+14. **First steps:**
     - import their first downloads (`py -3.12 -m quant_hub.trades
       import-positions FILE` and `import-activity FILE`);
     - take the first snapshot (`py -3.12 -m quant_hub.snapshot`);

@@ -346,6 +346,7 @@ trades.
 - `console.py` — `safe_console()`: every command line's first call, so a redirected Windows console (cp1252) prints "?" for what it can't show instead of crashing the run (D113)
 - `profile.py` — `python -m quant_hub.profile [--json] [--template]`: your profile beside the settings, how you want the agent to work, read over its defaults and checked field by field as the settings are; never holdings or numbers (D129)
 - `TRADING_CHAT.md`, `.claude/skills/*/SKILL.md`, `.claude/settings.json` — the agent environment (D130): the brief, the six routines (`/setup`, `/morning`, `/week`, `/consider`, `/review`, `/scorecard`), each starting from the profile and reading only Quant Hub's commands; the read-only commands allowed without asking. `tests/test_agent_routines.py` holds every command, subcommand, flag and profile field they name to the code
+- `tools/holdings_scan.py`, `.githooks/pre-commit` — the holdings scan (D131): the symbols, account ids and amounts of $100 or more in the CSVs under the profile's two download folders, read fresh on each commit and never written down; a commit adding any is refused, and with `--public` so is a private mark. Standard library only, run with `-I`, so it works before anything is installed; on once `git config core.hooksPath .githooks` is set (`/setup` offers)
 - `storage/backup.py` — the store copied with SQLite's online backup to dated files, the newest `[backup] keep` kept (D108)
 
 ### Your trades
