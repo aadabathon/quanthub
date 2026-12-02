@@ -83,3 +83,59 @@ beside the settings, outside git. It's read and checked by
 
 **Next:** the agent's routines move into this repository and read the
 profile. Then `/setup`, which writes it by interviewing you.
+
+## D130 — The trading routines, for anyone, in this repository (2026-12-01)
+
+A clone of Quant Hub is now the app and its agent environment. Open a
+Claude Code chat in the repository, and six routines are there, as skills
+in `.claude/skills/`:
+- `/setup`, the interview that writes the profile (D129);
+- `/morning`, `/week`, `/consider`, `/review` and `/scorecard`.
+
+The brief they follow is `TRADING_CHAT.md`. They were first written for one
+person, then generalized: everything that was that person's now comes from
+the profile.
+
+**Decided:**
+- **Every routine starts with the profile** (`quant_hub.profile --json`):
+  - what to call the user, how much to explain, how far to derive;
+  - tone, disclaimers, units, teaching, and whether and what to claim;
+  - the open and the weekly day;
+  - the broker's download steps and folders;
+  - goals, risk and thesis, as context to argue with, never rules.
+
+  With no profile, a routine says so, offers `/setup`, and runs on the
+  defaults.
+- **What stays the same for everyone:**
+  - **The user trades.** No order code exists, and the agent gives no buy
+    or sell instruction.
+  - **Models are voices with records.**
+  - **The agent reads Quant Hub's commands,** and never computes analytics
+    of its own.
+  - **Claims are recorded so they can be scored.** The agent's go under
+    "llm"; the user's go under "me", only with their OK of the exact
+    lines.
+  - **Web searches carry public tickers only.**
+  - **The record lives in files** under `~/.quant_hub/agent/`.
+- **The agent never reads `settings.toml`,** which holds the user's API
+  keys. `/setup` shows the lines for the user to add themselves.
+- **The routines can't drift from the code.**
+  `tests/test_agent_routines.py` reads the brief and every skill. Every
+  command they name must have a `main`, every subcommand must be one its
+  parser takes (asked of the parser itself), every flag must be declared
+  in its source, and every profile field must be in the schema.
+- **The hygiene test** stops treating the brief's name as private, scans
+  `.claude/` (other worktrees aside), and refuses any file named like a
+  user's personal state (`profile.toml`, `thesis.md`, `directions.md`,
+  `*-estate.md`). `.gitignore` lists them too, with `.claude/worktrees/`
+  and `.claude/settings.local.json`.
+- **`.claude/settings.json` allows the read-only commands** without
+  asking: the profile, the desk, three of `trades`, and `decide --list`.
+  Importing, snapshots, recording a decision, web searches and writing a
+  brief still ask, outside auto mode, unless the user allows them.
+
+**What it rules out:**
+- routines that encode one person's schedule, broker or tone;
+- an agent that reads keys, or writes the profile without the user's OK
+  of its exact text;
+- a brief that names a command the code doesn't have.

@@ -22,3 +22,12 @@ spikes/
 
 # An export holds your data (D121): never commit one.
 quanthub-export-*
+
+# The agent's local state, and a user's personal files, which live in the
+# state folder (D130).
+.claude/worktrees/
+.claude/settings.local.json
+profile.toml
+thesis.md
+directions.md
+*-estate.md

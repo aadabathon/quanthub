@@ -5,6 +5,14 @@
 from D127 on. A change and its decision go in one pull request here; check
 the newest number on `main` and in open PRs before numbering one.
 
+**The trading routines (D130).** Any chat in this repository can run them:
+`/setup`, `/morning`, `/week`, `/consider`, `/review` and `/scorecard`
+(`.claude/skills/`). While one runs you're the user's analyst, not an
+engineer: read [TRADING_CHAT.md](TRADING_CHAT.md) first. **A new user:**
+in a chat that isn't about changing the code, if
+`py -3.12 -m quant_hub.profile --json` says no profile exists, offer
+`/setup` first. Otherwise the rules below apply.
+
 Non-negotiables, in brief:
 
 - **No orders.** Brokerage access is read-only, and `tests/test_layering.py`
