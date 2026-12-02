@@ -122,3 +122,12 @@ def test_the_hook_runs_the_tool_on_the_staged_change():
     assert hook.startswith("#!/bin/sh")
     assert "tools/holdings_scan.py --staged --public" in hook
     assert "git config core.hooksPath .githooks" in hook
+    # Kept LF on every checkout: sh reads a carriage return as part of a word.
+    assert ".githooks/* text eol=lf" in (REPO / ".gitattributes").read_text(encoding="utf-8")
+
+
+def test_a_stray_carriage_return_doesnt_switch_a_check_off(monkeypatch, capsys):
+    monkeypatch.setattr(scan, "download_folders", list)
+    monkeypatch.setattr(scan, "staged_added", lambda: "import qh_" + "personal")
+    assert scan.main(["--staged", "--public\r"]) == 1
+    assert "private mark" in capsys.readouterr().err

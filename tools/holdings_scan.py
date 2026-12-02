@@ -114,6 +114,9 @@ def staged_added() -> str:
 
 
 def main(argv: list[str]) -> int:
+    # A hook checked out with CRLF hands its last word over as "--public\r";
+    # .gitattributes keeps hooks LF, and this keeps a stray one harmless.
+    argv = [a.strip() for a in argv]
     public = "--public" in argv
     folders = download_folders()
     if not folders:
