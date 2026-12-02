@@ -24,11 +24,8 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from quant_hub.data.earnings_matrix import YEARS
-from quant_hub.data.types import PriceBasis
 from quant_hub.services.fundamentals import CompanyStatements, FundamentalsService
 from quant_hub.services.workstation import WorkstationService
-
-DAILY_BARS = "1 day"
 
 
 @dataclass(frozen=True)
@@ -56,26 +53,7 @@ class EarningsMatrixService:
         more), its share counts and its closes (module docstring)."""
         statements = self._fundamentals.statements(identifier, refresh,
                                                    quarters=4 * (years + 1), years=years)
-        closes, note = self._closes(statements.ticker)
+        closes, note = self._workstation.quoted_closes(statements.ticker)
+        if closes is None and note.startswith("no stored daily closes"):
+            note += " for the multiples"
         return EarningsMatrixData(statements, closes, note)
-
-    def _closes(self, ticker: str | None) -> tuple[pd.Series | None, str]:
-        if not ticker:
-            return None, "no ticker to find stored closes by: look the company up by ticker"
-        found = [s for s in self._workstation.stored_series(DAILY_BARS)
-                 if s.symbol.upper() == ticker.upper()]
-        if not found:
-            return None, (f"no stored daily closes for {ticker}: sync them on the Regression "
-                          "page for the multiples")
-        traded = [s for s in found if s.basis is PriceBasis.TRADED]
-        best = max(traded or found, key=lambda s: s.last)
-        closes = self._workstation.history(best, "ALL").closes.astype(float)
-        index = pd.DatetimeIndex(closes.index)
-        if index.tz is not None:
-            index = index.tz_localize(None)
-        closes = pd.Series(closes.to_numpy(), index=index.normalize())
-        note = (f"{ticker} closes from {best.source.upper()}, {best.basis.value}, through "
-                f"{best.last:%Y-%m-%d}")
-        if not traded:
-            note += " (no traded prices stored, so adjusted ones)"
-        return closes, note

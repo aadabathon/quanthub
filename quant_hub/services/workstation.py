@@ -130,6 +130,31 @@ class WorkstationService:
         ``bar_size`` when given."""
         return [s for s in self._store.summary() if bar_size is None or s.bar_size == bar_size]
 
+    def quoted_closes(self, ticker: str | None) -> tuple[pd.Series | None, str]:
+        """A ticker's stored daily closes as quoted (the traded basis, D38),
+        by date, from whichever source reaches latest, and a note naming
+        them; an adjusted-only series serves when it's all there is, and
+        says so. None, with the reason, without any. The Earnings matrix,
+        Dividends and Short interest pages read their closes here."""
+        if not ticker:
+            return None, "no ticker to find stored closes by: look the company up by ticker"
+        found = [s for s in self.stored_series("1 day") if s.symbol.upper() == ticker.upper()]
+        if not found:
+            return None, (f"no stored daily closes for {ticker}: sync them on the Regression "
+                          "page")
+        traded = [s for s in found if s.basis is PriceBasis.TRADED]
+        best = max(traded or found, key=lambda s: s.last)
+        closes = self.history(best, "ALL").closes.astype(float)
+        index = pd.DatetimeIndex(closes.index)
+        if index.tz is not None:
+            index = index.tz_localize(None)
+        closes = pd.Series(closes.to_numpy(), index=index.normalize())
+        note = (f"{ticker} closes from {best.source.upper()}, {best.basis.value}, through "
+                f"{best.last:%Y-%m-%d}")
+        if not traded:
+            note += " (no traded prices stored, so adjusted ones)"
+        return closes, note
+
     def history(self, summary: StoredSeriesSummary, window: str) -> PriceHistory:
         frame = self._frame(summary, window)
         return PriceHistory(symbol=summary.symbol, source=summary.source, frame=frame,

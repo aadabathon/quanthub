@@ -745,3 +745,75 @@ open on EDGAR, as filed.
 - The schema and export tests now expect v15 and the two tables.
 - The full suite passes: 2,515 tests.
 - It was rendered on a scratch store holding those rows, at 1920 px.
+
+## D140 — Dividends and short interest from Massive, kept; the DVD and SI pages (2026-12-02)
+
+S2, DVD and SI of [docs/godel-priority-3-plan.md](docs/godel-priority-3-plan.md)
+(D137): Massive's free plan's dividends and FINRA's short interest, kept
+in the store, with a page each.
+
+**Decided:**
+- **Two of Massive's free endpoints:**
+  - `/stocks/v1/dividends`: every field (id, cash as declared and
+    split-adjusted, currency, declaration, ex, record and pay dates,
+    frequency, type), where the bar source kept only two;
+  - `/stocks/v1/short-interest`: settlement date, shares short, average
+    daily volume, days to cover.
+- **One Massive client for all of it:** core builds a single
+  `MassiveClient` and the bar source and the new service share it, so its
+  spacing keeps every Massive request under the free plan's five a minute.
+- **Schema v16** adds `dividends`, `short_interest` and
+  `corporate_fetches` (`storage/corporate_store.py`).
+  - **A refetch upserts:** a record still served is replaced, and one past
+    the plan's two years is kept, so the history grows.
+  - **`covers_from`** keeps the earliest day the fetches covered (two years
+    back from each).
+- **`services/corporate_actions.py`:** "Show" reads the store with no
+  network; "Fetch from Massive" fetches first, and a failed fetch serves
+  the stored copy and says so. Without a key, stored records still show.
+- **The ticker's closes as quoted** come from
+  `WorkstationService.quoted_closes`: the Earnings matrix's lookup, moved
+  so three pages share it.
+- **The figures** (`data/dividends.py`), on split-adjusted amounts (the
+  scale of the closes as quoted):
+  - the 12-month yield: every dividend gone ex in the last 365 days, over
+    the close;
+  - the indicated yield: the latest recurring dividend × its payments a
+    year, over the close;
+  - 1- and 3-year growth of the recurring dividends only. A rate needs
+    its base year inside the stored history, and from a zero base it's
+    "n/m".
+- **The pages:**
+  - **Dividends** (`gui/pages/dividends.py`; Ctrl+K: DVD): the yields,
+    growth, frequency and last close; a chart of the 12-month yield and
+    the trailing dividends at each month's last close; the history,
+    latest first, specials marked.
+  - **Short interest** (`gui/pages/short_interest.py`; Ctrl+K: SI): the
+    latest report and its change; a chart of shares short, days to cover
+    and the close by settlement date; every report.
+- **Short interest's changes aren't colored.** Whether more short sellers
+  is good or bad news is a judgment, and status colors mean state.
+
+**What it rules out:**
+- more than two years of history on the free plan, except as fetches
+  accumulate;
+- a 3-year growth rate until then (it says why);
+- coloring a short-interest change as good or bad.
+
+**Checks:**
+- 12 tests in `tests/test_corporate_actions.py`:
+  - the yields, the frequency and growth, with hand-computed values;
+  - the base year's coverage, including an off-by-one found and fixed
+    while writing them;
+  - n/m;
+  - no close or no recurring dividend;
+  - the yield chart;
+  - short-interest changes;
+  - the provider's parsing of both endpoints;
+  - upserts that keep history;
+  - the 15 → 16 migration;
+  - the service, without a key and with a failed fetch.
+- 4 tests of the pages.
+- The Earnings matrix's tests pass on the moved lookup.
+- The full suite passes: 2,530 tests (and the Volatility Lab's 3D test skipped, as it does when offscreen WebGL can't compile shaders).
+- Both pages were rendered on a scratch store, at 1920 px.

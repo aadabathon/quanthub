@@ -29,6 +29,13 @@ Two endpoints, as documented:
 - **Dividends:** ``/stocks/v1/dividends?ticker=T``. Each has an
   ``ex_dividend_date`` and a ``split_adjusted_cash_amount``: the cash per
   share on today's split scale, the same scale as the bars.
+  ``dividend_records`` keeps every field for the Dividends page (S2, D140):
+  its id, cash as declared, currency, declaration, record and pay dates,
+  frequency and type.
+- **Short interest:** ``/stocks/v1/short-interest?ticker=T``: FINRA's
+  twice-monthly reports, each with ``settlement_date``,
+  ``short_interest``, ``avg_daily_volume`` and ``days_to_cover`` (S2,
+  D140).
 
 This module only fetches and parses, into plain rows. Turning them into
 bars on Quant Hub's two price bases is ``services/massive_source.py``.
@@ -44,6 +51,9 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+
+from quant_hub.data.dividends import DividendRecord
+from quant_hub.data.short_interest import ShortInterest
 
 HOST = "https://api.massive.com"
 SOURCE = "massive"
@@ -118,6 +128,22 @@ class MassiveClient:
                  "sort": "ex_dividend_date.asc", "limit": "5000"}
         return [_dividend(r, ticker) for r in self._pages("/stocks/v1/dividends", query, ticker)]
 
+    def dividend_records(self, ticker: str) -> list[DividendRecord]:
+        """Every dividend the plan serves for ``ticker``, every field kept
+        (module docstring), oldest ex-date first. A row without an ex-date
+        or a split-adjusted amount (declared, not yet ex) is left out."""
+        query = {"ticker": ticker, "sort": "ex_dividend_date.asc", "limit": "5000"}
+        rows = self._pages("/stocks/v1/dividends", query, ticker)
+        return [r for r in (_dividend_record(row) for row in rows) if r is not None]
+
+    def short_interest(self, ticker: str) -> list[ShortInterest]:
+        """Every short-interest report the plan serves for ``ticker``,
+        oldest first (module docstring)."""
+        query = {"ticker": ticker, "limit": "5000"}
+        rows = self._pages("/stocks/v1/short-interest", query, ticker)
+        reports = [r for r in (_short_interest(row) for row in rows) if r is not None]
+        return sorted(reports, key=lambda r: r.settled)
+
     def _pages(self, path: str, query: dict[str, str], ticker: str) -> list[dict]:
         url = f"{HOST}{path}?{urllib.parse.urlencode(query)}"
         rows: list[dict] = []
@@ -167,6 +193,43 @@ def _bar(row: dict, ticker: str) -> Bar:
                    float(row.get("v", 0.0)))
     except (KeyError, TypeError, ValueError):
         raise MassiveError(f"{ticker}: a bar without t, o, h, l and c") from None
+
+
+def _day(value) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None
+
+
+def _number(value) -> float | None:
+    try:
+        return None if value is None else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _dividend_record(row: dict) -> DividendRecord | None:
+    ex, adjusted = _day(row.get("ex_dividend_date")), _number(row.get("split_adjusted_cash_amount"))
+    if ex is None or adjusted is None:
+        return None
+    cash = _number(row.get("cash_amount"))
+    frequency = row.get("frequency")
+    return DividendRecord(
+        id=str(row.get("id") or f"{ex}:{adjusted}"), ex_date=ex,
+        cash=adjusted if cash is None else cash, split_adjusted=adjusted,
+        currency=str(row.get("currency") or "USD"), declared=_day(row.get("declaration_date")),
+        record=_day(row.get("record_date")), paid=_day(row.get("pay_date")),
+        frequency=int(frequency) if isinstance(frequency, int | float) else None,
+        kind=str(row.get("distribution_type") or "unknown"))
+
+
+def _short_interest(row: dict) -> ShortInterest | None:
+    settled = _day(row.get("settlement_date"))
+    if settled is None:
+        return None
+    return ShortInterest(settled, _number(row.get("short_interest")),
+                         _number(row.get("avg_daily_volume")), _number(row.get("days_to_cover")))
 
 
 def _dividend(row: dict, ticker: str) -> Dividend:
