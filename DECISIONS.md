@@ -312,3 +312,65 @@ verified at FA1, on a recorded companyfacts sample.
 **What it rules out:** intraday prices (the store and the desk are
 daily), Excel files through a new dependency, a non-US filer's quarters
 (20-F filers file annually), and estimates (no free source).
+
+## D133 — The Prices page (HP, HCP), and tables that refill fast (2026-12-01)
+
+P1 of [docs/godel-priority-2-plan.md](docs/godel-priority-2-plan.md)
+(D132), built as planned, with one refinement and one fix found on the
+way.
+
+**Decided:**
+- **One page, "Prices"** (`gui/pages/prices.py`; Ctrl+K: HP, HCP), on
+  `data/price_table.py`: one stored series' daily bars, newest first,
+  with each day's change and change %. It reads the store only, and says
+  "stored daily bars · not live".
+- **The calendar shows, and nothing is filled.** Every weekday from the
+  window's start to its last stored bar gets a row:
+  - a stored bar;
+  - an NYSE holiday, gray and named. `trading_calendar.holiday_names` is
+    new: each closure by its rule's name, "(observed)" where the rule
+    moved it, special closures by name;
+  - "missing": a trading day with no stored bar.
+  A stored bar on a closed day stays, with a note. Before 1998, where the
+  calendar isn't modeled, only the bars appear.
+- **Each change is against the previous stored close,** from before the
+  window too, so the first row has one. After missing days it spans them,
+  and the row's note says how many.
+- **The summary's change runs from the close before the window** to the
+  last close. The plan had it from the first row's close, as at Godel,
+  which drops the first day's move. This way "1M" is the month's move,
+  and the rows' changes add up to it. Where nothing earlier is stored, it
+  runs from the first close, and the tile says so.
+- **Windows count back from the last stored bar,** and a day is in one
+  when it's after the last day less the offset. So "1W" ending on a
+  Friday is Monday to Friday, measured from the Friday before. YTD, All
+  and two dates (both ends included) are as planned.
+- **Split-sized gaps (D57) are named on their rows,** and the table's
+  subtitle counts them. Nothing is rescaled.
+- **Traded by default (D38),** with Adjusted a click away. A series
+  stored only on the other basis falls back to it, and says so.
+- **Exports:** CSV and JSON of the rows shown, newest first, through the
+  standard library. The JSON carries the summary. Missing numbers are
+  blank in the CSV and null in the JSON.
+- **`DataTable.set_rows` drops the old rows before refilling,** instead
+  of clearing their cells.
+  - **Why:** refilling rows the view has already laid out re-measured
+    every resize-to-contents column on every cell. That's quadratic: 48 s
+    for the Prices page's 521 rows (two years of QQQ), and 8 s for 260
+    rows in isolation.
+  - **Now:** 0.02 s for those 521 rows, with the same column widths, and
+    1,300 rows refill in 0.04 s. The scroll position is kept.
+  - **Every `DataTable` refills this way,** so other long tables should
+    stop paying for it too. A test fails on the old code.
+  - The model/view table the plan held in reserve isn't needed.
+
+**What it rules out:** paging (the table scrolls) and intraday prices, as
+planned.
+
+**Checks:** 16 tests of the table (`tests/test_price_table.py`: the rows,
+the changes, the summary, the windows, the exports and the holidays'
+names) and 6 of the page (`tests/test_gui_smoke.py`: the table, two dates
+and the basis fallback, the exports, HP and HCP, the formats, the
+refill). The full suite passes: 2,431 tests. It was rendered on a scratch copy of a real store (QQQ,
+two years of daily bars) at 1920 and 1280 px. At 1280 the side panels
+drop between the cards, as on every page with a side panel.

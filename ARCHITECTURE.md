@@ -110,7 +110,7 @@ quant_hub/
 │   ├── sidebar.py / top_bar.py / status_bar.py   shell pieces (nav, Ctrl+K
 │   │                          search + IBKR control, status + log drawer)
 │   └── pages/                 base.py (Page, ScrollPage, Shell, debounce),
-│                              dashboard.py, desk.py (D101, record D105), markets.py, returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125),
+│                              dashboard.py, desk.py (D101, record D105), markets.py, prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125),
 │                              data.py (D64), trades.py (D95, timing D100, as held D107), whatif.py (D73),
 │                              hedge_lab.py (D71),
 │                              garch_lab.py,
@@ -296,9 +296,10 @@ Layer by layer. Each module's docstring has the detail.
 - `extensions.py` — installed extensions' pages and Ctrl+K commands: load, place, shut down (D86, D87); an extension's book and grader, the first of each kept (`merge_book`, D89); its desk voices (`VoiceSpec`, `merge_voices`), added to the desk by `extend_desk` in the app and the command lines (D2e)
 - `data/series.py` — SeriesMeta/FetchedSeries/StoredSeries: outside series as fetched, with unit, citation and vintage; fractions for returns (D60)
 - `data/holdings.py` — Holding/FundHoldings: one N-PORT report as filed; weights as fractions of net assets (D62)
-- `data/trading_calendar.py` — NYSE holidays by rule from 1998 (Easter, observed days, special closures); trading_days (D63)
+- `data/trading_calendar.py` — NYSE holidays by rule from 1998 (Easter, observed days, special closures); trading_days (D63); each closure's name, `holiday_names` (D133)
 - `data/aligned.py` — the regression's inputs: mixed series (prices, compounded returns, rates in points, monthly averages) as changes over common periods, never filled; the close-time table and δ between closes (R1, D120)
 - `data/return_distribution.py` — HRH's math: period returns and windows, tails, the latest move's rank, A-D and JB on a non-overlapping sample, FD bins, the Q-Q band with fitted parameters (H1, D84)
+- `data/price_table.py` — HP/HCP's table: a stored series' bars over a window on the NYSE calendar (holidays named, missing days shown, never filled), each change against the previous stored close, the summary from the close before the window, CSV and JSON exports (P1, D133)
 - `models/implied_variance.py` — model-free implied variance: the fitted smile's K_var (quoted range + wings), the VIX-style quote sum and its bid/ask band, constant- maturity tenors, forward variances (D75)
 - `models/variance_premium.py` — realized variance over NYSE trading-day windows, GARCH's expected total, the three premiums, ex-post series + Newey–West mean (D76)
 - `models/hedge.py` — hedges on the book: cash, streams, trend, vol targeting, rolled puts / spreads / collars at VIX·ρ·smile; the yardstick: crash windows by rule, cost, Δ log growth ± NW, convexity (U1)
@@ -363,6 +364,7 @@ really had.
 - `models/held.py` — returns as held: units and all the cash day by day, value at traded closes, external flows, time- and money-weighted returns, the same flows in SPY, growth of $1 and its drawdown (D106, D107); the book replayed from the history's first day, the window from the first session 90% priced by closes where SPY has a close too, and `unpriced` naming the stretch before it and why
 - `services/activity.py` — imports (every file read first, then all stored or none), `reconcile`, `round_trips`, `basis_checks`, `timing`, `held`, and `current_holdings` (the newest export rolled forward, its cash from the history when it reconciles) (D90–D107)
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
+- `gui/pages/prices.py` — the Prices page (Ctrl+K: HP, HCP): the daily table newest first, the summary tiles, Traded or Adjusted, the windows or two dates, CSV and JSON export (P1, D133). `DataTable.set_rows` drops old rows before refilling, since refilling laid-out rows was quadratic (D133)
 - `gui/pages/regression.py` — the Regression page (Ctrl+K: HRA, BETA): the fit, β by sampling, the added-variable scatter, rolling β and R², diagnostics, influence, Sync history, the data line (R2, D124)
 - `gui/pages/ratio.py` — the Ratio page (Ctrl+K: GR): both legs rebased, the ratio on a log scale with causal ±1σ/±2σ bands, where it is now against a random walk's rate, its volatility and decomposition, rolling correlation, the spread and cointegration (GR2, D126), the regression card and "Open in Regression" (GR1, D125)
 - `gui/pages/trades.py` — the Trades page: imports, round trips and their pieces, the check against the exports, timing, and returns as held (D95, D100, D107)

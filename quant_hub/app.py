@@ -38,6 +38,7 @@ from quant_hub.gui.pages.markets import MarketsPage
 from quant_hub.gui.pages.markov_lab import MarkovLabPage
 from quant_hub.gui.pages.options_lab import OptionsLabPage
 from quant_hub.gui.pages.portfolio import PortfolioPage
+from quant_hub.gui.pages.prices import PricesPage
 from quant_hub.gui.pages.ratio import RatioPage
 from quant_hub.gui.pages.regression import RegressionPage
 from quant_hub.gui.pages.research import ResearchPage
@@ -70,6 +71,8 @@ def _sections(core: Core, book: BookSource | None = None,
         core.tasks, core.state_store))
     markets = ("Markets", "ph.chart-bar", lambda shell: MarketsPage(
         shell, core.market_service, core.workstation, core.tasks, core.state_store))
+    prices = ("Prices", "ph.table", lambda _shell: PricesPage(
+        core.workstation, core.tasks, core.state_store))
     returns = ("Return histogram", "mdi6.chart-histogram", lambda _shell: ReturnHistogramPage(
         core.workstation, core.tasks, core.state_store))
     regression = ("Regression", "mdi6.chart-scatter-plot", lambda _shell: RegressionPage(
@@ -111,14 +114,15 @@ def _sections(core: Core, book: BookSource | None = None,
     research = ("Research", "ph.file-text", lambda _shell: ResearchPage(
         core.research, core.market_service, core.tasks, core.state_store))
     return [
-        (None, [dashboard, desk, markets, returns, regression, ratio, data, portfolio, trades, whatif, hedge_lab,
+        (None, [dashboard, desk, markets, prices, returns, regression, ratio, data, portfolio, trades, whatif, hedge_lab,
                 valuation, simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
 
 
 #: Terminal mnemonics Ctrl+K also finds a page by (Godel's command names).
-PAGE_ALIASES = {"HRH": "Return histogram", "HRA": "Regression", "BETA": "Regression", "GR": "Ratio"}
+PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
+                "HRA": "Regression", "BETA": "Regression", "GR": "Ratio"}
 
 
 def create_app(config: AppConfig | None = None,

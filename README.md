@@ -56,6 +56,10 @@ closed forms.
 - **Return histogram:** one stored security's daily, weekly or monthly
   returns against a normal, with the latest move's percentile, the
   tails and a Q-Q view. Ctrl+K finds it as `HRH` too.
+- **Prices:** one stored security's daily bars as a table, newest first,
+  with each day's change. NYSE holidays are named rows, and a gap in the
+  store shows as missing, never filled. Exports to CSV and JSON. Ctrl+K
+  finds it as `HP` and `HCP` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,

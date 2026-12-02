@@ -1,6 +1,7 @@
 # Godel's next four commands: Prices, Overlay, Financials — the plan
 
-**Status: approved 2026-12-01 (D132), every decision as recommended.**
+**Status: approved 2026-12-01 (D132), every decision as recommended.
+P1, the Prices page, is built (D133).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -79,6 +80,11 @@ page as HP and HCP (decision 1).
 change = C_t − C_prev and change % = C_t / C_prev − 1. C_prev is the
 previous *stored* close, so after a missing day the change spans the gap,
 and the row says so.
+
+**As built (D133):** the summary's change runs from the close *before* the
+window to the last close, so "1M" is the month's move and the rows'
+changes add up to it. The plain table widget was fast enough once its
+refill was fixed, so no model/view table.
 
 ## 3. HMS: "Overlay"
 
@@ -200,7 +206,7 @@ docstring first, for review.
 ## 5. The order
 
 1. **P1, the Prices page** (HP and HCP): the smallest, on bars already
-   stored.
+   stored. **Built (D133).**
 2. **M1, the Overlay page** (HMS).
 3. **FA1, the statements' data,** its derivation reviewed first.
 4. **FA2, the Financials page.**

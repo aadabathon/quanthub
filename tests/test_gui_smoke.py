@@ -2851,3 +2851,131 @@ def test_the_desk_page_records_a_decision(qt_app):
     assert page._decisions_table.item(0, 3).text() == "2"
     assert page._decisions_table.item(0, 4).text() == "AAA -2"
     assert page._claims_text.toPlainText() == ""
+
+
+# ------------------------------------------------------------------ Prices
+
+@pytest.fixture
+def prices_app(tmp_path):
+    """MSFT on NYSE trading days from June 2025 to January 2026, with one
+    trading day not stored (Dec 17, 2025)."""
+    from datetime import date
+
+    from quant_hub.data.trading_calendar import trading_days
+    db = tmp_path / "market_data.db"
+    store = BarStore(db)
+    days = [d for d in trading_days(date(2025, 6, 2), date(2026, 1, 30)) if d != date(2025, 12, 17)]
+    closes = 100 * np.exp(np.cumsum(np.random.default_rng(2).normal(0, 0.01, len(days))))
+    frame = pd.DataFrame({"open": closes, "high": closes * 1.01, "low": closes * 0.99,
+                          "close": closes, "volume": np.full(len(days), 2.5e7)},
+                         index=pd.DatetimeIndex(pd.to_datetime(days)))
+    store.insert_bars(InstrumentKey("MSFT"), "ibkr", "1 day", frame)
+    store.close()
+    app, window = create_app(AppConfig(db_path=db, default_symbol="MSFT"), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _prices(app, window):
+    page = window.show_page("Prices")
+    wait_for(app, lambda: page.table is not None)
+    return page
+
+
+def test_prices_shows_the_stored_bars_newest_first_on_the_calendar(prices_app):
+    app, window = prices_app
+    page = _prices(app, window)
+    table = page.table
+    assert page._basis.current() == "Traded" and page._window.current() == "3M"
+    grid = page._grid_table
+    assert grid.rowCount() == len(table.rows)
+    assert grid.item(0, 0).text() == "Fri Jan 30, 2026"
+    notes = {grid.item(r, 0).text(): grid.item(r, 8).text() for r in range(grid.rowCount())}
+    assert notes["Thu Dec 25, 2025"] == "NYSE closed: Christmas Day"
+    assert notes["Mon Jan 19, 2026"] == "NYSE closed: Martin Luther King Jr. Day"
+    assert notes["Wed Dec 17, 2025"] == "missing: no stored bar"
+    assert "change spans 1 missing day" in notes["Thu Dec 18, 2025"]
+    assert grid.item(0, 5).text() == "25.00M"
+    s = table.summary
+    assert page._change.value_text() == f"{s.change_pct:+.2%}"
+    assert page._change._hint.full_text() == f"{s.change:+,.2f} from {s.base_day:%b %d, %Y}"
+    assert page._bars.value_text() == f"{s.bars:,}"
+    assert page._bars._hint.full_text() == "1 missing · 4 holidays"   # Dec 17; Nov 27 to Jan 19
+    assert page._high.value_text() == f"{s.high:,.2f}"
+    assert "MSFT · IBKR · traded · newest first" in page._table_card.subtitle.full_text()
+    assert not page._from.isEnabled()
+    assert page._from.text() == f"{table.rows[0].day:%Y-%m-%d}"     # Dates starts from here
+
+
+def test_prices_takes_two_dates_and_falls_back_to_the_stored_basis(prices_app):
+    app, window = prices_app
+    page = _prices(app, window)
+    page._window.select.set_current("Dates")
+    assert page._from.isEnabled() and page._to.isEnabled()
+    page._from.set_text("2025-12-01")
+    page._to.set_text("2025-12-05")
+    page._build()
+    wait_for(app, lambda: page.table.window == "2025-12-01 to 2025-12-05")
+    assert page._grid_table.rowCount() == 5
+    page._to.set_text("Dec 5")
+    page._build()
+    assert page._header._status.full_text() == "To must be a date, YYYY-MM-DD"
+    page._window.select.set_current("1M")
+    page._basis.select.set_current("Adjusted")
+    wait_for(app, lambda: "adjusted prices not stored, so traded"
+             in page._table_card.subtitle.full_text())
+
+
+def test_prices_exports_the_table_shown(prices_app, tmp_path):
+    import json
+
+    from quant_hub.data.price_table import EXPORT_COLUMNS
+    app, window = prices_app
+    page = _prices(app, window)
+    page.export(tmp_path / "msft.csv")
+    wait_for(app, lambda: page._header._status.full_text() == "Exported msft.csv.")
+    page.export(tmp_path / "msft.json")
+    wait_for(app, lambda: page._header._status.full_text() == "Exported msft.json.")
+    lines = (tmp_path / "msft.csv").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ",".join(EXPORT_COLUMNS) and lines[1].startswith("2026-01-30,")
+    payload = json.loads((tmp_path / "msft.json").read_text(encoding="utf-8"))
+    assert len(payload["rows"]) == len(page.table.rows) and payload["window"] == "3M"
+
+
+def test_hp_and_hcp_open_the_prices_page(prices_app):
+    app, window = prices_app
+    for alias in ("HP", "HCP"):
+        window.show_page("Dashboard")
+        window._top.search._commands[f"{alias}: go to Prices"]()
+        assert window._active == "Prices"
+
+
+def test_prices_formats_volume_and_prices():
+    import math
+
+    from quant_hub.gui.pages.prices import change_text, price_text, volume_text
+    assert volume_text(2.5e7) == "25.00M" and volume_text(1.2e9) == "1.20B"
+    assert volume_text(48_200) == "48.20K" and volume_text(950) == "950"
+    assert volume_text(math.nan) == "" and price_text(math.nan) == ""
+    assert price_text(412.3456) == "412.35" and price_text(0.12345) == "0.1235"
+    assert change_text(-1.5, 100.0) == "-1.50" and change_text(0.0012, 0.5) == "+0.0012"
+
+
+def test_a_shown_table_refills_quickly_and_keeps_its_scroll(qt_app):
+    from quant_hub.gui.components import DataTable
+    app, _window = qt_app
+    table = DataTable([("A", "left"), ("B", "right"), ("C", "left")], stretch=2)
+    table.resize(500, 300)
+    table.show()
+    rows = [[str(i), f"{i * 2:,}", "a note"] for i in range(400)]
+    table.set_rows(rows)
+    app.processEvents()
+    table.verticalScrollBar().setValue(1500)
+    app.processEvents()
+    start = time.perf_counter()
+    table.set_rows(rows)
+    assert time.perf_counter() - start < 1.0     # refilling laid-out rows was quadratic
+    app.processEvents()
+    assert table.rowCount() == 400 and table.verticalScrollBar().value() == 1500
+    table.close()
