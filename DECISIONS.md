@@ -1144,3 +1144,88 @@ sets are that source.
 - **No free source:** analysts' ratings (ANR), estimates and beat or
   miss, transcripts (TRAN), Reuters' headlines (TOP).
 - **Live only:** TAS, ALLQ, HALT, FOCUS, WEIF, and N's live feed.
+
+## D145 — Rates and the economy from Massive (F1): the Treasury curve, inflation, labor and funding as outside series (2026-12-02)
+
+F1 of [docs/godel-priority-4-plan.md](docs/godel-priority-4-plan.md)
+(D144), the first milestone of priority 4. Massive's economy data, with
+the key Quant Hub already has, stored as outside series, so the
+Regression page takes the curve, inflation and the funding rates as
+regressors. Its design was approved as proposed (review points A–F in
+`providers/massive_economy.py`).
+
+**Found while designing (checked 2026-12-02, one call per endpoint and
+FRED's own data tables):**
+- **Each endpoint came back whole in one reply.** Each is "included in
+  all plans", not beta, with all history: the curve from 1962, CPI from
+  1947, labor from 1948, the funding rates from 1954.
+- **The breakevens and the 5y5y are monthly averages** (FRED's T10YIEM),
+  not daily as D144's plan said. So Massive gives no daily real yield.
+- **Massive's docs and replies differ:**
+  - the 6-month, 3-, 7- and 20-year yields are listed but not sent;
+  - `cpi` is the seasonally adjusted CPIAUCSL, though the docs say not
+    adjusted;
+  - `cpi_year_over_year` stops at 2025-04.
+- **Treasury's curve is quoted "at or near 3:30 PM"** (its methodology,
+  revised 2025-02-18). That fills the close `data/aligned.py` had left
+  "unknown until F1".
+
+**Decided (as proposed):**
+- **A, per-series timing:** each series carries a `Timing`: its close
+  (or none), whether it's an average, and a monthly value's release lag.
+  `ExternalDataService.timing` serves it, falling back to the source's
+  row. The curve closes at 15:30 New York, under the hour at which the
+  regression shifts. The funding rates are averages of the day's trades,
+  with no close. CPI, PCE and the market breakevens are averages
+  (Working's caveat). FRED's DGS3MO gets the same 15:30 close.
+- **B, 32 series:**
+  - **daily:** 7 maturities of the curve; 7 funding rates (effective fed
+    funds, the target range's bounds, IORB, SOFR, two commercial-paper
+    rates);
+  - **monthly:** 7 inflation expectations (3 market averages, the
+    Cleveland Fed's 4); 5 inflation series; 4 labor series; 2 derived
+    real yields.
+  
+  Volumes, repo amounts and the stale year-over-year CPI are left out.
+- **C, the names:** Massive's field names as ids, under source
+  `massive-economy` (shown as "Economy"), so Massive's data stays apart
+  under its terms. Each series' note names its FRED counterpart.
+- **D, the real yields:** derived monthly, as the month's average nominal
+  yield less its breakeven, labelled. FRED's catalog gains T10YIE, T5YIE,
+  DFII10, DFII5 and DTWEXBGS, which come in daily once a FRED key is set.
+- **E, release lags:** monthly series are dated by the month they
+  measure, as FRED dates them. Each note gives its usual lag (CPI about
+  two weeks, PCE about four), and the regression's data line repeats it.
+- **F, fetching:** on request only, from the Data page or Ctrl+K "Fetch
+  economy data". It takes five calls, about a minute. The plan said the
+  daily run refreshes them "as FRED's are", but FRED's aren't refreshed
+  by the daily run. The daily run gains this when a desk voice first
+  reads a rate.
+
+**As built:**
+- **Every catalog entry matches FRED** on its latest observations.
+- **The derived real yields** are within 0.0082 points of FRED's FII10,
+  and 0.0050 of FII5, over 14 months. Two roundings allow 0.01.
+- **The New York Fed's terms ask only for attribution,** in its own form,
+  so SOFR stays.
+- **The real-data check** ran on a scratch store, through the Regression
+  page's service: 494 daily changes over two years.
+  - **IEF on the 10-year:** β = -0.0704 (Newey–West se 0.0008), R² 0.95.
+    iShares gives a 6.93-year duration, which predicts -0.069.
+  - **TLT on the 30-year:** β = -0.155, R² 0.95, against a 14.88-year
+    duration.
+  - **SPY on the 10-year:** +0.001 ± 0.018.
+- **The β-by-sampling note** now says "each close is within an hour of
+  the target's, or isn't known". It had said "the closes match", also
+  for FRED's series, whose close isn't known.
+- **No Massive values are in the repository:** the tests' replies are
+  synthetic.
+
+**Checks:**
+- 39 new tests (`tests/test_massive_economy.py`), and the FRED tests
+  extended.
+- The full suite passes: 2,626 tests.
+- It was rendered at 1920 and 1280 px on the scratch store: the Data page
+  (preview, citation, note) and the Regression page (IEF on the 10-year).
+  The Data page's button reads "Fetch economy", so four buttons fit at
+  1280.

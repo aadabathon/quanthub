@@ -157,16 +157,22 @@ Close times
 -----------
 The table is keyed by source:
 
-=============  ==================================  ==============================================
-source         its daily close                     why
-=============  ==================================  ==============================================
-``massive``    16:00 New York                      US stocks and ETFs, end of day
-``ibkr``       16:00 New York                      daily bars requested with ``useRTH=1``
-``french``     16:00 New York                      CRSP's close
-``fred``       unknown until F1                    each series' time is checked when it's added
-``shiller``    none: monthly averages              see Working, below
-``file``       unknown                             an imported CSV could be anything
-=============  ==================================  ==============================================
+=====================  ==================================  ==============================================
+source                 its daily close                     why
+=====================  ==================================  ==============================================
+``massive``            16:00 New York                      US stocks and ETFs, end of day
+``ibkr``               16:00 New York                      daily bars requested with ``useRTH=1``
+``french``             16:00 New York                      CRSP's close
+``fred``               per series (F1, D145)               DGS3MO 15:30 New York; the rest unchecked
+``massive-economy``    per series (F1, D145)               the curve 15:30 New York (Treasury)
+``shiller``            none: monthly averages              see Working, below
+``file``               unknown                             an imported CSV could be anything
+=====================  ==================================  ==============================================
+
+**Per series (F1, D145).** Where one source's series differ, each carries
+its own ``Timing``: a close or none, whether it's an average, and how long
+after its month a monthly value is released. ``ExternalDataService.timing``
+serves it, falling back to the table (``source_timing``).
 
 - **An unknown close gets no automatic lead or lag,** and the result says
   so. A hand override still works (``models/regression.py``).
@@ -318,6 +324,8 @@ class Close:
 
 
 US_CLOSE = Close(time(16, 0), NEW_YORK)
+TREASURY_CLOSE = Close(time(15, 30), NEW_YORK)
+"""Treasury's curve: quotes "at or near 3:30 PM each trading day" (F1, D145)."""
 
 CLOSES: dict[str, Close] = {"massive": US_CLOSE, "ibkr": US_CLOSE, "french": US_CLOSE}
 """The close-time table (module docstring). A source not in it has no known close."""
@@ -329,6 +337,35 @@ AVERAGED = frozenset({"shiller"})
 def close_for(source: str) -> Close | None:
     """A source's daily close, or None when it isn't known."""
     return CLOSES.get(source)
+
+
+@dataclass(frozen=True)
+class Timing:
+    """When one series' value is taken, and when it's known (F1, D145).
+
+    - ``close``: the daily close, or None when there isn't one (a rate set
+      by the Fed, an average of the day's trades) or it isn't checked.
+    - ``averaged``: the values are averages over their period, not closes,
+      so Working's caveat applies (module docstring).
+    - ``released``: for a monthly series, how long after its month it's
+      published ("about two weeks after its month"), or "".
+
+    A source's ``CLOSES`` and ``AVERAGED`` rows still serve the sources
+    whose series all share one timing (``source_timing``).
+    """
+
+    close: Close | None = None
+    averaged: bool = False
+    released: str = ""
+
+
+UNKNOWN = Timing()
+"""No close, not averaged, no release lag: what an unchecked series gets."""
+
+
+def source_timing(source: str) -> Timing:
+    """The timing a source's table rows give every one of its series."""
+    return Timing(close_for(source), source in AVERAGED)
 
 
 def gap_hours(target: Close, regressor: Close, dates) -> np.ndarray:

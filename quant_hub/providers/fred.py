@@ -17,7 +17,12 @@ The series (``CATALOG``):
 - ``DTB3``: the 3-month T-bill, secondary market, discount basis, percent,
   from 1954.
 - ``DGS3MO``: the 3-month Treasury at constant maturity, percent, from
-  1981.
+  1981. Taken at 15:30 New York, from Treasury's curve (F1, D145).
+- **For the daily real yields (F1, D145),** which Massive's economy data
+  doesn't carry: ``T10YIE`` and ``T5YIE``, the breakevens (FRED's own,
+  "derived from" DGS10 and DFII10); ``DFII10`` and ``DFII5``, the
+  inflation-indexed yields; and ``DTWEXBGS``, the broad dollar index
+  (January 2006 = 100). All daily; their times aren't checked.
 
 Each is stored as FRED publishes it (unit ``percent``). The models convert.
 
@@ -37,6 +42,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from quant_hub.data.aligned import TREASURY_CLOSE, UNKNOWN, Timing
 from quant_hub.data.series import FetchedSeries, SeriesMeta
 
 OBSERVATIONS_URL = "https://api.stlouisfed.org/fred/series/observations"
@@ -56,6 +62,7 @@ class FredSeries:
     unit: str
     frequency: str
     owner: str = ""       # a third party's copyright, from FRED's notes
+    timing: Timing = UNKNOWN
 
     @property
     def series(self) -> str:
@@ -74,7 +81,16 @@ CATALOG = {
                    "personal use only."),
         FredSeries("DTB3", "3-month Treasury bill, secondary market rate, discount basis",
                    "percent", "daily"),
-        FredSeries("DGS3MO", "3-month Treasury, constant maturity", "percent", "daily"),
+        FredSeries("DGS3MO", "3-month Treasury, constant maturity", "percent", "daily",
+                   timing=Timing(TREASURY_CLOSE)),
+        FredSeries("T10YIE", "10-year breakeven inflation rate", "percent", "daily"),
+        FredSeries("T5YIE", "5-year breakeven inflation rate", "percent", "daily"),
+        FredSeries("DFII10", "10-year Treasury inflation-indexed, constant maturity",
+                   "percent", "daily"),
+        FredSeries("DFII5", "5-year Treasury inflation-indexed, constant maturity",
+                   "percent", "daily"),
+        FredSeries("DTWEXBGS", "Nominal broad U.S. dollar index (January 2006 = 100)",
+                   "index", "daily"),
     )
 }
 

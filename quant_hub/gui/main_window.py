@@ -120,6 +120,7 @@ class MainWindow(QMainWindow):
             "Reset this page's cards": self.reset_cards,
             "Fetch Ken French factors": self.fetch_french,
             "Fetch FRED series": self.fetch_fred,
+            "Fetch economy data": self.fetch_economy,
             "Import Shiller CSV…": self.import_shiller,
             "Fetch fund holdings…": self.fetch_fund_holdings,
             "Collect today's chains": self.collect_chains,
@@ -194,6 +195,14 @@ class MainWindow(QMainWindow):
         self._core.tasks.submit(
             lambda: self._core.external_data.refresh_fred(force=True),
             on_error=lambda exc: _logger.warning("FRED fetch failed: %s", exc))
+
+    def fetch_economy(self) -> None:
+        """Fetch Massive's economy data now (F1, D145), on the worker: five
+        calls, about a minute at the free plan's spacing. Without [massive]
+        key the error says how to set it; the service logs each endpoint."""
+        self._core.tasks.submit(
+            lambda: self._core.external_data.refresh_economy(force=True),
+            on_error=lambda exc: _logger.warning("Economy data fetch failed: %s", exc))
 
     def sync_indices(self) -> None:
         """SPX's and VIX's daily history from IBKR, as deep as it serves
