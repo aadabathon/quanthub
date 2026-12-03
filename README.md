@@ -81,6 +81,10 @@ closed forms.
   12-month and indicated yields and growth, and FINRA's twice-monthly
   short interest with days to cover, from Massive's free plan, kept so
   the history grows. Ctrl+K finds them as `DVD` and `SI` too.
+- **Description:** a company at a glance: its SEC profile, the cover
+  page's shares and public float, price, valuation (the Earnings matrix's
+  trailing multiples), dividends, β on SPY and short interest, with a
+  button to each page beside it. Ctrl+K finds it as `DES` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,

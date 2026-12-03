@@ -30,6 +30,7 @@ from quant_hub.gui.app_icon import APP_USER_MODEL_ID, app_icon
 from quant_hub.gui.main_window import MainWindow, PageSections
 from quant_hub.gui.pages.dashboard import DashboardPage
 from quant_hub.gui.pages.data import DataPage
+from quant_hub.gui.pages.description import DescriptionPage
 from quant_hub.gui.pages.desk import DeskPage
 from quant_hub.gui.pages.dividends import DividendsPage
 from quant_hub.gui.pages.earnings_matrix import EarningsMatrixPage
@@ -56,6 +57,7 @@ from quant_hub.gui.pages.volatility_lab import VolatilityLabPage
 from quant_hub.gui.pages.whatif import WhatIfPage
 from quant_hub.gui.theme import apply_theme
 from quant_hub.services.book import BookSource, Grader
+from quant_hub.services.description import DescriptionService
 from quant_hub.services.desk import default_source
 from quant_hub.services.earnings_matrix import EarningsMatrixService
 from quant_hub.services.overlay import OverlayService
@@ -115,6 +117,11 @@ def _sections(core: Core, book: BookSource | None = None,
         core.activity, core.market_service, core.tasks, core.state_store))
     valuation = ("Valuation", "ph.scales", lambda _shell: ValuationPage(
         core.valuation, core.portfolio, core.tasks, core.state_store))
+    description = ("Description", "ph.identification-card", lambda shell: DescriptionPage(
+        shell, DescriptionService(core.fundamentals, core.corporate, core.workstation,
+                                  RegressionService(core.workstation, core.external_data,
+                                                    core.market_service)),
+        core.tasks, core.state_store))
     financials = ("Financials", "ph.files", lambda _shell: FinancialsPage(
         core.fundamentals, core.tasks, core.state_store))
     filings = ("Filings", "ph.folder-open", lambda _shell: FilingsPage(
@@ -138,7 +145,8 @@ def _sections(core: Core, book: BookSource | None = None,
         core.research, core.market_service, core.tasks, core.state_store))
     return [
         (None, [dashboard, desk, markets, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
-                valuation, financials, earnings, filings, dividends, short_interest,
+                valuation, description, financials, earnings, filings, dividends,
+                short_interest,
                 simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
@@ -148,7 +156,8 @@ def _sections(core: Core, book: BookSource | None = None,
 PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
                 "FA": "Financials", "EM": "Earnings matrix",
-                "CF": "Filings", "DVD": "Dividends", "SI": "Short interest"}
+                "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
+                "DES": "Description"}
 
 
 def create_app(config: AppConfig | None = None,

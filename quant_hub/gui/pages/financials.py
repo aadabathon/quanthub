@@ -248,6 +248,12 @@ class FinancialsPage(ScrollPage):
         return self._result
 
     # --------------------------------------------------------------- show
+    def show_ticker(self, ticker: str) -> None:
+        """Public: show ``ticker`` from the store (the Description page's
+        shortcuts, DES)."""
+        self._identifier.set_text(ticker)
+        self.show(False)
+
     def show(self, refresh: bool = False) -> None:
         """Public: the company's statements from the store, or fetched from
         the SEC first when ``refresh``."""
