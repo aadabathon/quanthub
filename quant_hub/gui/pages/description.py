@@ -79,11 +79,12 @@ VALUATION = (("market_cap", "Market cap"), ("enterprise_value", "Enterprise valu
 #: The pages the Open card raises, with their Ctrl+K names.
 SHORTCUTS = (("Financials", "FA", "ph.files"), ("Earnings matrix", "EM", "ph.grid-four"),
              ("Dividends", "DVD", "ph.money"), ("Short interest", "SI", "ph.trend-down"),
-             ("Filings", "CF", "ph.folder-open"), ("Prices", "HP", "ph.table"),
-             ("Regression", "HRA", "mdi6.chart-scatter-plot"))
+             ("Filings", "CF", "ph.folder-open"), ("Insiders", "INS", "ph.users-three"),
+             ("Prices", "HP", "ph.table"), ("Regression", "HRA", "mdi6.chart-scatter-plot"))
 NOT_SHOWN = (
     "Not shown, for want of a free source: the employee count (filers rarely tag it), "
-    "insider and institutional ownership, and forward P/E (no estimates). The business "
+    "insider and institutional ownership as shares of the company (the Insiders card shows "
+    "their trades), and forward P/E (no estimates). The business "
     "overview is the 10-K's Item 1: “Latest 10-K” opens it. The 5-year average yield needs "
     "five years of dividends; Massive's free plan serves two, and the stored history grows "
     "with each fetch.")
@@ -157,6 +158,7 @@ class DescriptionPage(ScrollPage):
         grid.add("valuation", self._build_valuation(), x=0, y=13, w=3)
         grid.add("dividends", self._build_dividends(), x=3, y=13, w=3)
         grid.add("risk", self._build_risk(), x=6, y=13, w=3)
+        grid.add("insiders", self._build_insiders(), x=6, y=30, w=3)
         # Below the three (a card falls as far up as it can, so a deep row
         # puts these under the tallest).
         grid.add("company", self._build_company(), x=0, y=40, w=6)
@@ -208,6 +210,10 @@ class DescriptionPage(ScrollPage):
     def _build_risk(self) -> Card:
         self._risk_card, self._risk = self._figures("Risk", 7)
         return self._risk_card
+
+    def _build_insiders(self) -> Card:
+        self._insiders_card, self._insiders = self._figures("Insiders", 7)
+        return self._insiders_card
 
     def _build_ticker(self, saved: dict) -> Card:
         card = Card("Company", "A ticker or CIK, as stored")
@@ -345,12 +351,13 @@ class DescriptionPage(ScrollPage):
         self._render_valuation(data)
         self._render_dividends(data)
         self._render_risk(data)
+        self._render_insiders(data)
         self._render_profile(data)
         self._render_size(data)
         for page, shortcut in self._shortcuts.items():
             shortcut.setEnabled(data.ticker is not None or page in ("Financials",
                                                                     "Earnings matrix",
-                                                                    "Filings"))
+                                                                    "Filings", "Insiders"))
         filings = data.filings.value
         ten_k = next((f for f in filings.filings if f.form == "10-K"), None) \
             if filings is not None else None
@@ -502,6 +509,37 @@ class DescriptionPage(ScrollPage):
             subtitle.append(f"short interest settled {latest.settled}")
         self._risk_card.set_subtitle(_tip(" · ".join(subtitle)))
         self._risk.set_rows(rows, tips)
+
+    def _render_insiders(self, data: Description) -> None:
+        """Six months of open-market trades, from the store (S4a, D146)."""
+        labels = ("Buyers", "Bought", "Sellers", "Sold", "Net", "Planned share of sales",
+                  "Latest insider filing")
+        insiders = data.insiders.value
+        if insiders is None or not insiders.stored:
+            why = _tip(data.insiders.note if insiders is None else
+                       "no insider filings stored: press Fetch insiders on INS")
+            self._insiders.set_rows([[label, (_MISSING, PALETTE.muted)] for label in labels],
+                                    [[why] * 2 for _ in labels])
+            self._insiders_card.set_subtitle("Open market, 6 months · none stored")
+            return
+        t = insiders.totals(6)
+        latest = max(f.filed for f in insiders.stored)
+        window = f"{t.start:%b %d, %Y} to {t.end:%b %d, %Y}, open-market purchases and sales"
+        planned = "—" if t.planned_share is None else f"{t.planned_share:.0%}"
+        if t.unknown_share:
+            planned += f" ({t.unknown_share:.0%} unknown)"
+        rows = [["Buyers", f"{t.buyers:,}"], ["Bought", money_text(t.bought)],
+                ["Sellers", f"{t.sellers:,}"], ["Sold", money_text(t.sold)],
+                ["Net", money_text(t.net)], ["Planned share of sales", planned],
+                ["Latest insider filing", latest]]
+        tips = [[f"Distinct insiders (or joint filers) who bought · {window}"] * 2,
+                [f"Shares × price · {window}"] * 2,
+                [f"Distinct insiders (or joint filers) who sold · {window}"] * 2,
+                [f"Shares × price · {window}"] * 2, ["Bought less sold"] * 2,
+                ["Sales under a Rule 10b5-1 plan, by the box or the filing's words"] * 2,
+                [f"{len(insiders.stored):,} insider filings stored · INS has them all"] * 2]
+        self._insiders_card.set_subtitle(f"Open market, 6 months to {t.end:%b %d, %Y}")
+        self._insiders.set_rows(rows, tips)
 
     def _render_profile(self, data: Description) -> None:
         filings = data.filings.value

@@ -1229,3 +1229,98 @@ FRED's own data tables):**
   (preview, citation, note) and the Regression page (IEF on the 10-year).
   The Data page's button reads "Fetch economy", so four buttons fit at
   1280.
+
+## D146 — Insiders (S4a, INS): each company's Forms 3, 4 and 5, counted once, with the planned sales named (2026-12-03)
+
+S4a of [docs/godel-priority-4-plan.md](docs/godel-priority-4-plan.md)
+(D144). A company's insider filings from their XML on EDGAR, stored
+whole, and the Insiders page (Ctrl+K INS; Godel has no insider command),
+with a card on DES. The design was approved as proposed (review points
+A–I in `data/insiders.py`).
+
+**Found while designing (checked 2026-12-02 in a browser):**
+- **MSFT's index:** 3,344 Forms 3, 4 and 5 since 1999, 3,244 of them as
+  XML (mid-2003 on), about 115–140 a year. There are also 46 Form 144s.
+- **The XML:** a filing's raw XML is the index's styled document without
+  its `xslF345X0n/` folder.
+- **The 10b5-1 box** (`aff10b5One`) is on the form since 2023.
+  - The CFO's 2026 sales tick it, and say so in the remarks.
+  - A 2022 officer's sale has no box and no words: whether it was planned
+    can't be told.
+- **An amendment repeats its original:** MSFT's 4/A 0001062993-24-019893
+  re-files 0001062993-24-019890 whole, for a power of attorney. Summed
+  naively, the line would count twice.
+- **The SEC's Insider Transactions Data Sets** (2006 on, 8–13 MB a
+  quarter) have no 10b5-1 column.
+
+**Decided (as proposed):**
+- **A, a split:**
+  - **S4a, now:** each company's filings, the page and the card.
+  - **S4b, next:** the quarterly data sets for every issuer.
+- **B, the window:** a company's first fetch takes its last two years
+  (about 260 filings for MSFT). Later fetches take only new filings.
+- **C, what counts:** the totals and the chart count only open-market
+  purchases and sales (P and S). The table lists every line.
+- **D, planned or not:** three states.
+  - **Planned:** the box is ticked, or the remarks or the line's footnote
+    say Rule 10b5-1 (not "not … 10b5-1").
+  - **Not planned:** the box is unticked.
+  - **Unknown:** neither.
+  
+  The unknown share is shown beside the planned one.
+- **E, amendments:** an amendment replaces the latest earlier filing with
+  the same issuer, reporting owners and period, filed on the amendment's
+  original date. An amendment with no such filing counts as filed.
+- **F, joint filings:** they count once. Buyers and sellers are counted
+  by owner set.
+- **G, the store:** schema v19, four tables (`insider_filings`,
+  `insider_owners`, `insider_transactions`, `insider_footnotes`), each
+  filing written whole.
+- **H, fetching:** the index first, then the missing XMLs, newest first,
+  25 a step through `StepChain`, with Stop. It needs `[sec] identity`,
+  and never runs at launch.
+- **I, the page:**
+  - totals over 3, 6 and 12 months;
+  - monthly bars under the close;
+  - the transactions, with the Form 144 notices.
+  
+  DES gets six months.
+
+**As built:**
+- **The real-data check ran in a browser.** No SEC identity is set, and
+  the maintainer chose not to send one, so MSFT's 2024-12-02 to
+  2026-12-02 filings were fetched in Chrome and counted by the same rules,
+  written again in JavaScript:
+  - **The filings:** 262 (257 Form 4s, 3 Form 3s, a 3/A, a 4/A), and 21
+    Form 144s.
+  - **Amendments:** both matched, none unmatched.
+  - **The lines:** 312, 128 derivative. By code: A 186, F 62, S 54, G 7,
+    P 2, J 1.
+  - **The box:** ticked 5 times, unticked 252, absent 3.
+  - **6 months:** $84.9M sold by 4 sellers, 85% planned, no purchases.
+  - **12 months:** one purchase ($1.99M), and $99.0M sold, 73% planned.
+  
+  The app's own fetch end to end waits for an identity.
+- **The bars** are `charts.Bars` on `Panel.bars`, on their own monthly
+  dates, not a `Series` option. A sale, drawn down, reads out as dollars
+  sold.
+- **The table fits at 1920 px:**
+  - "Purchase (open market)" and "Sale (open market)";
+  - roles without titles, the titles in the row's tooltip;
+  - balanced columns.
+  
+  At 1280 the side cards drop between the main ones (D56), and the table
+  scrolls sideways.
+- **The parser** reads children through `_children`, since an empty XML
+  element is falsy.
+- **The chain's stop rule** excludes `OwnershipError`: an unreadable
+  filing is noted, never fatal.
+
+**Checks:**
+- 28 new tests (`tests/test_insiders.py`), on four recorded MSFT filings
+  (fetched in a browser, matched to EDGAR's length) and synthetic ones.
+  The schema tests now reach v19.
+- The full suite passes: 2,654 tests.
+- It was rendered at 1920 and 1280 px on a scratch store: INS (activity,
+  bars under the close, the transactions in both views) and DES's
+  Insiders card, which matches INS's 6-month column.

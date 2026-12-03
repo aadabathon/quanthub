@@ -177,7 +177,7 @@ def test_version_17_gains_cusip_tickers_shaped_like_a_new_files(tmp_path):
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=17)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (17, 18) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (17, 19) and result.backup.is_file()
     prepare_store(new, clock)
     MarketStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name = 'cusip_tickers'"

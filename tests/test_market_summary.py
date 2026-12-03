@@ -209,7 +209,7 @@ def test_version_16_gains_the_market_tables_shaped_like_a_new_files(tmp_path):
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=16)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (16, 18) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (16, 19) and result.backup.is_file()
     prepare_store(new, clock)
     MarketStore(new).close()
     sql = ("SELECT type, name, sql FROM sqlite_master WHERE name IN ('market_days', "

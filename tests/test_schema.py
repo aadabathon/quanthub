@@ -107,7 +107,8 @@ def test_a_file_from_before_versioning_is_backed_up_then_adopted(tmp_path):
         (15, "2026-10-15T19:30:05", str(result.backup)),
         (16, "2026-10-15T19:30:05", str(result.backup)),
         (17, "2026-10-15T19:30:05", str(result.backup)),
-        (18, "2026-10-15T19:30:05", str(result.backup))]
+        (18, "2026-10-15T19:30:05", str(result.backup)),
+        (19, "2026-10-15T19:30:05", str(result.backup))]
     assert rows(db, "SELECT COUNT(*) FROM bars") == [(count,)]
     # Up to date now: the next start changes nothing and copies nothing.
     again = prepare_store(db, clock)
@@ -282,7 +283,7 @@ def test_version_11_gains_the_desk_tables_shaped_like_a_new_files(tmp_path):
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=11)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (11, 18) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (11, 19) and result.backup.is_file()
     prepare_store(new, clock)
     DeskStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name LIKE 'desk%' ORDER BY name"
@@ -301,7 +302,7 @@ def test_version_12_gains_the_outcomes_table_shaped_like_a_new_files(tmp_path):
         for statement in V12_TABLES:
             conn.execute(statement)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (12, 18) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (12, 19) and result.backup.is_file()
     prepare_store(new, clock)
     DeskStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name = 'desk_outcomes'"
@@ -317,7 +318,7 @@ def test_version_13_gains_the_runs_table_shaped_like_a_new_files(tmp_path):
         for statement in (*V12_TABLES, *V13_TABLES):
             conn.execute(statement)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (13, 18) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (13, 19) and result.backup.is_file()
     prepare_store(new, clock)
     DeskStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name = 'desk_runs'"

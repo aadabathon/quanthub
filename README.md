@@ -81,10 +81,16 @@ closed forms.
   12-month and indicated yields and growth, and FINRA's twice-monthly
   short interest with days to cover, from Massive's free plan, kept so
   the history grows. Ctrl+K finds them as `DVD` and `SI` too.
+- **Insiders:** a company's directors, officers and 10% owners buying
+  and selling, from their SEC Forms 3, 4 and 5: open-market purchases and
+  sales over 3, 6 and 12 months, the share of sales under 10b5-1 plans,
+  each month's dollars beside the price, and every transaction, with
+  amendments counted once. Ctrl+K finds it as `INS` too.
 - **Description:** a company at a glance: its SEC profile, the cover
   page's shares and public float, price, valuation (the Earnings matrix's
-  trailing multiples), dividends, β on SPY and short interest, with a
-  button to each page beside it. Ctrl+K finds it as `DES` too.
+  trailing multiples), dividends, β on SPY, short interest and six months
+  of insiders' trades, with a button to each page beside it. Ctrl+K finds
+  it as `DES` too.
 - **Movers:** a session's most active stocks, gainers, losers and dollar
   volume, with market caps from the SEC's share counts, from every US
   stock's day kept in the store (Massive's free plan; two years
