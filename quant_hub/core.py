@@ -33,6 +33,7 @@ from quant_hub.services.fund_holdings import FundHoldingsService
 from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.hedge import HedgeService
 from quant_hub.services.market_service import MarketService
+from quant_hub.services.market_summary import MarketSummaryService
 from quant_hub.services.massive_source import MassiveSource
 from quant_hub.services.option_chains import ChainService
 from quant_hub.services.portfolio import PortfolioService
@@ -47,6 +48,7 @@ from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.desk_store import DeskStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.holdings_store import HoldingsStore
+from quant_hub.storage.market_store import MarketStore
 from quant_hub.storage.position_store import PositionStore
 from quant_hub.storage.research_store import ResearchStore
 from quant_hub.storage.schema import prepare_store
@@ -98,6 +100,9 @@ class Core:
     # Massive's dividends and short interest (S2, D140).
     corporate_store: CorporateStore
     corporate: CorporateActionsService
+    # Every US stock's day, the splits, tickers and SEC frames (S3, D142).
+    market_store: MarketStore
+    market_summary: MarketSummaryService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -119,6 +124,7 @@ class Core:
             ("closing activity store", self.activity_store.close),
             ("closing desk store", self.desk_store.close),
             ("closing corporate-actions store", self.corporate_store.close),
+            ("closing market store", self.market_store.close),
         ):
             try:
                 step()
@@ -230,6 +236,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     desk_store = DeskStore(config.db_path)
     # Massive's dividends and short interest, same database (S2, D140).
     corporate_store = CorporateStore(config.db_path)
+    # Every US stock's day from Massive, and the SEC's share counts (S3, D142).
+    market_store = MarketStore(config.db_path)
     desk = DeskService(desk_store, market_service, activity,
                        Path(config.db_path).parent / "desk",
                        voices=(*VOICES, tail_voice(external_data)), external=external_data)
@@ -250,6 +258,9 @@ def build_core(config: AppConfig | None = None) -> Core:
         book=PortfolioBook(portfolio, market_service, state_store),
         activity_store=activity_store, activity=activity, desk_store=desk_store, desk=desk,
         corporate_store=corporate_store,
+        market_store=market_store,
+        market_summary=MarketSummaryService(market_store, massive_client, config.sec_identity,
+                                            fundamentals_store),
         corporate=CorporateActionsService(corporate_store, massive_client,
                                           WorkstationService(store)),
         accounts=AccountService(broker) if ibkr else None,

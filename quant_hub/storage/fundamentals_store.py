@@ -160,6 +160,16 @@ class FundamentalsStore:
         return (CompanyProfile.from_json(rows[0][0]),
                 datetime.strptime(rows[0][1], _TIME_FORMAT))
 
+    def industries(self) -> dict[int, tuple[str, str]]:
+        """Every stored profile's SIC code and its title, by CIK (MOST's
+        sector column, D142)."""
+        out = {}
+        for cik, text in self._read("SELECT cik, profile FROM sec_profiles"):
+            profile = CompanyProfile.from_json(text)
+            if profile.sic:
+                out[cik] = (profile.sic, profile.sic_description)
+        return out
+
     def filings(self, cik: int) -> list[Filing]:
         """The filer's stored filing index, latest filed first."""
         rows = self._read("SELECT accession, form, filed, report_date, accepted, items, "

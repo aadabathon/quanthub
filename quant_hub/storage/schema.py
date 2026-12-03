@@ -56,6 +56,10 @@ Versions:
   submissions API (``sec_profiles``, ``sec_filings``).
 * **16** (S2, D140): Massive's dividends and short interest, and when each
   was fetched (``dividends``, ``short_interest``, ``corporate_fetches``).
+* **17** (S3, D142): every US stock's day from Massive's market summary,
+  the splits, the ticker list, SEC frames, and what was fetched when
+  (``market_days``, ``stock_splits``, ``market_tickers``, ``sec_frames``,
+  ``market_fetches``).
 
 Steps are frozen: each one spells out its own SQL, never the stores'
 current schema, which keeps moving. A test holds a migrated file and a new
@@ -78,7 +82,7 @@ from quant_hub.storage.bar_store import StorageError
 
 _logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 BACKUP_DIR = "backups"
 
 _TABLE = """
@@ -238,10 +242,17 @@ def _corporate(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _market(conn: sqlite3.Connection) -> None:
+    """16 -> 17: the market summary, splits, tickers and SEC frames (S3, D142)."""
+    from quant_hub.storage.market_store import V17_TABLES
+    for statement in V17_TABLES:
+        conn.execute(statement)
+
+
 _STEPS: dict[int, Callable[[sqlite3.Connection], None]] = {
     0: _adopt, 1: _price_basis, 2: _research, 3: _fundamentals, 4: _valuations, 5: _reserved,
     6: _series, 7: _holdings, 8: _security_ids, 9: _snapshot_hashes, 10: _activity,
-    11: _desk, 12: _outcomes, 13: _runs, 14: _submissions, 15: _corporate,
+    11: _desk, 12: _outcomes, 13: _runs, 14: _submissions, 15: _corporate, 16: _market,
 }
 
 
