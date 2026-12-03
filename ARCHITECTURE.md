@@ -110,7 +110,7 @@ quant_hub/
 │   ├── sidebar.py / top_bar.py / status_bar.py   shell pieces (nav, Ctrl+K
 │   │                          search + IBKR control, status + log drawer)
 │   └── pages/                 base.py (Page, ScrollPage, Shell, debounce),
-│                              dashboard.py, desk.py (D101, record D105), markets.py, movers.py (MOST, D142), prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125), overlay.py (HMS, D134), description.py (DES, D141), financials.py (FA, D136), earnings_matrix.py (EM, D138), filings.py (CF, D139), dividends.py (DVD, D140), short_interest.py (SI, D140),
+│                              dashboard.py, desk.py (D101, record D105), markets.py, movers.py (MOST, D142), heatmap.py (HMAP, IMAP, D143), prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125), overlay.py (HMS, D134), description.py (DES, D141), financials.py (FA, D136), earnings_matrix.py (EM, D138), filings.py (CF, D139), dividends.py (DVD, D140), short_interest.py (SI, D140),
 │                              data.py (D64), trades.py (D95, timing D100, as held D107), whatif.py (D73),
 │                              hedge_lab.py (D71),
 │                              garch_lab.py,
@@ -265,7 +265,8 @@ quant_hub/
 │                              filing-data fingerprint (schema v5, D48)
 ├── storage/market_store.py   every US stock's day as traded, the splits, the
 │                              ticker list, SEC frames, what was fetched when
-│                              (schema v17, D142)
+│                              (schema v17, D142); each CUSIP's ticker from
+│                              OpenFIGI (cusip_tickers, schema v18, D143)
 ├── storage/fundamentals_store.py  SEC facts as filed, filers, the ticker map
 │                              (schema v4, D47)
 ├── storage/position_store.py  imported position snapshots, kept (D39)
@@ -303,6 +304,8 @@ Layer by layer. Each module's docstring has the detail.
 - `data/aligned.py` — the regression's inputs: mixed series (prices, compounded returns, rates in points, monthly averages) as changes over common periods, never filled; the close-time table and δ between closes (R1, D120)
 - `data/return_distribution.py` — HRH's math: period returns and windows, tails, the latest move's rank, A-D and JB on a non-overlapping sample, FD bins, the Q-Q band with fitted parameters (H1, D84)
 - `data/overlay.py` — HMS's math: up to eight series of levels on their own dates, the base date (the last date all have on or before the window's start), each one's change, annualized volatility and maximum drawdown on adjusted levels, the union of dates, nothing filled (M1, D134)
+- `data/treemap.py` — squarified treemaps (Bruls, Huizing and van Wijk, 2000): rows along the shorter side while the worst aspect ratio doesn't rise; two levels, groups then items below a header strip (D143)
+- `data/heatmap.py` — HMAP: an index fund's N-PORT equity lines as constituents, weights drifted by price since the report date, sectors from the Select Sector funds' holdings by CUSIP, the nine change bins (D143)
 - `data/market_summary.py` — S3 and MOST: a session's rows, splits, tickers and share counts; the change across a split (the previous close × Π from/to), dollar volume (VWAP × volume), market cap (close × the latest SEC count, scaled across splits; none for ADRs, share classes, stale counts), the four lists and their filters, SIC divisions (D142)
 - `data/description.py` — DES's own figures: the price summary (last close, 52-week range of the closes, 1-year change), the public float as filed with its implied shares (≈), the payout ratio (dividends paid ÷ net income, trailing twelve months; n/m on a loss), short interest over the cover page's shares outstanding, the next or latest dividend's dates (D141)
 - `data/dividends.py` — DVD's figures on split-adjusted amounts: the 12-month and indicated yields, 1- and 3-year growth of recurring dividends (the base year inside the stored history; n/m from zero), the monthly yield series (D140)
@@ -324,6 +327,7 @@ Layer by layer. Each module's docstring has the detail.
 - `services/whatif.py` — the What-if job: today's context from the book source, builders, references, each vector analysed, crash-replayed and (with a grader) graded; named sets (A3, D72, D89)
 - `services/massive_source.py` — Massive as a BarSource under CachedSource, like IBKR: traded = split-adjusted bars; adjusted = traded × Π f_e over later ex-dates, f = 1 − D/P_before, both on one split scale; unreachable is offline; `serves_from` is the plan's limit, two years back plus two days' margin, and nothing older is asked for (D97)
 - `services/regression.py` — the Regression page's work: stored bars and outside series read and aligned, spreads, leads and lags from the closes, every fit the page draws in one `RegressionResult`, α over a constant cash rate; `sync`, the page's only network path, fetches daily bars through `MarketService` on request (R2, D124)
+- `services/heatmap.py` — the Heatmap's tiles for the S&P 500, the Dow or the Markets watchlist on a stored session; "Fetch holdings" as steps: each fund's N-PORT, then OpenFIGI for the CUSIPs to map (D143)
 - `services/market_summary.py` — the market summary's fetch steps (one request each: the ticker list's pages, the splits, the SEC frames, each session) for "Fetch latest" and "Backfill two years", on the NYSE calendar; a stored session annotated for the Movers page (S3, D142)
 - `services/description.py` — DES's parts, each on its own (`Part`: a value, or why not): the statements with the cover page's shares and public float (`dei:EntityPublicFloat`, kept since D141) and the filing index from `FundamentalsService`, dividends and short interest from `CorporateActionsService`, the quoted closes, and β on SPY from `RegressionService` (2 years, weekly, no shifts); "Fetch all" fetches the SEC and Massive first (D141)
 - `services/corporate_actions.py` — dividends and short interest for a ticker: the store with no network, or fetched from Massive first through the one shared `MassiveClient`; the ticker's closes from `WorkstationService.quoted_closes`; stored in `dividends`, `short_interest`, `corporate_fetches` (schema v16, upserted so history accumulates) (S2, D140)
@@ -336,6 +340,7 @@ Layer by layer. Each module's docstring has the detail.
 - `providers/ken_french.py` — Ken French's daily FF3, FF5 and momentum zips through the stdlib: client + pure parser, percent → fraction, terms in the docstring (D60)
 - `providers/massive.py` — Massive's (formerly Polygon's) daily bars, split-adjusted, and dividends (every field, for DVD), short interest (D140), the daily market summary as traded, splits and the ticker list (D142) through the stdlib: the key only in an Authorization header, requests paced for the free plan, pages followed, typed errors, a session's date from its New York-midnight timestamp (D97)
 - `providers/fred.py` — FRED's API: VIXCLS, DTB3, DGS3MO as published; the key never logged, the credit line cited (D69)
+- `providers/openfigi.py` — OpenFIGI's mapping API: CUSIPs to US tickers, ten a request, 2.4 s apart, a 429 waited out once, "BRK/B" as "BRK.B"; no key, no identity (D143)
 - `providers/sec_nport.py` — funds' N-PORT: the fund ticker map, the EDGAR Atom feed, primary_doc.xml → FundHoldings (D62)
 - `storage/series_store.py` — outside series as fetched: ext_series (meta, fetched_at, file SHA-256) + ext_values, replaced whole per fetch (schema v7, D60)
 - `storage/holdings_store.py` — fund ticker map + every N-PORT report date kept (schema v8, D62); held symbols' ISINs (v9, D66) (position_store: each import's file hash, v10, and delete after a backup, D74)
@@ -381,6 +386,8 @@ really had.
 - `models/held.py` — returns as held: units and all the cash day by day, value at traded closes, external flows, time- and money-weighted returns, the same flows in SPY, growth of $1 and its drawdown (D106, D107); the book replayed from the history's first day, the window from the first session 90% priced by closes where SPY has a close too, and `unpriced` naming the stretch before it and why
 - `services/activity.py` — imports (every file read first, then all stored or none), `reconcile`, `round_trips`, `basis_checks`, `timing`, `held`, and `current_holdings` (the newest export rolled forward, its cash from the history when it reconciles) (D90–D107)
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
+- `gui/pages/heatmap.py` — the Heatmap page (Ctrl+K: HMAP, IMAP): the treemap by sector colored in nine bins, a sector zoom, a table, the movers, "Fetch holdings"; a click opens DES (D143)
+- `gui/step_chain.py` — `StepChain`: a plan's steps one per task, a GUI timer between steps that share a spacing, stop and resume (Movers, the Heatmap; D142, D143)
 - `gui/pages/movers.py` — the Movers page (Ctrl+K: MOST): most active, gainers, losers, dollar volume for a stored session, filtered by universe, cap and count; "Fetch latest" and "Backfill two years" run a step per task, a GUI timer spacing Massive's requests; double-click opens DES (D142)
 - `gui/pages/description.py` — the Description page (Ctrl+K: DES): price, valuation (EM's Last 4Q), dividends, risk (β, short interest), profile, size; buttons open FA, EM, DVD, SI, CF, Prices and Regression on the company (`show_ticker`, `select_series`, `select_pair`) and the latest 10-K on EDGAR (D141)
 - `gui/pages/dividends.py` — the Dividends page (Ctrl+K: DVD): yields, growth, frequency, the yield chart, the history (D140)

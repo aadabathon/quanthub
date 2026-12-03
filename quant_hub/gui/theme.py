@@ -21,6 +21,15 @@ Color provenance:
   5.7:1 (all ≥ 4.5:1 for small text). Status colors mean *state* only and
   always ship with a sign, label or icon, never color alone.
 * White on the accent button is 4.6:1.
+* ``diverging`` is the day's change on the Heatmap (D143): four red steps
+  (down), a gray midpoint (the data-viz reference's dark neutral), four
+  blue steps (up, the sequential ramp's first four). Each red step matches
+  its blue step's OKLab lightness, rising from the gray's 0.34 through
+  0.43, 0.53, 0.62 and 0.72. Matched pairs on ``#0f1522``: CVD ΔE ≥ 15.5,
+  normal-vision ΔE ≥ 21.4. The two faintest steps are 2.1–2.3:1 against
+  the surface, so every tile big enough carries its signed change and the
+  page has a table view. ``diverging_ink`` is each step's text ink, page
+  or text, whichever clears 4.5:1 (4.6:1 at worst).
 """
 
 from __future__ import annotations
@@ -69,6 +78,11 @@ class Palette:
     # palette's dark yellow, magenta, green, violet and red (module docstring).
     categorical: tuple[str, ...] = ("#3987e5", "#d95926", "#199e70", "#d28e05", "#e24d8b",
                                     "#0aac23", "#9887ef", "#eb6263")
+    # The day's change, ≤ −3% to ≥ 3% in nine bins (module docstring, D143).
+    diverging: tuple[str, ...] = ("#e48481", "#d75758", "#b13e41", "#892b2e", "#383838",
+                                  "#184f95", "#256abf", "#3987e5", "#6da7ec")
+    diverging_ink: tuple[str, ...] = ("#0a0e17", "#0a0e17", "#e8edf5", "#e8edf5", "#e8edf5",
+                                      "#e8edf5", "#e8edf5", "#0a0e17", "#0a0e17")
     # Status (state only)
     good: str = "#2fbf71"
     warning: str = "#e5a50a"

@@ -27,9 +27,19 @@ import numpy as np
 import pandas as pd
 import pyqtgraph as pg
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QGradient, QLinearGradient, QPen
-from PySide6.QtWidgets import QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontMetrics,
+    QGradient,
+    QLinearGradient,
+    QPainter,
+    QPen,
+)
+from PySide6.QtWidgets import QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
+from quant_hub.data.treemap import Rect, two_level
 from quant_hub.gui.components import label
 from quant_hub.gui.theme import FONT_UI, PALETTE, SPACE_XS, font_family
 
@@ -1574,3 +1584,211 @@ class QuantileBands(QWidget):
 
     def clear(self) -> None:
         self.set_rows([])
+
+
+# --------------------------------------------------------------------------
+# Treemap (HMAP, D143)
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class TreemapTile:
+    """One tile: its group, its area value, the text it shows, its colors
+    (``fill`` "" draws the "no value" fill) and its hover text."""
+
+    key: str
+    group: str
+    value: float
+    label: str
+    detail: str = ""
+    fill: str = ""
+    ink: str = ""
+    tip: str = ""
+
+
+def _font(px: int, bold: bool = False) -> QFont:
+    font = QFont(font_family(FONT_UI))
+    font.setPixelSize(px)
+    font.setBold(bold)
+    return font
+
+
+class Treemap(QWidget):
+    """A two-level squarified treemap (``data/treemap.py``): the groups by
+    their totals, then each group's tiles below a strip with its name.
+
+    Painted directly: a treemap has no axes, ticks or zoom for pyqtgraph to
+    give. Tiles keep a 2 px surface gap; a tile wide and tall enough shows
+    its label, and below it its detail, in its own ink. Hovering a tile
+    outlines it and shows its tip; clicking a tile emits ``tile_clicked``
+    and a group's strip ``group_clicked``."""
+
+    tile_clicked = Signal(str)
+    group_clicked = Signal(str)
+    HEADER = 18          # px: a group's name strip
+    GAP = 1              # px inset on each side: 2 px between fills
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setMouseTracking(True)
+        self.setMinimumHeight(240)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self._tiles: list[TreemapTile] = []
+        self._rects: list[tuple[QRectF, TreemapTile]] = []
+        self._headers: list[tuple[QRectF, str]] = []
+        self._hover: str | None = None
+        self._empty = ""
+        self._label_font, self._detail_font = _font(12, True), _font(11)
+        self._header_font = _font(11, True)
+
+    # ---------------------------------------------------------------- data
+    def set_tiles(self, tiles: Sequence[TreemapTile], empty: str = "") -> None:
+        """Lay out ``tiles`` (groups in the order they first appear)."""
+        self._tiles = [t for t in tiles if t.value > 0]
+        self._empty = empty
+        self._hover = None
+        self._relayout()
+        self.update()
+
+    @property
+    def tiles(self) -> list[TreemapTile]:
+        return list(self._tiles)
+
+    def tile_rect(self, key: str) -> QRectF | None:
+        return next((r for r, t in self._rects if t.key == key), None)
+
+    def header_rect(self, group: str) -> QRectF | None:
+        return next((r for r, g in self._headers if g == group), None)
+
+    # -------------------------------------------------------------- layout
+    def _relayout(self) -> None:
+        groups: dict[str, dict[str, float]] = {}
+        by_key = {}
+        for t in self._tiles:
+            groups.setdefault(t.group, {})[t.key] = t.value
+            by_key[t.key] = t
+        width, height = max(self.width(), 1), max(self.height(), 1)
+        layout = two_level(groups, Rect(0.0, 0.0, float(width), float(height)), self.HEADER)
+        self._rects, self._headers = [], []
+        for group, placed in layout.items():
+            if placed.header is not None:
+                h = placed.header
+                self._headers.append((QRectF(h.x, h.y, h.w, h.h), group))
+            for key, r in placed.items.items():
+                inner = r.inset(self.GAP)
+                self._rects.append((QRectF(inner.x, inner.y, inner.w, inner.h), by_key[key]))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().resizeEvent(event)
+        self._relayout()
+
+    # ------------------------------------------------------------- drawing
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt override)
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(PALETTE.surface))
+        if not self._rects:
+            painter.setPen(QColor(PALETTE.muted))
+            painter.setFont(self._detail_font)
+            painter.drawText(self.rect(), int(Qt.AlignCenter), self._empty)
+            return
+        label_metrics = QFontMetrics(self._label_font)
+        detail_metrics = QFontMetrics(self._detail_font)
+        for rect, tile in self._rects:
+            painter.fillRect(rect, QColor(tile.fill or PALETTE.raised))
+            ink = QColor(tile.ink or PALETTE.muted)
+            line = label_metrics.height()
+            if rect.width() >= label_metrics.horizontalAdvance(tile.label) + 6 and \
+                    rect.height() >= line + 4:
+                two = (tile.detail and rect.height() >= line + detail_metrics.height() + 6
+                       and rect.width() >= detail_metrics.horizontalAdvance(tile.detail) + 6)
+                block = line + (detail_metrics.height() if two else 0)
+                top = rect.top() + (rect.height() - block) / 2
+                painter.setPen(ink)
+                painter.setFont(self._label_font)
+                painter.drawText(QRectF(rect.left(), top, rect.width(), line),
+                                 int(Qt.AlignHCenter | Qt.AlignVCenter), tile.label)
+                if two:
+                    painter.setFont(self._detail_font)
+                    painter.drawText(QRectF(rect.left(), top + line, rect.width(),
+                                            detail_metrics.height()),
+                                     int(Qt.AlignHCenter | Qt.AlignVCenter), tile.detail)
+            if tile.key == self._hover:
+                painter.setPen(QPen(QColor(PALETTE.text), 2))
+                painter.drawRect(rect.adjusted(1, 1, -1, -1))
+        header_metrics = QFontMetrics(self._header_font)
+        painter.setFont(self._header_font)
+        painter.setPen(QColor(PALETTE.text_secondary))
+        for rect, group in self._headers:
+            text = header_metrics.elidedText(group.upper(), Qt.ElideRight,
+                                             max(int(rect.width()) - 8, 0))
+            painter.drawText(rect.adjusted(4, 0, -4, 0), int(Qt.AlignLeft | Qt.AlignVCenter), text)
+
+    # --------------------------------------------------------- interaction
+    def _tile_at(self, pos) -> TreemapTile | None:
+        return next((t for r, t in self._rects if r.contains(pos)), None)
+
+    def _group_at(self, pos) -> str | None:
+        return next((g for r, g in self._headers if r.contains(pos)), None)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        pos = event.position()
+        tile = self._tile_at(pos)
+        key = tile.key if tile is not None else None
+        if key != self._hover:
+            self._hover = key
+            self.update()
+        group = self._group_at(pos)
+        tip = tile.tip if tile is not None else (f"{group}: click to zoom in or out"
+                                                 if group else "")
+        if tip:
+            QToolTip.showText(event.globalPosition().toPoint(), tip, self)
+        else:
+            QToolTip.hideText()
+
+    def leaveEvent(self, _event) -> None:  # noqa: N802 (Qt override)
+        if self._hover is not None:
+            self._hover = None
+            self.update()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        if event.button() != Qt.LeftButton:
+            return
+        pos = event.position()
+        tile = self._tile_at(pos)
+        if tile is not None:
+            self.tile_clicked.emit(tile.key)
+            return
+        group = self._group_at(pos)
+        if group is not None:
+            self.group_clicked.emit(group)
+
+
+class DivergingLegend(QWidget):
+    """The diverging scale's bins as swatches with their labels below, and
+    an optional "no value" swatch after them (HMAP, D143)."""
+
+    SWATCH = 14
+
+    def __init__(self, labels: Sequence[str], none_label: str = "") -> None:
+        super().__init__()
+        if len(labels) != len(PALETTE.diverging):
+            raise ValueError("a label per diverging step")
+        self._labels = list(labels)
+        self._none = none_label
+        self._font = _font(11)
+        self.setFixedHeight(self.SWATCH + QFontMetrics(self._font).height() + 6)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt override)
+        painter = QPainter(self)
+        painter.setFont(self._font)
+        steps = [(c, label) for c, label in zip(PALETTE.diverging, self._labels, strict=True)]
+        if self._none:
+            steps.append((PALETTE.raised, self._none))
+        width = self.width() / len(steps)
+        for i, (color, text) in enumerate(steps):
+            x = i * width
+            gap = 3 if self._none and i == len(steps) - 1 else 1
+            painter.fillRect(QRectF(x + gap, 0, width - 2 * gap, self.SWATCH), QColor(color))
+            painter.setPen(QColor(PALETTE.text_secondary))
+            painter.drawText(QRectF(x, self.SWATCH + 3, width, self.height() - self.SWATCH - 3),
+                             int(Qt.AlignHCenter | Qt.AlignTop), text)

@@ -80,6 +80,12 @@ class FundHoldingsService:
                      fund, report.report_date, len(report.holdings), 100 * report.weight_covered)
         return report
 
+    def stored(self, fund: str) -> FundHoldings | None:
+        """The fund's newest stored report, with no network (the Heatmap,
+        D143); None if none is stored."""
+        held = self._store.latest(fund.strip().upper())
+        return held[0] if held is not None else None
+
     def report_dates(self, fund: str) -> list[str]:
         return self._store.report_dates(fund)
 

@@ -37,6 +37,7 @@ from quant_hub.gui.pages.earnings_matrix import EarningsMatrixPage
 from quant_hub.gui.pages.filings import FilingsPage
 from quant_hub.gui.pages.financials import FinancialsPage
 from quant_hub.gui.pages.garch_lab import GARCHLabPage
+from quant_hub.gui.pages.heatmap import HeatmapPage
 from quant_hub.gui.pages.hedge_lab import HedgeLabPage
 from quant_hub.gui.pages.kalman_lab import KalmanLabPage
 from quant_hub.gui.pages.markets import MarketsPage
@@ -61,6 +62,7 @@ from quant_hub.services.book import BookSource, Grader
 from quant_hub.services.description import DescriptionService
 from quant_hub.services.desk import default_source
 from quant_hub.services.earnings_matrix import EarningsMatrixService
+from quant_hub.services.heatmap import HeatmapService
 from quant_hub.services.overlay import OverlayService
 from quant_hub.services.ratio import RatioService
 from quant_hub.services.regression import RegressionService
@@ -84,6 +86,11 @@ def _sections(core: Core, book: BookSource | None = None,
         shell, core.market_service, core.workstation, core.tasks, core.state_store))
     movers = ("Movers", "ph.chart-line-up", lambda shell: MoversPage(
         shell, core.market_summary, core.tasks, core.state_store))
+    heatmap = ("Heatmap", "ph.squares-four", lambda shell: HeatmapPage(
+        shell, HeatmapService(core.fund_holdings, core.market_summary, core.market_store,
+                              watchlist=lambda: core.state_store.load("markets").get("symbols")
+                              or []),
+        core.tasks, core.state_store))
     prices = ("Prices", "ph.table", lambda _shell: PricesPage(
         core.workstation, core.tasks, core.state_store))
     returns = ("Return histogram", "mdi6.chart-histogram", lambda _shell: ReturnHistogramPage(
@@ -147,7 +154,7 @@ def _sections(core: Core, book: BookSource | None = None,
     research = ("Research", "ph.file-text", lambda _shell: ResearchPage(
         core.research, core.market_service, core.tasks, core.state_store))
     return [
-        (None, [dashboard, desk, markets, movers, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
+        (None, [dashboard, desk, markets, movers, heatmap, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, filings, dividends,
                 short_interest,
                 simulator, options]),
@@ -160,7 +167,8 @@ PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
                 "FA": "Financials", "EM": "Earnings matrix",
                 "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
-                "DES": "Description", "MOST": "Movers"}
+                "DES": "Description", "MOST": "Movers", "HMAP": "Heatmap",
+                "IMAP": "Heatmap"}
 
 
 def create_app(config: AppConfig | None = None,

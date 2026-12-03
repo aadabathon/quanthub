@@ -209,7 +209,7 @@ def test_version_16_gains_the_market_tables_shaped_like_a_new_files(tmp_path):
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=16)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (16, 17) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (16, 18) and result.backup.is_file()
     prepare_store(new, clock)
     MarketStore(new).close()
     sql = ("SELECT type, name, sql FROM sqlite_master WHERE name IN ('market_days', "
@@ -322,7 +322,7 @@ def test_fetch_latest_refreshes_stale_lists_then_new_sessions():
         "the ticker list, page 1", "the splits", *(f"the SEC's share counts, {p}" for p in
                                                    recent_periods(DAY)),
         "the session of 2026-11-25", "the session of 2026-11-27"]
-    assert [s.massive for s in steps][:3] == [True, True, False]
+    assert [s.spacing_s for s in steps][:3] == [12.5, 12.5, 0.0]
     notes = run_all(steps)
     assert notes[0] == "the ticker list, page 1: 1" and notes[1] == "the ticker list: 2 tickers"
     assert massive.calls[:2] == ["tickers None", "tickers page-2"]

@@ -14,6 +14,8 @@
 * ``sec_frames``: one SEC concept for every filer in a period, as the
   frames API gives it. A refetch replaces the period's rows. It's
   general: the share counts are the first concept kept.
+* ``cusip_tickers`` (schema v18, HMAP, D143): each CUSIP's ticker from
+  OpenFIGI, "" when it has none, and when it was mapped.
 
 Schema v17 (``storage/schema.py``) adds the tables to older files, after
 the backup. Every public method holds the connection lock, as the other
@@ -59,6 +61,24 @@ V17_TABLES = (
 )
 
 
+# Frozen v18 definitions, also used by the 17 -> 18 migration.
+V18_TABLES = (
+    "CREATE TABLE IF NOT EXISTS cusip_tickers (cusip TEXT PRIMARY KEY, ticker TEXT NOT NULL, "
+    "name TEXT NOT NULL, figi TEXT NOT NULL, fetched_at TEXT NOT NULL) WITHOUT ROWID",
+)
+
+
+@dataclass(frozen=True)
+class CusipTicker:
+    """A CUSIP's mapped ticker ("" for none) and when it was mapped."""
+
+    cusip: str
+    ticker: str
+    name: str
+    figi: str
+    fetched_at: datetime
+
+
 @dataclass(frozen=True)
 class Coverage:
     """The sessions stored for a source: how many, the first and last."""
@@ -78,7 +98,7 @@ class MarketStore:
         try:
             self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
             with self._conn:
-                for statement in V17_TABLES:
+                for statement in (*V17_TABLES, *V18_TABLES):
                     self._conn.execute(statement)
         except sqlite3.Error as exc:
             raise StorageError(f"could not open the market store: {exc}") from exc
@@ -210,6 +230,24 @@ class MarketStore:
                 for cik, end, value, accession, entity, period in self._read(
                     "SELECT cik, end, value, accession, entity, period FROM sec_frames WHERE "
                     "taxonomy=? AND concept=? AND unit=?", (taxonomy, concept, unit))]
+
+    def save_cusips(self, rows: Iterable[CusipTicker]) -> int:
+        """Upsert CUSIPs' tickers (HMAP, D143)."""
+        values = [(r.cusip, r.ticker, r.name, r.figi, r.fetched_at.strftime(_TIME_FORMAT))
+                  for r in rows]
+        with self._lock:
+            try:
+                with self._conn:
+                    self._conn.executemany(
+                        "INSERT OR REPLACE INTO cusip_tickers VALUES (?,?,?,?,?)", values)
+            except sqlite3.Error as exc:
+                raise StorageError(f"could not save the CUSIP map: {exc}") from exc
+        return len(values)
+
+    def cusips(self) -> dict[str, CusipTicker]:
+        return {c: CusipTicker(c, t, n, f, datetime.strptime(at, _TIME_FORMAT))
+                for c, t, n, f, at in self._read(
+                    "SELECT cusip, ticker, name, figi, fetched_at FROM cusip_tickers")}
 
     def fetched(self, source: str, kind: str, key: str = "") -> datetime | None:
         """When ``kind`` (and ``key``) was last fetched, if ever."""

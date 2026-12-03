@@ -10,9 +10,9 @@ Godel's MOST, on every US stock's day kept in the store
 - **The side panel:** the session, the universe, the market-cap range
   and the count; "Fetch latest", "Backfill two years" and "Stop"; what's
   stored.
-- **Fetching** runs one request per task. Between two Massive requests a
-  GUI timer waits out the client's spacing, so the worker is free for
-  every other page meanwhile (section 6).
+- **Fetching** runs one request per task (``gui/step_chain.py``). Between
+  two Massive requests a GUI timer waits out the client's spacing, so the
+  worker is free for every other page meanwhile (section 6).
 
 Threading: reading a session is a TaskRunner job with a token; each fetch
 step is one job.
@@ -21,10 +21,8 @@ step is one job.
 from __future__ import annotations
 
 import logging
-from collections import deque
 from datetime import date
 
-from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget
 
 from quant_hub.data.market_summary import (
@@ -49,9 +47,9 @@ from quant_hub.gui.components import (
 )
 from quant_hub.gui.pages.base import ScrollPage, Shell, saved_grid
 from quant_hub.gui.pages.description import count_text, money_text
+from quant_hub.gui.step_chain import StepChain
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
 from quant_hub.services.market_summary import (
-    SPACING_S,
     MarketSummaryService,
     MarketView,
     Step,
@@ -82,36 +80,29 @@ _READING = (
     "400 days old have none, and a row with none fails any cap filter. Stocks are common "
     "stocks and ADRs; funds add ETFs and ETNs. The sector is the SIC division, where the "
     "SEC profile is stored (Description or Filings).")
-_MAX_FAILURES = 3
 
 
 class MoversPage(ScrollPage):
     def __init__(self, shell: Shell, service: MarketSummaryService, tasks: TaskRunner,
-                 state_store: ViewStateStore, spacing_s: float = SPACING_S) -> None:
+                 state_store: ViewStateStore, spacing_scale: float = 1.0) -> None:
         super().__init__()
         self._shell = shell
         self._service = service
         self._tasks = tasks
         self._state_store = state_store
-        self._spacing_ms = int(spacing_s * 1000)
         saved = state_store.load(_STATE_KEY)
         self._saved = saved
         self._view: MarketView | None = None
         self._shown: list[Mover] = []
         self._token = 0
         self._shown_once = False
-        # The fetch chain (section 6).
-        self._queue: deque[Step] = deque()
-        self._running = False
-        self._stopping = False
-        self._done = self._total = self._failures = 0
-        self._verb = ""
+        # The fetch chain (section 6): one request per task.
+        self._chain = StepChain(tasks, fatal, self, spacing_scale)
+        self._chain.progress.connect(self._progress_text)
+        self._chain.landed.connect(self._on_landed)
+        self._chain.finished.connect(self._on_finished)
         self._landed = False
-        self._tasks_pending = False
         self._which = MOST_ACTIVE
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self._next)
 
         self._header = PageHeader(
             "Movers", "MOST: a session's most active, gainers, losers and dollar volume, from "
@@ -225,7 +216,7 @@ class MoversPage(ScrollPage):
 
     @property
     def running(self) -> bool:
-        return self._running
+        return self._chain.running
 
     # --------------------------------------------------------------- show
     def show(self) -> None:
@@ -351,99 +342,30 @@ class MoversPage(ScrollPage):
 
     def stop(self) -> None:
         """Public: stop after the step running now."""
-        if self._running:
-            self._stopping = True
-            self._timer.stop()
-            self._progress_text("Stopping after the request under way…")
-            if not self._tasks_pending:
-                self._finish("Stopped")
+        self._chain.stop()
 
     def _start(self, plan, verb: str) -> None:
-        if self._running:
-            self._progress_text(f"{self._verb} is already running.")
-            return
-        self._running, self._stopping, self._landed = True, False, False
-        self._done = self._total = self._failures = 0
-        self._verb = verb
-        self._tasks_pending = True
-        self._set_buttons()
-        self._progress_text(f"{verb}: planning…")
-        self._tasks.submit(plan, on_done=self._begin, on_error=self._plan_failed)
+        self._landed = False
+        if self._chain.start(plan, verb):
+            self._set_buttons()
 
-    def _begin(self, steps: list[Step]) -> None:
-        self._tasks_pending = False
-        self._queue = deque(steps)
-        self._total = len(steps)
-        if not steps:
-            self._finish("Nothing to fetch: every session is stored")
-            return
-        self._next()
-
-    def _plan_failed(self, exc: Exception) -> None:
-        self._tasks_pending = False
-        self._finish(f"Couldn't start: {exc}", error=True)
-
-    def _next(self) -> None:
-        if self._stopping:
-            self._finish("Stopped")
-            return
-        if not self._queue:
-            self._finish("Done")
-            return
-        step = self._queue.popleft()
-        self._tasks_pending = True
-        self._progress_text(f"{self._verb}: {self._done + 1} of {self._total}, {step.label}…")
-        self._tasks.submit(step.run, on_done=lambda result, s=step: self._step_done(s, result),
-                           on_error=lambda exc, s=step: self._step_failed(s, exc))
-
-    def _step_done(self, step: Step, result: StepResult) -> None:
-        self._tasks_pending = False
-        self._done += 1
-        self._failures = 0
-        self._queue.extendleft(reversed(result.more))
-        self._total += len(result.more)
-        _logger.info("market summary: %s", result.note)
-        self._progress_text(f"{self._verb}: {self._done} of {self._total} · {result.note}")
+    def _on_landed(self, step: Step, _result: StepResult) -> None:
         if step.label.startswith("the session of") and not self._landed:
             self._landed = True
             self.show()                      # the first session in: show it at once
-        self._schedule(step)
 
-    def _step_failed(self, step: Step, exc: Exception) -> None:
-        self._tasks_pending = False
-        self._done += 1
-        self._failures += 1
-        _logger.warning("market summary: %s failed: %s", step.label, exc)
-        if fatal(exc) or self._failures >= _MAX_FAILURES:
-            self._finish(f"Stopped at {step.label}: {exc}", error=True)
-            return
-        self._progress_text(f"{self._verb}: {step.label} failed ({exc}); going on")
-        self._schedule(step)
-
-    def _schedule(self, step: Step) -> None:
-        following = self._queue[0] if self._queue else None
-        if self._stopping or following is None:
-            self._next()
-        elif step.massive and following.massive and self._spacing_ms > 0:
-            self._timer.start(self._spacing_ms)
-        else:
-            self._next()
-
-    def _finish(self, message: str, error: bool = False) -> None:
-        self._running = self._stopping = False
-        self._queue.clear()
-        self._timer.stop()
+    def _on_finished(self, message: str, error: bool) -> None:
         self._set_buttons()
-        text = f"{self._verb}: {message}." if self._verb else f"{message}."
-        self._progress_text(text)
+        self._progress_text(message)
         if error:
-            self._header.set_status(text, error=True)
+            self._header.set_status(message, error=True)
         self.show()
 
     def _set_buttons(self) -> None:
-        self._fetch_button.setEnabled(not self._running)
-        self._backfill_button.setEnabled(not self._running)
-        self._stop_button.setEnabled(self._running)
+        running = self._chain.running
+        self._fetch_button.setEnabled(not running)
+        self._backfill_button.setEnabled(not running)
+        self._stop_button.setEnabled(running)
 
     def _progress_text(self, text: str) -> None:
         self._progress.set_text(text)

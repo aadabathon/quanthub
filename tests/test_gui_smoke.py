@@ -3734,7 +3734,7 @@ def test_most_backfill_runs_stops_and_resumes(movers_app):
     page = _movers(app, window)
     store, massive = MarketStore(db), EveryDay()
     page._service = service(store, massive)
-    page._spacing_ms = 30
+    page._chain._scale = 0.03 / 12.5                             # 30 ms, not 12.5 s
     page.backfill()
     wait_for(app, lambda: len(massive.calls) >= 2)
     page.stop()
@@ -3757,3 +3757,82 @@ def test_most_without_a_key_says_how_to_fetch(movers_app):
     page.fetch_latest()
     wait_for(app, lambda: not page.running)
     assert "Couldn't start: fetching needs [massive] key" in page._progress._text.text()
+
+
+@pytest.fixture
+def heatmap_app(tmp_path):
+    """SPY's and two sector funds' reports, three sessions, the ticker list,
+    share counts and two of three CUSIPs mapped (test_heatmap's store); no
+    SEC identity."""
+    from quant_hub.storage.schema import prepare_store
+    from test_heatmap import store_heatmap
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    store_heatmap(db)
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _heatmap(app, window):
+    page = window.show_page("Heatmap")
+    wait_for(app, lambda: page.view is not None)
+    return page
+
+
+def test_hmap_draws_the_index_by_sector_and_zooms(heatmap_app):
+    from quant_hub.gui.theme import PALETTE
+    app, window = heatmap_app
+    page = _heatmap(app, window)
+    assert page._header._status.full_text() == ("S&P 500 · the session of 2026-11-27 · 3 stocks "
+                                                "· N-PORT as of 2026-09-30")
+    tiles = {t.key: t for t in page._treemap.tiles}
+    assert set(tiles) == {"AAA", "BBB", "CUSIP 000000CC3"}
+    assert (tiles["AAA"].fill, tiles["AAA"].ink) == (PALETTE.diverging[8],
+                                                     PALETTE.diverging_ink[8])
+    assert tiles["BBB"].detail == "-4.08%" and tiles["CUSIP 000000CC3"].fill == ""
+    assert "1 without a ticker" in page._sources._text.text()
+    assert page._movers.item(0, 0).text() == "AAA"
+    page.zoom("Technology")
+    assert {t.key for t in page._treemap.tiles} == {"AAA", "BBB"} and page._back.isVisibleTo(page)
+    page.zoom("Technology")
+    assert len(page._treemap.tiles) == 3 and not page._back.isVisibleTo(page)
+
+
+def test_hmap_table_clicks_and_ctrl_k(heatmap_app):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    app, window = heatmap_app
+    page = _heatmap(app, window)
+    page._modes.changed.emit("Table")
+    assert page._stack.currentWidget() is page._table
+    assert [page._table.item(r, 0).text() for r in range(3)] == ["AAA", "BBB", "CUSIP 000000CC3"]
+    page._modes.changed.emit("Map")
+    _settle(app)
+    header = page._treemap.header_rect("Technology")
+    QTest.mouseClick(page._treemap, Qt.LeftButton, pos=header.center().toPoint())
+    assert {t.key for t in page._treemap.tiles} == {"AAA", "BBB"}
+    rect = page._treemap.tile_rect("AAA")
+    QTest.mouseClick(page._treemap, Qt.LeftButton, pos=rect.center().toPoint())
+    assert window._active == "Description"
+    assert window.show_page("Description")._identifier.text() == "AAA"
+    for alias in ("HMAP", "IMAP"):
+        window.show_page("Dashboard")
+        window._top.search._commands[f"{alias}: go to Heatmap"]()
+        assert window._active == "Heatmap"
+
+
+def test_hmap_watchlist_and_no_identity(heatmap_app):
+    app, window = heatmap_app
+    window._core.state_store.save("markets", {"symbols": ["AAA", "ZZZ"]})
+    page = _heatmap(app, window)
+    assert page._identity_note.isVisibleTo(page)
+    page._universe.select.set_current("Markets watchlist")
+    wait_for(app, lambda: page.view.universe == "Markets watchlist")
+    assert page._size.current() == "Market cap"
+    assert [t.key for t in page._treemap.tiles] == ["AAA"]          # ZZZ has no cap
+    assert page._map_card.subtitle.full_text().endswith("1 without a market cap not drawn")
+    page.fetch()
+    wait_for(app, lambda: not page.running)
+    assert "Couldn't start: set [sec] identity" in page._progress._text.text()
