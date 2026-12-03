@@ -527,6 +527,24 @@ class Shade:
 
 
 @dataclass(frozen=True)
+class Bars:
+    """Bars in a ``Panel`` on their own dates: one a month of insider
+    purchases, say (S4a, D146). Each bar is centered on its date,
+    ``width_days`` wide, from zero to its value; the readout shows the bar
+    under the crosshair, if any. A line would draw slopes between dates
+    that aren't there. ``readout_magnitude`` reads out a bar drawn below
+    zero by its size (sales drawn down, read as dollars sold)."""
+
+    name: str
+    dates: pd.DatetimeIndex
+    values: np.ndarray
+    color: str = PALETTE.series
+    width_days: float = 20.0
+    fmt: str = "{:,.2f}"
+    readout_magnitude: bool = False
+
+
+@dataclass(frozen=True)
 class Panel:
     """One row of a ``StackedTimeSeries``: a title, its lines, the axis
     format, a relative height, and optional horizontal reference lines
@@ -558,6 +576,7 @@ class Panel:
     stacked: bool = False
     shades: Sequence[Shade] = ()
     log_scale: bool = False
+    bars: Sequence[Bars] = ()
 
 
 def _days(dte: float) -> str:
@@ -634,6 +653,11 @@ class StackedTimeSeries(QWidget):
                 plot.addItem(lower)
                 plot.addItem(upper)
                 plot.addItem(pg.FillBetweenItem(lower, upper, brush=_color(band.color, 0.18)))
+            for bars in panel.bars:
+                plot.addItem(pg.BarGraphItem(
+                    x=epoch_seconds(bars.dates), height=np.asarray(bars.values, dtype=float),
+                    width=bars.width_days * _DAY_S, brush=_color(bars.color, 0.85),
+                    pen=pg.mkPen(None)))
             if panel.stacked:
                 self._add_stack(plot, panel)
             for series in () if panel.stacked else panel.series:
@@ -710,6 +734,19 @@ class StackedTimeSeries(QWidget):
                              high - low + 2 * span))
         plot.addItem(image, ignoreBounds=True)
 
+    def _bar_text(self, bars: Bars, i: int) -> str:
+        """The value of the bar under date ``i``, or "—"."""
+        if not len(bars.dates):
+            return "—"
+        centers = epoch_seconds(bars.dates)
+        j = int(np.argmin(np.abs(centers - self._x[i])))
+        if abs(centers[j] - self._x[i]) > bars.width_days * _DAY_S / 2:
+            return "—"
+        value = float(bars.values[j])
+        if not np.isfinite(value):
+            return "—"
+        return bars.fmt.format(abs(value) if bars.readout_magnitude else value)
+
     def _add_stack(self, plot: pg.PlotItem, panel: Panel) -> None:
         base = np.zeros(len(self._x))
         for series in panel.series:
@@ -762,6 +799,9 @@ class StackedTimeSeries(QWidget):
                         and np.isfinite(series.detail[i]):
                     text += f" · {series.detail_fmt.format(series.detail[i])}"
                 parts.append(f"{_swatch(series)} {series.name} <b style='{strong}'>{text}</b>")
+            for bars in panel.bars:
+                parts.append(f"<span style='color:{bars.color}'>▮</span> {bars.name} "
+                             f"<b style='{strong}'>{self._bar_text(bars, i)}</b>")
             for band in panel.bands:
                 parts.append(f"<span style='color:{band.color}'>▮</span> {band.name} "
                              f"<b style='{strong}'>{band.fmt.format(band.lower[i])} – "

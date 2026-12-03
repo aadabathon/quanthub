@@ -1,7 +1,7 @@
 # Godel, priority 4: a company's events, its insiders and holders, the news, and the rates — the plan
 
 **Status: approved 2026-12-02 (D144), every decision as recommended. F1,
-the rates, is built (D145).**
+the rates, is built (D145); S4a, the insiders, is built (D146).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -203,6 +203,14 @@ Each is end of day: the store and the desk are daily.
   - **Form 144s** (notices of a proposed sale) as index rows.
 - **DES gets a card:** six months of open-market buying and selling.
 - **Size:** medium; a schema step.
+- **As built: split in two** (D146; the review points are in
+  `data/insiders.py`).
+  - **S4a, built:** each company's filings from their XML, two years back
+    on the first fetch, plus the page and DES's card. Amendments replace
+    their originals. A sale is "planned" by the box or the filing's words,
+    else "unknown" before the box.
+  - **S4b, next:** the quarterly data sets for every issuer. They have no
+    10b5-1 column, so the filing's words are the only test there.
 
 **EVT, "Events": one dated timeline per company, or across a list.**
 - **The rows:**
@@ -326,7 +334,8 @@ Each is end of day: the store and the desk are daily.
 **Priority 4:**
 1. **F1**, the rates. Small, and it fills the Regression page's gap.
    **Built (D145).**
-2. **S4 + INS**, the insiders.
+2. **S4 + INS**, the insiders. **S4a built (D146);** S4b, the data sets,
+   is next.
 3. **EVT**, which needs S4's rows.
 4. **S5 + N**, the news.
 5. **ER**, the earnings, its derivation reviewed first.

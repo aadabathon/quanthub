@@ -45,6 +45,7 @@ from quant_hub.services.fundamentals import (
     CompanyStatements,
     FundamentalsService,
 )
+from quant_hub.services.insiders import CompanyInsiders, InsiderService
 from quant_hub.services.regression import (
     BARS,
     DAILY_BARS,
@@ -107,6 +108,7 @@ class Description:
     beta: Part[Beta]
     closes: pd.Series | None = field(repr=False)
     closes_note: str
+    insiders: Part[CompanyInsiders] = Part(None, "")      # S4a, D146: the store only
 
     @property
     def company(self) -> str:
@@ -120,8 +122,10 @@ class Description:
 
 class DescriptionService:
     def __init__(self, fundamentals: FundamentalsService, corporate: CorporateActionsService,
-                 workstation: WorkstationService, regression: RegressionService) -> None:
+                 workstation: WorkstationService, regression: RegressionService,
+                 insiders: InsiderService | None = None) -> None:
         self._fundamentals = fundamentals
+        self._insiders = insiders
         self._corporate = corporate
         self._workstation = workstation
         self._regression = regression
@@ -161,8 +165,11 @@ class DescriptionService:
                                         skipped)
             closes, closes_note = self._workstation.quoted_closes(ticker)
             beta = _part(lambda: self.beta(ticker))
+        # Insiders come from the store only: fetching them is INS's chain (D146).
+        insiders = (_part(lambda: self._insiders.load(ident)) if self._insiders is not None
+                    else Part(None, "insiders aren't available here"))
         return Description(ident, ticker, statements, filings, dividends, short_interest, beta,
-                           closes, closes_note)
+                           closes, closes_note, insiders)
 
     def beta(self, ticker: str) -> Beta:
         """The ticker's β on SPY at section 2's setting. Raises

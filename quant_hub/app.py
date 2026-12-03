@@ -39,6 +39,7 @@ from quant_hub.gui.pages.financials import FinancialsPage
 from quant_hub.gui.pages.garch_lab import GARCHLabPage
 from quant_hub.gui.pages.heatmap import HeatmapPage
 from quant_hub.gui.pages.hedge_lab import HedgeLabPage
+from quant_hub.gui.pages.insiders import InsidersPage
 from quant_hub.gui.pages.kalman_lab import KalmanLabPage
 from quant_hub.gui.pages.markets import MarketsPage
 from quant_hub.gui.pages.markov_lab import MarkovLabPage
@@ -130,7 +131,7 @@ def _sections(core: Core, book: BookSource | None = None,
     description = ("Description", "ph.identification-card", lambda shell: DescriptionPage(
         shell, DescriptionService(core.fundamentals, core.corporate, core.workstation,
                                   RegressionService(core.workstation, core.external_data,
-                                                    core.market_service)),
+                                                    core.market_service), core.insiders),
         core.tasks, core.state_store))
     financials = ("Financials", "ph.files", lambda _shell: FinancialsPage(
         core.fundamentals, core.tasks, core.state_store))
@@ -140,6 +141,8 @@ def _sections(core: Core, book: BookSource | None = None,
         core.corporate, core.tasks, core.state_store))
     short_interest = ("Short interest", "ph.trend-down", lambda _shell: ShortInterestPage(
         core.corporate, core.tasks, core.state_store))
+    insiders = ("Insiders", "ph.users-three", lambda _shell: InsidersPage(
+        core.insiders, core.workstation, core.tasks, core.state_store))
     earnings = ("Earnings matrix", "ph.grid-four", lambda _shell: EarningsMatrixPage(
         EarningsMatrixService(core.fundamentals, core.workstation), core.tasks,
         core.state_store))
@@ -156,7 +159,7 @@ def _sections(core: Core, book: BookSource | None = None,
     return [
         (None, [dashboard, desk, markets, movers, heatmap, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, filings, dividends,
-                short_interest,
+                short_interest, insiders,
                 simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
@@ -168,7 +171,7 @@ PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "FA": "Financials", "EM": "Earnings matrix",
                 "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
                 "DES": "Description", "MOST": "Movers", "HMAP": "Heatmap",
-                "IMAP": "Heatmap"}
+                "IMAP": "Heatmap", "INS": "Insiders"}
 
 
 def create_app(config: AppConfig | None = None,

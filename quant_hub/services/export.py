@@ -145,6 +145,12 @@ TABLE_NOTES = {
     "market_tickers": "Massive's list of stock tickers: name, type, exchange, CIK (D142)",
     "sec_frames": "one SEC concept for every filer in a period; the share counts first (D142)",
     "cusip_tickers": "each fund holding's CUSIP mapped to its ticker by OpenFIGI (D143)",
+    "insider_filings": "insiders' Forms 3, 4 and 5 as filed: issuer, form, dates, the 10b5-1 "
+                       "box, remarks (D146)",
+    "insider_owners": "each insider filing's reporting owners and their roles (D146)",
+    "insider_transactions": "each insider filing's transactions: date, code, shares, "
+                            "price (D146)",
+    "insider_footnotes": "each insider filing's footnotes, as filed (D146)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",

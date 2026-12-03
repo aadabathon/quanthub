@@ -32,6 +32,7 @@ from quant_hub.services.file_import import FileImportService, FileSource
 from quant_hub.services.fund_holdings import FundHoldingsService
 from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.hedge import HedgeService
+from quant_hub.services.insiders import InsiderService
 from quant_hub.services.market_service import MarketService
 from quant_hub.services.market_summary import MarketSummaryService
 from quant_hub.services.massive_source import MassiveSource
@@ -48,6 +49,7 @@ from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.desk_store import DeskStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.holdings_store import HoldingsStore
+from quant_hub.storage.insider_store import InsiderStore
 from quant_hub.storage.market_store import MarketStore
 from quant_hub.storage.position_store import PositionStore
 from quant_hub.storage.research_store import ResearchStore
@@ -103,6 +105,9 @@ class Core:
     # Every US stock's day, the splits, tickers and SEC frames (S3, D142).
     market_store: MarketStore
     market_summary: MarketSummaryService
+    # Insiders' Forms 3, 4 and 5 from the SEC (S4a, D146).
+    insider_store: InsiderStore
+    insiders: InsiderService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -125,6 +130,7 @@ class Core:
             ("closing desk store", self.desk_store.close),
             ("closing corporate-actions store", self.corporate_store.close),
             ("closing market store", self.market_store.close),
+            ("closing insider store", self.insider_store.close),
         ):
             try:
                 step()
@@ -240,6 +246,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     corporate_store = CorporateStore(config.db_path)
     # Every US stock's day from Massive, and the SEC's share counts (S3, D142).
     market_store = MarketStore(config.db_path)
+    # Insiders' ownership filings from the SEC, same database (S4a, D146).
+    insider_store = InsiderStore(config.db_path)
     desk = DeskService(desk_store, market_service, activity,
                        Path(config.db_path).parent / "desk",
                        voices=(*VOICES, tail_voice(external_data)), external=external_data)
@@ -265,5 +273,7 @@ def build_core(config: AppConfig | None = None) -> Core:
                                             fundamentals_store),
         corporate=CorporateActionsService(corporate_store, massive_client,
                                           WorkstationService(store)),
+        insider_store=insider_store,
+        insiders=InsiderService(insider_store, fundamentals, config.sec_identity),
         accounts=AccountService(broker) if ibkr else None,
     )
