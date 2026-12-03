@@ -151,6 +151,7 @@ TABLE_NOTES = {
     "insider_transactions": "each insider filing's transactions: date, code, shares, "
                             "price (D146)",
     "insider_footnotes": "each insider filing's footnotes, as filed (D146)",
+    "insider_datasets": "each quarterly insider file loaded from the SEC: address, hash, counts (D147)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",

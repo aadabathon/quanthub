@@ -1324,3 +1324,91 @@ A–I in `data/insiders.py`).
 - It was rendered at 1920 and 1280 px on a scratch store: INS (activity,
   bars under the close, the transactions in both views) and DES's
   Insiders card, which matches INS's 6-month column.
+
+## D147 — Insiders' history (S4b): the SEC's quarterly files for every company, and who's buying across companies (2026-12-03)
+
+S4b of [docs/godel-priority-4-plan.md](docs/godel-priority-4-plan.md)
+(D144, D146's Review A). The SEC's Insider Transactions Data Sets, one
+quarter a file back to 2006, give each company's history on INS and a
+view across companies; Godel has nothing like the latter. The design was
+approved as proposed (review points A–J in
+`providers/sec_insider_datasets.py`).
+
+**Found while designing (one quarter downloaded with leave, 2026-12-03):**
+- **The listing:** 83 files, 2006 Q1 to 2026 Q3, 887 MB, in two folders.
+  So links are read from the listing page, never built.
+- **2026 Q3:**
+  - 38,152 filings filed July to September, from 2,847 companies with
+    open-market trades;
+  - 59,885 Table I lines, 30,625 of them open-market purchases or sales;
+  - 93,807 footnotes, 27 MB of text.
+- **The 10b5-1 box is in the file** (`AFF10B5ONE`: "0", "false", "1",
+  "true" or blank), though the SEC's PDF readme omits it. The readme in
+  the zip documents it.
+- **Symbols are as filed:** 78 issuers had blank or "NONE" (non-traded
+  funds, employee-owned companies).
+- **Keeping only filings with open-market trades** and their 10b5-1
+  footnotes: 8.8 MB a quarter.
+
+**Decided (as proposed):**
+- **A, what's kept:** open-market filings, their owners and lines, the
+  remarks, and only the footnotes that cite Rule 10b5-1.
+- **B, how far back:** "Fetch history" loads three years (12 quarters,
+  about 105 MB). "Back to 2006" loads the rest (about 1 GB).
+- **C, overlap:** keyed by accession, and the XML (S4a) wins.
+- **D, planned or not:** S4a's rule, with the files' box read the same
+  way.
+- **E, links:** from the listing page.
+- **F, freshness:** the view says how recent the newest file is.
+- **G, the view across companies:** a card on INS: a window of 30, 90 or
+  180 days, companies ranked by distinct buyers then dollars bought,
+  listed only by default, a double-click opening the company.
+- **H, tickers:** from the SEC's map by CIK. The filed symbol is the
+  fallback, marked "as filed".
+- **I, fetching:** one `StepChain` step per missing quarter, newest
+  first, resuming.
+- **J, the store:** schema v20 adds `insider_datasets` and an index on
+  `insider_transactions (date)`. Amendments are matched to originals in
+  any quarter.
+
+**As built:**
+- **2026 Q3 through the app's code** reproduced the counts: 12,961 filings,
+  30,625 lines, 2,847 companies, 0 skipped, 1.3 s, 10.2 MB. The 90-day
+  view reads in 0.4 s.
+- **2015 Q3** (downloaded with leave) has no box column. It imports
+  cleanly (14,703 filings, 30,203 lines). Its sales are 1% planned by the
+  words, 99% unknown.
+- **Amendments come late:** a median of 23 days after the original, but
+  the 99th percentile is 1,093 days. So originals are found by exact match
+  (issuer, owners, period, original date), with no time limit.
+- **A price guard** (`data/insiders.implausible_prices`):
+  - **Why:** as filed, 2026 Q3 holds a $1.6 quadrillion "purchase" (40M
+    shares at $40M), and 2015 Q3 holds $9.6 trillion in lines over $1B.
+  - **The rule:**
+    - a line more than 20 times off the median of *other insiders'*
+      prices for the company within 90 days is set aside;
+    - with none to compare, a price of $10,000 or more is set aside.
+    
+    Set-aside lines count as trades. Their dollars are left out, and pages
+    say how many.
+  - **The result:** 2026 Q3 has $7.8B bought and $44.3B sold. NVR,
+    AutoZone and Diamondback's $1.86B sale are kept.
+  - **Its limit:** a shell's single filer typing about $990 a share
+    passes. It only inflates that shell's own row.
+- **A company known only from the quarterly files** opens on INS by CIK
+  or symbol, and says that "Fetch insiders" adds its index and latest
+  months.
+- **With no SEC ticker map stored,** the view shows every company and says
+  why.
+- **Two renames:**
+  - the 10b5-1 test is `cites_rule_10b5_1`, so the public-hygiene check
+    doesn't read it as a private document's name;
+  - the page reads the data-set source through the service (layering).
+
+**Checks:**
+- 13 new tests (`tests/test_insider_datasets.py`), on synthetic quarters
+  in the SEC's layout. The schema tests now reach v20.
+- The full suite passes: 2,665 tests (two Volatility Lab WebGL tests
+  skip offscreen).
+- It was rendered at 1920 and 1280 px on the real 2026 Q3 scratch store:
+  the Across companies card, and MSFT known only from the file.

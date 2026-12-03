@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import timedelta
 
 import numpy as np
 import pandas as pd
@@ -33,7 +34,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget
 
 from quant_hub.data.filings import ARCHIVES
-from quant_hub.data.insiders import PURCHASE, SALE, planned
+from quant_hub.data.insiders import PURCHASE, SALE, implausible_prices, planned
 from quant_hub.gui.charts import Bars, Panel, Series, StackedTimeSeries
 from quant_hub.gui.components import (
     Card,
@@ -50,7 +51,13 @@ from quant_hub.gui.pages.base import ScrollPage, saved_grid
 from quant_hub.gui.pages.description import count_text, money_text
 from quant_hub.gui.step_chain import StepChain
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
-from quant_hub.services.insiders import CompanyInsiders, InsiderService, fatal
+from quant_hub.services.insiders import (
+    DATA_SET,
+    Across,
+    CompanyInsiders,
+    InsiderService,
+    fatal,
+)
 from quant_hub.services.workstation import WorkstationService
 from quant_hub.storage.state_store import ViewStateStore
 from quant_hub.tasks import TaskRunner
@@ -66,6 +73,17 @@ OPEN_MARKET, ALL = "Open market", "All"
 VIEWS = (OPEN_MARKET, ALL)
 BOUGHT_COLOR, SOLD_COLOR = PALETTE.diverging[7], PALETTE.diverging[1]
 ACTIVITY_COLUMNS = [("Open market", "left"), *((f"{m} months", "right") for m in WINDOWS)]
+ACROSS_DAYS = {"30 days": 30, "90 days": 90, "180 days": 180}
+LISTED, EVERY = "Listed", "All"
+MIN_BUYERS = {"Any": 0, "2 or more": 2, "3 or more": 3, "5 or more": 5}
+ACROSS_COLUMNS = [("Company", "left"), ("Ticker", "left"), ("Buyers", "right"),
+                  ("Bought", "right"), ("Sellers", "right"), ("Sold", "right"),
+                  ("Net", "right"), ("Planned", "right")]
+DATA_SET_TIP = ("From the SEC's quarterly data set: prices to the cent; footnotes other than "
+                "10b5-1 plans are on EDGAR")
+SET_ASIDE_TIP = ("Set aside: this price can't be a share price (more than 20 times off other "
+                 "insiders' prices that quarter, or $10,000 or more with none to compare). "
+                 "The trade counts; its dollars are left out of the totals.")
 COLUMNS = [("Date", "left"), ("Insider", "left"), ("Role", "left"), ("What", "left"),
            ("Shares", "right"), ("Price", "right"), ("Value", "right"),
            ("Shares after", "right"), ("Planned", "left"), ("Form", "left")]
@@ -113,7 +131,8 @@ class InsidersPage(ScrollPage):
         grid = CardGrid()
         grid.add_column([("activity", self._build_activity(), None),
                          ("chart", self._build_chart(), 14),
-                         ("transactions", self._build_transactions(saved), 20)], x=0, w=9)
+                         ("transactions", self._build_transactions(saved), 20),
+                         ("across", self._build_across(saved), 20)], x=0, w=9)
         grid.add_column([("company", self._build_company(saved), None),
                          ("about", self._build_about(), None)],
                         x=9, w=3, min_width=SIDE_PANEL_WIDTH)
@@ -159,6 +178,40 @@ class InsidersPage(ScrollPage):
         self._table_card.body.addWidget(self._table_stack, 1)
         return self._table_card
 
+    def _build_across(self, saved: dict) -> Card:
+        """The view across companies (S4b, Review G)."""
+        self._across_card = Card("Across companies", "")
+        controls = QHBoxLayout()
+        controls.setSpacing(SPACE_M)
+        days, companies, buyers = (saved.get("across_days"), saved.get("across_companies"),
+                                   saved.get("across_buyers"))
+        self._across_days = SelectField("Window", list(ACROSS_DAYS),
+                                        days if days in ACROSS_DAYS else "90 days", 150)
+        self._across_listed = SelectField("Companies", [LISTED, EVERY],
+                                          companies if companies in (LISTED, EVERY) else LISTED,
+                                          150)
+        self._across_buyers = SelectField("Buyers", list(MIN_BUYERS),
+                                          buyers if buyers in MIN_BUYERS else "Any", 150)
+        for select in (self._across_days, self._across_listed, self._across_buyers):
+            select.select.current_changed.connect(lambda _v: self.show_across())
+            controls.addWidget(select)
+        controls.addStretch(1)
+        self._across_card.body.addLayout(controls)
+        self._across_stack = QStackedWidget()
+        self._across_table = DataTable(ACROSS_COLUMNS, row_height=_ROW)
+        self._across_table.balance_columns()
+        self._across_table.cellDoubleClicked.connect(lambda row, _col: self._open_company(row))
+        self._across_empty = EmptyState(
+            "ph.buildings", "No quarterly files loaded",
+            "Fetch history loads the SEC's quarterly insider files: every company's trades.")
+        self._across_stack.addWidget(self._across_table)
+        self._across_stack.addWidget(self._across_empty)
+        self._across_stack.setCurrentWidget(self._across_empty)
+        self._across_stack.setMinimumHeight(12 * _ROW + 40)
+        self._across_card.body.addWidget(self._across_stack, 1)
+        self._across: Across | None = None
+        return self._across_card
+
     def _build_company(self, saved: dict) -> Card:
         card = Card("Company", "Its insider filings, as stored")
         view = saved.get("view")
@@ -176,6 +229,19 @@ class InsidersPage(ScrollPage):
                                     on_click=self.fetch)
         row.addWidget(self._fetch_button, 1)
         card.body.addLayout(row)
+        history = QHBoxLayout()
+        history.setSpacing(SPACE_M)
+        self._history_button = button("Fetch history", icon_name="ph.clock-counter-clockwise",
+                                      on_click=lambda: self.fetch_history(False))
+        self._history_button.setToolTip("The SEC's quarterly insider files for every company, "
+                                        "the last three years (about 105 MB stored)")
+        self._all_button = button("Back to 2006", icon_name="ph.archive",
+                                  on_click=lambda: self.fetch_history(True))
+        self._all_button.setToolTip("Every quarterly file from 2006: 887 MB to download, "
+                                    "about 1 GB stored")
+        history.addWidget(self._history_button, 1)
+        history.addWidget(self._all_button, 1)
+        card.body.addLayout(history)
         self._stop_button = button("Stop", icon_name="ph.stop", on_click=self._chain.stop)
         self._stop_button.setEnabled(False)
         card.body.addWidget(self._stop_button)
@@ -205,12 +271,16 @@ class InsidersPage(ScrollPage):
     def on_show(self) -> None:
         if not self._shown_once:
             self._shown_once = True
+            self.show_across()
             if self._identifier.text():
                 self.show()
 
     def on_hide(self) -> None:
-        self._state_store.save(_STATE_KEY, {"identifier": self._identifier.text(),
-                                            "view": self._view.current()})
+        self._state_store.save(_STATE_KEY, {
+            "identifier": self._identifier.text(), "view": self._view.current(),
+            "across_days": self._across_days.current(),
+            "across_companies": self._across_listed.current(),
+            "across_buyers": self._across_buyers.current()})
 
     @property
     def data(self) -> CompanyInsiders | None:
@@ -224,6 +294,14 @@ class InsidersPage(ScrollPage):
         """Public for tests: the transactions table's text."""
         return [[self._table.item(r, c).text() for c in range(len(COLUMNS))]
                 for r in range(self._table.rowCount())]
+
+    @property
+    def across(self) -> Across | None:
+        return self._across
+
+    def across_rows(self) -> list[list[str]]:
+        return [[self._across_table.item(r, c).text() for c in range(len(ACROSS_COLUMNS))]
+                for r in range(self._across_table.rowCount())]
 
     def activity_rows(self) -> list[list[str]]:
         return [[self._activity.item(r, c).text() for c in range(len(ACTIVITY_COLUMNS))]
@@ -263,16 +341,73 @@ class InsidersPage(ScrollPage):
         if self._chain.start(lambda: self._service.plan(identifier), "Fetching insiders"):
             self._set_buttons()
 
+    def fetch_history(self, back_to_2006: bool = False) -> None:
+        """Public: load the SEC's quarterly insider files (S4b)."""
+        if self._chain.start(lambda: self._service.plan_history(back_to_2006),
+                             "Loading quarterly files"):
+            self._set_buttons()
+
     def _on_finished(self, message: str, error: bool) -> None:
         self._set_buttons()
         self._progress_text(message)
         if error:
             self._header.set_status(message, error=True)
-        self.show()
+        self.show_across()
+        if self._identifier.text():
+            self.show()
 
     def _set_buttons(self) -> None:
-        self._fetch_button.setEnabled(not self._chain.running)
+        for b in (self._fetch_button, self._history_button, self._all_button):
+            b.setEnabled(not self._chain.running)
         self._stop_button.setEnabled(self._chain.running)
+
+    # ------------------------------------------------------------- across
+    def show_across(self) -> None:
+        """Public: the view across companies, from the store."""
+        days = ACROSS_DAYS[self._across_days.current()]
+        listed = self._across_listed.current() == LISTED
+        least = MIN_BUYERS[self._across_buyers.current()]
+        self._tasks.submit(lambda: self._service.across(days, listed, least),
+                           on_done=self._render_across,
+                           on_error=lambda exc: _logger.warning("insiders across: %s", exc))
+
+    def _render_across(self, view: Across) -> None:
+        self._across = view
+        if not view.quarters and not view.rows:
+            self._across_card.set_subtitle("")
+            self._across_stack.setCurrentWidget(self._across_empty)
+            return
+        rows, tips = [], []
+        for r in view.rows:
+            ticker = r.ticker or (f"{r.symbol} (as filed)" if r.symbol and r.symbol != "NONE"
+                                  else "not listed")
+            rows.append([r.name, ticker, f"{r.buyers:,}", money_text(r.bought),
+                         f"{r.sellers:,}", money_text(r.sold),
+                         (money_text(r.net), BOUGHT_COLOR if r.net > 0 else SOLD_COLOR),
+                         share_text(r.planned_share)])
+            aside = (f" · {r.set_aside} price{'s' if r.set_aside > 1 else ''} set aside as "
+                     "typos" if r.set_aside else "")
+            tips.append([f"{r.name} · CIK {r.cik} · latest trade {r.last}{aside} · "
+                         "double-click to show it"] * len(ACROSS_COLUMNS))
+        self._across_table.set_rows(rows, tips)
+        self._across_table.scrollToTop()
+        self._across_stack.setCurrentWidget(self._across_table)
+        count = len(view.quarters)
+        newest = view.quarters[-1].replace("q", " Q") if view.quarters else ""
+        quarters = (f"{count} quarterly file{'s' if count != 1 else ''} to {newest}"
+                    if view.quarters else "no quarterly files: per-company filings only")
+        unmapped = ("" if view.has_ticker_map else " · no SEC ticker map stored, so every "
+                    "company shows (Fetch from SEC on Filings stores it)")
+        self._across_card.set_subtitle(
+            f"Open-market trades {view.start + timedelta(days=1):%b %d} to {view.end:%b %d, %Y}"
+            f" · {len(view.rows):,} of {view.companies:,} companies · {quarters}{unmapped}")
+
+    def _open_company(self, row: int) -> None:
+        if self._across is None or not 0 <= row < len(self._across.rows):
+            return
+        r = self._across.rows[row]
+        self._identifier.set_text(r.ticker or str(r.cik))
+        self.show()
 
     def _progress_text(self, text: str) -> None:
         self._progress.set_text(text)
@@ -329,10 +464,11 @@ class InsidersPage(ScrollPage):
             ["Planned share of sales", *(share_text(t.planned_share) for t in windows)],
             ["Unknown share of sales", *(share_text(t.unknown_share) for t in windows)],
         ]
-        unpriced = windows[-1].unpriced
+        unpriced, aside = windows[-1].unpriced, windows[-1].set_aside
         self._activity_card.set_subtitle(
             f"Open-market purchases and sales to {data.as_of:%b %d, %Y}, counted once"
-            + (f" · {unpriced} without a price in 12 months" if unpriced else ""))
+            + (f" · {unpriced} without a price in 12 months" if unpriced else "")
+            + (f" · {aside} prices set aside as typos in 12 months" if aside else ""))
         self._activity.set_rows(rows)
 
     def _render_chart(self) -> None:
@@ -369,6 +505,7 @@ class InsidersPage(ScrollPage):
             return
         everything = self._view.current() == ALL
         replaced = data.counted.replaced
+        aside = implausible_prices(data.counted.filings)
         entries: list[tuple[str, list, list, str]] = []    # date, cells, tips, accession
         for filing in data.counted.filings:
             owner = filing.owners[0] if filing.owners else None
@@ -376,6 +513,8 @@ class InsidersPage(ScrollPage):
             who = f"{filing.who} · {owner.roles}" if owner else filing.who   # titles in the tip
             form = filing.form + (f", replaces {replaced[filing.accession]}"
                                   if filing.accession in replaced else "")
+            if filing.source == DATA_SET:
+                form += " · data set"
             if not filing.lines and everything and filing.form.startswith("3"):
                 entries.append((filing.period, [
                     filing.period, filing.who, role, "Became an insider (Form 3)",
@@ -393,12 +532,18 @@ class InsidersPage(ScrollPage):
                 color = (BOUGHT_COLOR if line.code == PURCHASE else SOLD_COLOR) \
                     if line.open_market else PALETTE.text
                 notes = [filing.footnote(i) for i in line.footnotes]
-                tip = "\n\n".join(n for n in (who, *notes, filing.remarks) if n)
+                typo = (filing.accession, line.seq) in aside
+                tip = "\n\n".join(n for n in (who, SET_ASIDE_TIP if typo else "", *notes,
+                                               filing.remarks,
+                                               DATA_SET_TIP if filing.source == DATA_SET else "")
+                                  if n)
+                value_cell = (("set aside", PALETTE.muted) if typo else
+                              (money_text(signed), color) if signed is not None else _MISSING)
                 entries.append((line.date or filing.period, [
                     line.date or _MISSING, filing.who, role, what,
                     count_text(line.shares) if line.shares is not None else _MISSING,
                     f"${line.price:,.2f}" if line.price else _MISSING,
-                    (money_text(signed), color) if signed is not None else _MISSING,
+                    value_cell,
                     count_text(line.after) if line.after is not None else _MISSING,
                     state, form], [tip] * len(COLUMNS), filing.accession))
         if everything:

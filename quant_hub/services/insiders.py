@@ -15,19 +15,27 @@
   read is noted and skipped; an SEC error stops the chain, after saving
   what the step had already read.
 
+- **``plan_history(back_to_2006)``** (S4b, D147) loads the SEC's quarterly
+  insider files: the listing page, then each missing quarter newest first,
+  the last ``HISTORY_YEARS`` years unless asked for all; each stored
+  through ``providers/sec_insider_datasets.parse_quarter`` and recorded.
+- **``across(days)``** is the view across companies from the store.
+
 Every call runs on the TaskRunner. Nothing fetches at launch.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, timedelta
 
 from quant_hub.data.filings import Filing
 from quant_hub.data.insiders import (
     INSIDER_FORMS,
+    CompanyActivity,
     Effective,
     OwnershipFiling,
     Totals,
@@ -36,7 +44,16 @@ from quant_hub.data.insiders import (
     months_before,
     totals,
 )
+from quant_hub.data.insiders import across as rank_across
 from quant_hub.providers.sec_edgar import SecClient, SecError
+from quant_hub.providers.sec_insider_datasets import (
+    LISTING_URL,
+    DataSetError,
+    Quarter,
+    listing,
+    parse_quarter,
+)
+from quant_hub.providers.sec_insider_datasets import SOURCE as _DATA_SET_SOURCE
 from quant_hub.providers.sec_insiders import (
     OwnershipError,
     document_url,
@@ -51,6 +68,8 @@ _logger = logging.getLogger(__name__)
 WINDOW_YEARS = 2          # Review B: the first fetch's reach
 STEP_SIZE = 25            # Review H: filings a step
 NOTICE_FORMS = frozenset({"144", "144/A"})
+HISTORY_YEARS = 3         # S4b, Review B: "Fetch history" without "Back to 2006"
+DATA_SET = _DATA_SET_SOURCE   # a filing's source from the quarterly files; pages read it here
 NO_IDENTITY = ('fetching insiders needs your SEC identity: add [sec] identity = "Your Name '
                'you@example.com" to settings.toml and restart')
 
@@ -68,7 +87,7 @@ class CompanyInsiders:
     notices: tuple[Filing, ...] = field(repr=False)            # Form 144s in the window
     missing: int                                               # in the window, not stored
     fetched_at: datetime | None
-    index_fetched_at: datetime
+    index_fetched_at: datetime | None           # None: known only from the quarterly files
     note: str = ""
 
     @property
@@ -80,6 +99,18 @@ class CompanyInsiders:
 
     def monthly(self) -> list[tuple[str, float, float]]:
         return monthly(self.counted.filings)
+
+
+@dataclass(frozen=True)
+class Across:
+    """The view across companies (S4b, Review G)."""
+
+    start: date                                   # exclusive
+    end: date                                     # inclusive: the data's last day
+    rows: tuple[CompanyActivity, ...] = field(repr=False)
+    companies: int                                # before the filters
+    quarters: tuple[str, ...]                     # the quarterly files loaded
+    has_ticker_map: bool                          # whether "listed" can be told
 
 
 class InsiderService:
@@ -101,9 +132,30 @@ class InsiderService:
 
     # ---------------------------------------------------------------- read
     def load(self, identifier: str) -> CompanyInsiders:
-        """From the store only. Raises ``ValueError`` when the company's
-        index isn't stored (press Fetch insiders)."""
-        return self._view(self._fundamentals.filings(identifier, refresh=False))
+        """From the store only. Without the company's filing index (S1), its
+        filings from the quarterly files still show (S4b, D147 as built): a
+        CIK, or a symbol as filed. Raises ``ValueError`` when neither the
+        index nor any filing is stored (press Fetch insiders)."""
+        try:
+            return self._view(self._fundamentals.filings(identifier, refresh=False))
+        except ValueError as exc:
+            ident = identifier.strip().upper()
+            cik = int(ident) if ident.isdigit() else self._store.issuer_for_symbol(ident)
+            stored = tuple(self._store.filings(cik)) if cik is not None else ()
+            if not stored:
+                raise exc from None
+            return self._stored_view(cik, stored)
+
+    def _stored_view(self, cik: int, stored: tuple[OwnershipFiling, ...]) -> CompanyInsiders:
+        """A company known only by its stored filings (the quarterly files)."""
+        latest = max(stored, key=lambda f: f.order)
+        ticker = self._fundamentals.tickers_by_cik().get(cik) or (
+            latest.symbol if latest.symbol not in ("", "NONE") else None)
+        return CompanyInsiders(
+            cik, latest.issuer_name, ticker, self._today(), stored, effective(stored), (), 0,
+            self._store.fetched(cik), None,
+            "from the SEC's quarterly files only: Fetch insiders adds the filing index and "
+            "the latest months")
 
     def _view(self, index: CompanyFilings) -> CompanyInsiders:
         as_of = self._today()
@@ -169,6 +221,66 @@ class InsiderService:
             note += f", {len(unreadable)} unreadable ({', '.join(unreadable[:3])})"
         return StepResult(note)
 
+    # ------------------------------------------------- history (S4b, D147)
+    def plan_history(self, back_to_2006: bool = False) -> list[Step]:
+        """The quarterly files as steps (S4b, Review I): the listing page,
+        then each missing quarter, newest first; the last
+        ``HISTORY_YEARS`` years unless ``back_to_2006``. Raises
+        ``ValueError`` without an identity."""
+        if not self.has_identity:
+            raise ValueError(NO_IDENTITY)
+        return [Step("the SEC's list of quarterly insider files", 0.0,
+                     lambda: self._listing_step(back_to_2006))]
+
+    def _listing_step(self, back_to_2006: bool) -> StepResult:
+        quarters = listing(self._sec().get(LISTING_URL).decode("utf-8", "replace"))
+        if not quarters:
+            raise DataSetError("the SEC's listing page links to no quarterly insider files")
+        loaded = self._store.quarters()
+        since = months_before(self._today(), 12 * HISTORY_YEARS)
+        first = Quarter(since.year, (since.month - 1) // 3 + 1)
+        wanted = [q for q in quarters if q.key not in loaded
+                  and (back_to_2006 or (q.year, q.quarter) >= (first.year, first.quarter))]
+        more = tuple(Step(f"{q.label}" + (f" ({q.size_mb:.1f} MB)" if q.size_mb else ""), 0.0,
+                          lambda q=q: self._quarter_step(q)) for q in wanted)
+        return StepResult(f"{len(wanted)} quarterly files to load ({len(quarters)} listed, "
+                          f"{len(loaded)} loaded)", more)
+
+    def _quarter_step(self, quarter: Quarter) -> StepResult:
+        payload = self._sec().get(quarter.url)
+        imported = parse_quarter(payload, self._store.xml_accessions())
+        self._store.save(imported.filings, self._now())
+        self._store.record_quarter(quarter.key, quarter.url, self._now(),
+                                   hashlib.sha256(payload).hexdigest(), len(imported.filings),
+                                   imported.kept_lines)
+        return StepResult(f"{quarter.label}: {len(imported.filings):,} filings with "
+                          f"{imported.kept_lines:,} open-market lines from "
+                          f"{imported.issuers:,} companies")
+
+    def across(self, days: int, listed_only: bool = True, min_buyers: int = 0) -> Across:
+        """The view across companies (S4b, Review G), from the store only:
+        open-market trades in the ``days`` before the newest quarterly
+        file's last day (or the latest filing stored, before any file is
+        loaded), ranked by buyers, then dollars bought. Without a stored SEC
+        ticker map, "listed" can't be told, so ``listed_only`` is set aside
+        and ``Across.has_ticker_map`` says so."""
+        loaded = self._store.quarters()
+        if loaded:
+            newest = max(loaded)
+            through = Quarter(int(newest[:4]), int(newest[-1])).last_day
+        else:
+            through = self._store.latest_filed() or self._today().isoformat()
+        end = date.fromisoformat(through)
+        start = end - timedelta(days=days)
+        tickers = self._fundamentals.tickers_by_cik()
+        rows = [replace(r, ticker=tickers.get(r.cik, ""), listed=r.cik in tickers)
+                for r in rank_across(self._store.activity_between(start.isoformat(),
+                                                          end.isoformat()), start, end)]
+        listed_only = listed_only and bool(tickers)
+        shown = [r for r in rows if (r.listed or not listed_only) and r.buyers >= min_buyers]
+        return Across(start, end, tuple(shown), len(rows), tuple(sorted(loaded)),
+                      bool(tickers))
+
     def _sec(self) -> SecClient:
         if self._client is None:
             self._client = self._client_factory(self._identity)
@@ -178,4 +290,5 @@ class InsiderService:
 def fatal(exc: Exception) -> bool:
     """A chain stops on an SEC error (the network, the identity) or a bad
     plan; an unreadable filing never reaches here (it's noted)."""
-    return isinstance(exc, (SecError, ValueError)) and not isinstance(exc, OwnershipError)
+    return (isinstance(exc, (SecError, ValueError))
+            and not isinstance(exc, (OwnershipError, DataSetError)))

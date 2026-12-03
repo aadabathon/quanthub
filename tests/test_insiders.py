@@ -267,15 +267,15 @@ def test_version_18_gains_the_insider_tables_shaped_like_a_new_files(tmp_path):
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=18)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (18, 19) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (18, 20) and result.backup.is_file()
     prepare_store(new, clock)
     InsiderStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name LIKE 'insider%' ORDER BY name"
     shapes = [sql_rows(p, sql) for p in (old, new)]
     assert shapes[0] == shapes[1]
     assert [name for _, name, _ in shapes[0]] == [
-        "insider_filings", "insider_filings_by_issuer", "insider_footnotes", "insider_owners",
-        "insider_transactions"]
+        "insider_datasets", "insider_filings", "insider_filings_by_issuer", "insider_footnotes",
+        "insider_owners", "insider_transactions", "insider_transactions_by_date"]
     with sqlite3.connect(old) as conn:
         assert conn.execute("SELECT COUNT(*) FROM insider_filings").fetchone() == (0,)
 
