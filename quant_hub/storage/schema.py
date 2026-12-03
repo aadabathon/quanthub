@@ -60,6 +60,8 @@ Versions:
   the splits, the ticker list, SEC frames, and what was fetched when
   (``market_days``, ``stock_splits``, ``market_tickers``, ``sec_frames``,
   ``market_fetches``).
+* **18** (HMAP, D143): each CUSIP's ticker from OpenFIGI
+  (``cusip_tickers``).
 
 Steps are frozen: each one spells out its own SQL, never the stores'
 current schema, which keeps moving. A test holds a migrated file and a new
@@ -82,7 +84,7 @@ from quant_hub.storage.bar_store import StorageError
 
 _logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 BACKUP_DIR = "backups"
 
 _TABLE = """
@@ -249,10 +251,18 @@ def _market(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _cusips(conn: sqlite3.Connection) -> None:
+    """17 -> 18: CUSIPs' tickers (HMAP, D143)."""
+    from quant_hub.storage.market_store import V18_TABLES
+    for statement in V18_TABLES:
+        conn.execute(statement)
+
+
 _STEPS: dict[int, Callable[[sqlite3.Connection], None]] = {
     0: _adopt, 1: _price_basis, 2: _research, 3: _fundamentals, 4: _valuations, 5: _reserved,
     6: _series, 7: _holdings, 8: _security_ids, 9: _snapshot_hashes, 10: _activity,
     11: _desk, 12: _outcomes, 13: _runs, 14: _submissions, 15: _corporate, 16: _market,
+    17: _cusips,
 }
 
 

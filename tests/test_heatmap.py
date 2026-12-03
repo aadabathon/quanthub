@@ -1,0 +1,285 @@
+"""The heatmap (HMAP, D143): the squarified treemap, the constituents, the
+sectors, the drifted weights, the bins, OpenFIGI's mapping, the CUSIP
+store, and the service, on a temporary store with no network."""
+import io
+import json
+import sqlite3
+import urllib.error
+from datetime import date, datetime
+
+import numpy as np
+import pytest
+
+from quant_hub.data.heatmap import (
+    OTHER,
+    UNCLASSIFIED,
+    WATCHLIST,
+    change_bin,
+    constituents,
+    drifted_weights,
+    sector_map,
+)
+from quant_hub.data.holdings import FundHoldings, Holding
+from quant_hub.data.market_summary import DayRow, ShareCount, Split, TickerInfo
+from quant_hub.data.treemap import Rect, squarify, two_level
+from quant_hub.providers.openfigi import FigiMatch, OpenFigiClient
+from quant_hub.providers.sec_edgar import SecError
+from quant_hub.services.fund_holdings import FundHoldingsService
+from quant_hub.services.heatmap import HeatmapService
+from quant_hub.services.market_summary import NEW_YORK, MarketSummaryService
+from quant_hub.storage.holdings_store import HoldingsStore
+from quant_hub.storage.market_store import CusipTicker, MarketStore
+from quant_hub.storage.schema import prepare_store
+
+REPORT, BEFORE, DAY = date(2026, 9, 30), date(2026, 11, 25), date(2026, 11, 27)
+A, B, C = "000000AA1", "000000BB2", "000000CC3"
+
+
+# ----------------------------------------------------------------- treemap
+def test_the_papers_example():
+    rects = squarify([6, 6, 4, 3, 2, 2, 1], Rect(0, 0, 6, 4))
+    expected = [(0, 0, 3, 2), (0, 2, 3, 2), (3, 0, 12 / 7, 7 / 3), (3 + 12 / 7, 0, 9 / 7, 7 / 3),
+                (3, 7 / 3, 1.2, 5 / 3), (4.2, 7 / 3, 1.2, 5 / 3), (5.4, 7 / 3, 0.6, 5 / 3)]
+    for r, e in zip(rects, expected, strict=True):
+        assert (r.x, r.y, r.w, r.h) == pytest.approx(e)
+
+
+def test_areas_follow_the_values_and_the_tiles_cover_the_rectangle():
+    values = list(np.random.default_rng(3).lognormal(0, 1.5, 60))
+    rect = Rect(10, 20, 800, 500)
+    rects = squarify(values, rect)
+    total = sum(values)
+    for v, r in zip(values, rects, strict=True):
+        assert r.area == pytest.approx(rect.area * v / total, rel=1e-9)
+        assert rect.x - 1e-9 <= r.x and r.x + r.w <= rect.x + rect.w + 1e-6
+        assert rect.y - 1e-9 <= r.y and r.y + r.h <= rect.y + rect.h + 1e-6
+    assert sum(r.area for r in rects) == pytest.approx(rect.area)
+    for i, p in enumerate(rects):                     # no overlaps
+        for q in rects[i + 1:]:
+            dx = min(p.x + p.w, q.x + q.w) - max(p.x, q.x)
+            dy = min(p.y + p.h, q.y + q.h) - max(p.y, q.y)
+            assert dx <= 1e-6 or dy <= 1e-6
+
+
+def test_one_value_zeros_and_two_levels():
+    (whole,) = squarify([5], Rect(0, 0, 4, 3))
+    assert (whole.w, whole.h) == (4, 3)
+    rects = squarify([3, 0, -1, 1], Rect(0, 0, 4, 1))
+    assert rects[1].area == rects[2].area == 0 and rects[0].area == pytest.approx(3)
+    layout = two_level({"Tech": {"AAA": 3, "BBB": 1}, "Fin": {"CCC": 4}, "None": {"X": 0}},
+                       Rect(0, 0, 400, 200), header=18)
+    assert set(layout) == {"Tech", "Fin"}
+    tech = layout["Tech"]
+    assert tech.header is not None and tech.header.h == 18
+    assert all(r.y >= tech.rect.y + 18 - 1e-9 for r in tech.items.values())
+    assert sum(r.area for r in tech.items.values()) == pytest.approx(tech.rect.area - 18 * tech.rect.w)
+    assert Rect(0, 0, 10, 4).inset(1) == Rect(1, 1, 8, 2)
+
+
+# ------------------------------------------------------------ constituents
+def report(fund, lines, day=REPORT, cik=1):
+    holdings = [Holding(name, cusip=cusip, pct=pct, units=units, asset_cat=cat)
+                for name, cusip, pct, units, cat in lines]
+    return FundHoldings(fund, cik, "", f"{fund} Fund", day.isoformat(), f"acc-{fund}",
+                        "2026-11-25", 1e9, tuple(holdings))
+
+
+SPY = report("SPY", [("Alpha Inc", A, 0.50, "NS", "EC"), ("Beta Corp", B, 0.30, "NS", "EC"),
+                     ("Gamma Co", C, 0.18, "NS", "EC"), ("Cash", "", 0.02, "OU", "STIV")])
+XLK = report("XLK", [("Alpha Inc", A, 0.6, "NS", "EC"), ("Beta Corp", B, 0.4, "NS", "EC")])
+XLF = report("XLF", [("Gamma Co", C, 0.97, "NS", "EC"), ("Alpha Inc", A, 0.03, "NS", "EC")])
+
+
+def test_constituents_are_the_equity_lines_renormalized():
+    lines = constituents(report("X", [("Alpha", A, 0.30, "NS", "EC"), ("Alpha 2", A, 0.10, "NS", "EC"),
+                                      ("Beta", B, 0.40, "NS", "EC"), ("Future", "F1", 0.1, "NC", "DE"),
+                                      ("Cash", "", 0.1, "OU", "STIV")]))
+    assert [(c.cusip, c.weight) for c in lines] == [(A, 0.5), (B, 0.5)]
+
+
+def test_sectors_come_from_the_select_sector_funds():
+    sectors = sector_map({"XLK": XLK, "XLF": XLF, "SPY": SPY})
+    assert sectors == {A: "Technology", B: "Technology", C: "Financials"}   # A weighs more in XLK
+
+
+def test_weights_drift_with_prices_across_a_split_and_keep_a_filed_share():
+    drifted, kept = drifted_weights({"A": 0.5, "B": 0.5}, {"A": 110, "B": 90},
+                                    {"A": 100, "B": 100}, {}, REPORT, DAY)
+    assert drifted == pytest.approx({"A": 0.55, "B": 0.45}) and kept == 0
+    split = {"A": (Split("A", date(2026, 10, 15), 1, 2),)}
+    drifted, _ = drifted_weights({"A": 0.5, "B": 0.5}, {"A": 110, "B": 90},
+                                 {"A": 200, "B": 100}, split, REPORT, DAY)
+    assert drifted == pytest.approx({"A": 0.55, "B": 0.45})        # 200 is 100 after 2-for-1
+    drifted, kept = drifted_weights({"A": 0.4, "B": 0.4, "C": 0.2}, {"A": 120, "B": 100},
+                                    {"A": 100, "B": 100}, {}, REPORT, DAY)
+    assert kept == 1 and drifted["C"] == pytest.approx(0.2)        # its filed share, exactly
+    assert drifted["A"] == pytest.approx(0.48 / 1.1)
+
+
+def test_the_change_bins_at_each_edge():
+    edges = [(-0.031, 0), (-0.03, 0), (-0.025, 1), (-0.02, 1), (-0.015, 2), (-0.01, 2),
+             (-0.007, 3), (-0.005, 3), (0.0, 4), (0.0049, 4), (0.005, 5), (0.01, 6),
+             (0.02, 7), (0.03, 8), (0.2, 8)]
+    assert [change_bin(p) for p, _ in edges] == [b for _, b in edges]
+    assert change_bin(None) is None
+
+
+# ---------------------------------------------------------------- OpenFIGI
+class Figi:
+    """Answers each POST from a list, recording the jobs."""
+
+    def __init__(self, *replies):
+        self.replies, self.bodies = list(replies), []
+
+    def __call__(self, request, timeout):
+        self.bodies.append(json.loads(request.data))
+        self.request = request
+        reply = self.replies.pop(0)
+        if isinstance(reply, int):
+            raise urllib.error.HTTPError(request.full_url, reply, "err", {"retry-after": "7"},
+                                         io.BytesIO(b""))
+        return io.BytesIO(json.dumps(reply).encode())
+
+
+def test_openfigi_maps_cusips_to_store_tickers():
+    opener = Figi([
+        {"data": [{"figi": "BBG000BPH459", "ticker": "MSFT", "name": "MICROSOFT CORP",
+                   "exchCode": "US"}]},
+        {"data": [{"figi": "BBG000DWG505", "ticker": "BRK/B", "exchCode": "US",
+                   "name": "BERKSHIRE HATHAWAY INC-CL B"}]},
+        {"warning": "No identifier found."},
+        {"data": [{"ticker": "AAA", "exchCode": "US"}, {"ticker": "BBB", "exchCode": "US"}]}])
+    figi = OpenFigiClient(opener=opener, sleep=lambda s: None)
+    out = figi.map_cusips(["594918104", "084670702", "000000000", "999999999"])
+    assert out["594918104"] == FigiMatch("594918104", "MSFT", "MICROSOFT CORP", "BBG000BPH459")
+    assert out["084670702"].ticker == "BRK.B"
+    assert out["000000000"] is None and out["999999999"] is None          # none, two
+    assert opener.bodies[0][0] == {"idType": "ID_CUSIP", "idValue": "594918104",
+                                   "exchCode": "US"}
+    assert opener.request.get_method() == "POST"
+    assert opener.request.get_header("User-agent") == "QuantHub"
+    with pytest.raises(ValueError, match="at most 10"):
+        figi.map_cusips([f"{i:09d}" for i in range(11)])
+
+
+def test_openfigi_waits_out_a_429_once():
+    sleeps = []
+    opener = Figi(429, [{"data": [{"ticker": "MSFT", "exchCode": "US"}]}])
+    figi = OpenFigiClient(opener=opener, sleep=sleeps.append)
+    assert figi.map_cusips(["594918104"])["594918104"].ticker == "MSFT"
+    assert 7.0 in sleeps
+
+
+# ------------------------------------------------------------------- store
+def test_version_17_gains_cusip_tickers_shaped_like_a_new_files(tmp_path):
+    from test_schema import clock, seeded_store
+    from test_schema import rows as sql_rows
+    old, new = tmp_path / "old.db", tmp_path / "new.db"
+    seeded_store(old, version=17)
+    result = prepare_store(old, clock)
+    assert (result.migrated_from, result.version) == (17, 18) and result.backup.is_file()
+    prepare_store(new, clock)
+    MarketStore(new).close()
+    sql = "SELECT type, name, sql FROM sqlite_master WHERE name = 'cusip_tickers'"
+    shapes = [sql_rows(p, sql) for p in (old, new)]
+    assert shapes[0] == shapes[1] and len(shapes[0]) == 1
+    with sqlite3.connect(old) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM cusip_tickers").fetchone() == (0,)
+
+
+# ----------------------------------------------------------------- service
+def day_rows(closes):
+    return [DayRow(t, c, c, c, c, 1e6, c, 10) for t, c in closes.items()]
+
+
+def store_heatmap(db, mapped=(A, B)):
+    """SPY and two sector funds' reports as of 2026-09-30; sessions on that
+    day, Nov 25 and Nov 27; the ticker list and share counts; A and B
+    mapped to AAA and BBB, C not."""
+    at = datetime(2026, 11, 28, 9, 0)
+    holdings = HoldingsStore(db)
+    for r in (SPY, XLK, XLF):
+        holdings.save(r, at, "sha")
+    holdings.close()
+    market = MarketStore(db)
+    for day, closes in ((REPORT, {"AAA": 100.0, "BBB": 50.0, "CCC": 20.0}),
+                        (BEFORE, {"AAA": 105.0, "BBB": 49.0, "CCC": 21.0}),
+                        (DAY, {"AAA": 110.0, "BBB": 47.0, "CCC": 21.3})):
+        market.save_session("massive", day, day_rows(closes), at)
+    market.save_tickers("massive", [TickerInfo("AAA", "Alpha Inc", "CS", "XNAS", 1),
+                                    TickerInfo("BBB", "Beta Corp", "CS", "XNYS", 2),
+                                    TickerInfo("CCC", "Gamma Co", "CS", "XNYS", 3)], at)
+    market.finish_tickers("massive", at, at)
+    market.save_frame("dei", "EntityCommonStockSharesOutstanding", "shares", "CY2026Q4I",
+                      [ShareCount(1, date(2026, 10, 20), 1e9), ShareCount(2, date(2026, 10, 20),
+                                                                          5e8)], at)
+    names = {A: "AAA", B: "BBB"}
+    market.save_cusips([CusipTicker(c, names[c], "", "", at) for c in mapped])
+    market.close()
+
+
+class FakeFigi:
+    def __init__(self):
+        self.asked = []
+
+    def map_cusips(self, cusips):
+        self.asked.append(list(cusips))
+        return {c: (FigiMatch(c, {A: "AAA", B: "BBB", C: "CCC"}[c]) if c in (A, B, C) else None)
+                for c in cusips}
+
+
+def heatmap_service(db, identity="", figi=None, watchlist=("AAA", "ZZZ"), now=DAY):
+    store = MarketStore(db)
+    holdings = FundHoldingsService(HoldingsStore(db), identity)
+    market = MarketSummaryService(store, None, now=lambda: datetime(2026, 11, 27, 18, 0,
+                                                                    tzinfo=NEW_YORK))
+    return HeatmapService(holdings, market, store, figi or FakeFigi(), lambda: list(watchlist),
+                          now=lambda: datetime.combine(now, datetime.min.time()))
+
+
+def test_the_index_from_stored_reports_and_a_session(tmp_path):
+    db = tmp_path / "store.db"
+    store_heatmap(db)
+    view = heatmap_service(db).view("S&P 500")
+    assert (view.day, view.previous_day, view.unmapped, view.filed_weights) == (DAY, BEFORE, 1, 1)
+    by = {t.key: t for t in view.tiles}
+    assert list(by) == ["AAA", "BBB", f"CUSIP {C}"]                  # heaviest first
+    # g = 1.1 and 0.94; the unmapped C keeps its filed 0.18 / 0.98
+    assert by["AAA"].weight == pytest.approx(0.55 / 1.0192)
+    assert by[f"CUSIP {C}"].weight == pytest.approx(0.18 / 0.98)
+    assert by["AAA"].sector == "Technology" and by[f"CUSIP {C}"].sector == "Financials"
+    assert by["AAA"].pct == pytest.approx(110 / 105 - 1) and by["AAA"].bin == 8
+    assert by["BBB"].bin == 0 and by[f"CUSIP {C}"].change is None
+    assert by["AAA"].cap.value == pytest.approx(110 * 1e9)
+    assert view.sector_dates == {"XLK": "2026-09-30", "XLF": "2026-09-30"}
+    assert "1 CUSIPs have no ticker yet" in view.note
+    with pytest.raises(ValueError, match="no DIA holdings stored for the Dow"):
+        heatmap_service(db).view("Dow")
+
+
+def test_fetching_plans_the_reports_then_maps_whats_missing(tmp_path):
+    db = tmp_path / "store.db"
+    store_heatmap(db)
+    with pytest.raises(SecError, match=r"\[sec\] identity"):
+        heatmap_service(db).steps("S&P 500")
+    figi = FakeFigi()
+    svc = heatmap_service(db, identity="Test Person test@example.com", figi=figi)
+    labels = [s.label for s in svc.steps("S&P 500")]
+    assert labels[0] == "SPY's N-PORT" and labels[-1] == "the CUSIPs to map" and len(labels) == 13
+    plan = svc.plan_mapping()
+    assert plan.note == "1 of 3 CUSIPs to map" and [s.spacing_s for s in plan.more] == [2.4]
+    assert plan.more[0].run().note == "OpenFIGI: 1 of 1 mapped" and figi.asked == [[C]]
+    view = svc.view("S&P 500")
+    assert view.unmapped == 0 and view.filed_weights == 0
+    later = heatmap_service(db, identity="x y@z.com", figi=figi, now=date(2027, 3, 1))
+    assert later.plan_mapping().note == "3 of 3 CUSIPs to map"           # 90 days on
+
+
+def test_the_watchlist_takes_sectors_through_the_cusip_map(tmp_path):
+    db = tmp_path / "store.db"
+    store_heatmap(db)
+    view = heatmap_service(db).view(WATCHLIST)
+    assert [(t.key, t.sector, t.weight) for t in view.tiles] == [("AAA", "Technology", None),
+                                                                ("ZZZ", OTHER, None)]
+    assert "not in the session: ZZZ" in view.note
+    assert UNCLASSIFIED == "Unclassified"

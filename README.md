@@ -89,6 +89,10 @@ closed forms.
   volume, with market caps from the SEC's share counts, from every US
   stock's day kept in the store (Massive's free plan; two years
   backfilled on request). Ctrl+K finds it as `MOST` too.
+- **Heatmap:** the S&P 500, the Dow or your watchlist as a treemap by
+  sector, sized by index weight (from the fund's SEC filings) or market
+  cap, colored by the session's change, with a sector zoom, a table and
+  the day's movers. Ctrl+K finds it as `HMAP` or `IMAP` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,

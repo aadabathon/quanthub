@@ -985,3 +985,92 @@ was approved as proposed (review points A–G in `data/market_summary.py`).
 - The full suite passes: 2,569 tests (and the Volatility Lab's WebGL test skipped, as it is when offscreen WebGL can't compile shaders).
 - It was rendered on a scratch store of 400 made-up tickers, at 1920 and
   1280 px.
+
+## D143 — The Heatmap (HMAP, with IMAP): an index as a squarified treemap (2026-12-02)
+
+HMAP of [docs/godel-priority-3-plan.md](docs/godel-priority-3-plan.md)
+(D137), tranche B's second milestone, with IMAP folded in (decision 2).
+An index or the Markets watchlist as a treemap: sectors, then stocks,
+sized by weight or market cap, colored by the session's change. Its
+design was approved as proposed (review points A–H in
+`data/heatmap.py`).
+
+**Found while designing (checked 2026-12-02):**
+- **SPY's N-PORT** (filed 2026-11-25, as of 2026-09-30) lists 504 holdings
+  by CUSIP and ISIN, with no tickers.
+- **S1 has profiles** only for companies someone looked up, so it has no
+  sectors for the whole index.
+
+**Decided:**
+- **Weights (A):** the index fund's newest N-PORT, its common-equity lines
+  renormalized, then drifted by each price since the report date:
+  :math:`w_i \propto w_i(r)\, c_i(t) / \tilde c_i(r)`, the earlier close
+  split-scaled.
+  - **It's exact** for fixed share counts.
+  - **A name without both closes** keeps its filed share.
+  - **Market cap** is the other "Size by".
+- **Tickers (B):** OpenFIGI's mapping API (`providers/openfigi.py`).
+  - **Its terms:** FIGIs are public domain.
+  - **Its pace:** 250 CUSIPs a minute without a key, so SPY maps in about
+    two minutes.
+  - **Kept** in `cusip_tickers` (schema v18), remapped after 90 days or
+    when a ticker leaves the session.
+  - **"BRK/B" becomes "BRK.B".**
+  - **The same map serves HDS** later.
+- **Sectors (C):** the 11 Select Sector SPDR funds' N-PORT holdings, by
+  CUSIP. Anything else is "Unclassified" (index changes between reports)
+  or "Other" (watchlist names outside the S&P 500).
+- **The layout (D):** a squarified treemap (Bruls, Huizing and van Wijk,
+  2000) in two levels (`data/treemap.py`). The paper's example is
+  reproduced exactly.
+- **Color (E):** blue up, red down, gray within ±0.5%, in nine bins at
+  ±0.5, 1, 2 and 3% (`PALETTE.diverging`).
+  - **Each red step** matches its blue step's OKLab lightness (0.43 to
+    0.72).
+  - **Matched pairs pass CVD** at ΔE ≥ 15.5.
+  - **A tile big enough** shows its ticker and signed change in an ink
+    that clears 4.5:1.
+- **The universes (F):** the S&P 500 (SPY), the Dow (DIA), the Markets
+  watchlist. Clicking a sector zooms into it, in place of IMAP's
+  sub-industries.
+- **The page (G):** a Map | Table switch, the five best and worst movers,
+  and a click on a tile, row or mover opens DES.
+- **Fetching (H):** "Fetch holdings" checks each fund's N-PORT at the
+  SEC's pace, then maps the CUSIPs that need it, ten a request, 2.4 s
+  apart. Prices come from S3. Nothing is fetched at launch.
+
+**As built:**
+- **The chain is shared:** `gui/step_chain.py` runs a plan's steps for
+  both Movers and the Heatmap, and a step carries its own `spacing_s`.
+- **The treemap is painted** (`gui/charts.py`'s `Treemap`), since it has
+  no axes or zoom for pyqtgraph to give; `DivergingLegend` sits under
+  it.
+- **`FundHoldingsService.stored`** reads a report with no network.
+
+**What it rules out:**
+- name-matching N-PORT holdings to tickers;
+- a sector tree below the funds' sectors;
+- green for up.
+
+**Checks:**
+- 13 tests in `tests/test_heatmap.py`.
+  - **The treemap:** the paper's example, areas and tiling, one value,
+    zeros, two levels.
+  - **The data:** constituents, sectors, the drifted weights by hand
+    (across a split, and with a filed share kept), the bins at each edge.
+  - **OpenFIGI:** tickers, "BRK/B", no match, two matches, a 429 waited
+    out.
+  - **The store:** the 17 → 18 migration.
+  - **The service:**
+    - an index from stored reports;
+    - the fetch plan, and the mapping of what's missing and of what's
+      90 days old;
+    - the watchlist.
+- 3 tests of the page:
+  - the map by sector, the zoom and the movers;
+  - the table, clicks on a header and a tile, and Ctrl+K;
+  - the watchlist sized by market cap, and no identity.
+- The Movers page's tests pass on the shared chain.
+- The full suite passes: 2,585 tests (and the Volatility Lab's WebGL test skipped, as it is when offscreen WebGL can't compile shaders).
+- It was rendered on a scratch store of a made-up 500-stock index, at 1920
+  and 1280 px.

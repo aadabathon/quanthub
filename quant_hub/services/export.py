@@ -144,6 +144,7 @@ TABLE_NOTES = {
     "stock_splits": "each stock's splits from Massive, by execution date (D142)",
     "market_tickers": "Massive's list of stock tickers: name, type, exchange, CIK (D142)",
     "sec_frames": "one SEC concept for every filer in a period; the share counts first (D142)",
+    "cusip_tickers": "each fund holding's CUSIP mapped to its ticker by OpenFIGI (D143)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",

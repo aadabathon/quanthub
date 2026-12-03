@@ -90,11 +90,12 @@ class StepResult:
 
 @dataclass(frozen=True)
 class Step:
-    """One request (section 6). ``massive`` steps are spaced by the client's
-    interval."""
+    """One request (section 6). ``spacing_s`` is the wait between it and the
+    next step with the same spacing: the Massive client's interval for a
+    Massive request, 0 for one whose client keeps its own pace (the SEC's)."""
 
     label: str
-    massive: bool
+    spacing_s: float
     run: Callable[[], StepResult] = field(repr=False)
 
 
@@ -188,18 +189,18 @@ class MarketSummaryService:
         fetched = self._store.fetched(SOURCE, TICKERS)
         if fetched is None or stamp - fetched > LIST_STALE:
             steps.append(self._tickers_step(None, stamp, 1))
-        steps.append(Step("the splits", True, self._fetch_splits))
+        steps.append(Step("the splits", SPACING_S, self._fetch_splits))
         if self.has_identity:
             taxonomy, concept, unit = SHARES_FRAME
             for period in recent_periods(self.latest_session(), FRAME_QUARTERS):
                 held = self._store.fetched(SEC, "frame", f"{taxonomy}/{concept}/{unit}/{period}")
                 if held is None or stamp - held > LIST_STALE:
-                    steps.append(Step(f"the SEC's share counts, {period}", False,
+                    steps.append(Step(f"the SEC's share counts, {period}", 0.0,
                                       lambda p=period: self._fetch_frame(p)))
         return steps
 
     def session_step(self, day: date) -> Step:
-        return Step(f"the session of {day}", True, lambda: self.fetch_session(day))
+        return Step(f"the session of {day}", SPACING_S, lambda: self.fetch_session(day))
 
     def fetch_session(self, day: date) -> StepResult:
         """One session from Massive, stored whole; an empty one isn't
@@ -219,7 +220,7 @@ class MarketSummaryService:
                                   (self._tickers_step(following, started, page + 1),))
             kept = self._store.finish_tickers(SOURCE, started, self._stamp())
             return StepResult(f"the ticker list: {kept:,} tickers")
-        return Step(f"the ticker list, page {page}", True, run)
+        return Step(f"the ticker list, page {page}", SPACING_S, run)
 
     def _fetch_splits(self) -> StepResult:
         last = self.coverage().last
