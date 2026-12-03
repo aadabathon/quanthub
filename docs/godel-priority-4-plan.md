@@ -1,6 +1,7 @@
 # Godel, priority 4: a company's events, its insiders and holders, the news, and the rates — the plan
 
-**Status: approved 2026-12-02 (D144), every decision as recommended.**
+**Status: approved 2026-12-02 (D144), every decision as recommended. F1,
+the rates, is built (D145).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -169,6 +170,14 @@ Each is end of day: the store and the desk are daily.
 - **Still FRED's:** the VIX and the broad dollar index. The 3-month bill
   is in Massive's curve.
 - **Size:** small. No schema step: the outside-series tables hold them.
+- **As built (D145):** checking the replies changed three things.
+  - **The breakevens are monthly averages,** so the real yields are
+    derived monthly. The daily ones come with FRED's key: FRED's catalog
+    gained T10YIE, T5YIE, DFII10, DFII5 and DTWEXBGS.
+  - **The refresh is on request only:** FRED's series aren't refreshed by
+    the daily run either.
+  - **Each series carries its own timing:** the curve closes at 15:30 New
+    York, and the funding rates are averages of the day's trades.
 
 **S4 + INS, "Insiders":**
 - **The data:** each Form 3 and 4 in a company's stored index (S1),
@@ -316,6 +325,7 @@ Each is end of day: the store and the desk are daily.
 
 **Priority 4:**
 1. **F1**, the rates. Small, and it fills the Regression page's gap.
+   **Built (D145).**
 2. **S4 + INS**, the insiders.
 3. **EVT**, which needs S4's rows.
 4. **S5 + N**, the news.

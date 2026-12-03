@@ -19,9 +19,12 @@ through six steps.
      as HRH does (D85), and the data line says so. The input's close is
      its source's (``close_for``): 16:00 New York for Massive and IBKR.
    - **Outside series** come through ``ExternalDataService.series``: French's
-     factors, FRED's series, Shiller's. The unit gives the kind
-     (``kind_for_unit``), the frequency gives the native frequency, and
-     Shiller's are marked as averages.
+     factors, FRED's series, Shiller's, Massive's economy data (F1, D145).
+     The unit gives the kind (``kind_for_unit``), the frequency gives the
+     native frequency, and ``ExternalDataService.timing`` gives the close
+     and whether the values are averages. The data line gives a close
+     other than 16:00 ("taken 15:30 New York") and a monthly series'
+     release lag.
 2. **Align them** with ``align``, over the window, at the frequency,
    simple or log.
 3. **Build the spreads.** A regressor may be "A − B", two stored prices.
@@ -174,13 +177,14 @@ import numpy as np
 import pandas as pd
 
 from quant_hub.data.aligned import (
-    AVERAGED,
     DAILY,
     MONTHLY,
+    US_CLOSE,
     Aligned,
     Close,
     Input,
     Kind,
+    Timing,
     align,
     close_for,
     kind_for_unit,
@@ -201,6 +205,8 @@ from quant_hub.models.regression import (
     noise_r2,
     regress_aligned,
 )
+from quant_hub.providers.massive_economy import LABEL as ECONOMY_LABEL
+from quant_hub.providers.massive_economy import SOURCE as ECONOMY
 from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.market_service import MarketService
 from quant_hub.services.workstation import StoredSeriesSummary, WorkstationService
@@ -224,7 +230,9 @@ SHIFT_MODES = (AUTOMATIC, NO_SHIFTS, BY_HAND)
 SYNC_YEARS = {"1Y": 1, "2Y": 2, "5Y": 5, "10Y": 10}
 """How far back "Sync history" asks, by its span choice."""
 
-_SOURCE_LABEL = {"french": "French", "fred": "FRED", "shiller": "Shiller"}
+_SOURCE_LABEL = {"french": "French", "fred": "FRED", "shiller": "Shiller",
+                 ECONOMY: ECONOMY_LABEL}
+_NO_SHIFT = "no shift needed: each close is within an hour of the target's, or isn't known"
 _MORE_DATA = ("choose a longer window or a higher frequency, or sync more history "
               "(IBKR serves years of daily bars; Massive's plan two)")
 
@@ -282,7 +290,7 @@ class InputFact:
     key: str
     source: str
     what: str              # "adjusted", "traded", or a series' unit
-    note: str              # why the basis differs from the one asked for, or ""
+    note: str              # why the basis differs, a series' timing, or ""
     first: date
     last: date
 
@@ -420,11 +428,11 @@ class RegressionService:
             what = summary.basis.value
         else:
             stored = self._external.series(choice.source, choice.name)
+            timing = self._external.timing(choice.source, choice.name)
             item = Input(choice.key, stored.values, kind_for_unit(choice.unit),
                          native=MONTHLY if choice.frequency == MONTHLY else DAILY,
-                         close=close_for(choice.source),
-                         averaged=choice.source in AVERAGED)
-            what, note = choice.unit, ""
+                         close=timing.close, averaged=timing.averaged)
+            what, note = choice.unit, _timing_note(timing, choice.frequency)
         fact = InputFact(choice.key, choice.source, what, note,
                          item.values.index[0].date(), item.values.index[-1].date())
         return item, fact
@@ -446,7 +454,7 @@ class RegressionService:
                 factors = _factors(aligned, specs)
                 shifts, _ = _shifts(mode, specs, target.close, closes, aligned)
                 if mode != NO_SHIFTS and not any(shifts.values()):
-                    rows.append(SamplingRow(label, 0, {}, "no shift needed: the closes match"))
+                    rows.append(SamplingRow(label, 0, {}, _NO_SHIFT))
                     continue
                 fit = _fit(aligned, shifts, factors)
             except ValueError as exc:
@@ -573,13 +581,25 @@ def _fit(aligned: Aligned, shifts: dict[str, tuple[int, ...]], factors: pd.DataF
         raise
 
 
+def _timing_note(timing: Timing, frequency: str) -> str:
+    """A series' timing for the data line: a daily close other than a
+    stock's, and a monthly release lag (F1, D145)."""
+    parts = []
+    if timing.close is not None and timing.close != US_CLOSE and frequency != MONTHLY:
+        place = timing.close.zone.rsplit("/", 1)[-1].replace("_", " ")
+        parts.append(f"taken {timing.close.at:%H:%M} {place}")
+    if timing.released:
+        parts.append(f"released {timing.released}")
+    return "; ".join(parts)
+
+
 def _notes(aligned: Aligned) -> tuple[str, ...]:
     notes = []
     if aligned.partial:
         notes.append(f"the last {aligned.frequency.value} is still in progress "
                      f"(to {aligned.calendar[-1]:%b %d, %Y})")
     for name in aligned.averaged:
-        notes.append(f"{name} is a monthly average, not a close: its changes are "
+        notes.append(f"{name} is made of averages, not closes: its changes are "
                      "smoothed (lag-one autocorrelation near 0.25, Working 1960)")
     return tuple(notes)
 

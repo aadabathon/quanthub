@@ -7,10 +7,11 @@ values throughout."""
 import io
 import json
 import urllib.error
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 
+from quant_hub.data.aligned import TREASURY_CLOSE, UNKNOWN
 from quant_hub.providers.fred import (
     CATALOG,
     CREDIT,
@@ -122,9 +123,9 @@ def setup():
 def test_a_refresh_fetches_every_series_then_waits_until_stale(setup):
     service, store, fake, clock, keys = setup
     outcomes = service.refresh_fred()
-    assert [(o.dataset, o.status) for o in outcomes] == [
-        ("vixcls", "fetched"), ("dtb3", "fetched"), ("dgs3mo", "fetched")]
-    assert keys == [KEY] and fake.asked == ["VIXCLS", "DTB3", "DGS3MO"]
+    ids = ["VIXCLS", "DTB3", "DGS3MO", "T10YIE", "T5YIE", "DFII10", "DFII5", "DTWEXBGS"]
+    assert [(o.dataset, o.status) for o in outcomes] == [(i.lower(), "fetched") for i in ids]
+    assert keys == [KEY] and fake.asked == ids
     assert service.series("fred", "vixcls").values.iloc[-1] == 4.12
     fake.asked.clear()
     clock["now"] = T0 + FRED_STALE_AFTER
@@ -152,3 +153,14 @@ def test_without_a_key_it_says_how_to_set_one(setup):
     assert str(error.value) == NO_FRED_KEY
     with pytest.raises(LookupError, match="Fetch FRED series"):
         blind.series("fred", "vixcls")
+
+
+def test_the_curve_closes_at_1530_and_the_unchecked_series_have_no_close(setup):
+    """F1 (D145): DGS3MO is Treasury's curve, taken at 15:30 New York; the
+    series whose times weren't checked stay unknown."""
+    service, *_ = setup
+    assert service.timing("fred", "dgs3mo").close == TREASURY_CLOSE
+    assert service.timing("fred", "dgs3mo").close.at == time(15, 30)
+    for series in ("vixcls", "dtb3", "t10yie", "dfii10", "dtwexbgs"):
+        assert service.timing("fred", series) == UNKNOWN
+    assert CATALOG["DTWEXBGS"].unit == "index" and CATALOG["T10YIE"].unit == "percent"

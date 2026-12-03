@@ -44,6 +44,11 @@ Two endpoints, as documented:
 - **The ticker list** (S3): ``/v3/reference/tickers?market=stocks``, a page
   of 1,000 per request, each with its name, type, primary exchange and
   CIK. ``tickers_page`` fetches one page, so a caller can space them.
+- **The economy data** (F1, D145): ``/fed/v1/{endpoint}``, every row of
+  one endpoint, oldest first (``limit=50000``: each came back whole in one
+  reply on 2026-12-02). ``economy`` returns the rows as sent, and the
+  SHA-256 of the replies' bytes. ``providers/massive_economy.py`` reads
+  them.
 
 This module only fetches and parses, into plain rows. Turning them into
 bars on Quant Hub's two price bases is ``services/massive_source.py``.
@@ -51,6 +56,7 @@ bars on Quant Hub's two price bases is ``services/massive_source.py``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 import urllib.error
@@ -181,6 +187,26 @@ class MassiveClient:
                 if t is not None]
         return rows, (body.get("next_url") or None)
 
+    def economy(self, endpoint: str) -> tuple[list[dict], str]:
+        """Every row of one economy endpoint (module docstring), and the
+        SHA-256 of the replies' bytes."""
+        if not endpoint.replace("-", "").isalpha():
+            raise MassiveError(f"{endpoint!r} isn't an economy endpoint")
+        query = urllib.parse.urlencode({"limit": "50000", "sort": "date.asc"})
+        url = f"{HOST}/fed/v1/{endpoint}?{query}"
+        rows: list[dict] = []
+        digest = hashlib.sha256()
+        for _ in range(MAX_PAGES):
+            body, payload = self._read(url, endpoint)
+            digest.update(payload)
+            rows.extend(body.get("results") or [])
+            url = body.get("next_url") or ""
+            if not url:
+                return rows, digest.hexdigest()
+            if not url.startswith(HOST):
+                raise MassiveError(f"{endpoint}: a next page outside {HOST}")
+        raise MassiveError(f"{endpoint}: more than {MAX_PAGES} pages")
+
     def _pages(self, path: str, query: dict[str, str], ticker: str) -> list[dict]:
         url = f"{HOST}{path}?{urllib.parse.urlencode(query)}"
         rows: list[dict] = []
@@ -195,6 +221,10 @@ class MassiveClient:
         raise MassiveError(f"{ticker}: more than {MAX_PAGES} pages")
 
     def _get(self, url: str, ticker: str) -> dict:
+        return self._read(url, ticker)[0]
+
+    def _read(self, url: str, ticker: str) -> tuple[dict, bytes]:
+        """One request, spaced from the last: the reply as JSON, and its bytes."""
         if self._last is not None:
             wait = self._interval - (self._clock() - self._last)
             if wait > 0:
@@ -220,7 +250,7 @@ class MassiveClient:
         if not isinstance(body, dict) or body.get("status") not in ("OK", "DELAYED"):
             status = body.get("status") if isinstance(body, dict) else None
             raise MassiveError(f"{ticker}: Massive's reply has status {status!r}")
-        return body
+        return body, payload
 
 
 def _bar(row: dict, ticker: str) -> Bar:

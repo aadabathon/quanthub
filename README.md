@@ -97,7 +97,8 @@ closed forms.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,
   optionally, Interactive Brokers.
-- **Free data, kept locally:** Ken French's factors, FRED's series, your
+- **Free data, kept locally:** Ken French's factors, FRED's series, the
+  Treasury curve, inflation, labor and funding rates from Massive, your
   copy of Shiller's monthly data, funds' holdings from SEC N-PORT, and a
   daily option-chain snapshot. The **Data** page shows what's stored,
   where it came from and how fresh it is.
@@ -232,7 +233,7 @@ defaults. Edit it and restart. It sets:
 - whether and how to reach Interactive Brokers
 - your SEC identity, for Valuation and fund holdings
 - your free FRED key, for the VIX and bill history
-- your free Massive key, for daily bars without TWS
+- your free Massive key, for daily bars without TWS and the economy data
 - where the daily run copies the store, and how many copies it keeps
 - which option chains to snapshot each trading day
 - whether installed extensions add their pages
@@ -361,6 +362,7 @@ page lists them, and Ctrl+K fetches each one on the worker thread:
 | SEC N-PORT | a fund's full holdings as filed | **Fetch fund holdings…**, with `[sec] identity` |
 | Interactive Brokers | a snapshot of each option chain in `[collect] chains` | once a trading day, when TWS connects after the open |
 | Massive (formerly Polygon) | daily stock bars without TWS, two years back on the free plan | choose **massive** as a page's source, with a free key in `[massive] key` |
+| Massive's economy data | the Treasury curve (daily, from 1962), inflation and its expectations, labor, and the funding rates (effective fed funds, SOFR, IORB): 32 series, each matched to its FRED series, with its publisher cited | **Fetch economy data**, with the same `[massive] key`; five calls, about a minute |
 
 **On the terms:** FRED asks for its credit line ("This product uses the
 FRED® API but is not endorsed or certified by the Federal Reserve Bank of

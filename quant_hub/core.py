@@ -227,7 +227,9 @@ def build_core(config: AppConfig | None = None) -> Core:
     fund_holdings = FundHoldingsService(holdings_store, config.sec_identity)
     # Held symbols' ISINs from IBKR, kept in the same database (A1, D66).
     security_ids = SecurityIdService(holdings_store, broker if ibkr else None)
-    external_data = ExternalDataService(series_store, fred_key=config.fred_key)
+    # Outside series; Massive's economy data through the one Massive client (F1, D145).
+    external_data = ExternalDataService(series_store, fred_key=config.fred_key,
+                                        massive=massive_client)
     research = ResearchService(market_service, research_store)
     # A broker's transaction history, same database (TR1, D90).
     activity_store = ActivityStore(config.db_path)

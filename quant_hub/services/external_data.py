@@ -12,6 +12,17 @@ fetches them, through the providers, and serves them back from the store.
   3-month bill rates (``providers/fred.CATALOG``). A series is fetched when
   its stored copy is more than ``FRED_STALE_AFTER`` old, or always with
   ``force``. It needs ``[fred] key``; without one it says how to set it.
+* ``refresh_economy`` brings Massive's economy data (F1, D145): the
+  Treasury curve, inflation and its expectations, labor and the funding
+  rates (``providers/massive_economy.CATALOG``), one call per endpoint
+  through the shared Massive client. An endpoint is fetched when its
+  stored copy is more than ``ECONOMY_STALE_AFTER`` old, or always with
+  ``force``. Each fetch replaces its series whole (the Fed and the BLS
+  revise). Then the monthly real yields are derived from what's stored.
+  It needs ``[massive] key``; without one it says how to set it.
+* ``timing`` says when a series' value is taken and known: per series
+  for FRED's and Massive's economy data, else its source's row in
+  ``data/aligned.py``.
 * ``import_shiller`` reads the Shiller CSV you saved from ``ie_data.xls``
   (``importers/shiller_csv.py``). Each import is a whole snapshot: Shiller
   revises history (CPI, recent earnings), so it replaces the stored series,
@@ -31,9 +42,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from quant_hub.data.aligned import Timing, source_timing
 from quant_hub.data.series import StoredSeries
 from quant_hub.importers.shiller_csv import SOURCE as SHILLER
 from quant_hub.importers.shiller_csv import ShillerImport, parse_shiller_csv
+from quant_hub.providers import massive_economy as economy
 from quant_hub.providers.fred import (
     CATALOG as FRED_CATALOG,
 )
@@ -55,6 +68,7 @@ from quant_hub.providers.ken_french import (
 from quant_hub.providers.ken_french import (
     SOURCE as FRENCH,
 )
+from quant_hub.providers.massive import MassiveClient, MassiveError
 from quant_hub.storage.series_store import CatalogRow, SeriesStore
 
 _logger = logging.getLogger(__name__)
@@ -63,6 +77,9 @@ FRENCH_STALE_AFTER = timedelta(days=7)      # the files are rebuilt monthly
 FRED_STALE_AFTER = timedelta(hours=20)      # daily series, a new value each business day
 NO_FRED_KEY = ('set [fred] key = "…" in settings.toml (a free key from '
                "fredaccount.stlouisfed.org), then restart")
+ECONOMY_STALE_AFTER = timedelta(hours=20)   # daily series, as FRED's
+NO_MASSIVE_KEY = ('set [massive] key = "…" in settings.toml (a free key from '
+                  "massive.com), then restart")
 
 
 @dataclass(frozen=True)
@@ -85,8 +102,10 @@ class ExternalDataService:
     def __init__(self, store: SeriesStore,
                  french_client_factory: Callable[[], FrenchClient] = FrenchClient,
                  now: Callable[[], datetime] = datetime.now, fred_key: str = "",
-                 fred_client_factory: Callable[[str], FredClient] = FredClient) -> None:
+                 fred_client_factory: Callable[[str], FredClient] = FredClient,
+                 massive: MassiveClient | None = None) -> None:
         self._store = store
+        self._massive = massive     # the core's one client, so its spacing covers every call
         self._french_factory = french_client_factory
         self._french: FrenchClient | None = None
         self._now = now
@@ -124,6 +143,75 @@ class ExternalDataService:
             log = _logger.warning if outcome.status == "failed" else _logger.info
             log("FRED %s", outcome)
         return outcomes
+
+    @property
+    def has_massive_key(self) -> bool:
+        return self._massive is not None
+
+    def refresh_economy(self, force: bool = False) -> list[FetchOutcome]:
+        """Fetch each stale economy endpoint, then derive the real yields
+        (module docstring); one outcome per endpoint. Raises
+        ``MassiveError`` without a key."""
+        if self._massive is None:
+            raise MassiveError(NO_MASSIVE_KEY)
+        outcomes, fetched_any = [], False
+        for endpoint in economy.ENDPOINTS:
+            first = next(e.series for e in economy.CATALOG.values() if e.endpoint == endpoint)
+            fetched = self._store.fetched_at(economy.SOURCE, first)
+            if not force and fetched is not None and self._now() - fetched <= ECONOMY_STALE_AFTER:
+                outcomes.append(FetchOutcome(endpoint, "fresh",
+                                             message=f"fetched {fetched:%Y-%m-%d %H:%M}"))
+                continue
+            try:
+                rows, sha256 = self._massive.economy(endpoint)
+                parsed = economy.parse_endpoint(endpoint, rows)
+                if not parsed:
+                    raise MassiveError(f"{endpoint}: Massive returned no values")
+                kept = self._store.save(parsed, self._now(), sha256)
+                outcomes.append(FetchOutcome(endpoint, "fetched", len(parsed), kept))
+                fetched_any = True
+                expected = {e.series for e in economy.CATALOG.values() if e.endpoint == endpoint}
+                missing = sorted(expected - {s.meta.series for s in parsed})
+                if missing:
+                    _logger.warning("Massive economy %s: no values for %s", endpoint,
+                                    ", ".join(missing))
+            except MassiveError as exc:
+                held = "; the stored copy stays" if fetched is not None else ""
+                outcomes.append(FetchOutcome(endpoint, "failed", message=f"{exc}{held}"))
+        if fetched_any:
+            outcomes.append(self._derive_real_yields())
+        for outcome in outcomes:
+            log = _logger.warning if outcome.status == "failed" else _logger.info
+            log("Massive economy %s", outcome)
+        return outcomes
+
+    def _derive_real_yields(self) -> FetchOutcome:
+        """The monthly real yields from the stored curve and breakevens."""
+        derived, shas = [], []
+        for series, (nominal, breakeven) in economy.REAL.items():
+            n = self._store.series(economy.SOURCE, nominal)
+            b = self._store.series(economy.SOURCE, breakeven)
+            if n is None or b is None:
+                continue
+            made = economy.real_yield(series, _pairs(n), _pairs(b))
+            if made is not None:
+                derived.append(made)
+                shas.append(n.sha256 + b.sha256)
+        if not derived:
+            return FetchOutcome(economy.DERIVED, "failed",
+                                message="the curve or the breakevens aren't stored")
+        sha = hashlib.sha256("".join(shas).encode("ascii")).hexdigest()
+        kept = self._store.save(derived, self._now(), sha)
+        return FetchOutcome(economy.DERIVED, "fetched", len(derived), kept)
+
+    def timing(self, source: str, series: str) -> Timing:
+        """When one stored series' value is taken and known (module docstring)."""
+        if source == economy.SOURCE:
+            return economy.timing(series)
+        if source == FRED:
+            entry = next((e for e in FRED_CATALOG.values() if e.series == series), None)
+            return entry.timing if entry is not None else source_timing(source)
+        return source_timing(source)
 
     def refresh_french(self, force: bool = False) -> list[FetchOutcome]:
         """Fetch each stale French dataset (module docstring); one outcome each."""
@@ -163,7 +251,8 @@ class ExternalDataService:
         if stored is None:
             hint = {FRENCH: " (Ctrl+K: Fetch Ken French factors)",
                     SHILLER: " (Ctrl+K: Import Shiller CSV…)",
-                    FRED: " (Ctrl+K: Fetch FRED series)"}.get(source, "")
+                    FRED: " (Ctrl+K: Fetch FRED series)",
+                    economy.SOURCE: " (Ctrl+K: Fetch economy data)"}.get(source, "")
             raise LookupError(f"{source}/{series} hasn't been fetched yet{hint}")
         return stored
 
@@ -174,3 +263,8 @@ class ExternalDataService:
         if self._french is None:
             self._french = self._french_factory()
         return self._french
+
+
+def _pairs(stored: StoredSeries) -> list[tuple[str, float]]:
+    """A stored series as (ISO date, value) pairs."""
+    return [(f"{day:%Y-%m-%d}", float(value)) for day, value in stored.values.items()]
