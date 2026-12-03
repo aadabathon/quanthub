@@ -1074,3 +1074,73 @@ design was approved as proposed (review points A–H in
 - The full suite passes: 2,585 tests (and the Volatility Lab's WebGL test skipped, as it is when offscreen WebGL can't compile shaders).
 - It was rendered on a scratch store of a made-up 500-stock index, at 1920
   and 1280 px.
+
+## D144 — Godel, priority 4, planned: a company's events, its insiders and holders, the news, and the rates (2026-12-02)
+
+**Approved, every decision as recommended:**
+[docs/godel-priority-4-plan.md](docs/godel-priority-4-plan.md). Planning
+only: no code changes. The original map left about twenty of Godel's
+commands with no free source, or as live only. Godel's docs for them were
+reread, and the free sources were checked again (2026-12-02).
+
+**Found:**
+- **Massive's free plan grew.** It now includes:
+  - news (2 years, updated hourly, tagged by ticker);
+  - IPOs (upcoming and 2 years back);
+  - FINRA's daily short volume, float and related tickers;
+  - the Federal Reserve's economy data, all history: the Treasury curve
+    from 1962, breakevens and the 5y5y, CPI and PCE, labor, funding
+    rates.
+- **Massive's SEC-derived endpoints** (insiders, 13F, 8-K categories) are
+  free only "during the early-access beta period".
+- **Massive's terms:**
+  - The Market Data terms (2026-11-03) are unchanged. 5(c) and 5(g) allow
+    a tool, an AI tool included, to process the data on the user's
+    behalf, but not to train a model on it or use it for its own purposes.
+  - The Individuals terms were updated 2026-11-24 and defer to them.
+- **The SEC:**
+  - Each Form 4's XML gives the insider, each transaction's code, shares
+    and price, and the 10b5-1 box.
+  - The insider data sets cover 2006 on, at 8–13 MB zipped a quarter.
+  - The 13F data sets cover 2013 on, at 82–96 MB a quarter.
+- **What that unblocks:** N, IPO, EVT (still "coming soon" at Godel), ERN's
+  history half, and HDS (D143's CUSIP map). The FRED regressors no longer
+  wait on a FRED key.
+
+**Decided:**
+- **The order:**
+  - **Priority 4:** F1 (the rates), S4 + INS (insiders), EVT (events),
+    S5 + N (news), ER (earnings without estimates), S6 + HDS (holders),
+    and X (short volume, float, peers, IPO), which can go anywhere.
+  - **Then the rest of tranche B (D137):** World, EQS, SECF, and G last.
+- **F1's source:** Massive's economy data, with no new key. FRED's key
+  stays the way to the VIX and the broad dollar. The 10-year real yield
+  is the nominal yield less the breakeven, checked against FRED's
+  definition at F1.
+- **The SEC is the source of record for filings data.** Massive's beta
+  endpoints aren't used.
+- **Insiders:**
+  - current filings per company, from each Form 4's XML;
+  - on request, every issuer's open-market purchases and sales from the
+    SEC's quarterly data sets.
+- **News is stored**, for the names asked and the daily run's. Articles
+  never go into commits, docs or fixtures.
+- **The next results date** is estimated from last year's (the same
+  quarter plus 52 weeks), labelled, and its error measured at EVT.
+- **HDS stores** only holdings whose CUSIP maps to a known ticker, eight
+  quarters back on request.
+- **ER's priced move** comes from the term structure (two expiries after
+  the release; Dubinsky, Johannes, Kaeck and Seeger, 2019), with the
+  straddle as a check. Its derivation is reviewed first.
+- **IPO** is in X.
+- **Each milestone** is one PR with its own decision, planned in full
+  when it's next.
+
+**What it revises:** D137 ruled out insider and institutional
+percentages, for want of a free source. The SEC's Form 4s and 13F data
+sets are that source.
+
+**What it rules out:**
+- **No free source:** analysts' ratings (ANR), estimates and beat or
+  miss, transcripts (TRAN), Reuters' headlines (TOP).
+- **Live only:** TAS, ALLQ, HALT, FOCUS, WEIF, and N's live feed.
