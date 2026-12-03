@@ -94,6 +94,8 @@ FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 # A filer's profile and filing index, and the older files it names (S1, D139).
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 SUBMISSIONS_FILE_URL = "https://data.sec.gov/submissions/{name}"
+# One concept for every filer in a period (S3, D142).
+FRAME_URL = "https://data.sec.gov/api/xbrl/frames/{taxonomy}/{concept}/{unit}/{period}.json"
 MIN_INTERVAL_S = 0.1                     # the SEC's fair-access limit: ten requests a second
 TIMEOUT_S = 30.0
 ANNUAL_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"})
@@ -201,6 +203,12 @@ class SecClient:
         older = [json.loads(self._get(SUBMISSIONS_FILE_URL.format(name=name)))
                  for name in older_files(doc)]
         return doc, older
+
+    def frame(self, taxonomy: str, concept: str, unit: str, period: str) -> dict:
+        """One concept's frame: every filer's fact for ``period`` ("CY2026Q3I"
+        for an instant, "CY2025" for a year), as the SEC gives it (S3, D142)."""
+        return json.loads(self._get(FRAME_URL.format(taxonomy=taxonomy, concept=concept,
+                                                     unit=unit, period=period)))
 
     def get(self, url: str) -> bytes:
         """Any SEC URL under the same policy: identity, throttle, typed errors.

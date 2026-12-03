@@ -3653,3 +3653,107 @@ def test_des_formats_money_and_counts():
     assert money_text(2.5e9, "EUR") == "2.50B EUR" and money_text(None) == "—"
     assert count_text(7.43e9) == "7.43B" and count_text(512_300) == "512.30K"
     assert count_text(None) == "—"
+
+
+@pytest.fixture
+def movers_app(tmp_path):
+    """Two sessions (Nov 25 and 27, 2026) with a 4-for-1 split between, the
+    ticker list and the SEC's share counts, stored through the service on
+    test_market_summary's fakes; no Massive key in the app."""
+    from quant_hub.storage.market_store import MarketStore
+    from quant_hub.storage.schema import prepare_store
+    from test_market_summary import FakeMassive, run_all, service
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    store = MarketStore(db)
+    run_all(service(store, FakeMassive()).latest_steps())
+    store.close()
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    yield app, window, db
+    _close(app, window)
+
+
+def _movers(app, window):
+    page = window.show_page("Movers")
+    wait_for(app, lambda: page.view is not None or page._header._status.full_text().startswith("no "))
+    return page
+
+
+def test_most_shows_the_lists_and_filters(movers_app):
+    app, window, _db = movers_app
+    page = _movers(app, window)
+    assert page._header._status.full_text() == ("The session of 2026-11-27 · 2 stocks · changes "
+                                                "from 2026-11-25")
+    table = page._table
+    assert [table.item(r, 1).text() for r in range(table.rowCount())] == ["AAA", "BBB"]
+    assert table.item(0, 5).text() == "+10.00%" and table.item(0, 8).text() == "$440.00B"
+    assert "4-for-1 split on 2026-11-27" in table.item(0, 5).toolTip()
+    page._lists.changed.emit("Losers")
+    assert table.item(0, 1).text() == "BBB" and table.item(0, 5).text() == "-10.00%"
+    page._min_cap.select.set_current("$200B")
+    assert table.rowCount() == 1 and table.item(0, 1).text() == "AAA"
+    assert page._table_card.subtitle.full_text().startswith("Losers · 2026-11-27 · 1 rows")
+    assert page._coverage._text.text().startswith("2 sessions stored, 2026-11-25 to 2026-11-27")
+    page._session.select.set_current("2026-11-25")
+    wait_for(app, lambda: page.view.day.isoformat() == "2026-11-25")
+    assert page._stack.currentWidget() is page._empty              # no session before it
+
+
+def test_most_opens_des_on_a_row(movers_app):
+    app, window, _db = movers_app
+    page = _movers(app, window)
+    page.open_description(0)
+    assert window._active == "Description"
+    assert window.show_page("Description")._identifier.text() == "AAA"
+    window.show_page("Dashboard")
+    window._top.search._commands["MOST: go to Movers"]()
+    assert window._active == "Movers"
+    assert "Fetch the market summary" in window._top.search._commands
+
+
+class EveryDay:
+    """A Massive fake with a session every day it's asked for."""
+
+    def __init__(self):
+        self.calls = []
+
+    def market_summary(self, day):
+        self.calls.append(day)
+        from test_market_summary import row
+        return [row("AAA", 100.0), row("BBB", 50.0)]
+
+    def splits(self, since):
+        return []
+
+
+def test_most_backfill_runs_stops_and_resumes(movers_app):
+    from quant_hub.storage.market_store import MarketStore
+    from test_market_summary import service
+    app, window, db = movers_app
+    page = _movers(app, window)
+    store, massive = MarketStore(db), EveryDay()
+    page._service = service(store, massive)
+    page._spacing_ms = 30
+    page.backfill()
+    wait_for(app, lambda: len(massive.calls) >= 2)
+    page.stop()
+    wait_for(app, lambda: not page.running)
+    stored = len(store.sessions("massive"))
+    assert 2 < stored < 8
+    assert "Backfilling: Stopped." in page._progress._text.text()
+    page.backfill()
+    wait_for(app, lambda: not page.running and "Done" in page._progress._text.text(),
+             timeout_s=20)
+    assert len(store.sessions("massive")) == 8                      # the ten days' sessions
+    assert len(massive.calls) == len(set(massive.calls)) == 6       # each missing day once
+    store.close()
+
+
+def test_most_without_a_key_says_how_to_fetch(movers_app):
+    app, window, _db = movers_app
+    page = _movers(app, window)
+    assert page._key_note.isVisibleTo(page)
+    page.fetch_latest()
+    wait_for(app, lambda: not page.running)
+    assert "Couldn't start: fetching needs [massive] key" in page._progress._text.text()

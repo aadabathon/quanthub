@@ -36,6 +36,14 @@ Two endpoints, as documented:
   twice-monthly reports, each with ``settlement_date``,
   ``short_interest``, ``avg_daily_volume`` and ``days_to_cover`` (S2,
   D140).
+- **The daily market summary** (S3, D142):
+  ``/v2/aggs/grouped/locale/us/market/stocks/{date}`` with
+  ``adjusted=false``: every exchange-listed stock's session as traded, in
+  one call (``T o h l c v vw n``; ``vw`` and ``n`` may be absent).
+- **Splits** (S3): ``/stocks/v1/splits``, by execution date.
+- **The ticker list** (S3): ``/v3/reference/tickers?market=stocks``, a page
+  of 1,000 per request, each with its name, type, primary exchange and
+  CIK. ``tickers_page`` fetches one page, so a caller can space them.
 
 This module only fetches and parses, into plain rows. Turning them into
 bars on Quant Hub's two price bases is ``services/massive_source.py``.
@@ -53,6 +61,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from quant_hub.data.dividends import DividendRecord
+from quant_hub.data.market_summary import DayRow, Split, TickerInfo
 from quant_hub.data.short_interest import ShortInterest
 
 HOST = "https://api.massive.com"
@@ -144,6 +153,34 @@ class MassiveClient:
         reports = [r for r in (_short_interest(row) for row in rows) if r is not None]
         return sorted(reports, key=lambda r: r.settled)
 
+    def market_summary(self, day: date) -> list[DayRow]:
+        """Every exchange-listed stock's session on ``day``, as traded (S3).
+        An empty list is a session not published yet, or no session."""
+        what = f"the market summary for {day.isoformat()}"
+        body = self._get(f"{HOST}/v2/aggs/grouped/locale/us/market/stocks/{day.isoformat()}?"
+                         + urllib.parse.urlencode({"adjusted": "false"}), what)
+        return [r for r in (_day_row(row) for row in body.get("results") or []) if r is not None]
+
+    def splits(self, since: date) -> list[Split]:
+        """Every split executed on or after ``since``, oldest first (S3)."""
+        query = {"execution_date.gte": since.isoformat(), "sort": "execution_date.asc",
+                 "limit": "5000"}
+        rows = self._pages("/stocks/v1/splits", query, "splits")
+        return [s for s in (_split(row) for row in rows) if s is not None]
+
+    def tickers_page(self, url: str | None = None) -> tuple[list[TickerInfo], str | None]:
+        """One page of the active stock tickers (S3), and the next page's
+        address, or None after the last."""
+        if url is None:
+            url = f"{HOST}/v3/reference/tickers?" + urllib.parse.urlencode(
+                {"market": "stocks", "active": "true", "limit": "1000", "sort": "ticker"})
+        elif not url.startswith(HOST):
+            raise MassiveError(f"the ticker list: a next page outside {HOST}")
+        body = self._get(url, "the ticker list")
+        rows = [t for t in (_ticker_info(row) for row in body.get("results") or [])
+                if t is not None]
+        return rows, (body.get("next_url") or None)
+
     def _pages(self, path: str, query: dict[str, str], ticker: str) -> list[dict]:
         url = f"{HOST}{path}?{urllib.parse.urlencode(query)}"
         rows: list[dict] = []
@@ -230,6 +267,37 @@ def _short_interest(row: dict) -> ShortInterest | None:
         return None
     return ShortInterest(settled, _number(row.get("short_interest")),
                          _number(row.get("avg_daily_volume")), _number(row.get("days_to_cover")))
+
+
+def _day_row(row: dict) -> DayRow | None:
+    try:
+        trades = row.get("n")
+        return DayRow(str(row["T"]), float(row["o"]), float(row["h"]), float(row["l"]),
+                      float(row["c"]), float(row.get("v") or 0.0), _number(row.get("vw")),
+                      int(trades) if isinstance(trades, int | float) else None)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _split(row: dict) -> Split | None:
+    executed = _day(row.get("execution_date"))
+    split_from, split_to = _number(row.get("split_from")), _number(row.get("split_to"))
+    if not row.get("ticker") or executed is None or not split_from or not split_to:
+        return None
+    return Split(str(row["ticker"]), executed, split_from, split_to,
+                 str(row.get("adjustment_type") or "forward_split"))
+
+
+def _ticker_info(row: dict) -> TickerInfo | None:
+    if not row.get("ticker"):
+        return None
+    cik = row.get("cik")
+    try:
+        number = int(cik) if cik else None
+    except (TypeError, ValueError):
+        number = None
+    return TickerInfo(str(row["ticker"]), str(row.get("name") or ""), str(row.get("type") or ""),
+                      str(row.get("primary_exchange") or ""), number)
 
 
 def _dividend(row: dict, ticker: str) -> Dividend:

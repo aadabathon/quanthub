@@ -41,6 +41,7 @@ from quant_hub.gui.pages.hedge_lab import HedgeLabPage
 from quant_hub.gui.pages.kalman_lab import KalmanLabPage
 from quant_hub.gui.pages.markets import MarketsPage
 from quant_hub.gui.pages.markov_lab import MarkovLabPage
+from quant_hub.gui.pages.movers import MoversPage
 from quant_hub.gui.pages.options_lab import OptionsLabPage
 from quant_hub.gui.pages.overlay import OverlayPage
 from quant_hub.gui.pages.portfolio import PortfolioPage
@@ -81,6 +82,8 @@ def _sections(core: Core, book: BookSource | None = None,
         core.tasks, core.state_store))
     markets = ("Markets", "ph.chart-bar", lambda shell: MarketsPage(
         shell, core.market_service, core.workstation, core.tasks, core.state_store))
+    movers = ("Movers", "ph.chart-line-up", lambda shell: MoversPage(
+        shell, core.market_summary, core.tasks, core.state_store))
     prices = ("Prices", "ph.table", lambda _shell: PricesPage(
         core.workstation, core.tasks, core.state_store))
     returns = ("Return histogram", "mdi6.chart-histogram", lambda _shell: ReturnHistogramPage(
@@ -144,7 +147,7 @@ def _sections(core: Core, book: BookSource | None = None,
     research = ("Research", "ph.file-text", lambda _shell: ResearchPage(
         core.research, core.market_service, core.tasks, core.state_store))
     return [
-        (None, [dashboard, desk, markets, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
+        (None, [dashboard, desk, markets, movers, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, filings, dividends,
                 short_interest,
                 simulator, options]),
@@ -157,7 +160,7 @@ PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
                 "FA": "Financials", "EM": "Earnings matrix",
                 "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
-                "DES": "Description"}
+                "DES": "Description", "MOST": "Movers"}
 
 
 def create_app(config: AppConfig | None = None,

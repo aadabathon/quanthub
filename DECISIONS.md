@@ -898,3 +898,90 @@ interest, and the stored closes. Its design was approved as proposed
   - the formats.
 - The full suite passes: 2,549 tests (and the Volatility Lab's two WebGL tests skipped, as they are when offscreen WebGL can't compile shaders).
 - It was rendered on a scratch store, at 1920 and 1280 px.
+
+## D142 — Every US stock's day in the store (S3), and the Movers page (MOST) (2026-12-02)
+
+S3 and MOST of [docs/godel-priority-3-plan.md](docs/godel-priority-3-plan.md)
+(D137), the first milestone of tranche B. Massive's daily market summary
+is kept, a session at a time, with the splits, the ticker list and the
+SEC's share counts. The Movers page ranks a stored session. Its design
+was approved as proposed (review points A–G in `data/market_summary.py`).
+
+**Decided:**
+- **Four free sources, checked 2026-12-02:**
+  - Massive's market summary: every exchange-listed stock's session in
+    one call;
+  - Massive's splits;
+  - Massive's ticker list: name, type, exchange, CIK;
+  - the SEC's frames of cover-page share counts, about 4,200–4,500 filers
+    a quarter.
+- **Prices as traded, with Massive's splits (A).** A change across a split
+  scales the previous close by the product of from/to over the splits
+  executed after it, up to the session. Split-adjusted sessions would go
+  stale at the next split.
+- **The universe (B):** stocks (common stock, ADRs and their kin) by
+  default, funds optional, everything else only under "everything", from
+  Massive's ticker types.
+- **Market cap (C):** the close times the filer's latest cover-page count
+  in five quarterly frames, scaled across later splits.
+  - **None** for ADRs (the count is of ordinary shares), for a filer with
+    several share classes, and for a count over 400 days old.
+  - **A row with none** fails any cap filter.
+- **One filter set for all four lists (D),** with a $2B default minimum
+  cap; the count is 10, 25, 50 or 100.
+- **No sector filter yet (E):** S1 keeps a profile only for a company
+  someone looked up, and the bulk sources are 1.6 GB (`submissions.zip`)
+  or quarterly zips of 65–128 MB (the Financial Statement Data Sets).
+  - **A Sector column** shows the SIC division where a profile is stored.
+  - **EQS** takes up the bulk source.
+- **One request per task (F).** The page runs the chain, and between two
+  Massive requests a GUI timer waits the client's 12.5 s, so the single
+  worker (D9) is free for other pages.
+  - **"Fetch latest":** the stale lists, then the sessions since the last
+    stored.
+  - **"Backfill two years":** every missing session, newest first. It can
+    be stopped, and it resumes with what's missing.
+  - **Never at launch.** Ctrl+K has "Fetch the market summary" and
+    "Backfill the market summary".
+- **Double-clicking a row** opens the Description page on it (G).
+- **Schema v17:** `market_days` (`WITHOUT ROWID`), `market_fetches`,
+  `stock_splits`, `market_tickers` and `sec_frames`. Two years is about
+  5.5 million rows, a few hundred MB (decision 4).
+- **The code:**
+  - `data/market_summary.py`;
+  - `providers/massive.py` (`market_summary`, `splits`, `tickers_page`) and
+    `SecClient.frame`;
+  - `storage/market_store.py`;
+  - `services/market_summary.py`;
+  - `gui/pages/movers.py` (Ctrl+K: MOST).
+
+**What it rules out:**
+- split-adjusted sessions in the store;
+- a market cap for ADRs, share classes and stale counts;
+- a sector filter before a bulk SIC source;
+- fetching at launch, or holding the worker through a backfill.
+
+**Checks:**
+- 15 tests in `tests/test_market_summary.py`.
+  - **The change:** across a forward split, a reverse split, two splits,
+    and splits outside the interval; a missing previous close.
+  - **The market cap:** across a split, and each reason there's none.
+  - **The lists:** each ranking with its ties, and the filters.
+  - **The parsing:** frames, periods, SIC divisions; the provider's
+    session, splits and ticker pages; the SEC client's frame.
+  - **The store:** the 16 → 17 migration; a session replaced whole; the
+    lists upserted.
+  - **The service:**
+    - the calendar;
+    - stale lists, then new sessions;
+    - an unpublished session not recorded;
+    - the annotated view;
+    - no key, no identity, no session before.
+- 4 tests of the page:
+  - the lists and filters;
+  - a row opening DES, and Ctrl+K;
+  - a backfill that runs, stops and resumes with only what's missing;
+  - no key.
+- The full suite passes: 2,569 tests (and the Volatility Lab's WebGL test skipped, as it is when offscreen WebGL can't compile shaders).
+- It was rendered on a scratch store of 400 made-up tickers, at 1920 and
+  1280 px.

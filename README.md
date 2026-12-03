@@ -85,6 +85,10 @@ closed forms.
   page's shares and public float, price, valuation (the Earnings matrix's
   trailing multiples), dividends, β on SPY and short interest, with a
   button to each page beside it. Ctrl+K finds it as `DES` too.
+- **Movers:** a session's most active stocks, gainers, losers and dollar
+  volume, with market caps from the SEC's share counts, from every US
+  stock's day kept in the store (Massive's free plan; two years
+  backfilled on request). Ctrl+K finds it as `MOST` too.
 - **Valuation:** a discounted cash flow from a company's SEC filings.
 - **Market data:** daily history is validated and kept in a local SQLite
   store through a coverage-aware cache. Data comes from CSV imports or,

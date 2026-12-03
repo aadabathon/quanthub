@@ -123,6 +123,10 @@ class MainWindow(QMainWindow):
             "Import Shiller CSV…": self.import_shiller,
             "Fetch fund holdings…": self.fetch_fund_holdings,
             "Collect today's chains": self.collect_chains,
+            # The market summary (S3, D142): the Movers page runs the chain.
+            **({"Fetch the market summary": lambda: self.show_page("Movers").fetch_latest(),
+                "Backfill the market summary": lambda: self.show_page("Movers").backfill()}
+               if "Movers" in self._factories else {}),
             "Export everything…": self.export_everything,
             **({"Sync index history from IBKR": self.sync_indices}
                if core.config.ibkr_enabled else {}),
