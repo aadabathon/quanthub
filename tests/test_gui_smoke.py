@@ -7,6 +7,7 @@ and its forecast, every nav entry builds, and the Ctrl+K commands work.
 """
 
 import os
+import re
 import time
 
 import numpy as np
@@ -3520,3 +3521,135 @@ def test_si_formats_shares():
     assert shares_text(60e6) == "60.00M" and shares_text(512_300) == "512.3K"
     assert shares_text(None) == "—"
 
+
+
+@pytest.fixture
+def des_app(tmp_path):
+    """A company stored whole (test_description's MSFT-shaped filer): facts
+    with a cover page and the public float, the profile and filings with a
+    10-K, dividends, short interest, and closes beside SPY's; no SEC
+    identity and no Massive key."""
+    from quant_hub.storage.schema import prepare_store
+    from test_description import store_company
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    store_company(db, "MSFT", 789019)
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    yield app, window
+    _close(app, window)
+
+
+def _description(app, window, identifier="MSFT", refresh=False):
+    page = window.show_page("Description")
+    page._identifier.set_text(identifier)
+    before = page.data
+    page.show(refresh)
+    wait_for(app, lambda: page.data is not None and page.data is not before
+             and page.data.identifier == identifier, timeout_s=20)
+    return page
+
+
+def _figures(table):
+    return {table.item(r, 0).text(): table.item(r, 1) for r in range(table.rowCount())}
+
+
+def test_des_shows_every_section_from_the_store(des_app):
+    app, window = des_app
+    page = _description(app, window)
+    assert page._header._status.full_text() == ("MSFT Corp (MSFT) · Nasdaq · "
+                                                "Services-Prepackaged Software")
+    assert page._last.value_text() == "400.00"
+    assert page._stack.currentWidget() is page._chart
+    valuation = _figures(page._valuation)
+    assert valuation["Market cap"].text() == "$480.00B"              # 400 × 1.2B shares
+    assert valuation["P/E, trailing"].text() == f"{400 * 1.2e9 / 60:,.1f}x"
+    assert valuation["P/E, trailing"].toolTip().startswith("Computed: market cap ÷ net income")
+    dividends = _figures(page._dividends)
+    assert dividends["12-month yield"].text() == f"{4.64 / 400:.2%}"
+    assert dividends["Indicated yield"].text() == f"{3.64 / 400:.2%}"
+    assert dividends["Payout ratio"].text() == f"{16 / 60:.1%}"
+    assert dividends["Last ex-date"].text() == "2026-11-19"
+    risk = _figures(page._risk)
+    assert re.fullmatch(r"1\.\d\d ± 0\.\d\d", risk["β on SPY"].text())
+    assert risk["β on SPY"].toolTip().startswith("Raw β with its Newey–West error")
+    assert risk["Short interest"].text() == "60.00M"
+    assert risk["Short % of shares out"].text() == "5.00%"
+    assert risk["Days to cover"].text() == "3.00" and risk["Settled"].text() == "2026-11-14"
+    size = _figures(page._size)
+    assert size["Shares outstanding"].text() == "1.20B"
+    assert size["Public float"].text() == "$3.60T"
+    assert size["Float as of"].text() == "2025-12-31"
+    assert size["Float shares"].text().startswith("≈ ")
+    profile = _figures(page._profile)
+    assert profile["CIK"].text() == "789019" and profile["Fiscal year end"].text() == "June 30"
+    assert page._setup_note.isVisibleTo(page)                        # no identity, no key
+    opened = []
+    page._open_url = opened.append
+    page.open_ten_k()
+    assert opened == ["https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/"
+                      "msft-20260630.htm"]
+
+
+def test_des_valuation_is_ems_last_4q(des_app):
+    app, window = des_app
+    des = _figures(_description(app, window)._valuation)
+    em = _earnings(app, window)
+    table = em._multiples
+    rows = {table.item(r, 0).text(): r for r in range(table.rowCount())}
+    for label, em_label in (("P/E, trailing", "P/E"), ("P/S", "P/S"), ("P/B", "P/B"),
+                            ("EV/Sales", "EV/Sales")):
+        assert des[label].text() == table.item(rows[em_label], 1).text()
+
+
+def test_des_names_what_isnt_stored_and_what_a_fetch_skipped(des_app):
+    app, window = des_app
+    page = _description(app, window, "AAPL")
+    assert page._valuation_card.subtitle.full_text() == (
+        "AAPL isn't in the stored SEC ticker map: Fetch from SEC updates it, or use the CIK")
+    assert page._dividends_card.subtitle.full_text() == ("no dividends stored for AAPL: press "
+                                                         "Fetch from Massive")
+    assert _figures(page._risk)["β on SPY"].toolTip() == ("No stored daily bars for AAPL: sync "
+                                                          "them on the Regression page")
+    assert page._stack.currentWidget() is page._empty
+    assert not page._ten_k_button.isEnabled() and page._shortcuts["Dividends"].isEnabled()
+    page = _description(app, window, "MSFT", refresh=True)
+    note = page._note._text.text()
+    assert note.startswith("SEC facts: refresh failed (set [sec] identity")
+    assert "Dividends: not fetched: set [massive] key" in note
+
+
+def test_des_shortcuts_open_each_page_on_the_company(des_app):
+    app, window = des_app
+    page = _description(app, window)
+    loaded = {"Financials": "result", "Earnings matrix": "data", "Filings": "result",
+              "Dividends": "data", "Short interest": "data"}
+    for name, attribute in loaded.items():
+        window.show_page("Description")
+        page.open_page(name)
+        assert window._active == name
+        target = window.show_page(name)
+        field = getattr(target, "_identifier", None) or target._ticker
+        assert field.text() == "MSFT"
+        wait_for(app, lambda t=target, a=attribute: getattr(t, a) is not None)
+    window.show_page("Description")
+    page.open_page("Prices")
+    prices = window.show_page("Prices")
+    wait_for(app, lambda: prices._listed)
+    assert prices._series_field.current() == "MSFT"
+    window.show_page("Description")
+    page.open_page("Regression")
+    regression = window.show_page("Regression")
+    wait_for(app, lambda: regression._target.current() == "MSFT")
+    assert regression._regressors[0].current() == "SPY"
+    window.show_page("Dashboard")
+    window._top.search._commands["DES: go to Description"]()
+    assert window._active == "Description"
+
+
+def test_des_formats_money_and_counts():
+    from quant_hub.gui.pages.description import count_text, money_text
+    assert money_text(3.6e12) == "$3.60T" and money_text(-4.5e8) == "−$450.00M"
+    assert money_text(2.5e9, "EUR") == "2.50B EUR" and money_text(None) == "—"
+    assert count_text(7.43e9) == "7.43B" and count_text(512_300) == "512.30K"
+    assert count_text(None) == "—"

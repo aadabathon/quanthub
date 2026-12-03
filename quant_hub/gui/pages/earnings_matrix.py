@@ -263,6 +263,12 @@ class EarningsMatrixPage(ScrollPage):
         return None if self._matrix is None else self._matrix.first(YEARS)
 
     # --------------------------------------------------------------- show
+    def show_ticker(self, ticker: str) -> None:
+        """Public: show ``ticker`` from the store (the Description page's
+        shortcuts, DES)."""
+        self._identifier.set_text(ticker)
+        self.show(False)
+
     def show(self, refresh: bool = False) -> None:
         """Public: the company's matrix from the store, or fetched from the
         SEC first when ``refresh``."""

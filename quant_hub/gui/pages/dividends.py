@@ -176,6 +176,12 @@ class DividendsPage(ScrollPage):
         return self._data
 
     # --------------------------------------------------------------- show
+    def show_ticker(self, ticker: str) -> None:
+        """Public: show ``ticker`` from the store (the Description page's
+        shortcuts, DES)."""
+        self._ticker.set_text(ticker)
+        self.show(False)
+
     def show(self, refresh: bool = False) -> None:
         """Public: the ticker's dividends from the store, or fetched from
         Massive first when ``refresh``."""

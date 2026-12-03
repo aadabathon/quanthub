@@ -817,3 +817,84 @@ in the store, with a page each.
 - The Earnings matrix's tests pass on the moved lookup.
 - The full suite passes: 2,530 tests (and the Volatility Lab's 3D test skipped, as it does when offscreen WebGL can't compile shaders).
 - Both pages were rendered on a scratch store, at 1920 px.
+
+## D141 — The Description page (DES): a company at a glance (2026-12-02)
+
+DES of [docs/godel-priority-3-plan.md](docs/godel-priority-3-plan.md)
+(D137), the last milestone of tranche A. One page gathers the SEC's
+profile, the statements and cover page, Massive's dividends and short
+interest, and the stored closes. Its design was approved as proposed
+(review points A–H in `data/description.py`).
+
+**Decided:**
+- **Most figures are another page's,** computed by the same function, so
+  the pages agree:
+  - valuation is EM's "Last 4Q" column (`multiples`);
+  - the yields are DVD's (`summarize`);
+  - the latest short-interest report is SI's.
+- **β (A):** two years of weekly simple returns on adjusted closes, the
+  stock on SPY, with no leads or lags, through the Regression service.
+  - **Shown:** raw with its Newey–West error, and Blume-adjusted beside
+    it.
+  - **Under 60 weeks** it's missing and says to sync more history. No
+    daily figure stands in.
+- **The payout ratio (B):** dividends paid over net income, both over the
+  trailing twelve months. It's n/m on a loss, and 0% with none paid.
+- **The public float (C):** `dei:EntityPublicFloat` joins the SEC facts
+  kept.
+  - **Shown as filed:** dollars, dated the second fiscal quarter's last
+    business day, with the shares it implies at that day's close,
+    marked ≈.
+  - **No affiliate share:** filers round the float. Microsoft's latest is
+    $3.6 trillion, so ±1.4%.
+- **Short interest as a share of shares outstanding (D),** both dates
+  named.
+- **One "Fetch all" (E):** the SEC's facts and filing index, then
+  Massive's dividends and short interest.
+  - **Each part fails on its own** and says why.
+  - **Without a key,** the stored Massive parts show, and the note says
+    the fetch was skipped.
+- **A one-year price chart (F),** with the last close, the 52-week range
+  of the closes and the 1-year change.
+- **The shortcuts (G):**
+  - FA, EM, CF, DVD and SI gain `show_ticker`;
+  - Prices' `select_series` waits for its list;
+  - Regression fits the ticker on SPY;
+  - the latest 10-K opens on EDGAR.
+- **One note (H)** names what no free source gives.
+- **The code:**
+  - **The page** (`gui/pages/description.py`; Ctrl+K: DES): Price,
+    Valuation, Dividends, Risk, Profile and Size, with the company field,
+    Open and Not shown at the side.
+  - **The service** (`services/description.py`): `DescriptionService.load`,
+    one `Part` per source.
+
+**What it rules out:**
+- an insider-ownership figure derived from the float;
+- a daily β standing in for two years of weekly returns;
+- employee counts, ownership and forward P/E (no free source).
+
+**Checks:**
+- 15 tests in `tests/test_description.py`.
+  - **The figures:**
+    - the price summary, and a short history;
+    - the float and its implied shares, without a close or the fact, and
+      kept by the provider;
+    - the payout ratio: n/m, 0% and missing;
+    - short interest as a share;
+    - the dividend dates.
+  - **The service:**
+    - every part from the store with no network;
+    - β equal to the Regression service's fit, and near the planted 1.2;
+    - β's reasons: no SPY, under 60 weeks;
+    - each part failing on its own;
+    - a failed Massive fetch served from the store;
+    - a CIK finding its ticker.
+- 5 tests of the page:
+  - every section from the store;
+  - valuation equal to EM's "Last 4Q";
+  - what isn't stored, and what a fetch skipped;
+  - every shortcut opening its page on the company;
+  - the formats.
+- The full suite passes: 2,549 tests (and the Volatility Lab's two WebGL tests skipped, as they are when offscreen WebGL can't compile shaders).
+- It was rendered on a scratch store, at 1920 and 1280 px.

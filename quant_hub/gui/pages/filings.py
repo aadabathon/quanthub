@@ -219,6 +219,12 @@ class FilingsPage(ScrollPage):
         return list(self._shown)
 
     # --------------------------------------------------------------- show
+    def show_ticker(self, ticker: str) -> None:
+        """Public: show ``ticker`` from the store (the Description page's
+        shortcuts, DES)."""
+        self._identifier.set_text(ticker)
+        self.show(False)
+
     def show(self, refresh: bool = False) -> None:
         """Public: the company's profile and filings from the store, or
         fetched from the SEC first when ``refresh``."""

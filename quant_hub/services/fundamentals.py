@@ -48,6 +48,7 @@ from quant_hub.data.filings import (
 from quant_hub.data.fundamentals import Fact, FinancialHistory
 from quant_hub.data.statements import CONCEPTS, Statements, quarterly, yearly
 from quant_hub.providers.sec_edgar import (
+    COVER_FLOAT,
     COVER_SHARES,
     DCF_WANTED,
     SecClient,
@@ -88,6 +89,8 @@ class CompanyStatements:
     # The cover page's shares outstanding, each as filed (the Earnings
     # matrix's market cap, EM, D138).
     cover_shares: tuple[Fact, ...] = field(default=(), repr=False)
+    # The cover page's public float, each as filed (DES, D141).
+    cover_float: tuple[Fact, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)
@@ -156,9 +159,11 @@ class FundamentalsService:
                     "Fetch from SEC to fill the statements")
         cover = tuple(f for f in facts if (f.taxonomy, f.concept) == COVER_SHARES
                       and f.start is None)
+        floats = tuple(f for f in facts if (f.taxonomy, f.concept) == COVER_FLOAT
+                       and f.start is None)
         return CompanyStatements(cik, name, ticker or self._store.ticker_for(cik), fetched_at,
                                  quarterly(facts, quarters + 4), yearly(facts, years + 1), note,
-                                 cover)
+                                 cover, floats)
 
     def filings(self, identifier: str, refresh: bool = False) -> CompanyFilings:
         """The filer's profile and filing index (module docstring), fetched
