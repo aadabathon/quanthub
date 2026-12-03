@@ -293,9 +293,11 @@ As built (2026-12-03)
 from __future__ import annotations
 
 import re
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
+from statistics import median
 
 #: Form 4's transaction codes, in words (the SEC's list, as the data sets'
 #: readme gives it).
@@ -503,6 +505,7 @@ class Totals:
     unpriced: int               # open-market lines without a price
     planned_sold: float         # dollars of sales planned
     unknown_sold: float         # dollars of sales whose plan is unknown
+    set_aside: int = 0          # lines whose price can't be a share price (not in the dollars)
 
     @property
     def net(self) -> float:
@@ -515,6 +518,57 @@ class Totals:
     @property
     def unknown_share(self) -> float | None:
         return self.unknown_sold / self.sold if self.sold > 0 else None
+
+
+#: The price guard (S4b, D147 as built). Filers type a total into the price
+#: box: as filed, 2026 Q3 holds 40,000,000 shares "bought" at $40,000,000,
+#: and 2015 Q3 lines over $1B a line sum to $9.6 trillion. Real large trades
+#: sit at market prices (a $1.86B sale at $205).
+PRICE_RATIO = 20.0              # this many times off its neighbours' median: a typo
+PRICE_DAYS = 90                 # the neighbours: the issuer's lines within this many days...
+PRICE_NEIGHBOURS = 2            # ...at least this many, from at least two other insiders
+PRICE_CEILING = 10_000.0        # with no neighbours: above this, only BRK.A trades
+
+
+def implausible_prices(filings: Iterable[OwnershipFiling]) -> frozenset[tuple[str, int]]:
+    """Open-market lines, as (accession, line), whose price can't be a share
+    price.
+
+    - **With neighbours:** the same issuer's open-market prices within
+      ``PRICE_DAYS`` days reported by *other* insiders (other owner sets):
+      ``PRICE_NEIGHBOURS`` lines or more, from two insiders or more. A line
+      more than ``PRICE_RATIO`` times above or below their median is set
+      aside. Other insiders, because one filer's mistake repeats across its
+      own filings (2015's Workhorse lines were all at $300,000–$569,055).
+    - **Without:** a price at or above ``PRICE_CEILING`` is set aside.
+      Berkshire's class A trades above it, and its insiders vouch for each
+      other.
+
+    A set-aside line still counts as a trade; only its dollars are left out,
+    and pages say how many. A reverse split inside the window can set aside
+    a true price; the count shows it, and the filing is one click away."""
+    by_issuer: dict[int, list[tuple[date, float, tuple[int, ...], str, int]]] = {}
+    for filing in filings:
+        for line in filing.lines:
+            if line.open_market and line.date and line.price and line.price > 0:
+                by_issuer.setdefault(filing.issuer_cik, []).append(
+                    (date.fromisoformat(line.date), line.price, filing.owner_key,
+                     filing.accession, line.seq))
+    flagged: set[tuple[str, int]] = set()
+    for lines in by_issuer.values():
+        lines.sort()
+        days = [d for d, *_ in lines]
+        for day, price, owners, accession, seq in lines:
+            lo = bisect_left(days, day - timedelta(days=PRICE_DAYS))
+            hi = bisect_right(days, day + timedelta(days=PRICE_DAYS))
+            others = [(p, o) for _d, p, o, _a, _s in lines[lo:hi] if o != owners]
+            if len(others) >= PRICE_NEIGHBOURS and len({o for _p, o in others}) >= 2:
+                reference = median(p for p, _o in others)
+                if price > reference * PRICE_RATIO or price < reference / PRICE_RATIO:
+                    flagged.add((accession, seq))
+            elif price >= PRICE_CEILING:      # a round $10,000.00 is a typo too (2015)
+                flagged.add((accession, seq))
+    return frozenset(flagged)
 
 
 def months_before(day: date, months: int) -> date:
@@ -539,7 +593,8 @@ def totals(filings: Sequence[OwnershipFiling], end: date, months: int) -> Totals
     ``effective`` filings, so an amended trade counts once."""
     start = months_before(end, months)
     lo, hi = start.isoformat(), end.isoformat()
-    purchases = sales = unpriced = 0
+    aside = implausible_prices(filings)
+    purchases = sales = unpriced = set_aside = 0
     buyers: set[tuple[int, ...]] = set()
     sellers: set[tuple[int, ...]] = set()
     bought = sold = planned_sold = unknown_sold = 0.0
@@ -547,7 +602,10 @@ def totals(filings: Sequence[OwnershipFiling], end: date, months: int) -> Totals
         if not lo < line.date <= hi:
             continue
         value = line.value
-        if value is None:
+        if (filing.accession, line.seq) in aside:
+            value = None
+            set_aside += 1
+        elif value is None:
             unpriced += 1
         if line.code == PURCHASE:
             purchases += 1
@@ -563,17 +621,106 @@ def totals(filings: Sequence[OwnershipFiling], end: date, months: int) -> Totals
             elif state == UNKNOWN:
                 unknown_sold += value or 0.0
     return Totals(start, end, purchases, sales, len(buyers), len(sellers), bought, sold,
-                  unpriced, planned_sold, unknown_sold)
+                  unpriced, planned_sold, unknown_sold, set_aside)
 
 
 def monthly(filings: Sequence[OwnershipFiling]) -> list[tuple[str, float, float]]:
     """Each month's open-market dollars: ("2026-11", bought, sold), oldest
-    first. Months with none are left out."""
+    first, without set-aside prices. Months with none are left out."""
+    aside = implausible_prices(filings)
     months: dict[str, list[float]] = {}
-    for _filing, line in open_market_lines(filings):
+    for filing, line in open_market_lines(filings):
         value = line.value
-        if value is None:
+        if value is None or (filing.accession, line.seq) in aside:
             continue
         row = months.setdefault(line.date[:7], [0.0, 0.0])
         row[0 if line.code == PURCHASE else 1] += value
     return [(m, b, s) for m, (b, s) in sorted(months.items())]
+
+
+def cites_rule_10b5_1(text: str) -> bool:
+    """Whether ``text`` mentions Rule 10b5-1 at all (the data sets keep only
+    such footnotes; ``planned`` then reads them, negation included)."""
+    return bool(_PLAN.search(text or ""))
+
+
+@dataclass(frozen=True)
+class CompanyActivity:
+    """One issuer's open-market activity in a window (S4b, Review G)."""
+
+    cik: int
+    name: str
+    symbol: str                 # as filed, on its latest filing in the window
+    buyers: int                 # distinct owner sets
+    bought: float
+    sellers: int
+    sold: float
+    planned_sold: float
+    unknown_sold: float
+    last: str                   # its latest trade in the window, ISO
+    set_aside: int = 0          # lines whose price can't be a share price
+    ticker: str = ""            # from the SEC's map by CIK (the service fills it)
+    listed: bool = False        # whether the SEC's map has it
+
+    @property
+    def net(self) -> float:
+        return self.bought - self.sold
+
+    @property
+    def planned_share(self) -> float | None:
+        return self.planned_sold / self.sold if self.sold > 0 else None
+
+    @property
+    def unknown_share(self) -> float | None:
+        return self.unknown_sold / self.sold if self.sold > 0 else None
+
+
+def across(filings: Iterable[OwnershipFiling], start: date, end: date) -> list[CompanyActivity]:
+    """Each issuer's open-market trades dated in (start, end], ranked by
+    distinct buyers, then dollars bought, then dollars sold.
+
+    Pass every filing needed to place amendments (``InsiderStore.
+    activity_between`` gives them): ``effective`` runs per issuer here, so
+    an amended trade counts once even when its original is in an earlier
+    quarter.
+    """
+    lo, hi = start.isoformat(), end.isoformat()
+    by_issuer: dict[int, list[OwnershipFiling]] = {}
+    for filing in filings:
+        by_issuer.setdefault(filing.issuer_cik, []).append(filing)
+    rows = []
+    for cik, group in by_issuer.items():
+        buyers: set[tuple[int, ...]] = set()
+        sellers: set[tuple[int, ...]] = set()
+        bought = sold = planned_sold = unknown_sold = 0.0
+        last, latest, set_aside = "", None, 0
+        counted = effective(group).filings
+        aside = implausible_prices(counted)
+        for filing, line in open_market_lines(counted):
+            if not lo < line.date <= hi:
+                continue
+            value = line.value or 0.0
+            if (filing.accession, line.seq) in aside:
+                value = 0.0
+                set_aside += 1
+            last = max(last, line.date)
+            if latest is None or filing.order > latest.order:
+                latest = filing
+            if line.code == PURCHASE:
+                buyers.add(filing.owner_key)
+                bought += value
+            else:
+                sellers.add(filing.owner_key)
+                sold += value
+                state = planned(filing, line)
+                if state == PLANNED:
+                    planned_sold += value
+                elif state == UNKNOWN:
+                    unknown_sold += value
+        if latest is None:
+            continue
+        rows.append(CompanyActivity(cik, latest.issuer_name, latest.symbol, len(buyers), bought,
+                                    len(sellers), sold, planned_sold, unknown_sold, last,
+                                    set_aside))
+    rows.sort(key=lambda r: (-r.buyers, -r.bought, -r.sold, r.name))
+    return rows

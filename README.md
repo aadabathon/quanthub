@@ -85,7 +85,10 @@ closed forms.
   and selling, from their SEC Forms 3, 4 and 5: open-market purchases and
   sales over 3, 6 and 12 months, the share of sales under 10b5-1 plans,
   each month's dollars beside the price, and every transaction, with
-  amendments counted once. Ctrl+K finds it as `INS` too.
+  amendments counted once. **Fetch history** loads the SEC's quarterly
+  insider files for every company (three years, or back to 2006), for each
+  company's history and an **Across companies** view of who's buying.
+  Ctrl+K finds it as `INS` too.
 - **Description:** a company at a glance: its SEC profile, the cover
   page's shares and public float, price, valuation (the Earnings matrix's
   trailing multiples), dividends, β on SPY, short interest and six months

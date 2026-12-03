@@ -124,6 +124,14 @@ class FundamentalsStore:
         rows = self._read("SELECT cik, name FROM sec_tickers WHERE ticker=?", (symbol.upper(),))
         return (int(rows[0][0]), rows[0][1]) if rows else None
 
+    def tickers_by_cik(self) -> dict[int, str]:
+        """Each CIK's ticker in the stored map, the first by name, as
+        ``ticker_for`` picks (S4b, D147: the view across companies)."""
+        found: dict[int, str] = {}
+        for ticker, cik in self._read("SELECT ticker, cik FROM sec_tickers ORDER BY ticker"):
+            found.setdefault(int(cik), ticker)
+        return found
+
     def ticker_for(self, cik: int) -> str | None:
         """A filer's first listed ticker, alphabetically, for display."""
         rows = self._read("SELECT ticker FROM sec_tickers WHERE cik=? ORDER BY ticker LIMIT 1",

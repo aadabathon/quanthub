@@ -120,6 +120,10 @@ class FundamentalsService:
     def has_identity(self) -> bool:
         return bool(self._identity)
 
+    def tickers_by_cik(self) -> dict[int, str]:
+        """The stored SEC ticker map by CIK (S4b, D147). No network."""
+        return self._store.tickers_by_cik()
+
     def history(self, identifier: str, refresh: bool = False,
                 years: int = YEARS) -> FinancialHistory:
         """The module docstring's three steps. Raises ``SecError`` (network,
