@@ -1877,3 +1877,116 @@ its services and their stores):
   through the same service calls as the buttons; the store was deleted
   after.
 - **The full suite** passes: 2,751 tests. `ruff check .` is clean.
+
+## D155 — The user guide's markets and prices (G2), the commands, and four amendments to the plan (2026-12-04)
+
+**Built:** G2 of the user guide (D150, [docs/guide-plan.md](docs/guide-plan.md)):
+- [docs/guide/pages/markets.md](docs/guide/pages/markets.md): Markets,
+  Movers, the Heatmap, Prices, Return histogram, Overlay, Regression and
+  Ratio, each in the five parts, and the price bases they share;
+- [docs/guide/commands.md](docs/guide/commands.md): the nine command
+  lines, what each does and prints, every flag, and an example;
+- the README's "Price bases", "Importing data" and "Free data" moved into
+  the guide, each leaving its heading, a line and a link;
+- `tests/test_guide.py` checks the written areas and the commands.
+
+No code changes.
+
+**The amendments, approved 2026-12-04** ("yes to all four"):
+- **(a) The README's long sections move into the guide,** over G2 to G4,
+  each with the milestone of its area. The plan's section 4 says which
+  takes which; "Architecture", "Extending Quant Hub" and the code
+  conventions stay, since they're for someone changing the code.
+- **(b) `commands.md`,** with G2.
+- **(c) G5 adds a test** that the guide quotes each page's empty-state
+  text exactly: each page opened offscreen on an empty scratch store, its
+  text matched against its "Shows nothing?", with dates, counts and
+  symbols as placeholders.
+- **(d) G4 splits** into G4a, the book (six pages), and G4b, the labs and
+  Research (seven).
+
+**Found:** each page was opened offscreen on an empty scratch store, then
+again as each kind of data was added: daily bars on both bases and on
+one, a 15-day series, one session and then two, a fund's holdings dated
+before the sessions and after them, their tickers, and French's factors.
+Settings without keys, then with fake ones, to see the notes that
+depend on them. Each page's text was read from its widgets, not
+screenshots. The stores were in a scratch folder outside the
+repository, never `~/.quant_hub`.
+- **Five messages are wrong or confusing, for G5:**
+  - **Prices and Return histogram, empty,** say "Import a CSV of daily
+    bars on the Dashboard, or connect IBKR and use “Sync 1Y history” on
+    the Markets page." Neither names Massive, nor Regression's Sync, where
+    the first run syncs.
+  - **Regression's Sync with neither IBKR nor a Massive key:** the Source
+    field is hidden and empty. Pressing Sync says "Synced from" in the
+    header, and the card says `MSFT: "unknown data source ''; available:
+    ['synthetic', 'file']"`. It should say Sync needs a Massive key or
+    IBKR.
+  - **Markets' Sync 1Y history from `synthetic`** says "SPY: 261 bars
+    available … (synthetic)" and stores nothing (D23), while the Details
+    still say "Nothing stored for SPY yet. Sync to fetch …".
+  - **Movers without `[sec] identity`:** no row has a market cap, so the
+    default minimum, $2B, drops every one. The table says "No rows pass
+    the filters" over the session's notes; "Widen the market-cap range or
+    the universe." shows only when there are none.
+  - **The Heatmap sized by market cap with no caps,** as the watchlist
+    always is: the map is blank with no empty state. Only the subtitle
+    says "N without a market cap not drawn".
+- **Also seen:** with IBKR off, Markets opens on `synthetic` quotes even
+  with a Massive key (the default is `ibkr`, else the first source), and
+  says so in each row's badge.
+- **The plan's Heatmap example** quotes two messages that D151 and D153
+  have since changed; the plan now points to the entry as built.
+- **TRADING_CHAT.md pointed to the README's "Importing data"** for the
+  positions and activity layouts. That section is the daily bars' CSV;
+  the layouts are in "Portfolio" and "Your trades".
+
+**Decided:**
+- **An entry's heading is the page's name** as the app registers it, with
+  its Ctrl+K codes on the line under it. The anchors stay short, and the
+  test finds the entry by name.
+- **The price bases are a section of `markets.md`,** before the entries:
+  every page there has a Prices choice or two views that set it.
+- **"Shows nothing?" quotes what was seen.** A message read in the code
+  but not seen is marked *(from the code)*; the parts that change are in
+  angle brackets.
+- **"Reading it" names the decision and links the module.** Decisions
+  before D127 aren't in this file, so those are cited by number, as the
+  code cites them.
+- **The moved README sections go beside what they describe:** "Price
+  bases" to `markets.md`; "Importing data" to `data.md`'s daily bars, as
+  "CSV files"; "Free data" into `data.md`'s rows, which already held most
+  of it. The facts only the README had (the FRED credit line, the 32
+  economy series, the citation and SHA-256 kept with each series) moved
+  with it. The setup skill and TRADING_CHAT.md now point to where each
+  thing is.
+- **`commands.md` is read from each module's docstring and parser.** Its
+  test asks each command's own `--help` for its subcommands and flags, so
+  a flag added to the code and not to the page fails.
+- **`tests/test_guide.py`** gains an `AREAS` map, the written areas only,
+  which G3, G4a and G4b extend. For each, it fails when:
+  - the start page's list for the area differs from the map, or names a
+    page the app doesn't register;
+  - a page has no entry, its five parts are missing or out of order, or
+    its Needs links no row of `data.md`;
+  - a page's Ctrl+K code isn't under its name.
+
+  It also fails when a command line, a subcommand or a flag isn't in
+  `commands.md`.
+
+**What it rules out:**
+- guessing an empty state, or finding one on a user's store;
+- saying a section's content in the README and the guide both, once it's
+  moved;
+- fixing the five messages here: G5 changes the pages' text, with tests.
+
+**Checks:**
+- **`tests/test_guide.py`:** 16 tests. Each new check was seen to fail on
+  a gap made on purpose (an entry renamed, a part renamed, a code removed,
+  a Needs unlinked, an anchor broken, a flag and a subcommand unwritten, a
+  page moved out of its area), then the file was restored.
+- **The empty-store runs:** nine stages on one scratch store and eight on
+  another, through `create_app(AppConfig(db_path=...))` with extensions
+  off, offscreen; no fetch reached the network.
+- **The full suite** passes: 2,757 tests. `ruff check .` is clean.

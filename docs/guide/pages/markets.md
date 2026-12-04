@@ -1,0 +1,490 @@
+# Markets and prices
+
+The eight pages that read prices and the market: Markets, Movers, the
+Heatmap, Prices, Return histogram, Overlay, Regression and Ratio. Each
+entry has five parts (the [plan](../../guide-plan.md#3-a-pages-entry)):
+For, Needs, Using it, Reading it, Shows nothing?
+
+- **Four of them fetch.** Markets fetches quotes and a symbol's year,
+  Movers every US stock's day, the Heatmap the funds' holdings, and
+  Regression's **Sync** daily bars for itself and the others.
+- **The rest read the store only,** so they show the same with IBKR
+  connected or not, and say "not live".
+- **"Needs"** links the rows of [data.md](../data.md), which say where
+  each kind of data comes from and how it stays fresh.
+- **"Shows nothing?"** quotes each message as the page shows it. They were
+  found on 2026-12-04 by opening each page on an empty scratch store, then
+  again as each kind of data was added. A message marked *(from the
+  code)* was read there, not seen. Words in angle brackets, like `<date>`, stand for
+  what changes.
+
+## Price bases
+
+Every series is either **traded** (as it traded, split-adjusted) or
+**adjusted** (for dividends too, so returns are total returns), D38
+([`data/types.py`](../../../quant_hub/data/types.py)). Decisions before D127 are cited by number, as
+the code cites them: [DECISIONS.md](../../../DECISIONS.md) starts there.
+- **Pages that show prices** open on traded: Prices, and Overlay's
+  Value. Pages that compute returns open on adjusted: Return histogram,
+  Overlay's Change %, Regression and Ratio. Each has a Prices choice,
+  except Overlay, whose two views set it.
+- **A series stored on one basis only** is used on that one, and the page
+  says so: "adjusted prices not stored, so traded".
+- **The GARCH, Kalman and Markov Labs** have the same choice, adjusted by
+  default.
+- **From IBKR,** adjusted prices are fetched again whole once a day,
+  since every dividend rescales the past. **From Massive,** a sync stores
+  both bases at once.
+- **A split after the store took a symbol** is detected and repaired.
+
+## Markets
+
+**Ctrl+K:** its name.
+
+**For:** your watchlist's quotes, each with its source, its time and what
+kind of quote it is, and what the store holds for each symbol.
+
+**Needs:**
+- Nothing to open: with IBKR off, the page opens on the source
+  `synthetic`, whose quotes are made up and say so.
+- **Live or delayed quotes** need IBKR: `[ibkr]` on, TWS running, and
+  **Connect IBKR** at the top of the window. Massive's free plan has no
+  quotes, and imported files have none.
+- **Stored 1Y and the Details' history** read
+  [daily bars](../data.md#daily-bars). **Sync 1Y history** on this page
+  fetches a year of the selected symbol from the page's source, `ibkr` or
+  `massive`.
+- [The watchlist](../data.md#the-watchlist) is kept with the page. It
+  starts with six symbols; the Heatmap and News read it too.
+
+**Using it:**
+- **Source** sets where every row's quote comes from.
+- **Add** a symbol, then **Refresh**. Delete removes the selected row.
+- **Select a row** for its Details: the quote, where and when it came
+  from, the stored history, **Sync 1Y history**, **Open in market
+  explorer** (the Dashboard's chart) and **Remove from watchlist**.
+
+**Reading it:**
+- **Mode** is the quote's kind, in IBKR's words: LIVE, DELAYED, FROZEN or
+  DELAYED-FROZEN (the last price while the market is shut), or SYNTHETIC.
+  PENDING isn't fetched yet, and UNAVAILABLE has its reason in Details.
+  The badge names it; its color only repeats it.
+- **As of** is the quote's time today, else its date.
+- **Stored 1Y** is a sparkline of the stored closes over the trailing year.
+- Why: D22 and D23, each page names its source and nothing changes it
+  behind your back ([`gui/pages/markets.py`](../../../quant_hub/gui/pages/markets.py)).
+
+**Shows nothing?**
+- "Select a symbol" / "Pick a row to see its quote, provenance and stored
+  history.": select a row.
+- "`<n>` of `<n>` unavailable from `<source>` — select a row for the
+  reason": a row says UNAVAILABLE. Its Details give why:
+  - "`<SYM>`: imported files have no live quotes": the source `file` has
+    no quotes. Choose another source.
+  - "Massive's free plan is end of day: no live quote" *(from the code)*:
+    the same for `massive`.
+  - "not connected to IBKR" *(from the code)*: press **Connect IBKR** at
+    the top of the window. TWS running isn't enough.
+- "Nothing stored for `<SYM>` yet. Sync to fetch a year of daily bars into
+  the local store.": press **Sync 1Y history** with the source `ibkr` or
+  `massive`.
+  - From `synthetic`, Sync says "`<SYM>`: 261 bars available `<date>` →
+    `<date>` (synthetic)" and stores nothing: synthetic prices are never
+    stored.
+  - From `file`, it says "Sync failed: no imported `<SYM>` bars from
+    `<date>` to `<date>`: import a CSV from the Dashboard's Market data
+    card".
+
+## Movers
+
+**Ctrl+K:** `MOST`, or its name.
+
+**For:** a session's most active stocks, gainers, losers and dollar
+volume, with market caps and sectors, from every US stock's day in the
+store.
+
+**Needs:**
+- [Every US stock's day](../data.md#every-us-stocks-day): `[massive] key`,
+  then **Fetch latest** on this page. On an empty store it stores the
+  latest two sessions, in about 3½ minutes
+  ([first-run.md](../first-run.md)).
+- **For market caps,** [share counts](../data.md#share-counts):
+  `[sec] identity`. Fetch latest fetches them in its chain.
+- **For sectors,** each company's
+  [SEC profile](../data.md#companies-profiles-and-filings): **Fetch from
+  SEC** on Filings, or **Fetch all** on Description.
+
+**Using it:**
+- **The lists:** Most active, Gainers, Losers, Dollar volume.
+- **Session:** the latest, or any stored one.
+- **Universe:** stocks (common stocks and ADRs), stocks and funds (ETFs
+  and ETNs too), or everything.
+- **Minimum and maximum market cap,** and **Rows** (10 to 100).
+- **Double-click a row** for its Description.
+- **Fetch latest** takes the sessions after the newest stored. **Backfill
+  two years** takes every missing one in the free plan's two years,
+  newest first, one request each, 12.5 s apart. **Stop** stops after the
+  request running now.
+
+**Reading it:**
+- **Most active** ranks by shares traded, **dollar volume** by VWAP ×
+  volume.
+- **Change** runs from the session before. A split between the two scales
+  the earlier close.
+- **Market cap** is the close times the company's latest cover-page share
+  count. ADRs, companies with several share classes, and counts over 400
+  days old have none, and **a row with none fails any cap filter.**
+- **The sector** is the SEC's SIC division.
+- Hover a cell for where it came from. The side panel's note says how
+  many sessions are stored and how many are missing.
+- How: [D142](../../../DECISIONS.md#d142--every-us-stocks-day-in-the-store-s3-and-the-movers-page-most-2026-12-02), [`data/market_summary.py`](../../../quant_hub/data/market_summary.py).
+
+**Shows nothing?**
+- "No session to show" / "no sessions stored: press Fetch latest": press
+  **Fetch latest**. It needs the Massive key.
+- "Fetching needs a Massive key: add [massive] key = "…" to settings.toml
+  (free at massive.com) and restart. Stored sessions show without it.":
+  add the key, then restart.
+- "Fetching the latest sessions: Couldn't start: fetching needs [massive]
+  key = "…" in settings.toml (a free key from massive.com), then a
+  restart.": the same, after pressing Fetch latest.
+- "No rows pass the filters", with the session's notes under it, or
+  "Widen the market-cap range or the universe." when there are none: no
+  stock passes the Universe and market-cap filters. Without
+  `[sec] identity` no row has a cap, so the default minimum, $2B, drops
+  every one. Set **Minimum market cap** to Any, or add the identity and
+  press Fetch latest again.
+- "The session before, `<date>`, isn't stored, so there are no changes":
+  Change is "—". Press **Backfill two years**, and **Stop** once it has
+  that session.
+- "The SEC's share counts need [sec] identity = "Your Name
+  you@example.com" in settings.toml, then a restart; market caps are
+  missing without them": Market cap is "—". Add the identity, restart, and
+  press Fetch latest.
+- Sector "—": no SEC profile is stored for the company. Hovering says "No
+  SEC profile stored: open it on the Description page" *(from the code)*.
+
+## Heatmap
+
+**Ctrl+K:** `HMAP`, `IMAP`, or its name.
+
+**For:** the S&P 500, the Dow or the Markets watchlist as tiles by sector,
+sized by index weight or market cap, colored by the session's change.
+
+**Needs:**
+- [Funds' holdings](../data.md#funds-holdings) and
+  [their tickers](../data.md#tickers-for-the-holdings): `[sec] identity`,
+  then **Fetch holdings** on this page. It takes the index fund's N-PORT
+  (SPY for the S&P 500, DIA for the Dow) and the eleven Select Sector
+  funds', then OpenFIGI's tickers for their identifiers: about 2¼ minutes
+  the first time.
+- **For the colors,** a session of
+  [every US stock's day](../data.md#every-us-stocks-day): **Fetch latest
+  on the Movers page**. **Open Movers** on this page goes there while no
+  session is stored.
+- **For the weights to move with prices,** a session on or before the
+  fund's report date: **Backfill two years** on Movers, stopped once it's
+  past that date (about nine minutes on 2026-12-04).
+- **To size by market cap,** [share counts](../data.md#share-counts):
+  `[sec] identity`, then Fetch latest on Movers.
+- **For the watchlist,** [its symbols](../data.md#the-watchlist), on the
+  Markets page.
+
+**Using it:**
+- **Universe, Size by** (Weight, Market cap or Equal) and **Session.** The
+  watchlist has no index weights, so it sizes by market cap.
+- **Map** or **Table.** Click a sector's name to zoom in, and again (or
+  "All sectors") to come back. Click a tile for its Description; hover
+  for its numbers.
+- **Fetch holdings** and **Stop.** The Movers card lists the session's
+  five best and worst.
+- The page reads the store again each time it's shown, so a session
+  fetched on Movers shows on coming back.
+
+**Reading it:**
+- **A tile's area** is its weight in the index: the fund's latest N-PORT,
+  moved by each price since the report date. Or it's the stock's market
+  cap, or equal.
+- **Its color** is the session's change from the one before, in nine
+  steps: blue up, red down, gray within ±0.5%. With no session, every tile
+  is gray.
+- **Sectors** are the Select Sector funds' holdings.
+- **Tickers** come from OpenFIGI's map of the filings' CUSIPs, or ISINs
+  for companies filed without one. A tile not yet mapped reads "CUSIP …"
+  or "ISIN …".
+- How and why: [D143](../../../DECISIONS.md#d143--the-heatmap-hmap-with-imap-an-index-as-a-squarified-treemap-2026-12-02), [D151](../../../DECISIONS.md#d151--the-heatmap-without-a-session-and-read-again-on-every-show-2026-12-03) and [D153](../../../DECISIONS.md#d153--the-heatmaps-lines-filed-without-a-cusip-go-by-their-isin-2026-12-03),
+  [`data/heatmap.py`](../../../quant_hub/data/heatmap.py) and [`data/treemap.py`](../../../quant_hub/data/treemap.py).
+
+**Shows nothing?**
+- "Nothing to show" / "no SPY holdings stored for the S&P 500: press
+  Fetch holdings": press **Fetch holdings**. For the Dow it says DIA.
+- "Fetching needs [sec] identity = "Your Name you@example.com" in
+  settings.toml, then a restart. Stored holdings show without it.": add the
+  identity, then restart. Pressing Fetch holdings without it says
+  "Fetching holdings: Couldn't start: set [sec] identity = "Your Name
+  you@example.com" in settings.toml, then restart: the SEC asks programs
+  that download its filings to say who is asking."
+- Gray tiles, a header that says "no session stored", and "No market
+  session stored, so there are no prices or colors: press Fetch latest on
+  the Movers page": press **Open Movers**, then **Fetch latest** there.
+- "`<n>` stocks have no ticker yet: press Fetch holdings": press it again;
+  it maps the rest. A few companies delisted since the report stay
+  unmapped until the next one drops them ([D153](../../../DECISIONS.md#d153--the-heatmaps-lines-filed-without-a-cusip-go-by-their-isin-2026-12-03)).
+- "no sector funds' holdings stored, so every stock is Unclassified: press
+  Fetch holdings" *(from the code)*: press it.
+- "weights as filed on `<date>`: no stored session reaches back that far
+  (backfill on the Movers page)": the tiles are sized as filed. Backfill on
+  Movers past that date.
+- "… sized by market cap · `<n>` without a market cap not drawn": those
+  stocks have no market cap. With none, the map is blank. Choose **Size
+  by** Equal, or add `[sec] identity` and press Fetch latest on Movers.
+- "the Markets watchlist is empty" *(from the code)*: add symbols on the
+  Markets page.
+- "not in the session: `<SYM>`, …": those watchlist symbols have no row
+  in that session. Check the spelling: the session holds US stocks and
+  funds, not indexes.
+
+## Prices
+
+**Ctrl+K:** `HP`, `HCP`, or its name.
+
+**For:** one stored security's daily bars as a table, newest first, with
+each day's change, on the NYSE calendar.
+
+**Needs:** [daily bars](../data.md#daily-bars), stored from any source:
+**Sync** on Regression, **Sync 1Y history** on Markets, or **Import
+CSV…** on the Dashboard. It never fetches.
+
+**Using it:**
+- **Series**, **Prices** (Traded or Adjusted) and **Window** (1W to All,
+  or Dates, with From and To).
+- **Export CSV…** and **Export JSON…** write the rows shown.
+
+**Reading it:**
+- **The summary** gives the window's change from the close before it, its
+  high, low and mean close, and its bars. The rows' changes add up to it.
+- **Gray rows** are NYSE holidays.
+- **A "missing" row** is a trading day with no stored bar: a gap in the
+  store, shown and not filled. After one, the change runs from the last
+  stored close, and the note says how many days it spans.
+- **On traded prices,** a split day's change is the split, and the note
+  names the gap.
+- It opens on traded prices: a table of levels wants prices as quoted
+  ([Price bases](#price-bases)).
+- How: [D133](../../../DECISIONS.md#d133--the-prices-page-hp-hcp-and-tables-that-refill-fast-2026-12-01), [`data/price_table.py`](../../../quant_hub/data/price_table.py) and
+  [`data/trading_calendar.py`](../../../quant_hub/data/trading_calendar.py).
+
+**Shows nothing?**
+- "No stored history yet" / "Import a CSV of daily bars on the Dashboard,
+  or connect IBKR and use “Sync 1Y history” on the Markets page.": no
+  daily bars are stored. Massive works too: **Sync** on Regression, or
+  Sync 1Y history on Markets with the source `massive`.
+- "No table yet" / "Pick a stored series on the right." *(from the code)*:
+  pick one.
+- "`<SYM>` · FILE · traded · … · adjusted prices not stored, so traded":
+  the series is stored on one basis only, and the table uses it.
+- "Couldn't build the table" or "Couldn't read the local store", with the
+  reason *(from the code)*: the reason says what failed.
+
+## Return histogram
+
+**Ctrl+K:** `HRH`, or its name.
+
+**For:** one stored security's returns against a normal, with the latest
+move's percentile, the tails and a Q-Q view.
+
+**Needs:** [daily bars](../data.md#daily-bars), as for Prices. It never
+fetches.
+
+**Using it:**
+- **Series**, **Prices** (Adjusted by default), **Window** (6M to All).
+- **Returns of** (Daily, Weekly, Monthly), **Periods per return**,
+  **Kind** (Simple or Log), **Bins**, and the normality tests' **Test
+  level**.
+- **Histogram** or **Q-Q**, and **Log y**.
+
+**Reading it:**
+- **The latest move** is the return ending at the last stored bar, ranked
+  against the window it isn't part of: its z-score, how many returns were
+  at least that far, and how many a normal expects.
+- **The moments, extremes and quantiles** are the window's.
+- **The tails** set the count beyond ±1σ to ±4σ beside the normal's.
+  **Normality** is Anderson–Darling and Jarque–Bera at the test level.
+- **Volatility clusters:** calm and wild stretches pool into fat tails,
+  so a "not normal" verdict is the usual one.
+- Split-sized gaps are named on the data line and kept in the sample.
+- How: D84, [`data/return_distribution.py`](../../../quant_hub/data/return_distribution.py).
+
+**Shows nothing?**
+- "No stored history yet" / "Import a CSV of daily bars on the Dashboard,
+  or connect IBKR and use “Sync 1Y history” on the Markets page.": as for
+  Prices.
+- "No distribution yet" / "Pick a stored series on the right." *(from the
+  code)*: pick one.
+- "No Q-Q view" / "Too few returns to plot." *(from the code)*: choose a
+  longer window or a higher frequency.
+- "Couldn't compute the distribution", with the reason *(from the code)*,
+  such as "the `<window>` window holds `<n>` returns; need 2" or "`<n>`
+  weekly closes can't make a latest `<h>`-period return": choose a longer
+  window, a higher frequency or fewer periods per return.
+- "… · adjusted prices not stored, so traded": the series is stored on
+  one basis only, and the returns use it.
+
+## Overlay
+
+**Ctrl+K:** `HMS`, or its name.
+
+**For:** up to eight stored prices on one chart, each from the same base
+date, as total return or as the prices themselves.
+
+**Needs:**
+- [Daily bars](../data.md#daily-bars), as for Prices.
+- **Outside series that are levels,** such as an index or a price:
+  [FRED's](../data.md#freds-series) dollar index, the price indexes in
+  [Massive's economy data](../data.md#massives-economy-data), and
+  [Shiller's](../data.md#shillers-data) price.
+
+**Using it:**
+- **Series 1 to 8,** each once, and **Window** (1M to All).
+- **Change %** or **Value,** and **Log scale** for Value.
+- Hover for each line's change and price on that date.
+
+**Reading it:**
+- **Every line starts at zero on the base date:** the last date all the
+  series have on or before the window's start, so "1M" is the month's
+  move. A series stored from later moves the base to its start, and the
+  subtitle names it.
+- **Change %** is total return on adjusted closes. **Value** is the
+  prices as quoted, on a log scale by default.
+- **The table** gives each series' change, volatility and deepest
+  drawdown over the window, on adjusted closes.
+- **Nothing is filled:** where a series has no value, the readout shows
+  "—".
+- How: [D134](../../../DECISIONS.md#d134--the-overlay-page-hms-eight-prices-from-one-base-date-2026-12-01), [`data/overlay.py`](../../../quant_hub/data/overlay.py).
+
+**Shows nothing?**
+- "Nothing stored yet" / "Sync daily bars on the Regression page (IBKR or
+  Massive), or import a CSV on the Dashboard.": do either.
+- "No overlay yet" / "Pick stored series on the right." and "No series
+  chosen" / "Pick up to eight stored series on the right." *(from the
+  code)*: pick one or more.
+- "Each series can be chosen once." *(from the code)*: clear the repeat.
+- "Couldn't overlay these series", with the reason *(from the code)*,
+  such as "`<SYM>` ends `<date>`, before the `<window>` window starts
+  (`<date>`): sync it, or choose a longer window": do that.
+- "Every line from zero on `<date>` (`<SYM>` stored from then)": not an
+  error. That series starts later, so the base moved to its start.
+
+## Regression
+
+**Ctrl+K:** `HRA`, `BETA`, or its name.
+
+**For:** a series' changes on up to four others, with honest errors, β by
+sampling, rolling fits, the residuals' diagnostics and the days that
+move β most.
+
+**Needs:**
+- [Daily bars](../data.md#daily-bars): **Sync** on this page fetches
+  them, with `[massive] key` (two years on the free plan) or IBKR (years).
+  Syncing MSFT, AAPL and SPY over two years took 1 min 40 s.
+- **Outside series,** any of them: [French's
+  factors](../data.md#frenchs-factors), [FRED's](../data.md#freds-series),
+  [Massive's economy data](../data.md#massives-economy-data) and
+  [Shiller's](../data.md#shillers-data), each fetched on the Data page.
+
+**Using it:**
+- **Target,** then up to four **Regressors,** each with an optional
+  **minus** for a spread.
+- **Window** (6M to All), **Changes of** (Daily, Weekly, Monthly),
+  **Kind** (Simple or Log) and **Prices** (Adjusted).
+- **Leads and lags:** Automatic, None, or By hand with each regressor's
+  offsets.
+- **Rolling window** (63, 126 or 252) and **Cash rate %** for α over cash.
+- **Sync history:** **Symbols**, **Source** (`ibkr` or `massive`),
+  **Back** (1Y to 10Y). After a fit, Symbols holds the fit's stock
+  symbols.
+
+**Reading it:**
+- **Fit:** each regressor's β, summed over its shifts, with its
+  Newey–West error, the classical one beside it, and t; then α, R², T and
+  the residual sd. The Blume line is a convention, not an estimate.
+- **β by sampling:** daily plain, daily with the shifts, and weekly. The
+  gap between the rows is the asynchrony between closes, measured. When
+  the closes match, the middle row says "no shift needed".
+- **Shifts:** a lead or lag is added when the closes differ in time. A
+  series whose close time isn't known, such as an imported file, gets
+  none: the Data card says "the target's close isn't known: no automatic
+  lead or lag".
+- **Rolling:** each β with its ±1.96 SE band, and R² with a dotted line at
+  what noise alone gives.
+- **Diagnostics:** each check with what it means and what to do;
+  **Influence:** the five days that move each β most.
+- How and why: D120 and D124, [`models/regression.py`](../../../quant_hub/models/regression.py) and
+  [`services/regression.py`](../../../quant_hub/services/regression.py).
+
+**Shows nothing?**
+- "Nothing stored yet" / "Sync daily bars on the right (IBKR or Massive),
+  or fetch French's factors on the Data page.": do either.
+- "No fit yet" / "Pick a target and a regressor on the right." and "No
+  regressor" / "Pick at least one regressor on the right." *(from the
+  code)*: pick them.
+- "Couldn't fit", with the reason:
+  - "`<n>` observations; a regression needs 60: choose a longer window or
+    a higher frequency, or sync more history (IBKR serves years of daily
+    bars; Massive's plan two)": do one of those.
+  - "`<SYM>` is the target; it can't be a regressor too": pick another.
+- **Sync with neither IBKR nor a Massive key:** the Source field is
+  missing. Pressing Sync says "Synced from" in the header and
+  `<SYM>: "unknown data source ''; available: ['synthetic', 'file']"` in
+  the card: add `[massive] key`, or turn IBKR on, and restart.
+- "Name a symbol to sync" *(from the code)*: type one in Symbols.
+- "`<SYM>` isn't stored" *(from the code)*: Ratio's **Open in Regression**
+  named a series this page doesn't have. Sync it.
+
+## Ratio
+
+**Ctrl+K:** `GR`, or its name.
+
+**For:** two stored prices as a ratio, with its bands, its volatility,
+the legs' correlation, a cointegration test and a regression of one on
+the other.
+
+**Needs:**
+- [Daily bars](../data.md#daily-bars) for both legs. This page has no
+  Sync: Regression's fetches them.
+- **Or outside series that are levels,** as for Overlay.
+
+**Using it:**
+- **Buy (A, the numerator)** and **Sell (B, the denominator).**
+- **Window** (6M to All), **Changes of**, **Band window W** (20, 60, 120
+  or 250) and **Prices** (Adjusted).
+- **Open in Regression** carries the pair over: A as the target, B as the
+  regressor.
+
+**Reading it:**
+- **Prices:** both legs rebased to 100 at the window's first common date.
+- **The ratio,** on a log scale, with each date's mean and ±1σ and ±2σ
+  bands from the W days before it, never itself.
+- **Where it is now:** z, its rank in the window, and how often a random
+  walk would be beyond ±2σ. Far from its recent average isn't a forecast
+  that it comes back.
+- **Volatility:** the ratio's, and the part a β-hedge would leave.
+- **Correlation,** rolling, with Fisher's band. Closes at different times
+  pull it toward zero.
+- **Spread and cointegration:** Engle–Granger both ways and each leg's
+  ADF. Two years is short, so a "no" is weak evidence. The page proposes
+  no trade.
+- How and why: D125, [`models/ratio.py`](../../../quant_hub/models/ratio.py).
+
+**Shows nothing?**
+- "Two stored prices needed" / "Sync daily bars on the Regression page
+  (IBKR or Massive).": sync two symbols there.
+- "No ratio yet" / "Pick two stored prices on the right." *(from the
+  code)*: pick them.
+- "Couldn't compare them", with the reason:
+  - "a ratio needs two different series": pick another B.
+  - "`<n>` days in the window are too few: W needs `<W + 1>`; choose a
+    smaller W, a longer window or a higher frequency, or sync more history
+    on the Regression page": do one of those.
+- "Short history? Sync more on the Regression page.", on the Data card:
+  a hint, shown with every fit.

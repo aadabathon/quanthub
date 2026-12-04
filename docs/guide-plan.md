@@ -1,8 +1,11 @@
 # The user guide: what each page needs, where to fetch it, and how to read it — the plan
 
 **Status: approved 2026-12-03 (D150), every decision as proposed. G1,
-the start page, the first run and what feeds what, is built (D154).**
-Planning only: no code has changed. Each milestone needs the maintainer's
+the start page, the first run and what feeds what, is built (D154). G2,
+markets and prices, is built (D155), with four amendments approved
+2026-12-04 (section 7): the README's long sections move into the guide,
+a page of the commands, G5's test of the empty-state text, and G4 split
+in two.** Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
 
@@ -57,9 +60,10 @@ docs/guide/
   README.md        the start: what's where, the pages by area, every Ctrl+K code
   first-run.md     the settings, then the first fetches in order, with how long each takes
   data.md          what feeds what: one row per kind of stored data
+  commands.md      the nine command lines: what each does, its flags, an example
   pages/
     markets.md     Markets, Movers, Heatmap, Prices, Return histogram, Overlay,
-                   Regression, Ratio
+                   Regression, Ratio; and the price bases
     companies.md   Description, Financials, Earnings matrix, Filings, Dividends,
                    Short interest, Insiders, Events, News, Valuation
     book.md        Dashboard, Desk, Portfolio, Trades, What-if, Hedge Lab
@@ -88,6 +92,9 @@ docs/guide/
     hand).
 
   The Data page, which shows what's stored, is described here too.
+- **`commands.md`** (amendment b): each `py -3.12 -m quant_hub.<name>`
+  command, what it does and prints, its flags and an example, read from
+  its module and parser.
 - **`pages/`**, an entry per page, grouped by area, not a file per page:
   32 files would be too many and too thin, and an area reads like a
   chapter. The split is prices and the market, then companies (what the
@@ -108,7 +115,9 @@ codes:
 - **Shows nothing?** Each empty or error message the page can show, quoted
   as the page shows it, with what to do.
 
-The Heatmap's, as an example, with the facts as of D149:
+The Heatmap's, as an example, with the facts as of D149 (D151 and D153
+have since changed two of its messages; the entry as built is in
+[pages/markets.md](guide/pages/markets.md#heatmap)):
 
 > ### Heatmap · Ctrl+K `HMAP`, `IMAP`
 >
@@ -151,6 +160,21 @@ The Heatmap's, as an example, with the facts as of D149:
 - **The README stays the front door:** what Quant Hub is, installing, the
   settings, the agent's routines. At G5 its per-page paragraphs become a
   line each with a link into the guide, so nothing is said in two places.
+- **The README's long sections move into the guide** (amendment a), each
+  with the milestone of its area, leaving its heading, a line and a link:
+  - **G2, done:** "Price bases" to `pages/markets.md`; "Importing data"
+    and "Free data" to `data.md`, beside the rows they describe.
+  - **G3:** "Valuation" to the Valuation entry in `pages/companies.md`.
+  - **G4a:** "The desk", "Your trades" and "Portfolio" to their entries in
+    `pages/book.md`, with "Optional IBKR setup"'s "Your accounts" (From
+    IBKR on Portfolio). "Exporting everything" goes to `data.md`'s Data
+    page, whose button it is, beside the daily run's backups.
+  - **G4b:** "Research workspace" to the Research entry in
+    `pages/labs.md`.
+  - **They stay:** "Clone it, and an agent is ready", "Getting started",
+    "Settings", "Your profile" and the rest of "Optional IBKR setup" are
+    the front door; "Architecture", "Extending Quant Hub" and
+    "Quantitative code conventions" are for someone changing the code.
 - **An extension documents its own pages** in its own repository, in the
   same five parts if it likes. The guide covers what a fresh clone gets.
 
@@ -160,7 +184,13 @@ The Heatmap's, as an example, with the facts as of D149:
   - a page the app registers (`_sections` in `app.py`) isn't read by any
     row of `data.md` (from G1), or has no entry in `pages/` (from each
     area's milestone on);
-  - a Ctrl+K code in `PAGE_ALIASES` isn't in the guide's start page;
+  - a Ctrl+K code in `PAGE_ALIASES` isn't in the guide's start page, or,
+    in a written area, under its page's entry;
+  - a page in a written area has no entry in the five parts, or its
+    Needs links no row of `data.md` (G2's `AREAS` map; each area's
+    milestone adds its file);
+  - a command line, a subcommand or a flag isn't in `commands.md` (from
+    G2);
   - a relative link in the guide doesn't resolve.
 
   The suite runs with extensions off (`tests/conftest.py`), so the test
@@ -181,14 +211,32 @@ One pull request each, with its own decision:
    read by some row of `data.md`; the AGENTS.md rule; a link to the guide
    from the README. The first run's timings are measured on a scratch
    store.
-2. **G2, markets and prices:** `pages/markets.md`, eight pages.
-3. **G3, companies:** `pages/companies.md`, ten pages.
-4. **G4, the book and the labs:** `pages/book.md` and `pages/labs.md`,
-   thirteen pages.
-5. **G5, empty pages point to their fix.** With G1's table as the
+2. **G2, markets and prices** (built, D155): `pages/markets.md`, eight
+   pages and the price bases; `commands.md`; the README's "Price bases",
+   "Importing data" and "Free data" moved into the guide. Its empty-store
+   runs found five messages for G5 (D155).
+3. **G3, companies:** `pages/companies.md`, ten pages; the README's
+   "Valuation".
+4. **G4a, the book:** `pages/book.md`: Dashboard, Desk, Portfolio, Trades,
+   What-if and Hedge Lab, six pages; the README's "The desk", "Your
+   trades", "Portfolio" and "Exporting everything".
+5. **G4b, the labs and Research:** `pages/labs.md`: the Simulator, the
+   Options, GARCH, Volatility, Kalman and Markov Labs, and Research, seven
+   pages; the README's "Research workspace".
+6. **G5, empty pages point to their fix.** With G1's table as the
    checklist, each page's empty state names the page and button that
    would fill it. The README's page paragraphs become links. This is the
    one milestone that changes code: page by page, with tests.
+   - **A test that the guide quotes each empty state exactly**
+     (amendment c). It opens each page offscreen on an empty scratch
+     store, as G2's runs did, collects the text the page shows (its empty
+     states, notes and header), and fails when a message isn't quoted in
+     the page's "Shows nothing?". A message with a date, a count or a
+     symbol in it is matched with those parts as placeholders, the
+     `<date>` and `<SYM>` the entries already use. Messages seen only
+     after data is added stay with review.
+   - **Its first list** is D155's: the messages G2 found wrong or
+     confusing.
 
 The Heatmap's empty state, which prompted this plan, is fixed on its own
 before G1. G5 does the same for the rest.
@@ -207,6 +255,16 @@ before G1. G5 does the same for the rest.
   stay. One added later is made from synthetic or example data.
 - **The order:** G1 to G5, one pull request each.
 
+**Amended, approved 2026-12-04 (D155):**
+- **(a) The README's long sections move into the guide,** over G2 to G4,
+  each with its area (section 4 lists which milestone takes which).
+- **(b) `commands.md`,** the nine command lines, built with G2.
+- **(c) G5 adds a test** that the guide quotes each page's empty-state
+  text exactly (section 6).
+- **(d) G4 splits** into G4a, the book, and G4b, the labs and Research:
+  thirteen pages were too many for one pull request a reader checks line
+  by line.
+
 ## 8. What stays out
 
 - **In-app help,** such as F1 opening the page's entry: a later decision,
@@ -220,7 +278,7 @@ before G1. G5 does the same for the rest.
 
 1. **No orders:** the guide describes reading. The only brokerage it
    mentions is the read-only IBKR connection.
-2. **Layering** and 3. **the GUI thread:** G1 to G4 change no code. G5
+2. **Layering** and 3. **the GUI thread:** G1 to G4b change no code. G5
    changes text on pages and in services' messages, within their layers.
 4. **Quant modules:** the guide links to the docstrings instead of
    restating the math.

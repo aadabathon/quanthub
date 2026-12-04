@@ -68,8 +68,8 @@ can stop at any point, and a second run edits what's there.
    - Interactive Brokers is optional.
 
    **They put keys into `settings.toml` themselves.** Show the lines for
-   them to add, from the README's "Settings" and "Free data" sections, and
-   never read the file.
+   them to add, from the README's "Settings" section and the user guide's
+   first run (`docs/guide/first-run.md`), and never read the file.
 10. **The daily run.** The desk's record only accrues if a snapshot is
     taken every trading day before the open. Point them to the README's
     scheduling steps. Scheduling a task changes their system, so they run

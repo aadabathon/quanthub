@@ -60,8 +60,8 @@ day, on two bases: as traded, and adjusted for dividends too (D38).
     model on it, and stored copies go within 30 days if the license ends
     (`providers/massive.py`).
   - **IBKR,** with `[ibkr]` on and TWS running, read-only.
-  - **Your CSV files,** stored under the source `file` (the main README's
-    "Importing data").
+  - **Your CSV files,** stored under the source `file`
+    ([below](#csv-files)).
 
   Each source's bars are kept under its own name, so one can be removed
   alone. A Massive fetch stores both bases at once.
@@ -79,6 +79,31 @@ day, on two bases: as traded, and adjusted for dividends too (D38).
   it holds.
 - **Fresh:** the daily run fetches the book's names and SPY from its
   source. The rest, by hand.
+- **Traded or adjusted:** [price bases](pages/markets.md#price-bases).
+
+#### CSV files
+
+**Import CSV…** on the Dashboard's Market data card reads CSV files of
+daily bars. They're validated like any provider's, and stored under the
+source `file`, which every page can then use. The generic layout:
+
+```text
+date,open,high,low,close,volume,adj_close
+2024-01-02,472.16,473.67,470.49,472.65,123623700,466.71
+```
+
+- **Columns:** any case and order, and other columns are ignored.
+  - `close` is the price as traded; `adj_close`, adjusted for dividends
+    too.
+  - A file needs at least one of the two, and stores the bases it has.
+  - `open`, `high`, `low` and `volume` are optional.
+- **Dates** are YYYY-MM-DD.
+- **Symbols:** a `symbol` column lets one file hold several. Without one,
+  the file name is the symbol (`SPY.csv`), or the app asks.
+- **Bad rows** fail validation and are dropped and reported.
+
+Stooq downloads use this layout as they are. Nasdaq.com and Yahoo Finance
+downloads are recognized by their headers.
 
 ### Option-chain snapshots
 
@@ -102,6 +127,10 @@ The Regression page reads every outside series. Ratio and Overlay read
 only those that are levels, such as an index or a price, because they
 need prices.
 
+Each source's terms were read before it was added. Each series is stored
+as fetched, with its citation and the file's SHA-256, and the Data page
+lists them.
+
 ### French's factors
 
 Fama–French's daily three and five factors, momentum, and the bill rate,
@@ -120,16 +149,18 @@ from 1926 (D60).
 The VIX, the 3-month bill rates, breakeven inflation, the inflation-indexed
 yields and the dollar index (`providers/fred.py`, D69).
 - **From:** FRED, with a free key in `[fred] key`. Its third-party series
-  are for personal use, and it asks for its credit line. The VIX comes
-  from FRED because Cboe's own terms don't allow storing it.
+  are for personal use, and it asks for its credit line: "This product
+  uses the FRED® API but is not endorsed or certified by the Federal
+  Reserve Bank of St. Louis". The VIX comes from FRED because Cboe's own
+  terms don't allow storing it.
 - **How far back:** each series' whole history.
 - **Fresh:** by hand.
 
 ### Massive's economy data
 
 The Treasury curve, inflation and its expectations, labor and the funding
-rates, each matched to its FRED series (F1, D145,
-`providers/massive_economy.py`).
+rates (effective fed funds, SOFR and IORB): 32 series, each matched to its
+FRED series (F1, D145, `providers/massive_economy.py`).
 - **From:** Massive, with the same `[massive] key`, on Massive's terms.
   The New York Fed's rates are cited as its terms ask.
 - **How far back:** the curve from 1962, inflation from 1947, labor from

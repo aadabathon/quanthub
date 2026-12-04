@@ -16,9 +16,15 @@ fetches it, and how to read what it shows (D150,
   it, the pages that read it, how far back it goes and how it stays fresh.
   It describes the Data page too.
 - **`pages/`:** an entry per page, by area, each in five parts: For,
-  Needs, Using it, Reading it, Shows nothing? They come with G2 to G4
-  ([ROADMAP.md](../../ROADMAP.md)). Until then, the main README says in a
-  paragraph what each page is.
+  Needs, Using it, Reading it, Shows nothing?
+  - [pages/markets.md](pages/markets.md): markets and prices, with the
+    price bases (G2).
+  - The companies, the book and the labs come with G3, G4a and G4b
+    ([ROADMAP.md](../../ROADMAP.md)). Until then, the main README says in
+    a paragraph what each of their pages is.
+- **[commands.md](commands.md):** the nine command lines, `py -3.12 -m
+  quant_hub.<name>`: what each does and prints, its flags, and an
+  example.
 
 The math is in the module docstrings, and the reasons are in
 [DECISIONS.md](../../DECISIONS.md). The guide links to them rather than
@@ -29,7 +35,7 @@ repeating them.
 Quant Hub has 32 pages. An installed extension adds its own, which its
 repository documents.
 
-**Markets and prices**
+**Markets and prices** ([pages/markets.md](pages/markets.md))
 - **Markets:** your watchlist's quotes, each with its source and time,
   and what the store holds for each symbol.
 - **Movers:** a session's most active stocks, gainers, losers and dollar
