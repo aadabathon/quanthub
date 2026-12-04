@@ -89,6 +89,14 @@ closed forms.
   insider files for every company (three years, or back to 2006), for each
   company's history and an **Across companies** view of who's buying.
   Ctrl+K finds it as `INS` too.
+- **Events:** companies' filings, insiders' trades, dividends, splits and
+  short interest on one dated timeline, for the companies you enter or the
+  Markets watchlist, with what's ahead: the next results (estimated from
+  last year's, ±7 days in 96% of past releases), declared dividends' dates
+  and the annual meeting. Each filing says when the market saw it: before
+  the open, during the session or after the close. Ctrl+K finds it as
+  `EVT` too; `py -3.12 -m quant_hub.timeline MSFT AAPL` prints the same
+  rows (`--json` for an agent).
 - **Description:** a company at a glance: its SEC profile, the cover
   page's shares and public float, price, valuation (the Earnings matrix's
   trailing multiples), dividends, β on SPY, short interest and six months
