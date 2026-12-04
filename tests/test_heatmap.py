@@ -25,7 +25,7 @@ from quant_hub.data.treemap import Rect, squarify, two_level
 from quant_hub.providers.openfigi import FigiMatch, OpenFigiClient
 from quant_hub.providers.sec_edgar import SecError
 from quant_hub.services.fund_holdings import FundHoldingsService
-from quant_hub.services.heatmap import HeatmapService
+from quant_hub.services.heatmap import NO_SESSION, HeatmapService
 from quant_hub.services.market_summary import NEW_YORK, MarketSummaryService
 from quant_hub.storage.holdings_store import HoldingsStore
 from quant_hub.storage.market_store import CusipTicker, MarketStore
@@ -192,20 +192,28 @@ def day_rows(closes):
     return [DayRow(t, c, c, c, c, 1e6, c, 10) for t, c in closes.items()]
 
 
-def store_heatmap(db, mapped=(A, B)):
+def store_sessions(db):
+    """The sessions of 2026-09-30 (the report date), Nov 25 and Nov 27."""
+    market = MarketStore(db)
+    for day, closes in ((REPORT, {"AAA": 100.0, "BBB": 50.0, "CCC": 20.0}),
+                        (BEFORE, {"AAA": 105.0, "BBB": 49.0, "CCC": 21.0}),
+                        (DAY, {"AAA": 110.0, "BBB": 47.0, "CCC": 21.3})):
+        market.save_session("massive", day, day_rows(closes), datetime(2026, 11, 28, 9, 0))
+    market.close()
+
+
+def store_heatmap(db, mapped=(A, B), sessions=True):
     """SPY and two sector funds' reports as of 2026-09-30; sessions on that
-    day, Nov 25 and Nov 27; the ticker list and share counts; A and B
-    mapped to AAA and BBB, C not."""
+    day, Nov 25 and Nov 27 (none when ``sessions`` is False); the ticker
+    list and share counts; A and B mapped to AAA and BBB, C not."""
     at = datetime(2026, 11, 28, 9, 0)
     holdings = HoldingsStore(db)
     for r in (SPY, XLK, XLF):
         holdings.save(r, at, "sha")
     holdings.close()
+    if sessions:
+        store_sessions(db)
     market = MarketStore(db)
-    for day, closes in ((REPORT, {"AAA": 100.0, "BBB": 50.0, "CCC": 20.0}),
-                        (BEFORE, {"AAA": 105.0, "BBB": 49.0, "CCC": 21.0}),
-                        (DAY, {"AAA": 110.0, "BBB": 47.0, "CCC": 21.3})):
-        market.save_session("massive", day, day_rows(closes), at)
     market.save_tickers("massive", [TickerInfo("AAA", "Alpha Inc", "CS", "XNAS", 1),
                                     TickerInfo("BBB", "Beta Corp", "CS", "XNYS", 2),
                                     TickerInfo("CCC", "Gamma Co", "CS", "XNYS", 3)], at)
@@ -283,3 +291,35 @@ def test_the_watchlist_takes_sectors_through_the_cusip_map(tmp_path):
                                                                 ("ZZZ", OTHER, None)]
     assert "not in the session: ZZZ" in view.note
     assert UNCLASSIFIED == "Unclassified"
+
+
+def test_with_no_session_stored_the_map_is_the_holdings_alone(tmp_path):
+    """D151: before any session is fetched (Movers' Fetch latest), the index
+    still comes from the stored reports, at the weights as filed, in its
+    sectors, with no closes, changes or caps; the note says where sessions
+    come from."""
+    db = tmp_path / "store.db"
+    store_heatmap(db, sessions=False)
+    svc = heatmap_service(db)
+    view = svc.view("S&P 500")
+    assert (view.day, view.previous_day, view.sessions) == (None, None, ())
+    assert (view.unmapped, view.filed_weights) == (1, 3)
+    by = {t.key: t for t in view.tiles}
+    assert list(by) == ["AAA", "BBB", f"CUSIP {C}"]
+    # the equity lines renormalized, cash left out: 0.50, 0.30 and 0.18 of 0.98
+    assert [t.weight for t in by.values()] == pytest.approx([0.50 / 0.98, 0.30 / 0.98,
+                                                             0.18 / 0.98])
+    assert by["AAA"].sector == "Technology" and by[f"CUSIP {C}"].sector == "Financials"
+    assert all(t.close is None and t.change is None and t.cap is None and t.bin is None
+               for t in view.tiles)
+    assert view.note.startswith(NO_SESSION) and "weights as filed on" not in view.note
+    assert "press Fetch latest on the Movers page" in view.note
+    watch = svc.view(WATCHLIST)
+    assert (watch.day, [t.key for t in watch.tiles]) == (None, ["AAA", "ZZZ"])
+    assert watch.note == NO_SESSION                       # no "not in the session" for each
+    with pytest.raises(ValueError, match="no DIA holdings stored for the Dow"):
+        svc.view("Dow")
+    with pytest.raises(ValueError, match="no sessions stored"):
+        svc.view("S&P 500", DAY)                          # a session asked for must be stored
+    store_sessions(db)
+    assert heatmap_service(db).view("S&P 500").day == DAY
