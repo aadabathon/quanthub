@@ -1,6 +1,7 @@
 # The user guide: what each page needs, where to fetch it, and how to read it — the plan
 
-**Status: approved 2026-12-03 (D150), every decision as proposed.**
+**Status: approved 2026-12-03 (D150), every decision as proposed. G1,
+the start page, the first run and what feeds what, is built (D154).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.

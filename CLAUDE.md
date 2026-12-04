@@ -5,7 +5,8 @@
 from D127 on · what's next → [ROADMAP.md](ROADMAP.md). A change and its
 decision go in one pull request here; check the newest number on `main`
 and in open PRs before numbering one. A PR that finishes or plans a
-milestone updates the roadmap.
+milestone updates the roadmap. A change to what a page needs, or to what
+it says when empty, updates the [user guide](docs/guide/README.md).
 
 **The trading routines (D130).** Any chat in this repository can run them:
 `/setup`, `/morning`, `/week`, `/consider`, `/review` and `/scorecard`

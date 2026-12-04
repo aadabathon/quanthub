@@ -7,7 +7,13 @@ from D127 on (D127): a change and its decision go in one pull request
 here. Check the newest number on `main` and in open pull requests before
 you number one. [ROADMAP.md](ROADMAP.md) says what comes next, in order:
 a pull request that finishes or plans a milestone updates it in the same
-pull request (D152).
+pull request (D152). [docs/guide/](docs/guide/README.md) is the user
+guide (D150): a change to what a page needs, or to what it says when
+it's empty, updates the guide in the same pull request. That's the
+page's rows in `docs/guide/data.md` and `first-run.md`, and its entry
+under `docs/guide/pages/` once it has one. `tests/test_guide.py` fails
+when a page or a Ctrl+K code is missing from the guide, or a link in it
+doesn't resolve.
 
 **Two kinds of chat.**
 - **Working on the code** follows this file.

@@ -194,6 +194,11 @@ can tell you whether last night's run worked.
 `py -3.12 -m pip install -e ".[dev,ibkr]"` and follow the IBKR setup
 below. The app never connects or reconnects on its own.
 
+**Then read the [user guide](docs/guide/README.md).** Most pages show
+nothing until something is fetched, often on another page. The guide
+says which button on which page fills each one, and its first run
+takes a fresh install to every page showing something.
+
 ## Architecture
 
 Imports point strictly downward; `tests/test_layering.py` enforces this.
