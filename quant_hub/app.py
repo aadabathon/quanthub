@@ -45,6 +45,7 @@ from quant_hub.gui.pages.kalman_lab import KalmanLabPage
 from quant_hub.gui.pages.markets import MarketsPage
 from quant_hub.gui.pages.markov_lab import MarkovLabPage
 from quant_hub.gui.pages.movers import MoversPage
+from quant_hub.gui.pages.news import NewsPage
 from quant_hub.gui.pages.options_lab import OptionsLabPage
 from quant_hub.gui.pages.overlay import OverlayPage
 from quant_hub.gui.pages.portfolio import PortfolioPage
@@ -148,8 +149,10 @@ def _sections(core: Core, book: BookSource | None = None,
     events = ("Events", "ph.calendar", lambda shell: EventsPage(
         shell, CompanyEventsService(core.fundamentals, core.corporate, core.insiders,
                                     core.market_store, watchlist=lambda: core.state_store.load(
-                                        "markets").get("symbols") or []),
+                                        "markets").get("symbols") or [], news=core.news),
         core.tasks, core.state_store))
+    news = ("News", "ph.newspaper", lambda _shell: NewsPage(core.news, core.tasks,
+                                                           core.state_store))
     earnings = ("Earnings matrix", "ph.grid-four", lambda _shell: EarningsMatrixPage(
         EarningsMatrixService(core.fundamentals, core.workstation), core.tasks,
         core.state_store))
@@ -166,7 +169,7 @@ def _sections(core: Core, book: BookSource | None = None,
     return [
         (None, [dashboard, desk, markets, movers, heatmap, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, filings, dividends,
-                short_interest, insiders, events,
+                short_interest, insiders, events, news,
                 simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
@@ -178,7 +181,8 @@ PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "FA": "Financials", "EM": "Earnings matrix",
                 "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
                 "DES": "Description", "MOST": "Movers", "HMAP": "Heatmap",
-                "IMAP": "Heatmap", "INS": "Insiders", "EVT": "Events"}
+                "IMAP": "Heatmap", "INS": "Insiders", "EVT": "Events",
+                "N": "News", "CN": "News", "NH": "News"}
 
 
 def create_app(config: AppConfig | None = None,

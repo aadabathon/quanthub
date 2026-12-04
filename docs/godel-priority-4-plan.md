@@ -2,7 +2,7 @@
 
 **Status: approved 2026-12-02 (D144), every decision as recommended. F1,
 the rates, is built (D145); S4a and S4b, the insiders, are built (D146,
-D147); EVT, the events, is built (D148).**
+D147); EVT, the events, is built (D148); S5 + N, the news, is built (D149).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -264,6 +264,10 @@ Each is end of day: the store and the desk are daily.
   fixtures (synthetic ones stand in). An agent may read them on the
   user's behalf under 5(c) and 5(g) as quoted above.
 - **Size:** small to medium; a schema step.
+- **Built (D149):** schema v21, the News page, `python -m quant_hub.news`,
+  the daily run's step and EVT's News category. "About it" is Massive
+  listing the ticker first. The free plan's news is commentary and press
+  releases, not a wire.
 
 **ER, "Earnings": ERN without estimates.**
 - **No estimates, so no beat or miss:** there's no free consensus source.
@@ -343,7 +347,7 @@ Each is end of day: the store and the desk are daily.
    **Built (D145).**
 2. **S4 + INS**, the insiders. **S4a built (D146); S4b built (D147).**
 3. **EVT**, which needs S4's rows. **Built (D148).**
-4. **S5 + N**, the news.
+4. **S5 + N**, the news. **Built (D149).**
 5. **ER**, the earnings, its derivation reviewed first.
 6. **S6 + HDS**, the holders.
 7. **X**, Massive's extras (it can go anywhere).

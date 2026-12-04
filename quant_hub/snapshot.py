@@ -18,6 +18,11 @@ Then it copies the whole store to ``[backup] folder`` (default:
 copies (``storage/backup.py``, D108), unless ``--no-backup``. The record
 can't be rebuilt, so the copy runs even when the snapshot fails.
 
+Between the snapshot and the backup, it fetches each held name's news from
+Massive since the newest stored (S5, D149; ``services/news.py``), one
+request a name, unless ``--no-news``. What it found is one of the run's
+notes; a failure is a note too, since the record doesn't depend on it.
+
 With ``[backup] offsite`` set, it then makes the encrypted copy off the
 machine (``services/offsite.py``, D123): everything exported, encrypted to
 ``[backup] recipient``, put in that folder, the folder pruned. It runs even
@@ -63,6 +68,8 @@ def main(argv: list[str] | None = None) -> int:
                                          "massive if keyed, else ibkr if on)")
     parser.add_argument("--no-backup", action="store_true",
                         help="skip the store's copies, on this disk and off it")
+    parser.add_argument("--no-news", action="store_true",
+                        help="skip fetching the held names' news")
     args = parser.parse_args(argv)
     started = datetime.now().replace(microsecond=0)
     core = build_core()
@@ -114,6 +121,16 @@ def main(argv: list[str] | None = None) -> int:
                 _logger.exception("desk: no snapshot")
             problems.append(f"no snapshot: {exc}")
             print(f"no snapshot: {exc}", file=sys.stderr)
+        if not args.no_news and snapshot_id is not None:
+            # The held names' news, before the backup copies it (S5, D149).
+            try:
+                held = [h.symbol for h in core.desk.snapshot(snapshot_id).book.holdings]
+                for line in core.news.refresh(held):
+                    print(line)
+                    notes.append(line)
+            except Exception as exc:     # the news is context; the record doesn't need it
+                _logger.exception("news: not fetched")
+                notes.append(f"news: not fetched: {exc}")
         backup = ""
         if not args.no_backup:
             config = core.config

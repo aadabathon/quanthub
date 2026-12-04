@@ -425,7 +425,7 @@ def test_the_command_prints_text_and_json(stores, monkeypatch, capsys):
     # main() on a core over the scratch store: real today, so only the shape.
     core = SimpleNamespace(
         fundamentals=service._fundamentals, corporate=service._corporate,
-        insiders=service._insiders, market_store=stores.market,
+        insiders=service._insiders, market_store=stores.market, news=None,
         state_store=SimpleNamespace(load=lambda _k: {"symbols": ["MSFT"]}),
         shutdown=lambda: None)
     monkeypatch.setattr(cli, "build_core", lambda: core)

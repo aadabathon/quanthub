@@ -1501,3 +1501,86 @@ Markets watchlist, with what's ahead. The design was approved as proposed
   a browser): their 8-K items, acceptance times and prospectus counts.
 - **Rendering:** at 1920 and 1280 px, for MSFT and for a three-company
   watchlist, on a seeded scratch store.
+
+## D149 — News (S5 + N): Massive's news per ticker, stored, on a page, a command and EVT (2026-12-03)
+
+S5 + N of [docs/godel-priority-4-plan.md](docs/godel-priority-4-plan.md)
+(D144, decision 5). Godel's N is "real-time and historical news". Quant
+Hub stores Massive's news for the names asked and the daily run's held
+names, and reads it from the store on the News page (Ctrl+K N, CN, NH),
+from `python -m quant_hub.news`, and on EVT as a News category. The
+design was approved as proposed (review points A–G in `data/news.py`).
+
+**Found while designing** (Massive's documentation, and one call for each
+of MSFT, AAPL and KO through the app's client, counts only):
+- **The endpoint:** `/v2/reference/news` is on the free plan: hourly, two
+  years back, 1,000 articles a page.
+- **Volume:** 15.4 articles a day for MSFT, 7.4 for AAPL, 1.5 for KO.
+- **It's commentary and press releases, not a wire:** The Motley Fool
+  wrote 63–82% of the articles, Zacks most of the rest, GlobeNewswire the
+  press releases. No Reuters, AP or Bloomberg.
+- **A tag is broad:** a median of 4 to 6 tickers an article.
+  - **Listed first** is the signal for "about it": titles name the
+    company in 50–65% of first-listed articles against 5–7% of the rest.
+  - **The alternatives measured worse:** "3 tickers or fewer" (37–48%),
+    and Massive's non-neutral label (19–29%).
+
+**Decided (as proposed):**
+- **A, what's stored:** each article once by Massive's id, its tickers in
+  Massive's order, and each ticker's label and reasoning; not its images.
+  Schema v21 (`news_articles`, `news_tickers`, `news_fetches`).
+  Articles never go into the repository.
+- **B, about it:** Massive lists the ticker first; "Mentions it" shows
+  every tagged article.
+- **C, fetching:** a page of 1,000 a step, 12.5 s apart. 90 days on a
+  first fetch; "Fetch 2 years" for the plan's reach; later, from the
+  newest stored less a day, kept by id.
+- **D, the daily run:** `python -m quant_hub.snapshot` fetches the held
+  names' news after the snapshot, before the backup. A failure is a note,
+  not a problem. `--no-news` skips it.
+- **E, the page:** tickers or the Markets watchlist; the window, about or
+  mentions, publishers, words and the last day; the table with Massive's
+  label tinted; a reader with Massive's reasoning, headed "Massive's
+  sentiment, not a voice"; no chart of labels.
+- **F, EVT:** a News category, about the company only, unticked by
+  default. `timeline --news` includes it, and EVT's Fetch refreshes each
+  company's news.
+- **G, the read command:** `python -m quant_hub.news MSFT AAPL
+  [--watchlist | --held] [--days 7] [--mentions] [--search WORDS]
+  [--json]`.
+
+**As built:**
+- **Real fetches** (a scratch store, counts only):
+  - MSFT's 90 days came in two pages (1,202 articles, 167 about it);
+  - KO's 90 days in one page (277); its older part, "Fetch 2 years", in
+    one more (793), back to 2024-12-04;
+  - 25 s for the three pages. A second fetch asked only from the newest
+    less a day.
+- **Storage is 3.2 KB an article.**
+  - **The first build** took 10.2 MB for those 1,479 articles: Massive's
+    64-character ids repeated in every ticker row and index, and ~1 KB
+    rows overflowing `WITHOUT ROWID` pages.
+  - **An integer article key in ordinary tables** took 4.7 MB.
+  - **MSFT's two years** would be about 35 MB.
+- **Massive's "Not Specified" author** is shown as none.
+- **Words match at a word's start:** "AI" doesn't find "said".
+- **The table's sessions are short,** whole on hover. The publisher column
+  is capped.
+
+**Checks:**
+- **Tests:** 15 new tests (`tests/test_news.py`), all on synthetic
+  articles:
+  - Massive's documented reply shape;
+  - "about it" and the filters;
+  - the store and the v20 → v21 step;
+  - the fetch plan and the daily run;
+  - EVT's News rows;
+  - the command and the page.
+
+  The schema tests reach v21. The nine tests that migrate an older file
+  now expect `SCHEMA_VERSION`, not a pinned 20, so the next schema step
+  doesn't break them.
+- **The full suite** passes: 2,731 tests. `ruff check .` is clean.
+- **Rendering:** at 1920 and 1280 px, on the scratch store of real news
+  (MSFT, and a watchlist of MSFT and KO).
+

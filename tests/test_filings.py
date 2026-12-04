@@ -26,7 +26,7 @@ from quant_hub.data.filings import (
 from quant_hub.providers.sec_edgar import SecClient, SecError
 from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.storage.fundamentals_store import FundamentalsStore
-from quant_hub.storage.schema import prepare_store
+from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 
 KEYS = ("accessionNumber", "form", "filingDate", "reportDate", "acceptanceDateTime", "items",
         "primaryDocument", "primaryDocDescription", "size", "isXBRL", "isXBRLNumeric")
@@ -164,7 +164,7 @@ def test_version_14_gains_the_submissions_tables_shaped_like_a_new_files(tmp_pat
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=14)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (14, 20) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (14, SCHEMA_VERSION) and result.backup.is_file()
     prepare_store(new, clock)
     FundamentalsStore(new).close()
     sql = ("SELECT type, name, sql FROM sqlite_master WHERE name IN ('sec_profiles', "

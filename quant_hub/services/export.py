@@ -152,6 +152,10 @@ TABLE_NOTES = {
                             "price (D146)",
     "insider_footnotes": "each insider filing's footnotes, as filed (D146)",
     "insider_datasets": "each quarterly insider file loaded from the SEC: address, hash, counts (D147)",
+    "news_articles": "Massive's news articles: time, publisher, title, description, address, "
+                     "keywords, tickers (D149)",
+    "news_tickers": "each news article's tickers, with Massive's label and reasoning (D149)",
+    "news_fetches": "what each ticker's news fetches covered, and when (D149)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",
