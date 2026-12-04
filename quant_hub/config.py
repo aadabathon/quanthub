@@ -153,7 +153,8 @@ client_id = 17
 
 [fred]
 # FRED's API needs a free key (fredaccount.stlouisfed.org): 32 letters and
-# digits. It brings the VIX and T-bill history. Keep it out of any repository.
+# digits. It brings the VIX, the 3-month bill rates, the breakevens, the
+# inflation-indexed yields and the dollar index. Keep it out of any repository.
 # key = "…"
 
 [massive]
