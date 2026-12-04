@@ -1,0 +1,142 @@
+# ROADMAP.md
+
+What Quant Hub is for, where it stands, and what comes next, in order.
+It's one page on purpose:
+- how each piece was built and why is in [DECISIONS.md](DECISIONS.md)
+  and git;
+- how each piece was planned is in its plan under `docs/`.
+
+A pull request that finishes or plans a milestone updates this file
+(D152).
+
+## The aim
+
+A desktop workstation for quantitative research, **pedagogical and
+pragmatic**:
+- **Pedagogical:** every model is derived in its docstring and tested
+  against a world whose truth is known.
+- **Pragmatic:** every page is useful on your own data.
+
+It covers:
+- market data, options and volatility, and regimes;
+- portfolio risk and backtesting;
+- the companies behind the tickers;
+- a **desk** of models whose forecasts are scored, beside your own
+  decisions.
+
+## Where it stands (2026-12-03)
+
+Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
+[README](README.md) says what each page does.
+- **The labs and Research.** The Simulator, GARCH, Options, Volatility,
+  Kalman and Markov labs each fit a model to a world whose truth is known,
+  then to real history. Research's backtests walk forward with explicit
+  costs and the deflated Sharpe ratio. The literature canon ties each
+  paper to the modules that implement it.
+- **Your book.** Portfolio, Trades, What-if, the Hedge Lab and Valuation,
+  from your broker's exports.
+- **The desk.** Five voices (baseline, garch, regimes, bootstrap and
+  tail), plus any an extension adds, in a daily snapshot.
+  - Once a claim's day passes, it's scored against the no-edge baseline,
+    overall and by regime. Your own decisions are scored the same way.
+  - `py -3.12 -m quant_hub.desk` reads the desk from a terminal, and the
+    trading routines read it for an agent (D130).
+- **Godel Terminal's commands, rebuilt from its public documentation:**
+  - priorities 1 to 3, built ([priority 2](docs/godel-priority-2-plan.md),
+    [priority 3](docs/godel-priority-3-plan.md)): Regression, Ratio,
+    Prices, Overlay, Financials, the Earnings matrix, Filings, Dividends,
+    Short interest, Description, Movers and the Heatmap;
+  - priority 4 through the news ([plan](docs/godel-priority-4-plan.md)):
+    the rates as outside series, Insiders, Events and News (D145–D149).
+- **Data, kept locally:**
+  - daily bars from CSV files, Massive or IBKR;
+  - companies' SEC filings and facts, and funds' holdings;
+  - every US stock's day;
+  - French's factors, FRED, Shiller's data and the rates;
+  - option-chain snapshots.
+
+  The Data page shows what's stored.
+- **Your state, kept safe:** export, restore and an encrypted copy off the
+  machine (D121–D123); a profile and `/setup` for the agent (D129–D131).
+
+## Next, in order
+
+1. **The user guide** (D150, [plan](docs/guide-plan.md)). It says what each
+   page needs before it shows anything, which button on which page fetches
+   it, and how to read what it shows.
+   - **G1:** the guide's start page, the first run, and what feeds what,
+     with `tests/test_guide.py`.
+   - **G2:** markets and prices, eight pages.
+   - **G3:** companies, ten pages.
+   - **G4:** the book and the labs, thirteen pages.
+   - **G5:** every empty page names the page and button that would fill
+     it, and the README's page paragraphs become links.
+2. **Godel, the rest of priority 4** (D144,
+   [plan](docs/godel-priority-4-plan.md)). G1 to G4 change no code, so
+   these can run beside the guide.
+   - **ER, Earnings:** each results release, the stock's reaction to it,
+     and the move the options price for the next one. Its derivation is
+     reviewed first.
+   - **S6 + HDS, Holders:** the SEC's 13F data sets, quarter by quarter.
+   - **X, Massive's extras:** daily short volume, float and peers, and
+     IPOs.
+3. **Godel, the rest of priority 3's market tranche** (D137,
+   [plan](docs/godel-priority-3-plan.md)): World (WEI, GLCO, FX), EQS
+   (Screener), SECF (Find), then G (Chart). Each is planned in full when
+   it's next.
+
+## Waiting on something
+
+- **The insurance-price voice,** the option market's price of volatility
+  from FRED's VIX, needs a FRED key in `settings.toml`.
+- **Each trade beside that day's desk,** what every voice said the day you
+  traded, needs trades made after the first snapshots.
+- **A merger-arbitrage voice** (D128,
+  [plan](docs/merger-arbitrage-plan.md)) needs the maintainer's review of
+  its decisions.
+- **Crypto daily bars** need a source whose terms allow keeping them
+  (priority 3's plan, section 9).
+
+## Later, not yet ordered
+
+- **Liabilities on Portfolio,** as a general section.
+- **The literature canon grows:**
+  - a resolver for new papers, from Crossref, arXiv and OpenAlex, each
+    terms-checked first;
+  - proposed papers checked into an inbox;
+  - what's new;
+  - reading paths.
+- **More voices, from models still to build:**
+  - a value voice;
+  - GARCH with asymmetry and fat tails (GJR-t), once it beats GARCH(1,1)
+    out of sample;
+  - macro covariates for the regime models.
+- **Every lab as a lens on your book.**
+- **Option-strategy backtests** on the stored chain snapshots.
+- **Heston and FFT pricing,** when a voice needs them.
+- **Intraday bars and streaming quotes,** which need a timezone policy
+  first.
+- **In-app help,** with F1 opening the page's guide entry, once the guide
+  exists (D150).
+
+## Not planned
+
+- **Orders of any kind:** no paper or live execution, no runner. No order
+  code exists (AGENTS.md hard rule 1). Trading loops belong in other
+  projects, which read the desk's snapshots.
+- **Rule sets that grade your decisions.** Models are voices with records,
+  not verdicts.
+- **A web deployment, a server or cloud infrastructure.** Quant Hub is a
+  desktop app on a local SQLite store.
+- **A documentation site or generator** (D150).
+
+## Keeping this file true
+
+- **A pull request that finishes a milestone** updates "Where it stands"
+  and takes the milestone out of "Next".
+- **A pull request that plans one** adds it, with links to its plan and
+  its decision.
+- **Done work leaves this file.** DECISIONS.md and each plan's status line
+  keep the record, so this stays one page.
+- **`tests/test_roadmap.py` fails** when a plan under `docs/` isn't linked
+  here, or a link here doesn't resolve.

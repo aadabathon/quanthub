@@ -5,7 +5,9 @@ works. Design decisions are cited by number (D17, D31, …) in the code: do
 not relitigate them silently. [DECISIONS.md](DECISIONS.md) records each one
 from D127 on (D127): a change and its decision go in one pull request
 here. Check the newest number on `main` and in open pull requests before
-you number one.
+you number one. [ROADMAP.md](ROADMAP.md) says what comes next, in order:
+a pull request that finishes or plans a milestone updates it in the same
+pull request (D152).
 
 **Two kinds of chat.**
 - **Working on the code** follows this file.
