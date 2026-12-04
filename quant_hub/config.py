@@ -14,9 +14,11 @@ file is easy to find and edit. What a user can set (D34):
   hides the connection controls, so it's complete on synthetic data and
   imports.
 * ``[sec] identity``: the SEC asks every program that downloads its filings
-  to say who is asking, a name and an email (its fair-access policy). Only
-  the Valuation page's company data needs it (W5, D47); empty, the page
-  says how to set it.
+  to say who is asking, a name and an email (its fair-access policy, W5,
+  D47). Every fetch from the SEC needs it: companies' filings and facts,
+  insiders, funds' holdings, and the share counts behind market caps.
+  Without it, what's stored still shows, and each page that fetches says
+  how to set it.
 * ``[extensions] enabled``: installed packages that add pages are found at
   startup (``extensions.py``, D86). Turned off, the app runs without them.
 * ``[collect] chains``: symbols whose option chain is snapshotted once a
@@ -144,7 +146,9 @@ client_id = 17
 
 [sec]
 # The SEC asks programs that download its filings to say who is asking:
-# your name and email. Needed only for the Valuation page's company data.
+# your name and email. Every fetch from the SEC needs it: companies' filings
+# and facts, insiders, funds' holdings, and the share counts behind market
+# caps. Without it, what's stored still shows.
 # identity = "Your Name you@example.com"
 
 [fred]

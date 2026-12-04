@@ -262,8 +262,10 @@ The first run writes `~/.quant_hub/settings.toml`, a commented file of the
 defaults. Edit it and restart. It sets:
 - where the market-data store lives
 - whether and how to reach Interactive Brokers
-- your SEC identity, for Valuation and fund holdings
-- your free FRED key, for the VIX and bill history
+- your SEC identity, for anything fetched from the SEC: companies' filings,
+  insiders, funds' holdings and share counts
+- your free FRED key, for the VIX, the bill rates, breakevens, real yields
+  and the dollar index
 - your free Massive key, for daily bars without TWS and the economy data
 - where the daily run copies the store, and how many copies it keeps
 - which option chains to snapshot each trading day
@@ -388,7 +390,7 @@ page lists them, and Ctrl+K fetches each one on the worker thread:
 | Source | What | How |
 |---|---|---|
 | Ken French's data library | daily Fama–French factors and momentum, from 1926 | **Fetch Ken French factors**; refetched when a week old |
-| FRED | the VIX (`VIXCLS`), 3-month bills and the 3-month Treasury | **Fetch FRED series**, with a free key in `[fred] key` |
+| FRED | eight daily series: the VIX (`VIXCLS`), the 3-month bill and the 3-month Treasury, the 5- and 10-year breakevens and inflation-indexed yields, and the broad dollar index | **Fetch FRED series**, with a free key in `[fred] key` |
 | Robert Shiller's data | monthly S&P price, dividends, earnings, CPI, the 10-year yield and CAPE, from 1871 | download `ie_data.xls`, save its Data sheet as CSV, then **Import Shiller CSV…** |
 | SEC N-PORT | a fund's full holdings as filed | **Fetch fund holdings…**, with `[sec] identity` |
 | Interactive Brokers | a snapshot of each option chain in `[collect] chains` | once a trading day, when TWS connects after the open |
