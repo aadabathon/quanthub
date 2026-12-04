@@ -1412,3 +1412,92 @@ approved as proposed (review points A–J in
   skip offscreen).
 - It was rendered at 1920 and 1280 px on the real 2026 Q3 scratch store:
   the Across companies card, and MSFT known only from the file.
+
+## D148 — Events (EVT): companies' filings, insiders, dividends and what's ahead, on one timeline (2026-12-03)
+
+EVT of [docs/godel-priority-4-plan.md](docs/godel-priority-4-plan.md)
+(D144). Godel lists EVT as "a consolidated real-time feed of company
+events" and marks it "coming soon". Quant Hub already stored the parts
+(S1's filing index, S2's dividends and short interest, S3's splits, S4's
+insiders), so EVT puts them on one dated list, for one company or the
+Markets watchlist, with what's ahead. The design was approved as proposed
+(review points A–I in `data/company_events.py`).
+
+**Found while designing (checked in a browser, 2026-12-03):**
+- **Acceptance times are UTC,** daylight saving included. JPMorgan's
+  results 8-Ks came at 06:30 or 06:41 New York, before the open;
+  Microsoft's at 16:04 and Apple's at 16:30, after the close.
+- **The next results date:** last year's results 8-K plus 52 weeks. Over
+  768 results 8-Ks from 12 companies (2012–2026), it was exact in 55%,
+  within 3 days in 75%, within 7 in 96% and within 14 in 99%.
+- **A proxy's report date is the annual meeting** when it's after the
+  filing date (AAPL, MSFT, KO; each matches its vote-results 8-K).
+  JPM's equals its filing date, so its meeting can't be told.
+
+**Decided (as proposed):**
+- **A, sources:** the store only. What a company lacks is named, with the
+  fetch that fills it.
+- **B, categories:** one row per filing, under its weightiest 8-K item:
+  Warnings (1.03, 1.05, 2.04, 2.06, 3.01, 4.01, 4.02, NT 10-K/10-Q),
+  Results, Deals, People, Governance, Capital, Holders (13D/13G, both
+  spellings), Insiders, Reports, Dividends, Splits, Short interest, Other.
+- **C, the session:** the acceptance time in New York says before the
+  open, during the session or after the close, and which session reacts
+  (`trading_calendar`).
+- **D, ahead:** the next results (estimated, "±7 days in 96% of past
+  releases", merged within 30 days, dropped once a 2.02 lands), declared
+  dividends' dates, and the annual meeting.
+- **E, insiders:** one row per Form 4, amendments in place, open-market
+  only by default; the price guard applies. Form 144s and Form 3s are rows
+  of their own.
+- **F, scope:** companies entered, or the Markets watchlist; 7, 30, 90 or
+  365 days back and 30 or 90 ahead (90 and 30 by default).
+- **G, fetching:** "Fetch" runs each company's SEC index and insiders,
+  then Massive's dividends and short interest, as one `StepChain`. A part
+  without its setting is skipped with a note.
+- **H, the read command:** `python -m quant_hub.timeline MSFT AAPL
+  [--watchlist] [--back 90] [--ahead 30] [--all-insiders] [--json]`
+  (`events.py` is the GUI's bus).
+- **I, the page:** Ctrl+K EVT: Next up, the timeline (ahead rows marked,
+  warnings tinted, a double-click opening EDGAR or INS), the filters, and
+  Not stored.
+
+**As built:**
+- **Prospectuses are one row a company a day,** under Capital (B had them
+  in Other, a row each). In the 90 days to 2026-12-03, JPMorgan filed
+  6,354 of them (424B2, 424B3, FWP) on 61 days, for its structured notes;
+  MSFT and AAPL two or three. Without this, a bank on the watchlist
+  buries every other row.
+- **A filing's day is its acceptance day in New York;** EDGAR dates one
+  accepted after 17:30 on the next business day.
+- **Forms 4 and 5 in the index aren't rows,** the stored filings are; the
+  index's unstored ones are counted under Not stored.
+- **An estimate not yet filed** stays up to 7 days past its date (the 96%
+  band) before it's dropped.
+- **Two small reads:** `InsiderService.stored(cik)` and
+  `CorporateActionsService.stored(ticker)`, the store without the index or
+  the closes.
+- **Limits:**
+  - early closes aren't modeled;
+  - a company's own Forms 4 as another company's owner count as not stored
+    (as on INS, where Fetch insiders asks for them again);
+  - at 1280 px the timeline card is narrow (D56), so What and Detail are
+    cut short, whole on hover.
+
+**Checks:**
+- 49 new tests (`tests/test_company_events.py`):
+  - the categories and every 8-K item;
+  - the recorded acceptance times (JPM, MSFT, AAPL, summer and winter),
+    Friday and holiday-eve releases, Good Friday;
+  - the estimate (merging, landing, the grace week, no history);
+  - the recorded proxies;
+  - the timeline on MSFT's recorded index and its CFO's Form 4, with
+    synthetic dividends, splits and short interest;
+  - the service, the fetch chain, the command's text and JSON, and the
+    page.
+- The full suite passes: 2,715 tests, one skipped (a Volatility Lab
+  WebGL test offscreen). `ruff check .` is clean.
+- **Real filings** (the SEC's submissions for JPM, MSFT and AAPL, read in
+  a browser): their 8-K items, acceptance times and prospectus counts.
+- **Rendering:** at 1920 and 1280 px, for MSFT and for a three-company
+  watchlist, on a seeded scratch store.

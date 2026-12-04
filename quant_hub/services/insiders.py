@@ -146,6 +146,11 @@ class InsiderService:
                 raise exc from None
             return self._stored_view(cik, stored)
 
+    def stored(self, cik: int) -> tuple[OwnershipFiling, ...]:
+        """The company's stored insider filings, as filed (EVT, D148): the
+        store only, without the index ``load`` reads."""
+        return tuple(self._store.filings(cik))
+
     def _stored_view(self, cik: int, stored: tuple[OwnershipFiling, ...]) -> CompanyInsiders:
         """A company known only by its stored filings (the quarterly files)."""
         latest = max(stored, key=lambda f: f.order)

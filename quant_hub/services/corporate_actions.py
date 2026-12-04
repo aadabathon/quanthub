@@ -75,6 +75,17 @@ class CorporateActionsService:
         """The ticker's short-interest reports (module docstring)."""
         return self._load(ticker.strip().upper(), SHORT_INTEREST, refresh)
 
+    def stored(self, ticker: str) -> tuple[tuple[DividendRecord, ...] | None,
+                                           tuple[ShortInterest, ...] | None]:
+        """The ticker's stored dividends and short interest, each None when
+        never fetched (EVT, D148): the store only, without the closes."""
+        ticker = ticker.strip().upper()
+        dividends = (None if self._store.fetched(SOURCE, ticker, DIVIDENDS) is None
+                     else tuple(self._store.dividends(SOURCE, ticker)))
+        short = (None if self._store.fetched(SOURCE, ticker, SHORT_INTEREST) is None
+                 else tuple(self._store.short_interest(SOURCE, ticker)))
+        return dividends, short
+
     def _load(self, ticker: str, kind: str, refresh: bool) -> CorporateData:
         if not ticker:
             raise ValueError("enter a ticker")

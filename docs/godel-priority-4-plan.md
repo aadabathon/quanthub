@@ -2,7 +2,7 @@
 
 **Status: approved 2026-12-02 (D144), every decision as recommended. F1,
 the rates, is built (D145); S4a and S4b, the insiders, are built (D146,
-D147).**
+D147); EVT, the events, is built (D148).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -242,6 +242,9 @@ Each is end of day: the store and the desk are daily.
 - **A read command** gives the same rows as text or JSON, for scripts and
   agents. Where it lives is EVT's design.
 - **Size:** medium. No new data beyond S4.
+- **Built (D148):** `python -m quant_hub.timeline` is the read command.
+  Prospectuses are one row a company a day: JPMorgan files thousands a
+  quarter.
 
 **S5 + N, "News":**
 - **The data:** Massive's news per ticker, stored:
@@ -339,7 +342,7 @@ Each is end of day: the store and the desk are daily.
 1. **F1**, the rates. Small, and it fills the Regression page's gap.
    **Built (D145).**
 2. **S4 + INS**, the insiders. **S4a built (D146); S4b built (D147).**
-3. **EVT**, which needs S4's rows.
+3. **EVT**, which needs S4's rows. **Built (D148).**
 4. **S5 + N**, the news.
 5. **ER**, the earnings, its derivation reviewed first.
 6. **S6 + HDS**, the holders.
