@@ -50,6 +50,11 @@ Two endpoints, as documented:
   SHA-256 of the replies' bytes. ``providers/massive_economy.py`` reads
   them.
 
+- **News** (S5, D149): ``/v2/reference/news?ticker=T``, newest first, a
+  page of up to 1,000 articles. ``news`` fetches one page, so a caller can
+  space them; each article keeps its tickers in Massive's order and each
+  ticker's label and reasoning, not its images (``data/news.py``).
+
 This module only fetches and parses, into plain rows. Turning them into
 bars on Quant Hub's two price bases is ``services/massive_source.py``.
 """
@@ -68,6 +73,7 @@ from datetime import UTC, date, datetime
 
 from quant_hub.data.dividends import DividendRecord
 from quant_hub.data.market_summary import DayRow, Split, TickerInfo
+from quant_hub.data.news import Article, Insight, parse_time, stamp
 from quant_hub.data.short_interest import ShortInterest
 
 HOST = "https://api.massive.com"
@@ -76,6 +82,7 @@ USER_AGENT = "QuantHub/1.1 (personal research)"
 TIMEOUT_S = 60.0
 MIN_INTERVAL_S = 12.5            # five requests a minute, with room
 MAX_PAGES = 20
+NEWS_PAGE = 1000                 # the most a news page holds
 
 
 class MassiveError(Exception):
@@ -207,6 +214,28 @@ class MassiveClient:
                 raise MassiveError(f"{endpoint}: a next page outside {HOST}")
         raise MassiveError(f"{endpoint}: more than {MAX_PAGES} pages")
 
+    def news(self, ticker: str, since: datetime | None = None, until: datetime | None = None,
+             url: str | None = None) -> tuple[list[Article], str | None]:
+        """One page of ``ticker``'s articles (S5), newest first, published
+        from ``since`` (included) to ``until`` (excluded); or the page at
+        ``url``, a reply's ``next_url``. Returns the articles and the next
+        page's address, or None after the last. A row without an id, a
+        time, a title or an address is left out."""
+        if url is None:
+            query = {"ticker": ticker, "order": "desc", "sort": "published_utc",
+                     "limit": str(NEWS_PAGE)}
+            if since is not None:
+                query["published_utc.gte"] = stamp(since)
+            if until is not None:
+                query["published_utc.lt"] = stamp(until)
+            url = f"{HOST}/v2/reference/news?{urllib.parse.urlencode(query)}"
+        elif not url.startswith(HOST):
+            raise MassiveError(f"{ticker}'s news: a next page outside {HOST}")
+        body = self._get(url, f"{ticker}'s news")
+        articles = [a for a in (_article(row) for row in body.get("results") or [])
+                    if a is not None]
+        return articles, (body.get("next_url") or None)
+
     def _pages(self, path: str, query: dict[str, str], ticker: str) -> list[dict]:
         url = f"{HOST}{path}?{urllib.parse.urlencode(query)}"
         rows: list[dict] = []
@@ -337,3 +366,27 @@ def _dividend(row: dict, ticker: str) -> Dividend:
     except (KeyError, TypeError, ValueError):
         raise MassiveError(f"{ticker}: a dividend without ex_dividend_date and "
                            "split_adjusted_cash_amount") from None
+
+
+def _article(row: dict) -> Article | None:
+    """An article as Massive sends it, less its images (S5); None without an
+    id, a time, a title or an address."""
+    if not isinstance(row, dict):
+        return None
+    ident, title, url = row.get("id"), row.get("title"), row.get("article_url")
+    try:
+        published = parse_time(str(row.get("published_utc") or ""))
+    except ValueError:
+        return None
+    if not ident or not title or not url:
+        return None
+    publisher = row.get("publisher") if isinstance(row.get("publisher"), dict) else {}
+    insights = tuple(
+        Insight(str(i.get("ticker")).upper(), str(i.get("sentiment") or ""),
+                str(i.get("sentiment_reasoning") or ""))
+        for i in row.get("insights") or () if isinstance(i, dict) and i.get("ticker"))
+    return Article(str(ident), published, str(publisher.get("name") or ""), str(title),
+                   str(url), str(row.get("author") or ""), str(row.get("description") or ""),
+                   tuple(str(k) for k in row.get("keywords") or () if k),
+                   tuple(dict.fromkeys(str(t).upper() for t in row.get("tickers") or () if t)),
+                   insights)

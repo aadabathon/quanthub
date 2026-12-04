@@ -24,7 +24,7 @@ from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.insiders import HISTORY_YEARS, InsiderService, fatal
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.insider_store import InsiderStore
-from quant_hub.storage.schema import prepare_store
+from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 from test_insiders import recorded
 
 NOW = datetime(2026, 12, 3, 12, 0)
@@ -219,7 +219,8 @@ def test_version_19_gains_the_quarters_table_and_the_date_index(tmp_path):
         for statement in V19_TABLES:
             conn.execute(statement)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (19, 20) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (19, SCHEMA_VERSION)
+    assert result.backup.is_file()
     prepare_store(new, clock)
     InsiderStore(new).close()
     sql = ("SELECT type, name, sql FROM sqlite_master WHERE name IN ('insider_datasets', "

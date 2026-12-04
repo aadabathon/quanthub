@@ -18,7 +18,10 @@ This service gathers each company's records and runs those rules:
     spaced as Massive's free plan asks.
 
   A part without its setting is skipped with a note; a company the SEC
-  doesn't know is noted and the chain goes on.
+  doesn't know is noted and the chain goes on. With the news service
+  (S5, D149), each company's news follows, newest since the last fetch.
+- **News** (S5, D149): ``load`` adds each company's stored articles about
+  it; the page's News category shows them, unticked until chosen.
 
 Every call runs on the TaskRunner (the database; the network on a fetch).
 """
@@ -28,7 +31,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from quant_hub.data.company_events import (
     CompanyRecords,
@@ -40,6 +43,7 @@ from quant_hub.data.company_events import (
 )
 from quant_hub.data.filings import Filing
 from quant_hub.data.insiders import OwnershipFiling
+from quant_hub.data.news import Article, day_start
 from quant_hub.providers.massive import SOURCE as MASSIVE
 from quant_hub.providers.massive import MassiveError
 from quant_hub.providers.sec_edgar import SecError
@@ -47,6 +51,7 @@ from quant_hub.services.corporate_actions import CorporateActionsService
 from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.insiders import InsiderService
 from quant_hub.services.market_summary import SPACING_S, Step, StepResult
+from quant_hub.services.news import NewsService
 from quant_hub.storage.market_store import MarketStore
 
 BACK_DAYS = (7, 30, 90, 365)        # Review F's choices
@@ -93,7 +98,9 @@ class CompanyEventsService:
     def __init__(self, fundamentals: FundamentalsService, corporate: CorporateActionsService,
                  insiders: InsiderService, market_store: MarketStore,
                  watchlist: Callable[[], Sequence[str] | None] = lambda: (),
-                 today: Callable[[], date] = date.today) -> None:
+                 today: Callable[[], date] = date.today,
+                 news: NewsService | None = None) -> None:
+        self._news = news
         self._fundamentals = fundamentals
         self._corporate = corporate
         self._insiders = insiders
@@ -123,7 +130,7 @@ class CompanyEventsService:
     # ---------------------------------------------------------------- read
     def load(self, names: Sequence[str], back: int = DEFAULT_BACK,
              ahead: int = DEFAULT_AHEAD, every_insider: bool = False,
-             use_watchlist: bool = False) -> Timeline:
+             use_watchlist: bool = False, news: bool = True) -> Timeline:
         """The timeline from the store (module docstring). Raises
         ``ValueError`` with no company, or a window below zero."""
         companies = self._companies(names, use_watchlist)
@@ -135,7 +142,7 @@ class CompanyEventsService:
             record, status = self._records(identifier, splits, start, end)
             records.append(record)
             statuses.append(status)
-        events = timeline(records, today, back, ahead, every_insider)
+        events = timeline(records, today, back, ahead, every_insider, news)
         notes = () if splits else (
             "no splits stored: Movers' Fetch stores every US stock's splits (Massive)",)
         return Timeline(today, start, end, tuple(events), tuple(next_up(events)),
@@ -177,8 +184,14 @@ class CompanyEventsService:
                     gaps.append(f"no {kind} stored: Fetch" + ("" if self.has_key else NEEDS_KEY))
         else:
             gaps.append("no ticker: dividends and short interest are kept by ticker")
+        articles: tuple[Article, ...] = ()
+        if self._news is not None and ticker:
+            articles = tuple(self._news.stored(ticker, day_start(start),
+                                               day_start(end + timedelta(days=1))))
+            if self._news.coverage(ticker) is None:
+                gaps.append("no news stored: Fetch" + ("" if self.has_key else NEEDS_KEY))
         return (CompanyRecords(label, cik, filings, insiders, dividends or (),
-                               splits.get(ticker, ()) if ticker else (), short or ()),
+                               splits.get(ticker, ()) if ticker else (), short or (), articles),
                 CompanyStatus(identifier, label, name, cik, tuple(gaps)))
 
     # --------------------------------------------------------------- fetch
@@ -204,6 +217,11 @@ class CompanyEventsService:
                 for kind in ("dividends", "short interest"):
                     steps.append(Step(f"{identifier}: {kind}", SPACING_S,
                                       lambda i=identifier, k=kind: self._massive_step(i, k)))
+                if self._news is not None and not identifier.isdigit():
+                    try:
+                        steps += self._news.plan([identifier])
+                    except ValueError:          # not a ticker Massive could know
+                        pass
         return steps
 
     def _sec_step(self, identifier: str) -> StepResult:

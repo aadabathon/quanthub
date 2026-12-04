@@ -97,6 +97,15 @@ closed forms.
   the open, during the session or after the close. Ctrl+K finds it as
   `EVT` too; `py -3.12 -m quant_hub.timeline MSFT AAPL` prints the same
   rows (`--json` for an agent).
+- **News:** Massive's news about a company or the Markets watchlist,
+  stored: the headline, publisher, time in New York with the session that
+  saw it, and Massive's sentiment label with its reasoning (Massive's, not
+  a voice). "About it" keeps the articles Massive lists the company first
+  in. Fetch takes 90 days, then what's new; **Fetch 2 years** takes the
+  free plan's reach. The daily run fetches the held names' news. The free
+  plan's news is commentary and press releases, not a wire. Ctrl+K finds
+  it as `N`, `CN` or `NH`; `py -3.12 -m quant_hub.news MSFT --days 7`
+  prints the same rows, and Events shows them as a News category.
 - **Description:** a company at a glance: its SEC profile, the cover
   page's shares and public float, price, valuation (the Earnings matrix's
   trailing multiples), dividends, β on SPY, short interest and six months

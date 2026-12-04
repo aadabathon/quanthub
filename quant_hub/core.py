@@ -36,6 +36,7 @@ from quant_hub.services.insiders import InsiderService
 from quant_hub.services.market_service import MarketService
 from quant_hub.services.market_summary import MarketSummaryService
 from quant_hub.services.massive_source import MassiveSource
+from quant_hub.services.news import NewsService, held_symbols
 from quant_hub.services.option_chains import ChainService
 from quant_hub.services.portfolio import PortfolioService
 from quant_hub.services.research import ResearchService
@@ -51,6 +52,7 @@ from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.holdings_store import HoldingsStore
 from quant_hub.storage.insider_store import InsiderStore
 from quant_hub.storage.market_store import MarketStore
+from quant_hub.storage.news_store import NewsStore
 from quant_hub.storage.position_store import PositionStore
 from quant_hub.storage.research_store import ResearchStore
 from quant_hub.storage.schema import prepare_store
@@ -108,6 +110,9 @@ class Core:
     # Insiders' Forms 3, 4 and 5 from the SEC (S4a, D146).
     insider_store: InsiderStore
     insiders: InsiderService
+    # Massive's news per ticker (S5, D149).
+    news_store: NewsStore
+    news: NewsService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -131,6 +136,7 @@ class Core:
             ("closing corporate-actions store", self.corporate_store.close),
             ("closing market store", self.market_store.close),
             ("closing insider store", self.insider_store.close),
+            ("closing news store", self.news_store.close),
         ):
             try:
                 step()
@@ -248,6 +254,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     market_store = MarketStore(config.db_path)
     # Insiders' ownership filings from the SEC, same database (S4a, D146).
     insider_store = InsiderStore(config.db_path)
+    # Massive's news, same database (S5, D149).
+    news_store = NewsStore(config.db_path)
     desk = DeskService(desk_store, market_service, activity,
                        Path(config.db_path).parent / "desk",
                        voices=(*VOICES, tail_voice(external_data)), external=external_data)
@@ -275,5 +283,9 @@ def build_core(config: AppConfig | None = None) -> Core:
                                           WorkstationService(store)),
         insider_store=insider_store,
         insiders=InsiderService(insider_store, fundamentals, config.sec_identity),
+        news_store=news_store,
+        news=NewsService(news_store, massive_client,
+                         watchlist=lambda: state_store.load("markets").get("symbols") or [],
+                         held=lambda: held_symbols(desk.snapshot)),
         accounts=AccountService(broker) if ibkr else None,
     )

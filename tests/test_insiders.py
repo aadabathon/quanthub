@@ -39,7 +39,7 @@ from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.insiders import NO_IDENTITY, STEP_SIZE, InsiderService, fatal
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.insider_store import InsiderStore
-from quant_hub.storage.schema import prepare_store
+from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 from test_filings import submissions
 
 DATA = Path(__file__).parent / "data" / "insiders"
@@ -267,7 +267,7 @@ def test_version_18_gains_the_insider_tables_shaped_like_a_new_files(tmp_path):
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=18)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (18, 20) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (18, SCHEMA_VERSION) and result.backup.is_file()
     prepare_store(new, clock)
     InsiderStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name LIKE 'insider%' ORDER BY name"

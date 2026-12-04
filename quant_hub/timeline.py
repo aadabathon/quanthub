@@ -2,14 +2,15 @@
 (EVT, D148).
 
     python -m quant_hub.timeline MSFT AAPL [--back 90] [--ahead 30]
-                                 [--all-insiders] [--json]
+                                 [--all-insiders] [--news] [--json]
     python -m quant_hub.timeline --watchlist [...]
 
 The same rows as the Events page (Ctrl+K EVT), from the store only: each
 company's filings, insiders' trades, dividends, splits and short interest
 in the window, and what's ahead (the next results, estimated; declared
 dividends' dates; the annual meeting). ``--watchlist`` reads the Markets
-page's symbols. What a company lacks is listed last, with the fetch that
+page's symbols; ``--news`` adds the stored articles about each company
+(S5, D149). What a company lacks is listed last, with the fetch that
 fills it (the page's Fetch).
 
 Text is for reading; ``--json`` is for an agent. Nothing is fetched or
@@ -93,6 +94,8 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"days ahead (default {DEFAULT_AHEAD})")
     parser.add_argument("--all-insiders", action="store_true",
                         help="every insider filing, not only open-market trades")
+    parser.add_argument("--news", action="store_true",
+                        help="the stored news about each company too")
     parser.add_argument("--json", action="store_true", help="JSON for an agent")
     args = parser.parse_args(argv)
     safe_console()
@@ -100,9 +103,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         service = CompanyEventsService(
             core.fundamentals, core.corporate, core.insiders, core.market_store,
-            watchlist=lambda: core.state_store.load("markets").get("symbols") or [])
+            watchlist=lambda: core.state_store.load("markets").get("symbols") or [],
+            news=core.news)
         view = service.load(args.companies, args.back, args.ahead, args.all_insiders,
-                            args.watchlist)
+                            args.watchlist, args.news)
         print(json.dumps(to_dict(view), indent=1) if args.json else text(view))
         return 0
     except ValueError as exc:

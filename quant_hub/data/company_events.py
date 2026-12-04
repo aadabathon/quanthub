@@ -253,6 +253,7 @@ from quant_hub.data.insiders import (
     planned,
 )
 from quant_hub.data.market_summary import Split
+from quant_hub.data.news import Article
 from quant_hub.data.short_interest import ShortInterest
 from quant_hub.data.short_interest import rows as short_interest_rows
 
@@ -260,11 +261,13 @@ from quant_hub.data.short_interest import rows as short_interest_rows
 WARNINGS, RESULTS, DEALS, PEOPLE = "Warnings", "Results", "Deals", "People"
 GOVERNANCE, CAPITAL, HOLDERS, INSIDERS = "Governance", "Capital", "Holders", "Insiders"
 REPORTS, DIVIDENDS, SPLITS, SHORT_INTEREST = "Reports", "Dividends", "Splits", "Short interest"
-OTHER = "Other"
+OTHER, NEWS = "Other", "News"
 #: Review B's categories, weightiest first: a filing goes under its
 #: weightiest item.
 CATEGORIES = (WARNINGS, RESULTS, DEALS, PEOPLE, GOVERNANCE, CAPITAL, HOLDERS, INSIDERS,
-              REPORTS, DIVIDENDS, SPLITS, SHORT_INTEREST, OTHER)
+              REPORTS, DIVIDENDS, SPLITS, SHORT_INTEREST, OTHER, NEWS)
+#: The page's categories until you choose: News is a toggle (S5, D149).
+DEFAULT_CATEGORIES = tuple(c for c in CATEGORIES if c != NEWS)
 _WEIGHT = {category: i for i, category in enumerate(CATEGORIES)}
 
 #: 8-K items by category (Review B); every other item is "Other".
@@ -482,6 +485,7 @@ class CompanyRecords:
     dividends: tuple[DividendRecord, ...] = ()   # S2
     splits: tuple[Split, ...] = ()               # S3
     short_interest: tuple[ShortInterest, ...] = ()   # S2
+    news: tuple[Article, ...] = ()                   # S5: articles about it
 
 
 def window(today: date, back: int, ahead: int) -> tuple[date, date]:
@@ -767,11 +771,31 @@ def estimate_events(records: CompanyRecords, today: date, ahead: int) -> list[Ev
             for day in next_results(results_days(records.filings), today, ahead)]
 
 
+def news_events(records: CompanyRecords, start: date, end: date) -> list[Event]:
+    """S5's News rows (D149, Review F): each article Massive lists the
+    company first in, by its day in New York, with the publisher and
+    Massive's label."""
+    out = []
+    for article in records.news:
+        if not article.about(records.company):
+            continue
+        found = session(article.published)
+        day = found.at.date() if found else article.published.date()
+        if not start <= day <= end:
+            continue
+        label = article.label(records.company)
+        detail = article.publisher + (f" · Massive: {label}" if label else "")
+        out.append(Event(day, records.company, NEWS, article.title, detail, source="Massive",
+                         kind="news", link=article.url, accession=article.id,
+                         **_session_fields(found)))
+    return out
+
+
 def timeline(records: Iterable[CompanyRecords], today: date, back: int = 90,
-             ahead: int = 30, every_insider: bool = False) -> list[Event]:
+             ahead: int = 30, every_insider: bool = False, news: bool = False) -> list[Event]:
     """Every source's rows for each company in the window (Review F),
     newest first; the latest day's rows by time, then company, then
-    category."""
+    category. News rows only with ``news`` (S5, D149)."""
     start, end = window(today, back, ahead)
     events: list[Event] = []
     for r in records:
@@ -781,6 +805,8 @@ def timeline(records: Iterable[CompanyRecords], today: date, back: int = 90,
         events += split_events(r, start, end, today)
         events += short_interest_events(r, start, end)
         events += estimate_events(r, today, ahead)
+        if news:
+            events += news_events(r, start, end)
     events.sort(key=lambda e: (e.company, _WEIGHT[e.category]))
     events.sort(key=lambda e: (e.day, e.time), reverse=True)
     return events

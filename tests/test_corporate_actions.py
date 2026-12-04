@@ -13,7 +13,7 @@ from quant_hub.services.corporate_actions import CorporateActionsService
 from quant_hub.services.workstation import WorkstationService
 from quant_hub.storage.bar_store import BarStore, InstrumentKey
 from quant_hub.storage.corporate_store import DIVIDENDS, SHORT_INTEREST, CorporateStore
-from quant_hub.storage.schema import prepare_store
+from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 from test_massive import Server, client
 
 AS_OF = date(2026, 11, 27)
@@ -146,7 +146,7 @@ def test_version_15_gains_the_corporate_tables_shaped_like_a_new_files(tmp_path)
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=15)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (15, 20) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (15, SCHEMA_VERSION) and result.backup.is_file()
     prepare_store(new, clock)
     CorporateStore(new).close()
     sql = ("SELECT type, name, sql FROM sqlite_master WHERE name IN ('dividends', "

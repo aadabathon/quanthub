@@ -29,7 +29,7 @@ from quant_hub.services.heatmap import HeatmapService
 from quant_hub.services.market_summary import NEW_YORK, MarketSummaryService
 from quant_hub.storage.holdings_store import HoldingsStore
 from quant_hub.storage.market_store import CusipTicker, MarketStore
-from quant_hub.storage.schema import prepare_store
+from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 
 REPORT, BEFORE, DAY = date(2026, 9, 30), date(2026, 11, 25), date(2026, 11, 27)
 A, B, C = "000000AA1", "000000BB2", "000000CC3"
@@ -177,7 +177,7 @@ def test_version_17_gains_cusip_tickers_shaped_like_a_new_files(tmp_path):
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=17)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (17, 20) and result.backup.is_file()
+    assert (result.migrated_from, result.version) == (17, SCHEMA_VERSION) and result.backup.is_file()
     prepare_store(new, clock)
     MarketStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name = 'cusip_tickers'"

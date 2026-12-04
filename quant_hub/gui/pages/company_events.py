@@ -35,6 +35,7 @@ from PySide6.QtWidgets import QHBoxLayout, QHeaderView, QMenu, QStackedWidget
 
 from quant_hub.data.company_events import (
     CATEGORIES,
+    DEFAULT_CATEGORIES,
     ESTIMATE_ABOUT,
     NEXT_KINDS,
     Event,
@@ -126,7 +127,7 @@ class EventsPage(ScrollPage):
         self._shown_once = False
         chosen = saved.get("categories")
         self._categories = ({c for c in chosen if c in CATEGORIES}
-                            if isinstance(chosen, list) else set(CATEGORIES))
+                            if isinstance(chosen, list) else set(DEFAULT_CATEGORIES))
         self._chain = StepChain(tasks, fatal, self, spacing_scale)
         self._chain.progress.connect(self._progress_text)
         self._chain.finished.connect(self._on_finished)
@@ -258,6 +259,8 @@ class EventsPage(ScrollPage):
     def _fill_category_menu(self) -> None:
         menu = self._category_menu
         menu.clear()
+        menu.addAction("Every category but News",
+                       lambda: self.set_categories(DEFAULT_CATEGORIES))
         menu.addAction("Every category", lambda: self.set_categories(CATEGORIES))
         menu.addAction("Warnings and results",
                        lambda: self.set_categories(("Warnings", "Results")))
@@ -271,6 +274,7 @@ class EventsPage(ScrollPage):
         count = len(self._categories)
         self._category_button.setText(
             "Every category" if count == len(CATEGORIES) else
+            "Every category but News" if self._categories == set(DEFAULT_CATEGORIES) else
             next(iter(self._categories)) if count == 1 else
             f"{count} of {len(CATEGORIES)} categories")
 
@@ -432,6 +436,7 @@ class EventsPage(ScrollPage):
             reacts = (f" · the {e.reacting:%a %b} {e.reacting.day} session reacts"
                       if e.reacting else "")
             where = ("double-click for INS" if e.kind == "insider" else
+                     "double-click to open the article" if e.kind == "news" else
                      "double-click to open on EDGAR" if e.link else e.source)
             tip = f"{e.what} · {e.detail}" if e.detail else e.what
             tips.append([f"{e.source}{reacts}", (ESTIMATE_ABOUT if e.estimated else
