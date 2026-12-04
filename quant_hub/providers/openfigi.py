@@ -1,4 +1,5 @@
-"""OpenFIGI's mapping API: CUSIPs to tickers, stdlib only (HMAP, D143).
+"""OpenFIGI's mapping API: CUSIPs and ISINs to tickers, stdlib only (HMAP,
+D143, D153).
 
 An N-PORT report names each holding by CUSIP and ISIN, never by ticker
 (``data/heatmap.py``, section 3). OpenFIGI maps one to the other.
@@ -7,12 +8,16 @@ An N-PORT report names each holding by CUSIP and ISIN, never by ticker
   array of jobs, ``{"idType": "ID_CUSIP", "idValue": "594918104",
   "exchCode": "US"}``. Each job's answer comes back in the same place, as
   ``{"data": [...]}`` or ``{"warning": "No identifier found."}``.
+- **An ISIN is asked as one** (``"idType": "ID_ISIN"``): N-PORT names a
+  security with no CUSIP by its ISIN alone (``data/heatmap.py``'s
+  ``line_id``, D153). A valid ISIN (``valid_isin``) goes as an ISIN, and
+  anything else as a CUSIP.
 - **Each match** has ``figi``, ``ticker``, ``name``, ``exchCode``,
   ``marketSector`` and ``securityType``.
 - **Bloomberg separates a share class with a slash** ("BRK/B"). The store
   and Massive use a dot ("BRK.B"), so a slash becomes a dot.
-- **A CUSIP with no US listing,** or with matches giving more than one
-  ticker, maps to None rather than a guess.
+- **An identifier with no US listing,** or with matches giving more than
+  one ticker, maps to None rather than a guess.
 - **The terms** (updated 2018-11-27) dedicate FIGIs to the public domain;
   the descriptions, the ticker among them, come "as is".
 - **Without a key:** 25 requests a minute, ten jobs each. The client
@@ -30,6 +35,8 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from quant_hub.data.holdings import valid_isin
+
 URL = "https://api.openfigi.com/v3/mapping"
 JOBS_PER_REQUEST = 10
 MIN_INTERVAL_S = 2.4             # 25 requests a minute without a key
@@ -44,7 +51,7 @@ class OpenFigiError(Exception):
 
 @dataclass(frozen=True)
 class FigiMatch:
-    cusip: str
+    ident: str                  # the CUSIP or ISIN asked
     ticker: str
     name: str = ""
     figi: str = ""
@@ -55,7 +62,7 @@ def store_ticker(ticker: str) -> str:
     return ticker.strip().upper().replace("/", ".")
 
 
-def parse_answer(cusip: str, answer: dict) -> FigiMatch | None:
+def parse_answer(ident: str, answer: dict) -> FigiMatch | None:
     """One job's answer: its single US ticker, or None (module docstring)."""
     rows = [r for r in (answer.get("data") or [])
             if r.get("ticker") and r.get("exchCode", "US") == "US"]
@@ -63,12 +70,12 @@ def parse_answer(cusip: str, answer: dict) -> FigiMatch | None:
     if len(tickers) != 1:
         return None
     first = rows[0]
-    return FigiMatch(cusip, tickers.pop(), str(first.get("name") or ""),
+    return FigiMatch(ident, tickers.pop(), str(first.get("name") or ""),
                      str(first.get("figi") or ""))
 
 
 class OpenFigiClient:
-    """Maps CUSIPs (module docstring). ``opener``, ``sleep`` and ``clock``
+    """Maps CUSIPs and ISINs (module docstring). ``opener``, ``sleep`` and ``clock``
     are injectable for tests."""
 
     def __init__(self, opener: Callable = urllib.request.urlopen,
@@ -79,20 +86,21 @@ class OpenFigiClient:
         self._interval = min_interval_s
         self._last: float | None = None
 
-    def map_cusips(self, cusips: Sequence[str]) -> dict[str, FigiMatch | None]:
-        """Up to ``JOBS_PER_REQUEST`` CUSIPs in one request: each one's match,
-        or None."""
-        cusips = list(dict.fromkeys(c.strip().upper() for c in cusips if c.strip()))
-        if not cusips:
+    def map_ids(self, idents: Sequence[str]) -> dict[str, FigiMatch | None]:
+        """Up to ``JOBS_PER_REQUEST`` CUSIPs or ISINs in one request: each
+        one's match, or None."""
+        idents = list(dict.fromkeys(i.strip().upper() for i in idents if i.strip()))
+        if not idents:
             return {}
-        if len(cusips) > JOBS_PER_REQUEST:
-            raise ValueError(f"at most {JOBS_PER_REQUEST} CUSIPs a request")
-        jobs = [{"idType": "ID_CUSIP", "idValue": c, "exchCode": "US"} for c in cusips]
+        if len(idents) > JOBS_PER_REQUEST:
+            raise ValueError(f"at most {JOBS_PER_REQUEST} identifiers a request")
+        jobs = [{"idType": "ID_ISIN" if valid_isin(i) else "ID_CUSIP", "idValue": i,
+                 "exchCode": "US"} for i in idents]
         answers = self._post(jobs)
-        if not isinstance(answers, list) or len(answers) != len(cusips):
+        if not isinstance(answers, list) or len(answers) != len(idents):
             raise OpenFigiError("OpenFIGI's reply doesn't match the request")
-        return {c: parse_answer(c, a if isinstance(a, dict) else {})
-                for c, a in zip(cusips, answers, strict=True)}
+        return {i: parse_answer(i, a if isinstance(a, dict) else {})
+                for i, a in zip(idents, answers, strict=True)}
 
     def _post(self, jobs: list[dict], retried: bool = False):
         if self._last is not None:
