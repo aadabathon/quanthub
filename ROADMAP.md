@@ -24,7 +24,7 @@ It covers:
 - a **desk** of models whose forecasts are scored, beside your own
   decisions.
 
-## Where it stands (2026-12-03)
+## Where it stands (2026-12-04)
 
 Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
 [README](README.md) says what each page does.
@@ -58,14 +58,16 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
   The Data page shows what's stored.
 - **Your state, kept safe:** export, restore and an encrypted copy off the
   machine (D121–D123); a profile and `/setup` for the agent (D129–D131).
+- **The user guide's start** ([docs/guide/](docs/guide/README.md), D154):
+  every page by area with its Ctrl+K codes, a first run from a fresh
+  install with each fetch timed, and what feeds what, one row per kind
+  of stored data. `tests/test_guide.py` keeps every page and code in it.
 
 ## Next, in order
 
 1. **The user guide** (D150, [plan](docs/guide-plan.md)). It says what each
    page needs before it shows anything, which button on which page fetches
    it, and how to read what it shows.
-   - **G1:** the guide's start page, the first run, and what feeds what,
-     with `tests/test_guide.py`.
    - **G2:** markets and prices, eight pages.
    - **G3:** companies, ten pages.
    - **G4:** the book and the labs, thirteen pages.

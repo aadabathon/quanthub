@@ -1783,3 +1783,97 @@ are now `ident`, and `OpenFigiClient.map_cusips` is `map_ids`. A fund
 
   The copy was deleted after.
 - **The full suite** passes: 2,736 tests, 1 skipped. `ruff check .` is clean.
+
+## D154 — The user guide's start: the pages, the first run, and what feeds what (G1) (2026-12-04)
+
+**Built:** G1 of the user guide (D150, [docs/guide-plan.md](docs/guide-plan.md)):
+- [docs/guide/README.md](docs/guide/README.md): what each guide file
+  holds, the 32 pages by area, a line each, and every Ctrl+K code;
+- [docs/guide/first-run.md](docs/guide/first-run.md): the settings, then
+  thirteen fetches in order, each timed, then the book, the pages that
+  need nothing, and what can wait;
+- [docs/guide/data.md](docs/guide/data.md): what feeds what, 23 rows, and
+  the Data page;
+- `tests/test_guide.py`, the AGENTS.md rule, and links from the README,
+  CLAUDE.md and ROADMAP.md.
+
+No code changes.
+
+**Found** (each row read from the page's constructor in `_sections`, then
+its services and their stores):
+- **23 kinds of data feed the 32 pages,** from eight providers (Massive,
+  IBKR, CSV files, Ken French, FRED, Shiller, the SEC and OpenFIGI), your
+  broker's two exports, and what Quant Hub makes itself.
+- **The three dependencies D150 named, checked:**
+  - **The Heatmap,** as D150 and D151 say. It needs a session on or before
+    the fund's report date only to move the weights, so a Backfill can stop
+    once it's past that date.
+  - **The Earnings matrix's multiples, Ratio, Overlay and Description's β**
+    read stored daily bars from any source, not only Regression's Sync.
+    Description's β needs SPY's bars too. Ratio and Overlay also read the
+    outside series that are levels.
+  - **What-if and the Hedge Lab** read the book as Portfolio analyses it.
+    **The Desk doesn't:** its book is the newest positions export rolled
+    forward by Trades' history, and a snapshot read From IBKR doesn't
+    count.
+- **The Simulator reads nothing stored,** and no lab stores its synthetic
+  worlds (D23's "persistence is for acquired observations only").
+- **The Data page lists outside series, fund holdings, chains and bars,**
+  not every US stock's day, the companies' data or the news.
+- **Timings,** on an empty scratch store with Massive's and the SEC's free
+  access: French 1.5 s; the economy data 51 s; Movers' Fetch latest
+  3 min 32 s; the Heatmap's Fetch holdings 2 min 19 s, with 503 tickers
+  mapped; Regression's Sync of three symbols 1 min 40 s; each company
+  fetch 0.4 to 27 s. FRED wasn't measured, for want of a key, and IBKR
+  wasn't connected. Movers' Backfill is estimated from Massive's
+  spacing: some 1¾ hours for two years, nine minutes back to SPY's
+  report date.
+- **Two texts are out of date,** left for their own change:
+  - the settings template and `config.py` say the SEC identity is needed
+    "only for the Valuation page's company data"; ten pages fetch with it;
+  - the README's Free data table names three of FRED's eight series.
+- **Massive serves more than D140's two years** of dividends and short
+  interest: on this run, MSFT's dividends from 2004 (91) and its short
+  interest from 2017-12-29 (214 reports). The store keeps them all;
+  `covers_from` still counts two years back from each fetch. Whether to
+  widen that is the maintainer's call; the guide states what was
+  served.
+- **A Massive sync stores both price bases,** so Regression's Sync gives
+  the Earnings matrix its closes as quoted.
+
+**Decided:**
+- **`data.md` is a table, then a section per row.** The table gives each
+  kind's setting, buttons and readers; each section its provider, the
+  terms where they limit use, its reach and how it stays fresh.
+- **A page is named in "Read by" as the app names it,** with a note in
+  brackets for what it reads, so a test can parse the column.
+- **Synthetic worlds are a row,** though they're never stored: they're
+  what the Simulator, and each lab's synthetic source, read.
+- **The start page doesn't link to `pages/` yet.** The entries come with
+  G2 to G4; a link before then wouldn't resolve.
+- **`tests/test_guide.py`** fails when:
+  - a page the app registers isn't in data.md's "Read by", or a name
+    there isn't a page;
+  - a page isn't on the start page;
+  - a Ctrl+K code isn't listed with its page;
+  - a relative link in the guide, or its #anchor, doesn't resolve;
+  - the README stops linking the guide.
+
+  The parsers have tests of their own, and each check was seen to fail
+  on a gap made on purpose.
+- **The rule** (AGENTS.md, CLAUDE.md): a change to what a page needs, or
+  to what it says when empty, updates the guide in the same pull request.
+
+**What it rules out:**
+- timing a fetch on a user's store;
+- a guide entry per page before its area's milestone.
+
+**Checks:**
+- **`tests/test_guide.py`:** 10 tests. Each check was seen to fail on a
+  gap made on purpose (a page dropped from its row, a misspelt name, a
+  code removed, a page renamed, an anchor and a link broken), then the
+  file was restored.
+- **The timings:** on an empty scratch store in a temporary folder,
+  through the same service calls as the buttons; the store was deleted
+  after.
+- **The full suite** passes: 2,751 tests. `ruff check .` is clean.

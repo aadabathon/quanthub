@@ -1,0 +1,337 @@
+# What feeds what
+
+Every kind of data Quant Hub keeps, with the button that fetches it and
+the pages that read it. Each row was read from the code: the page's
+constructor in `_sections` (`quant_hub/app.py`), then its services and
+their stores. [first-run.md](first-run.md) puts the fetches in order.
+
+Everything is kept in one SQLite file, `~/.quant_hub/market_data.db`
+unless `[store] path` in `settings.toml` says otherwise (D17). Pages read
+it without the network, and fetch only when you press a button, or when a
+page whose source is `massive` or `ibkr` needs bars it doesn't have.
+
+- **The table** gives each kind's setting, its buttons and its readers.
+- **The rows below it** give each kind's provider, with the terms where
+  they limit use, how far back it goes, and how it stays fresh.
+- **The Data page** is at the end.
+
+`tests/test_guide.py` fails when a page the app registers isn't in the
+"Read by" column. A page is named there as the app names it, and a note
+in brackets after it says what the page reads.
+
+## The table
+
+| Data | Needs | Fetch it with | Read by |
+|---|---|---|---|
+| [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close), Insiders (the price beside each month), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data |
+| [Option-chain snapshots](#option-chain-snapshots) | `[ibkr]` with TWS; `[collect] chains` for the daily ones | **Fetch & fit** on the Volatility Lab, source `ibkr`; **Collect today's chains** on Data | Volatility Lab, Options Lab, Hedge Lab (today's shape), Data |
+| [French's factors](#frenchs-factors) | nothing | **Fetch Ken French** on Data | Regression, What-if (the crash stress), Hedge Lab (the β proxy), Desk (the tail voice), Data |
+| [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
+| [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
+| [Shiller's data](#shillers-data) | your download of `ie_data.xls` | **Import Shiller CSV…** on Data | Regression, Ratio (the price), Overlay (the price), Data |
+| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers | Movers, Heatmap (the session), Events (the splits) |
+| [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps) |
+| [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
+| [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap | Heatmap |
+| [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Load** on Valuation | Financials, Earnings matrix, Description, Valuation |
+| [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events | Filings, Description, Insiders, Events, Movers (the sectors) |
+| [Insiders' filings](#insiders-filings) | `[sec] identity` | **Fetch insiders** and **Fetch history** on Insiders; **Fetch** on Events | Insiders, Description (six months), Events |
+| [Dividends](#dividends) | `[massive] key` | **Fetch from Massive** on Dividends; **Fetch all** on Description; **Fetch** on Events | Dividends, Description, Events |
+| [Short interest](#short-interest) | `[massive] key` | **Fetch from Massive** on Short interest; **Fetch all** on Description; **Fetch** on Events | Short interest, Description, Events |
+| [News](#news) | `[massive] key` | **Fetch** and **Fetch 2 years** on News; **Fetch** on Events; the daily run | News, Events |
+| [Positions](#positions) | your broker's positions export, or `[ibkr]` | **Import…** or **From IBKR** on Portfolio | Portfolio, Trades, What-if, Hedge Lab (today's mix), Desk, Valuation (Holdings) |
+| [Transaction history](#transaction-history) | your broker's history export | **Import history…** on Trades | Trades, Portfolio (returns as held), Desk |
+| [Desk snapshots and decisions](#desk-snapshots-and-decisions) | positions, and bars from the run's source | **Take a snapshot now** and **Record decision** on the Desk; the daily run | Desk, News (the held names) |
+| [Saved valuations](#saved-valuations) | nothing | **Save valuation** on Valuation | Valuation |
+| [Research runs and papers](#research-runs-and-papers) | nothing | **Run**, **Run grid** and **Import PDFs…** on Research | Research |
+| [The watchlist](#the-watchlist) | nothing | **Add** on Markets | Markets, Heatmap (its universe), Events, News |
+| [Synthetic worlds](#synthetic-worlds) | nothing: never stored | each page's own run button | Simulator, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research |
+
+## Prices and chains
+
+### Daily bars
+
+Open, high, low, close and volume for a stock, fund or index, one bar a
+day, on two bases: as traded, and adjusted for dividends too (D38).
+- **From:**
+  - **Massive** (formerly Polygon), with `[massive] key` (D97). Its terms
+    allow personal, non-commercial use, including storing the data. They
+    don't allow redistributing it or training an AI or machine-learning
+    model on it, and stored copies go within 30 days if the license ends
+    (`providers/massive.py`).
+  - **IBKR,** with `[ibkr]` on and TWS running, read-only.
+  - **Your CSV files,** stored under the source `file` (the main README's
+    "Importing data").
+
+  Each source's bars are kept under its own name, so one can be removed
+  alone. A Massive fetch stores both bases at once.
+- **Sync on Regression** fetches the symbols you type, from the source
+  and span you pick (1, 2, 5 or 10 years), adjusted where the source has
+  them. **Sync 1Y history on Markets** fetches a year of the selected
+  symbol, as traded, from the page's source. Ctrl+K's **Sync index
+  history from IBKR** fetches SPX and the VIX.
+- **A page whose source is `massive` or `ibkr`** (Portfolio, Trades, the
+  labs, Research, the Desk's snapshot) fetches the days it lacks when it
+  runs, and stores them (`services/cached_source.py`). Prices, Return
+  histogram, Regression, Ratio and Overlay read the store only.
+- **How far back:** Massive's free plan serves two years, a limit that
+  moves forward each day. IBKR serves as deep as it has. A file holds what
+  it holds.
+- **Fresh:** the daily run fetches the book's names and SPY from its
+  source. The rest, by hand.
+
+### Option-chain snapshots
+
+Each fetch of an option chain is kept as a dated snapshot, quotes and all
+(D33).
+- **From:** IBKR only, with TWS running and option market data.
+- **Fetched by:**
+  - **Fetch & fit** on the Volatility Lab, with its chain source `ibkr`;
+  - **Collect today's chains** on Data, for each symbol in `[collect]
+    chains` not yet snapshotted today;
+  - the same collection, on its own, the first time TWS connects after
+    09:45 New York on a trading day (D63).
+- **How far back:** from your first snapshot. Nothing is backfilled, and
+  a day the app didn't connect is missing.
+- **Fresh:** once a trading day, while the app connects to TWS.
+- The source `stored` serves the newest snapshot without a connection.
+
+## Outside series
+
+The Regression page reads every outside series. Ratio and Overlay read
+only those that are levels, such as an index or a price, because they
+need prices.
+
+### French's factors
+
+Fama–French's daily three and five factors, momentum, and the bill rate,
+from 1926 (D60).
+- **From:** Kenneth French's Data Library, with no key. It states no
+  license, so the files are used locally, never redistributed, and cited
+  where they're shown (`providers/ken_french.py`).
+- **How far back:** 1926-07-01 for the three factors, 1963-07-01 for the
+  five.
+- **Fresh:** the Desk's snapshot fetches a copy more than a week old.
+  **Fetch Ken French** fetches now. The library rebuilds the files
+  monthly.
+
+### FRED's series
+
+The VIX, the 3-month bill rates, breakeven inflation, the inflation-indexed
+yields and the dollar index (`providers/fred.py`, D69).
+- **From:** FRED, with a free key in `[fred] key`. Its third-party series
+  are for personal use, and it asks for its credit line. The VIX comes
+  from FRED because Cboe's own terms don't allow storing it.
+- **How far back:** each series' whole history.
+- **Fresh:** by hand.
+
+### Massive's economy data
+
+The Treasury curve, inflation and its expectations, labor and the funding
+rates, each matched to its FRED series (F1, D145,
+`providers/massive_economy.py`).
+- **From:** Massive, with the same `[massive] key`, on Massive's terms.
+  The New York Fed's rates are cited as its terms ask.
+- **How far back:** the curve from 1962, inflation from 1947, labor from
+  1948, the fed funds rate from 1954; some series start later.
+- **Fresh:** by hand. Each fetch replaces the series whole, since the Fed
+  and the BLS revise.
+
+### Shiller's data
+
+Robert Shiller's monthly S&P price, dividends, earnings, CPI, the 10-year
+yield and CAPE, from 1871 (D61).
+- **From:** the `ie_data.xls` you download, its Data sheet saved as CSV.
+  It's read from your copy and never redistributed.
+- **How far back:** 1871.
+- **Fresh:** import a newer download. Each import replaces the series,
+  since Shiller revises.
+
+## The market
+
+### Every US stock's day
+
+Every US stock's open, high, low, close and volume for a session, with
+the ticker list and the splits (S3, D142).
+- **From:** Massive's free plan, one request a session, on Massive's
+  terms.
+- **Fetch latest** fetches the sessions after the newest stored, up to the
+  latest complete one. On an empty store, that's the latest two.
+  **Backfill two years** fetches every missing session in the plan's two
+  years, newest first. Each fetch takes the splits again, and the ticker
+  list when it's a week old.
+- **How far back:** two years.
+- **Fresh:** by hand, with Fetch latest.
+
+### Share counts
+
+Each company's shares outstanding, from the SEC's frames, for the market
+caps (S3, D142).
+- **From:** the SEC, with `[sec] identity`. It asks every program to say
+  who is asking (its fair-access policy).
+- **Fetched** in Fetch latest's chain on Movers. Without the identity, the
+  caps are missing.
+- **Fresh:** each quarter's counts are fetched again when they're a week
+  old.
+
+### Funds' holdings
+
+A fund's full holdings as filed in its N-PORT report: each line's
+identifiers, shares and weight (D62).
+- **From:** the SEC, with `[sec] identity`.
+- **Fetch holdings on the Heatmap** checks the index fund (SPY for the
+  S&P 500, DIA for the Dow) and the eleven Select Sector funds. **Fetch
+  holdings… on Data** asks for any fund's ticker.
+- **How far back:** every report fetched is kept beside the older ones.
+  Public reports come quarterly.
+- **Fresh:** each fetch checks for a newer report.
+
+### Tickers for the holdings
+
+Each holding's ticker, mapped from its CUSIP, or from its ISIN when it was
+filed without one (D143, D153).
+- **From:** OpenFIGI, with no key. FIGIs are in the public domain.
+  Requests go ten identifiers at a time, 2.4 s apart.
+- **Fresh:** a mapping is asked again when it's 90 days old, or when its
+  ticker has no row in the latest session.
+
+## Companies
+
+### Companies' facts
+
+Each company's XBRL facts as filed: the statements, and the cover page's
+shares and public float (W5, FA2, D136).
+- **From:** the SEC, with `[sec] identity`. With facts stored, the pages
+  work without it.
+- **Fetched by** the buttons in the table. **Show** on Financials and the
+  Earnings matrix reads the store only.
+- **How far back:** everything the company has filed in XBRL.
+- **Fresh:** a fetch takes the latest. Valuation's **Load** fetches when
+  the stored facts are a day old, and its **Refresh** at once.
+
+### Companies' profiles and filings
+
+Each company's SEC profile (sector, exchanges, fiscal year, former names)
+and its index of filings (S1, D139).
+- **From:** the SEC, with `[sec] identity`.
+- **How far back:** every filing the SEC lists for the company.
+- **Fresh:** a fetch takes the latest.
+
+### Insiders' filings
+
+Directors', officers' and 10% owners' Forms 3, 4 and 5, counted once
+across amendments (S4a, S4b, D146, D147).
+- **From:** the SEC, with `[sec] identity`, at its pace of ten requests a
+  second.
+- **Fetch insiders** takes one company's filings of the last two years.
+  **Fetch history** takes the SEC's quarterly insider files, every
+  company's at once: three years, or back to 2006 with **Back to 2006**.
+- **Fresh:** a fetch adds what's missing. Nothing fetches at launch.
+
+### Dividends
+
+Each dividend's dates, amount, frequency and type (S2, D140).
+- **From:** Massive's free plan, on Massive's terms.
+- **How far back:** what the plan serves, which was more than D140's two
+  years: on 2026-12-04, MSFT's dividends from 2004. Every record is
+  kept. The page counts each fetch as covering the two years before it,
+  and the growth rates need their base year inside that.
+- **Fresh:** by hand.
+
+### Short interest
+
+FINRA's twice-monthly short interest, with days to cover (S2, D140).
+- **From:** Massive's free plan, on Massive's terms.
+- **How far back:** what the plan serves: on 2026-12-04, MSFT's reports
+  from 2017. Every report is kept.
+- **Fresh:** by hand.
+
+### News
+
+Massive's articles about a company: headline, publisher, time and
+Massive's sentiment label (S5, D149).
+- **From:** Massive's free plan. The articles are for personal use, and
+  never go into commits, documents or tests.
+- **Fetch** takes 90 days the first time, then what's new. **Fetch 2
+  years** takes the plan's reach.
+- **Fresh:** the daily run fetches the held names' news. The rest, by
+  hand.
+
+## Your book
+
+### Positions
+
+A dated snapshot of your accounts' holdings and cash (P2).
+- **From:** your broker's positions export (one file per account, from
+  the same day, make one snapshot), or IBKR's live accounts.
+- **Fetch:** **Import…** or **From IBKR** on Portfolio. Before any import,
+  Portfolio, What-if and the Hedge Lab use an example portfolio, and say
+  so.
+- **How far back:** every snapshot is kept, by date.
+- **Fresh:** import each new export.
+
+### Transaction history
+
+Your broker's transaction history (TR1, D90).
+- **From:** your broker's history export. Exports that overlap add only
+  what's new.
+- **How far back:** as far as your exports go.
+- **Fresh:** import each new export.
+
+## Made in Quant Hub
+
+### Desk snapshots and decisions
+
+Each day's book with every voice's claims, frozen, and your decisions with
+theirs (D1, D96, D108).
+- **The book** is the newest positions export, rolled forward by every
+  trade imported since its day. It needs an export, not one read From
+  IBKR; the history keeps it current.
+- **Taken by** the daily run, `py -3.12 -m quant_hub.snapshot`, or **Take
+  a snapshot now** on the Desk. Each snapshot is also written as JSON to
+  `desk/` beside the store.
+- **Decisions:** **Record decision** on the Desk, or `py -3.12 -m
+  quant_hub.decide`.
+- **Fresh:** one a data day. The daily run also scores the claims whose
+  day has passed.
+
+### Saved valuations
+
+Each saved valuation, kept as it was, with a fingerprint of the filings
+it used (W6).
+
+### Research runs and papers
+
+Every completed run, with its exact inputs, and your papers' notes, PDFs
+and links to runs. The literature canon ships with Quant Hub
+(`quant_hub/data/canon/`).
+
+### The watchlist
+
+The symbols you add on Markets, kept with the page's own state.
+
+### Synthetic worlds
+
+The labs and Research can make a world from parameters you set, seeded,
+where the truth is known. It's never stored: the parameters reproduce it.
+The Simulator needs nothing else.
+
+## The Data page
+
+The Data page shows what's stored, where it came from and how fresh it is:
+- **Outside series:** French's, FRED's, Massive's economy data and
+  Shiller's, each with its source and citation. Pick one to plot it.
+- **Fund holdings:** each fund's newest N-PORT report.
+- **Option chains:** the snapshots per symbol, and the `[collect]
+  chains` list.
+- **Price history:** the daily bars per symbol, source and basis.
+- **Everything:** **Export everything…** writes the store, its tables as
+  CSV and your files to one zip, with the keys left out (D121).
+
+Its buttons are the fetches in the table: **Fetch Ken French**, **Fetch
+FRED**, **Fetch economy**, **Import Shiller CSV…**, **Fetch holdings…**
+and **Collect today's chains**. A note says when a fetch lacks its
+setting.
+
+It doesn't list every US stock's day, the companies' data or the news.
+Their pages show what they hold.
