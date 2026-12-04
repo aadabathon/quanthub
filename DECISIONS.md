@@ -1782,3 +1782,4 @@ are now `ident`, and `OpenFigiClient.map_cusips` is `map_ids`. A fund
   - 4 unmapped, the delisted companies.
 
   The copy was deleted after.
+- **The full suite** passes: 2,736 tests, 1 skipped. `ruff check .` is clean.
