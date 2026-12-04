@@ -1684,3 +1684,35 @@ user guide (D150) reviews each page's empty state.
   with its sessions hidden and then restored: 475 gray tiles, then the
   colored map.
 - **The full suite** passes: 2,731 tests, 2 skipped. `ruff check .` is clean.
+
+## D152 — A roadmap in the open: one page, kept with the work (2026-12-03)
+
+**Found:**
+- **What comes next for Quant Hub had no public home.** It was spread
+  over four plans under `docs/` and a two-item list at the end of the
+  README. Nothing said which plan was next, or what waited on what.
+- **Its old roadmap, in the maintainer's private notes, had stopped at
+  D126.** It ran to 800 lines, mostly the history this log and git already
+  keep, so a reader couldn't find the next step in it.
+
+**Decided:**
+- **`ROADMAP.md` at the root,** one page: the aim, where it stands, the
+  next milestones in order, what waits on something, what's later and not
+  yet ordered, and what isn't planned.
+- **Done work leaves it.** This log and each plan's status line keep the
+  record, so the roadmap never grows into a history.
+- **Kept with the work:** a pull request that finishes or plans a
+  milestone updates it in the same pull request (AGENTS.md, CLAUDE.md).
+  The README's Status points to it.
+- **`tests/test_roadmap.py`** fails when a plan under `docs/` isn't linked
+  from it, a link in it doesn't resolve, or the README, AGENTS.md or
+  CLAUDE.md stops pointing to it.
+- **The order it records:** the user guide (D150) first, now that
+  D151's Heatmap fix has landed; the rest of Godel's priority 4 (D144)
+  beside it, since G1 to G4 change no code; then the rest of priority
+  3's market tranche (D137).
+
+**What it rules out:**
+- a dated log in the roadmap: that's this file;
+- each milestone's detail in the roadmap: that's its plan;
+- a second roadmap that must change in step with this one.

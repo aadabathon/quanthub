@@ -781,10 +781,8 @@ in the literature canon (`quant_hub/data/canon/`), with its DOI checked.
 ## Status
 
 Version 1.1 runs on Windows with Python 3.12. The suite needs no display
-and no network. Still to come:
-- more desk voices: the option market's price of volatility (from FRED's
-  VIX)
-- option strategy backtests
+and no network. What comes next, in order, is in
+[ROADMAP.md](ROADMAP.md).
 
 ## License
 

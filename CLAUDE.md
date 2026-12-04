@@ -2,8 +2,10 @@
 
 **Read [AGENTS.md](AGENTS.md) before making changes.** How it works →
 [ARCHITECTURE.md](ARCHITECTURE.md) · why → [DECISIONS.md](DECISIONS.md),
-from D127 on. A change and its decision go in one pull request here; check
-the newest number on `main` and in open PRs before numbering one.
+from D127 on · what's next → [ROADMAP.md](ROADMAP.md). A change and its
+decision go in one pull request here; check the newest number on `main`
+and in open PRs before numbering one. A PR that finishes or plans a
+milestone updates the roadmap.
 
 **The trading routines (D130).** Any chat in this repository can run them:
 `/setup`, `/morning`, `/week`, `/consider`, `/review` and `/scorecard`
