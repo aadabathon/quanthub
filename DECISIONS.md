@@ -1716,3 +1716,70 @@ user guide (D150) reviews each page's empty state.
 - a dated log in the roadmap: that's this file;
 - each milestone's detail in the roadmap: that's its plan;
 - a second roadmap that must change in step with this one.
+
+## D153 — The heatmap's lines filed without a CUSIP go by their ISIN (2026-12-03)
+
+**Found** on a real store, after D151: one tile, "CUSIP 000000000", 2.7%
+of SPY, under Materials.
+- **N-PORT gives a security with no CUSIP the placeholder `000000000`.**
+  - SPY's report of 2026-09-30 does it for 29 companies domiciled outside
+    the US: Linde, Eaton, Accenture, Medtronic, Chubb and others.
+  - The Select Sector funds' reports do the same for those companies.
+  - Every such line has a valid ISIN.
+- **`constituents` summed the lines that share a CUSIP.** That was meant
+  for one stock filed twice. So the 29 became one tile, and the companies
+  were missing from the map: 475 tiles for 503 lines.
+- **`sector_map` did the same:** the merged placeholder took the sector
+  where it weighed most, Materials (Linde, in XLB).
+- **OpenFIGI maps an ISIN** with `"idType": "ID_ISIN"` and `exchCode` "US".
+  Each of eight tried gave its US ticker, and on the real store all 29
+  mapped.
+- **Separately, four CUSIPs stay unmapped:** OpenFIGI has no entry for
+  them ("No identifier found"). They're companies delisted since the
+  report, which the next N-PORT drops.
+
+**Decided:**
+- **A line's identifier** (`data/heatmap.py`'s `line_id`):
+  - its CUSIP, when that's nine letters and digits, not all zeros;
+  - otherwise its ISIN, when that's valid;
+  - a line with neither is left out.
+- **Everything keyed by CUSIP is keyed by the identifier:** the
+  constituents, the sectors, the ticker map, and the tile ("ISIN …" while
+  unmapped).
+- **A sector fund's line is recorded under its identifier and its ISIN,**
+  so a stock one filing names by CUSIP and another by ISIN alone still
+  meets its sector.
+- **OpenFIGI:** `map_cusips` becomes `map_ids`. A valid ISIN goes as
+  `ID_ISIN`, and anything else as `ID_CUSIP`.
+- **The map keeps ISINs in `cusip_tickers`,** whose column keeps its name.
+  Twelve characters never meet nine, and only the heatmap reads the table,
+  so there's no schema step.
+- **On a store fetched before D153,** the 29 show as gray "ISIN …" tiles in
+  their sectors until the next "Fetch holdings" maps them. That's three
+  OpenFIGI requests, about 7 s, and the note asks for it.
+
+**What it rules out:**
+- renaming the table's column, which would be a schema step for a name;
+- guessing a ticker from a name for a line with neither identifier.
+
+**Extensions:** `Constituent.cusip`, `Tile.cusip` and `FigiMatch.cusip`
+are now `ident`, and `OpenFigiClient.map_cusips` is `map_ids`. A fund
+`Holding` keeps its `cusip`.
+
+**Checks:**
+- **Tests:** 4 new in `tests/test_heatmap.py`:
+  - the identifier rule;
+  - the sectors, by CUSIP or ISIN;
+  - OpenFIGI's ISIN jobs;
+  - the service end to end: tiles keyed by ISIN, mapped, then drawn
+    apart in their own sectors.
+
+  The messages' tests now say "identifiers" and "stocks".
+- **On real data:** a scratch copy of a store with SPY's and the sector
+  funds' reports, mapped through OpenFIGI:
+  - 503 tiles, 29 of them by ISIN, all mapped;
+  - none unclassified;
+  - 4 unmapped, the delisted companies.
+
+  The copy was deleted after.
+- **The full suite** passes: 2,736 tests, 1 skipped. `ruff check .` is clean.

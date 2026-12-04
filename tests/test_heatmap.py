@@ -17,9 +17,11 @@ from quant_hub.data.heatmap import (
     change_bin,
     constituents,
     drifted_weights,
+    id_label,
+    line_id,
     sector_map,
 )
-from quant_hub.data.holdings import FundHoldings, Holding
+from quant_hub.data.holdings import FundHoldings, Holding, isin_check_digit
 from quant_hub.data.market_summary import DayRow, ShareCount, Split, TickerInfo
 from quant_hub.data.treemap import Rect, squarify, two_level
 from quant_hub.providers.openfigi import FigiMatch, OpenFigiClient
@@ -33,6 +35,15 @@ from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 
 REPORT, BEFORE, DAY = date(2026, 9, 30), date(2026, 11, 25), date(2026, 11, 27)
 A, B, C = "000000AA1", "000000BB2", "000000CC3"
+
+
+def isin(body):
+    """A valid ISIN (a made-up one) from its first eleven characters."""
+    return body + str(isin_check_digit(body))
+
+
+IE1, IE2 = isin("IE000000001"), isin("IE000000002")      # companies filed without a CUSIP
+US_A = isin("US" + A)                                      # A's own ISIN
 
 
 # ----------------------------------------------------------------- treemap
@@ -78,8 +89,10 @@ def test_one_value_zeros_and_two_levels():
 
 # ------------------------------------------------------------ constituents
 def report(fund, lines, day=REPORT, cik=1):
-    holdings = [Holding(name, cusip=cusip, pct=pct, units=units, asset_cat=cat)
-                for name, cusip, pct, units, cat in lines]
+    """A fund's report from (name, CUSIP, weight, units, category[, ISIN]) lines."""
+    holdings = [Holding(name, cusip=cusip, pct=pct, units=units, asset_cat=cat,
+                        isin=rest[0] if rest else "")
+                for name, cusip, pct, units, cat, *rest in lines]
     return FundHoldings(fund, cik, "", f"{fund} Fund", day.isoformat(), f"acc-{fund}",
                         "2026-11-25", 1e9, tuple(holdings))
 
@@ -94,7 +107,7 @@ def test_constituents_are_the_equity_lines_renormalized():
     lines = constituents(report("X", [("Alpha", A, 0.30, "NS", "EC"), ("Alpha 2", A, 0.10, "NS", "EC"),
                                       ("Beta", B, 0.40, "NS", "EC"), ("Future", "F1", 0.1, "NC", "DE"),
                                       ("Cash", "", 0.1, "OU", "STIV")]))
-    assert [(c.cusip, c.weight) for c in lines] == [(A, 0.5), (B, 0.5)]
+    assert [(c.ident, c.weight) for c in lines] == [(A, 0.5), (B, 0.5)]
 
 
 def test_sectors_come_from_the_select_sector_funds():
@@ -150,7 +163,7 @@ def test_openfigi_maps_cusips_to_store_tickers():
         {"warning": "No identifier found."},
         {"data": [{"ticker": "AAA", "exchCode": "US"}, {"ticker": "BBB", "exchCode": "US"}]}])
     figi = OpenFigiClient(opener=opener, sleep=lambda s: None)
-    out = figi.map_cusips(["594918104", "084670702", "000000000", "999999999"])
+    out = figi.map_ids(["594918104", "084670702", "000000000", "999999999"])
     assert out["594918104"] == FigiMatch("594918104", "MSFT", "MICROSOFT CORP", "BBG000BPH459")
     assert out["084670702"].ticker == "BRK.B"
     assert out["000000000"] is None and out["999999999"] is None          # none, two
@@ -159,14 +172,14 @@ def test_openfigi_maps_cusips_to_store_tickers():
     assert opener.request.get_method() == "POST"
     assert opener.request.get_header("User-agent") == "QuantHub"
     with pytest.raises(ValueError, match="at most 10"):
-        figi.map_cusips([f"{i:09d}" for i in range(11)])
+        figi.map_ids([f"{i:09d}" for i in range(11)])
 
 
 def test_openfigi_waits_out_a_429_once():
     sleeps = []
     opener = Figi(429, [{"data": [{"ticker": "MSFT", "exchCode": "US"}]}])
     figi = OpenFigiClient(opener=opener, sleep=sleeps.append)
-    assert figi.map_cusips(["594918104"])["594918104"].ticker == "MSFT"
+    assert figi.map_ids(["594918104"])["594918104"].ticker == "MSFT"
     assert 7.0 in sleeps
 
 
@@ -230,10 +243,10 @@ class FakeFigi:
     def __init__(self):
         self.asked = []
 
-    def map_cusips(self, cusips):
-        self.asked.append(list(cusips))
-        return {c: (FigiMatch(c, {A: "AAA", B: "BBB", C: "CCC"}[c]) if c in (A, B, C) else None)
-                for c in cusips}
+    def map_ids(self, idents):
+        self.asked.append(list(idents))
+        tickers = {A: "AAA", B: "BBB", C: "CCC", IE1: "DDD", IE2: "EEE"}
+        return {i: (FigiMatch(i, tickers[i]) if i in tickers else None) for i in idents}
 
 
 def heatmap_service(db, identity="", figi=None, watchlist=("AAA", "ZZZ"), now=DAY):
@@ -260,7 +273,7 @@ def test_the_index_from_stored_reports_and_a_session(tmp_path):
     assert by["BBB"].bin == 0 and by[f"CUSIP {C}"].change is None
     assert by["AAA"].cap.value == pytest.approx(110 * 1e9)
     assert view.sector_dates == {"XLK": "2026-09-30", "XLF": "2026-09-30"}
-    assert "1 CUSIPs have no ticker yet" in view.note
+    assert "1 stock has no ticker yet" in view.note
     with pytest.raises(ValueError, match="no DIA holdings stored for the Dow"):
         heatmap_service(db).view("Dow")
 
@@ -273,14 +286,14 @@ def test_fetching_plans_the_reports_then_maps_whats_missing(tmp_path):
     figi = FakeFigi()
     svc = heatmap_service(db, identity="Test Person test@example.com", figi=figi)
     labels = [s.label for s in svc.steps("S&P 500")]
-    assert labels[0] == "SPY's N-PORT" and labels[-1] == "the CUSIPs to map" and len(labels) == 13
+    assert (labels[0], labels[-1], len(labels)) == ("SPY's N-PORT", "the identifiers to map", 13)
     plan = svc.plan_mapping()
-    assert plan.note == "1 of 3 CUSIPs to map" and [s.spacing_s for s in plan.more] == [2.4]
+    assert plan.note == "1 of 3 identifiers to map" and [s.spacing_s for s in plan.more] == [2.4]
     assert plan.more[0].run().note == "OpenFIGI: 1 of 1 mapped" and figi.asked == [[C]]
     view = svc.view("S&P 500")
     assert view.unmapped == 0 and view.filed_weights == 0
     later = heatmap_service(db, identity="x y@z.com", figi=figi, now=date(2027, 3, 1))
-    assert later.plan_mapping().note == "3 of 3 CUSIPs to map"           # 90 days on
+    assert later.plan_mapping().note == "3 of 3 identifiers to map"      # 90 days on
 
 
 def test_the_watchlist_takes_sectors_through_the_cusip_map(tmp_path):
@@ -323,3 +336,74 @@ def test_with_no_session_stored_the_map_is_the_holdings_alone(tmp_path):
         svc.view("S&P 500", DAY)                          # a session asked for must be stored
     store_sessions(db)
     assert heatmap_service(db).view("S&P 500").day == DAY
+
+
+# ------------------------------------------ lines filed without a CUSIP (D153)
+def test_a_line_filed_without_a_cusip_goes_by_its_isin():
+    """N-PORT gives a security with no CUSIP the placeholder 000000000. Such
+    a line goes by its ISIN, so two are never summed into one; a line with
+    neither identifier is left out."""
+    bad = IE1[:-1] + str((int(IE1[-1]) + 1) % 10)                  # a wrong check digit
+    assert line_id(A, US_A) == A and line_id(" 594918104 ", "") == "594918104"
+    assert [line_id(c, IE1) for c in ("000000000", "", "N/A", "12345")] == [IE1] * 4
+    assert line_id("000000000", bad) == "" and line_id("", "") == ""
+    assert (id_label(A), id_label(IE1)) == (f"CUSIP {A}", f"ISIN {IE1}")
+    lines = constituents(report("SPY", [("Alpha Inc", A, 0.50, "NS", "EC", US_A),
+                                        ("Delta plc", "000000000", 0.20, "NS", "EC", IE1),
+                                        ("Epsilon Ltd", "000000000", 0.20, "NS", "EC", IE2),
+                                        ("Unknown", "000000000", 0.10, "NS", "EC", bad)]))
+    assert [c.ident for c in lines] == [A, IE1, IE2]
+    assert [c.weight for c in lines] == pytest.approx([0.5 / 0.9, 0.2 / 0.9, 0.2 / 0.9])
+
+
+def test_sectors_meet_a_stock_by_cusip_or_isin():
+    """A sector fund's line is recorded under its identifier and its ISIN:
+    the lines filed without a CUSIP keep their own sectors, and a stock one
+    filing names by ISIN alone still meets its sector."""
+    xlk = report("XLK", [("Alpha Inc", "000000000", 0.7, "NS", "EC", US_A),
+                         ("Delta plc", "000000000", 0.3, "NS", "EC", IE1)])
+    xlf = report("XLF", [("Epsilon Ltd", "000000000", 0.6, "NS", "EC", IE2),
+                         ("Gamma Co", C, 0.4, "NS", "EC")])
+    assert sector_map({"XLK": xlk, "XLF": xlf}) == {
+        US_A: "Technology", IE1: "Technology", IE2: "Financials", C: "Financials"}
+
+
+def test_openfigi_asks_an_isin_as_one():
+    """A valid ISIN goes as ID_ISIN; anything else as a CUSIP."""
+    opener = Figi([{"data": [{"ticker": "DDD", "exchCode": "US"}]},
+                   {"warning": "No identifier found."}])
+    out = OpenFigiClient(opener=opener, sleep=lambda s: None).map_ids([IE1.lower(), "000000000"])
+    assert [(j["idType"], j["idValue"]) for j in opener.bodies[0]] == [
+        ("ID_ISIN", IE1), ("ID_CUSIP", "000000000")]
+    assert out[IE1] == FigiMatch(IE1, "DDD") and out["000000000"] is None
+
+
+def test_lines_filed_without_a_cusip_are_mapped_by_isin_and_drawn_apart(tmp_path):
+    """End to end: the index's lines filed without a CUSIP are planned for
+    OpenFIGI by ISIN, then drawn as their own tiles in their own sectors.
+    Before D153 they were summed into one tile, "CUSIP 000000000"."""
+    db = tmp_path / "store.db"
+    holdings = HoldingsStore(db)
+    at = datetime(2026, 11, 28, 9, 0)
+    for r in (report("SPY", [("Alpha Inc", A, 0.50, "NS", "EC", US_A),
+                             ("Delta plc", "000000000", 0.30, "NS", "EC", IE1),
+                             ("Epsilon Ltd", "000000000", 0.20, "NS", "EC", IE2)]),
+              report("XLK", [("Alpha Inc", "000000000", 0.7, "NS", "EC", US_A),
+                             ("Delta plc", "000000000", 0.3, "NS", "EC", IE1)]),
+              report("XLF", [("Epsilon Ltd", "000000000", 1.0, "NS", "EC", IE2)])):
+        holdings.save(r, at, "sha")
+    holdings.close()
+    figi = FakeFigi()
+    svc = heatmap_service(db, identity="Test Person test@example.com", figi=figi)
+    before = svc.view("S&P 500")
+    assert [t.key for t in before.tiles] == [f"CUSIP {A}", f"ISIN {IE1}", f"ISIN {IE2}"]
+    assert before.unmapped == 3 and "3 stocks have no ticker yet" in before.note
+    plan = svc.plan_mapping()
+    assert plan.note == "4 of 4 identifiers to map"           # XLK names Alpha by ISIN
+    assert [s.run().note for s in plan.more] == ["OpenFIGI: 3 of 4 mapped"]
+    assert figi.asked == [[A, IE1, IE2, US_A]]
+    view = svc.view("S&P 500")
+    assert [(t.key, t.sector, t.ident) for t in view.tiles] == [
+        ("AAA", "Technology", A), ("DDD", "Technology", IE1), ("EEE", "Financials", IE2)]
+    assert [t.weight for t in view.tiles] == pytest.approx([0.5, 0.3, 0.2])
+    assert (view.unmapped, view.unclassified) == (0, 0)

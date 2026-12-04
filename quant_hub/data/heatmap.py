@@ -87,6 +87,23 @@ isn't drawn there; the page says which.
 - **Ten CUSIPs a request,** spaced 2.4 s by the page's timer (S3's chain),
   with no key setting.
 - **The same map serves HDS** (13F holders by CUSIP) when it's planned.
+- **A line filed without a CUSIP goes by its ISIN** (D153). N-PORT gives
+  a security with no CUSIP the placeholder ``000000000``. In SPY's report
+  of 2026-09-30, that was 29 companies domiciled outside the US (Accenture,
+  Linde, Medtronic, Chubb and others), each with a valid ISIN.
+  - **The identifier** (``line_id``) is the CUSIP when it's nine letters
+    and digits, not all zeros. Otherwise it's the ISIN, when that's valid
+    (``valid_isin``).
+  - **A line with neither** can't be told apart from another, so it's
+    left out.
+  - **OpenFIGI maps an ISIN** with ``"idType": "ID_ISIN"``. Asked for
+    ``exchCode`` "US", it gave each one tried its US ticker (ACN, LIN, CB,
+    NXPI, RCL, AMCR, ACGL, FLEX; 2026-12-03).
+  - **The map keeps it** in ``cusip_tickers`` under the ISIN. Twelve
+    characters never meet a nine-character CUSIP, so no schema step.
+  - **Before D153,** every such line shared the placeholder: they were
+    summed into one tile ("CUSIP 000000000", 2.7% of SPY), and the 29
+    companies were missing from the map.
 
 **The alternatives:**
 - Massive by CUSIP: one a request, about 100 minutes for SPY.
@@ -96,7 +113,8 @@ isn't drawn there; the page says which.
 4. Sectors (Review C)
 ---------------------
 A constituent's sector is the Select Sector SPDR fund whose latest N-PORT
-holds its CUSIP: Technology (XLK), Financials (XLF), Health Care (XLV),
+holds its CUSIP (or its ISIN: a fund's line is recorded under both, so
+two filings that name one stock differently still meet, D153): Technology (XLK), Financials (XLF), Health Care (XLV),
 Consumer Discretionary (XLY), Communication Services (XLC), Industrials
 (XLI), Consumer Staples (XLP), Energy (XLE), Utilities (XLU), Real Estate
 (XLRE), Materials (XLB).
@@ -274,6 +292,12 @@ As built (2026-12-02, D143)
   subtitle counts them.
 - **Tests:** 13 in ``tests/test_heatmap.py`` and 3 in
   ``tests/test_gui_smoke.py``.
+
+Revised (2026-12-03)
+--------------------
+- **D151:** with no session stored, the map is the holdings alone
+  (``services/heatmap.py``).
+- **D153:** a line filed without a CUSIP goes by its ISIN (section 3).
 """
 
 from __future__ import annotations
@@ -283,7 +307,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from quant_hub.data.dividends import Figure
-from quant_hub.data.holdings import FundHoldings
+from quant_hub.data.holdings import FundHoldings, valid_isin
 from quant_hub.data.market_summary import Change, Split, split_factor
 
 #: The Select Sector SPDR funds and the sector each holds (section 4).
@@ -326,12 +350,30 @@ def change_bin(pct: float | None) -> int | None:
     return 8
 
 
+def line_id(cusip: str, isin: str) -> str:
+    """A holding's identifier (section 3): its CUSIP; for a line filed
+    without one (blank, all zeros, or not nine letters and digits), its ISIN
+    when that's valid; otherwise "", a line that can't be told apart."""
+    cusip = cusip.strip().upper()
+    if len(cusip) == 9 and cusip.isalnum() and cusip.strip("0"):
+        return cusip
+    isin = isin.strip().upper()
+    return isin if valid_isin(isin) else ""
+
+
+def id_label(ident: str) -> str:
+    """An identifier as the page shows it: "CUSIP 594918104" or "ISIN
+    IE00B4BNMY34" (an ISIN is twelve characters, a CUSIP nine)."""
+    return f"ISIN {ident}" if len(ident) == 12 else f"CUSIP {ident}"
+
+
 @dataclass(frozen=True)
 class Constituent:
-    """An index fund's common-equity line: its CUSIP, name and weight,
-    renormalized over the equity lines (section 2)."""
+    """An index fund's common-equity line: its identifier (``line_id``),
+    name and weight, renormalized over the equity lines (section 2), and its
+    ISIN as filed."""
 
-    cusip: str
+    ident: str
     name: str
     weight: float
     isin: str = ""
@@ -339,33 +381,43 @@ class Constituent:
 
 def constituents(report: FundHoldings) -> list[Constituent]:
     """The report's common-equity lines in shares, weights summing to 1,
-    heaviest first. Lines sharing a CUSIP are summed."""
+    heaviest first. Lines sharing an identifier (one stock filed twice) are
+    summed; a line with none is left out (section 3)."""
     held: dict[str, list] = {}
     for h in report.holdings:
-        if (h.asset_cat != "EC" or h.units != "NS" or not h.cusip or h.pct is None
-                or not h.pct > 0):
+        if h.asset_cat != "EC" or h.units != "NS" or h.pct is None or not h.pct > 0:
             continue
-        entry = held.setdefault(h.cusip, [h.name, 0.0, h.isin])
+        ident = line_id(h.cusip, h.isin)
+        if not ident:
+            continue
+        entry = held.setdefault(ident, [h.name, 0.0, h.isin])
         entry[1] += h.pct
     total = sum(e[1] for e in held.values())
     if total <= 0:
         return []
-    out = [Constituent(cusip, name, pct / total, isin) for cusip, (name, pct, isin) in held.items()]
-    return sorted(out, key=lambda c: (-c.weight, c.cusip))
+    out = [Constituent(ident, name, pct / total, isin) for ident, (name, pct, isin) in held.items()]
+    return sorted(out, key=lambda c: (-c.weight, c.ident))
 
 
 def sector_map(reports: Mapping[str, FundHoldings]) -> dict[str, str]:
-    """Each CUSIP's sector: the Select Sector fund holding it (section 4).
-    A CUSIP in two funds goes to the one where it weighs more."""
+    """Each identifier's sector: the Select Sector fund holding it (section
+    4). A line is recorded under its identifier and under its valid ISIN, so
+    a stock one filing names by CUSIP and another by ISIN alone still meets
+    its sector. One in two funds goes to the fund where it weighs more."""
     best: dict[str, tuple[float, str]] = {}
     for fund, report in reports.items():
         sector = SECTOR_FUNDS.get(fund.upper())
         if sector is None:
             continue
         for c in constituents(report):
-            if c.cusip not in best or c.weight > best[c.cusip][0]:
-                best[c.cusip] = (c.weight, sector)
-    return {cusip: sector for cusip, (_w, sector) in best.items()}
+            keys = {c.ident}
+            isin = c.isin.strip().upper()
+            if valid_isin(isin):
+                keys.add(isin)
+            for key in keys:
+                if key not in best or c.weight > best[key][0]:
+                    best[key] = (c.weight, sector)
+    return {key: sector for key, (_w, sector) in best.items()}
 
 
 def drifted_weights(weights: Mapping[str, float], now: Mapping[str, float],
@@ -397,7 +449,7 @@ def drifted_weights(weights: Mapping[str, float], now: Mapping[str, float],
 class Tile:
     """One stock on the map: what it's sized by, colored by and shows."""
 
-    key: str                       # the ticker, or "CUSIP 123456789" when unmapped
+    key: str                       # the ticker, or ``id_label`` when unmapped
     ticker: str | None
     name: str
     sector: str
@@ -405,7 +457,7 @@ class Tile:
     close: float | None
     change: Change | None
     cap: Figure | None
-    cusip: str = ""
+    ident: str = ""                # the line's CUSIP or ISIN (section 3)
 
     @property
     def pct(self) -> float | None:

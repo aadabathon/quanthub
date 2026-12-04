@@ -70,7 +70,9 @@ V18_TABLES = (
 
 @dataclass(frozen=True)
 class CusipTicker:
-    """A CUSIP's mapped ticker ("" for none) and when it was mapped."""
+    """An identifier's mapped ticker ("" for none) and when it was mapped.
+    The identifier is a CUSIP, or an ISIN for a holding filed without one
+    (D153); the column keeps its first name, ``cusip``."""
 
     cusip: str
     ticker: str
@@ -232,7 +234,7 @@ class MarketStore:
                     "taxonomy=? AND concept=? AND unit=?", (taxonomy, concept, unit))]
 
     def save_cusips(self, rows: Iterable[CusipTicker]) -> int:
-        """Upsert CUSIPs' tickers (HMAP, D143)."""
+        """Upsert CUSIPs' and ISINs' tickers (HMAP, D143, D153)."""
         values = [(r.cusip, r.ticker, r.name, r.figi, r.fetched_at.strftime(_TIME_FORMAT))
                   for r in rows]
         with self._lock:

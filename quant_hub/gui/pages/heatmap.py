@@ -35,7 +35,14 @@ from datetime import date
 
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from quant_hub.data.heatmap import BIN_LABELS, INDEXES, WATCHLIST, Tile, size_of
+from quant_hub.data.heatmap import (
+    BIN_LABELS,
+    INDEXES,
+    WATCHLIST,
+    Tile,
+    id_label,
+    size_of,
+)
 from quant_hub.gui.charts import DivergingLegend, Treemap, TreemapTile
 from quant_hub.gui.components import (
     Card,
@@ -74,8 +81,8 @@ _READING = (
     "by each price since the report date) or its market cap. Sectors are the Select Sector "
     "SPDR funds' holdings. Color is the session's change from the one before: blue up, red "
     "down, gray within ±0.5%; the darker the step, the nearer zero. Tickers come from "
-    "OpenFIGI's map of the filings' CUSIPs; prices from the stored market summary (fetch "
-    "them on the Movers page).")
+    "OpenFIGI's map of the filings' CUSIPs (ISINs for the companies filed without one); "
+    "prices from the stored market summary (fetch them on the Movers page).")
 
 
 def _pct(value: float | None) -> str:
@@ -320,7 +327,7 @@ class HeatmapPage(ScrollPage):
                          "—" if t.close is None else f"{t.close:,.2f}",
                          (_pct(pct), ink) if ink else _pct(pct),
                          "—" if t.cap is None or t.cap.value is None else money_text(t.cap.value)])
-            tips.append([t.cusip and f"CUSIP {t.cusip}", t.name, t.sector, "", "",
+            tips.append([t.ident and id_label(t.ident), t.name, t.sector, "", "",
                          t.change.note if t.change is not None else "no session row",
                          t.cap.note if t.cap is not None else ""])
         self._table.set_rows(rows, tips)

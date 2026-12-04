@@ -4,7 +4,8 @@
 
 - **The constituents and weights** from the index fund's newest stored
   N-PORT (``FundHoldingsService.stored``, no network);
-- **each CUSIP's ticker** from ``cusip_tickers`` (OpenFIGI's mapping, kept);
+- **each line's ticker** from ``cusip_tickers`` (OpenFIGI's mapping, kept),
+  by its CUSIP, or by its ISIN for a line filed without one (D153);
 - **the sectors** from the 11 Select Sector funds' stored reports;
 - **the session** from S3's store (``MarketSummaryService.view``): each
   ticker's close, change and market cap. The closes of the session on or
@@ -20,10 +21,10 @@ after "Fetch holdings" had stored everything it fetches.
 runs one per task (``gui/step_chain.py``):
 1. each fund's N-PORT check (the index fund, then the sector funds), at
    the SEC's own pace;
-2. a planning step that finds the CUSIPs to map, then OpenFIGI batches of
-   ten, 2.4 s apart.
+2. a planning step that finds the identifiers (CUSIPs and ISINs) to map,
+   then OpenFIGI batches of ten, 2.4 s apart.
 
-A CUSIP is mapped again when its mapping is 90 days old, or when its
+An identifier is mapped again when its mapping is 90 days old, or when its
 ticker has no row in the latest stored session (a ticker change). Without
 an SEC identity, the stored reports show, and fetching says how to add
 one. Runs on the task-worker thread.
@@ -45,6 +46,7 @@ from quant_hub.data.heatmap import (
     Tile,
     constituents,
     drifted_weights,
+    id_label,
     sector_map,
 )
 from quant_hub.data.holdings import FundHoldings
@@ -133,15 +135,15 @@ class HeatmapService:
             raise ValueError(f"no {fund} holdings stored for the {universe}: press Fetch "
                              "holdings")
         weights: dict[str, float] = {}
-        meta: dict[str, tuple[str | None, str, str]] = {}     # key: (ticker, name, cusip)
+        meta: dict[str, tuple[str | None, str, str, str]] = {}  # key: (ticker, name, id, ISIN)
         unmapped = 0
         for c in constituents(report):
-            mapped = cusips.get(c.cusip)
+            mapped = cusips.get(c.ident)
             ticker = mapped.ticker if mapped is not None and mapped.ticker else None
-            key = ticker or f"CUSIP {c.cusip}"
+            key = ticker or id_label(c.ident)
             unmapped += ticker is None
             weights[key] = weights.get(key, 0.0) + c.weight
-            meta.setdefault(key, (ticker, c.name, c.cusip))
+            meta.setdefault(key, (ticker, c.name, c.ident, c.isin.strip().upper()))
         filed = date.fromisoformat(report.report_date)
         sessions = market.sessions if market is not None else ()
         session_day = market.day if market is not None else filed
@@ -157,16 +159,18 @@ class HeatmapService:
         tiles = []
         unclassified = 0
         for key, weight in sorted(drifted.items(), key=lambda kv: -kv[1]):
-            ticker, name, cusip = meta[key]
-            sector = sectors.get(cusip, UNCLASSIFIED)
+            ticker, name, ident, isin = meta[key]
+            # by its identifier, or its ISIN when a sector fund filed only that
+            sector = sectors.get(ident) or sectors.get(isin, UNCLASSIFIED)
             unclassified += sector == UNCLASSIFIED
             mover = movers.get(ticker) if ticker else None
             tiles.append(Tile(key, ticker, mover.name if mover and mover.name else name, sector,
                               weight, mover.row.close if mover else None,
                               mover.change if mover else None, mover.cap if mover else None,
-                              cusip))
+                              ident))
         if unmapped:
-            notes.append(f"{unmapped} CUSIPs have no ticker yet: press Fetch holdings")
+            have = "stock has" if unmapped == 1 else "stocks have"
+            notes.append(f"{unmapped} {have} no ticker yet: press Fetch holdings")
         return HeatmapView(universe, market.day if market is not None else None,
                            market.previous_day if market is not None else None, tuple(tiles),
                            report, sector_dates, unmapped, unclassified, kept, sessions,
@@ -207,7 +211,7 @@ class HeatmapService:
         funds = ([INDEXES[universe]] if universe in INDEXES else []) + list(SECTOR_FUNDS)
         steps = [Step(f"{fund}'s N-PORT", 0.0, lambda f=fund: self._fetch_fund(f))
                  for fund in funds]
-        steps.append(Step("the CUSIPs to map", 0.0, self.plan_mapping))
+        steps.append(Step("the identifiers to map", 0.0, self.plan_mapping))
         return steps
 
     def _fetch_fund(self, fund: str) -> StepResult:
@@ -215,13 +219,14 @@ class HeatmapService:
         return StepResult(f"{fund}: {len(report.holdings)} holdings as of {report.report_date}")
 
     def plan_mapping(self) -> StepResult:
-        """The stored reports' CUSIPs with no mapping, one 90 days old, or a
-        ticker missing from the latest stored session, as OpenFIGI steps."""
+        """The stored reports' identifiers (CUSIPs, or ISINs for lines filed
+        without one) with no mapping, one 90 days old, or a ticker missing
+        from the latest stored session, as OpenFIGI steps."""
         wanted = []
         for fund in (*INDEXES.values(), *SECTOR_FUNDS):
             report = self._holdings.stored(fund)
             if report is not None:
-                wanted += [c.cusip for c in constituents(report)]
+                wanted += [c.ident for c in constituents(report)]
         wanted = list(dict.fromkeys(wanted))
         held = self._store.cusips()
         sessions = self._market.coverage()
@@ -231,13 +236,13 @@ class HeatmapService:
                or stamp - held[c].fetched_at > MAP_STALE
                or (listed is not None and held[c].ticker and held[c].ticker not in listed)]
         batches = [due[i:i + JOBS_PER_REQUEST] for i in range(0, len(due), JOBS_PER_REQUEST)]
-        more = tuple(Step(f"OpenFIGI, CUSIPs {i * JOBS_PER_REQUEST + 1}–"
+        more = tuple(Step(f"OpenFIGI, identifiers {i * JOBS_PER_REQUEST + 1}–"
                           f"{i * JOBS_PER_REQUEST + len(b)} of {len(due)}", FIGI_SPACING_S,
                           lambda b=b: self._map(b)) for i, b in enumerate(batches))
-        return StepResult(f"{len(due)} of {len(wanted)} CUSIPs to map", more)
+        return StepResult(f"{len(due)} of {len(wanted)} identifiers to map", more)
 
     def _map(self, batch: list[str]) -> StepResult:
-        matches = self._figi.map_cusips(batch)
+        matches = self._figi.map_ids(batch)
         stamp = self._now()
         rows = [CusipTicker(c, m.ticker if m else "", m.name if m else "", m.figi if m else "",
                             stamp) for c, m in matches.items()]
