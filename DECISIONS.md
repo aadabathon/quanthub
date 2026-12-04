@@ -1683,3 +1683,4 @@ user guide (D150) reviews each page's empty state.
 - **Rendering:** at 1920 and 1280 px, on a scratch copy of a real store,
   with its sessions hidden and then restored: 475 gray tiles, then the
   colored map.
+- **The full suite** passes: 2,731 tests, 2 skipped. `ruff check .` is clean.
