@@ -58,23 +58,32 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
   The Data page shows what's stored.
 - **Your state, kept safe:** export, restore and an encrypted copy off the
   machine (D121–D123); a profile and `/setup` for the agent (D129–D131).
-- **The user guide's start** ([docs/guide/](docs/guide/README.md), D154):
-  every page by area with its Ctrl+K codes, a first run from a fresh
-  install with each fetch timed, and what feeds what, one row per kind
-  of stored data. `tests/test_guide.py` keeps every page and code in it.
+- **The user guide** ([docs/guide/](docs/guide/README.md)):
+  - its start (D154): every page by area with its Ctrl+K codes, a first
+    run from a fresh install with each fetch timed, and what feeds what,
+    one row per kind of stored data;
+  - markets and prices (D155): the eight pages' entries, each empty
+    state quoted as found on a scratch store; the price bases; and the
+    nine command lines with their flags.
+
+  `tests/test_guide.py` keeps every page, code and command in it.
 
 ## Next, in order
 
 1. **The user guide** (D150, [plan](docs/guide-plan.md)). It says what each
    page needs before it shows anything, which button on which page fetches
    it, and how to read what it shows.
-   - **G2:** markets and prices, eight pages.
-   - **G3:** companies, ten pages.
-   - **G4:** the book and the labs, thirteen pages.
+   - **G3:** companies, ten pages, with the README's "Valuation".
+   - **G4a:** the book, six pages, with the README's "The desk", "Your
+     trades", "Portfolio" and "Exporting everything".
+   - **G4b:** the labs and Research, seven pages, with the README's
+     "Research workspace".
    - **G5:** every empty page names the page and button that would fill
-     it, and the README's page paragraphs become links.
+     it, starting from the messages D155 found; a test that the guide
+     quotes each empty state exactly; and the README's page paragraphs
+     become links.
 2. **Godel, the rest of priority 4** (D144,
-   [plan](docs/godel-priority-4-plan.md)). G1 to G4 change no code, so
+   [plan](docs/godel-priority-4-plan.md)). G1 to G4b change no code, so
    these can run beside the guide.
    - **ER, Earnings:** each results release, the stock's reaction to it,
      and the move the options price for the next one. Its derivation is

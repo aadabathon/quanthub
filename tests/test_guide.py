@@ -1,5 +1,5 @@
-"""The user guide covers every page, every Ctrl+K code, and its links
-resolve (D150, D154).
+"""The user guide covers every page, every Ctrl+K code and every command,
+and its links resolve (D150, D154, D155).
 
 The guide under ``docs/guide/`` says what each page needs and where to
 fetch it. A page it doesn't name is one a user can't find the fix for, a
@@ -7,11 +7,17 @@ code it doesn't list can't be looked up, and a link that doesn't resolve
 sends a reader nowhere. The suite runs with extensions off
 (``conftest.py``), so the pages are Quant Hub's own.
 
+Each area's entries under ``pages/`` are checked once the area is written
+(``AREAS``): G2 wrote the markets; G3 and G4 add theirs to the map.
+
 The test can tell that a page is named, not that what's said is still
 true: AGENTS.md's rule and review cover that.
 """
 
+import importlib
+import io
 import re
+from contextlib import redirect_stdout
 from pathlib import Path
 
 import pytest
@@ -24,6 +30,23 @@ REPO = Path(__file__).resolve().parent.parent
 GUIDE = REPO / "docs" / "guide"
 START = GUIDE / "README.md"
 DATA = GUIDE / "data.md"
+COMMANDS = GUIDE / "commands.md"
+
+# The areas written so far: each file under pages/, the start page's
+# heading for its area, and its pages in the start page's order. G3 adds
+# companies.md, G4a book.md and G4b labs.md.
+AREAS = {
+    "markets.md": ("Markets and prices",
+                   ("Markets", "Movers", "Heatmap", "Prices", "Return histogram", "Overlay",
+                    "Regression", "Ratio")),
+}
+PARTS = ("**For:**", "**Needs:**", "**Using it:**", "**Reading it:**", "**Shows nothing?**")
+# The command lines a user runs: each top-level module with a main and a
+# __main__ guard, but not the app itself.
+COMMAND_LINES = sorted(
+    path.stem for path in (REPO / "quant_hub").glob("*.py")
+    if path.stem not in ("__main__", "app") and 'if __name__ == "__main__"' in path.read_text(
+        encoding="utf-8"))
 
 # A Markdown link's target and its optional #anchor. Web addresses and
 # mail are left out: only the repository's own files are checked.
@@ -64,6 +87,58 @@ def read_by(text: str) -> list[str]:
         cell = BRACKETED.sub("", NAMED_LINK.sub(r"\1", cells[column])).replace("**", "")
         names += [name.strip() for name in cell.split(",") if name.strip()]
     return names
+
+
+def sections(text: str, level: int = 2) -> dict[str, str]:
+    """Each heading of ``level`` (``## Name``) and the text under it, up to
+    the next heading of that level or higher."""
+    found, name, lines = {}, None, []
+    for line in text.splitlines():
+        match = re.match(r"^(#{1,6})\s+(.+?)\s*$", line)
+        if match and len(match.group(1)) <= level:
+            if name is not None:
+                found[name] = "\n".join(lines)
+            name, lines = (match.group(2), []) if len(match.group(1)) == level else (None, [])
+            continue
+        if name is not None:
+            lines.append(line)
+    if name is not None:
+        found[name] = "\n".join(lines)
+    return found
+
+
+def area_pages(text: str, heading: str) -> list[str]:
+    """The pages the start page lists under its bold ``heading``."""
+    block = text.split(f"**{heading}**", 1)[1].split("\n\n", 1)[0]
+    return re.findall(r"^- \*\*(.+?):\*\*", block, re.MULTILINE)
+
+
+def help_flags(module, args: list[str]) -> tuple[str, set[str]]:
+    """What ``python -m quant_hub.<module> <args> --help`` prints, and the
+    flags it lists."""
+    with redirect_stdout(io.StringIO()) as out, pytest.raises(SystemExit):
+        module.main([*args, "--help"])
+    text = out.getvalue()
+    return text, set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", text)) - {"--help"}
+
+
+def command_words(name: str) -> dict[str, set[str]]:
+    """Each subcommand of ``quant_hub.<name>`` ("" for the command itself)
+    and the flags its --help lists."""
+    module = importlib.import_module(f"quant_hub.{name}")
+    top, flags = help_flags(module, [])
+    words = {"": flags}
+    subs = re.search(r"\{([a-z,-]+)\}", top)
+    for sub in subs.group(1).split(",") if subs else ():
+        words[sub] = help_flags(module, [sub])[1]
+    return words
+
+
+def code_words(text: str) -> set[str]:
+    """The words and flags inside ``text``'s inline code, where the guide
+    writes a command's parts; an example block alone doesn't count."""
+    spans = re.findall(r"`([^`\n]+)`", text)
+    return {word for span in spans for word in re.findall(r"--[a-z][a-z-]*|[a-z][a-z-]*", span)}
 
 
 def slug(heading: str) -> str:
@@ -114,6 +189,26 @@ def test_broken_links_finds_a_missing_file_and_a_missing_heading(tmp_path):
     assert broken_links(page) == ["there.md#gone", "missing.md", "#nowhere"]
 
 
+def test_sections_split_on_the_level_and_stop_at_a_higher_heading():
+    text = "# Top\n## A\na1\n### A.x\nax\n## B\nb1\n# Next\nn\n"
+    assert sections(text) == {"A": "a1\n### A.x\nax", "B": "b1"}
+
+
+def test_area_pages_reads_one_bold_block():
+    text = "**One**\n- **A:** a\n- **B b:** b\n\n**Two**\n- **C:** c\n"
+    assert area_pages(text, "One") == ["A", "B b"]
+
+
+def test_command_words_reads_subcommands_and_flags(capsys):
+    words = command_words("desk")
+    assert {"status", "whatif", "changes"} <= set(words)
+    assert {"--trade", "--snapshot", "--json"} <= words["whatif"] and "--since" in words["changes"]
+    assert command_words("news")[""] >= {"--days", "--watchlist", "--json"}
+    capsys.readouterr()
+    example = "- `view [--snapshot N]`: a snapshot\n```\ndesk record --scored\n```\n"
+    assert code_words(example) == {"view", "--snapshot"}
+
+
 # -- the guide -----------------------------------------------------------
 def test_the_app_registers_quant_hubs_own_pages(pages):
     assert len(pages) == len(set(pages)) == 32
@@ -144,9 +239,46 @@ def test_every_ctrl_k_code_is_on_the_start_page():
     assert not missing, f"Ctrl+K codes not listed with their page: {missing}"
 
 
+def test_each_written_areas_pages_are_the_start_pages(pages):
+    text = START.read_text(encoding="utf-8")
+    for file, (heading, area) in AREAS.items():
+        assert area_pages(text, heading) == list(area), f"{file}: the start page's {heading}"
+        assert set(area) <= set(pages), f"{file}: not pages: {sorted(set(area) - set(pages))}"
+
+
+def test_every_page_in_a_written_area_has_an_entry_in_five_parts():
+    for file, (_heading, area) in AREAS.items():
+        entries = sections((GUIDE / "pages" / file).read_text(encoding="utf-8"))
+        missing = [page for page in area if page not in entries]
+        assert not missing, f"pages with no entry in docs/guide/pages/{file}: {missing}"
+        for page in area:
+            entry = entries[page]
+            at = [entry.find(part) for part in PARTS]
+            assert -1 not in at and at == sorted(at), f"{file}, {page}: the five parts, in order"
+            needs = entry[at[1]:at[2]]
+            assert "../data.md#" in needs, f"{file}, {page}: Needs links no row of data.md"
+            codes = [code for code, name in PAGE_ALIASES.items() if name == page]
+            absent = [code for code in codes if f"`{code}`" not in entry.split("**For:**")[0]]
+            assert not absent, f"{file}, {page}: Ctrl+K codes not under its name: {absent}"
+
+
+def test_the_commands_page_has_every_command_subcommand_and_flag(capsys):
+    assert len(COMMAND_LINES) == 9 and "desk" in COMMAND_LINES
+    entries = sections(COMMANDS.read_text(encoding="utf-8"))
+    for name in COMMAND_LINES:
+        assert name in entries, f"docs/guide/commands.md has no section for quant_hub.{name}"
+        written = code_words(entries[name])
+        for sub, flags in command_words(name).items():
+            assert not sub or sub in written, f"commands.md, {name}: no {sub}"
+            absent = sorted(flags - written)
+            assert not absent, f"commands.md, {name} {sub}: flags not listed: {absent}"
+    capsys.readouterr()
+
+
 def test_the_guides_links_resolve():
     files = sorted(GUIDE.rglob("*.md"))
-    assert {START, DATA, GUIDE / "first-run.md"} <= set(files)
+    assert {START, DATA, GUIDE / "first-run.md", COMMANDS,
+            *(GUIDE / "pages" / f for f in AREAS)} <= set(files)
     broken = {str(f.relative_to(REPO)): b for f in files if (b := broken_links(f))}
     assert not broken, f"links in the guide that don't resolve: {broken}"
 

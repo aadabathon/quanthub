@@ -383,55 +383,17 @@ public half, and its secret half lives off the machine. Setting it up, once:
 
 ## Free data
 
-Each source's terms were read before it was added, and each series is
-stored as fetched, with its citation and the file's SHA-256. The Data
-page lists them, and Ctrl+K fetches each one on the worker thread:
-
-| Source | What | How |
-|---|---|---|
-| Ken French's data library | daily Fama–French factors and momentum, from 1926 | **Fetch Ken French factors**; refetched when a week old |
-| FRED | eight daily series: the VIX (`VIXCLS`), the 3-month bill and the 3-month Treasury, the 5- and 10-year breakevens and inflation-indexed yields, and the broad dollar index | **Fetch FRED series**, with a free key in `[fred] key` |
-| Robert Shiller's data | monthly S&P price, dividends, earnings, CPI, the 10-year yield and CAPE, from 1871 | download `ie_data.xls`, save its Data sheet as CSV, then **Import Shiller CSV…** |
-| SEC N-PORT | a fund's full holdings as filed | **Fetch fund holdings…**, with `[sec] identity` |
-| Interactive Brokers | a snapshot of each option chain in `[collect] chains` | once a trading day, when TWS connects after the open |
-| Massive (formerly Polygon) | daily stock bars without TWS, two years back on the free plan | choose **massive** as a page's source, with a free key in `[massive] key` |
-| Massive's economy data | the Treasury curve (daily, from 1962), inflation and its expectations, labor, and the funding rates (effective fed funds, SOFR, IORB): 32 series, each matched to its FRED series, with its publisher cited | **Fetch economy data**, with the same `[massive] key`; five calls, about a minute |
-
-**On the terms:** FRED asks for its credit line ("This product uses the
-FRED® API but is not endorsed or certified by the Federal Reserve Bank of
-St. Louis"), and its third-party series are for personal use. Cboe's
-terms don't allow storing its VIX file, so the VIX comes from FRED.
-Shiller's data is read from your own download and never redistributed.
-Massive's terms allow personal, non-commercial use, including storing the
-data. They don't allow redistributing it or using it to train an AI or
-machine-learning model, and stored copies must be deleted within 30 days
-if the license ends. Its bars are kept under their own source name, so
-they can be removed alone.
+Ken French's factors, FRED's series, Massive's daily bars and economy
+data, your copy of Shiller's data, funds' holdings from the SEC, and the
+option chains IBKR serves: what each gives, its terms, the setting it
+needs and the button that fetches it are in the guide's
+[what feeds what](docs/guide/data.md). The Data page shows what's stored.
 
 ## Importing data
 
-The Dashboard's Market data card imports CSV files of daily bars (its menu:
-Import CSV…). Imported bars are validated like any other provider's and
-stored under the source `file`, which every page can then use. The generic
-layout:
-
-```text
-date,open,high,low,close,volume,adj_close
-2024-01-02,472.16,473.67,470.49,472.65,123623700,466.71
-```
-
-- **Columns:** any case and order, and other columns are ignored.
-  - `close` is the price as traded; `adj_close`, adjusted for dividends
-    too.
-  - A file needs at least one of the two, and stores the bases it has.
-  - `open`, `high`, `low` and `volume` are optional.
-- **Dates** are YYYY-MM-DD.
-- **Symbols:** a `symbol` column lets one file hold several. Without one,
-  the file name is the symbol (`SPY.csv`), or the app asks.
-- **Bad rows** fail validation and are dropped and reported.
-
-Stooq downloads use this layout as they are. Nasdaq.com and Yahoo Finance
-downloads are recognized by their headers.
+The Dashboard imports CSV files of daily bars (Import CSV… on its Market
+data card). The layout, and the downloads read as they are, are in the
+guide's [CSV files](docs/guide/data.md#csv-files).
 
 ## The desk
 
@@ -696,13 +658,9 @@ print(run.equity)
 
 ## Price bases
 
-Every series is either **traded** (as it traded, split-adjusted) or
-**adjusted** (for dividends too, so returns are total returns).
-- The GARCH, Kalman and Markov Labs have a Prices choice, Adjusted by
-  default. Price displays use traded prices.
-- From IBKR, adjusted prices are refetched whole once a day, since every
-  dividend rescales the past.
-- A split after the cache stored a symbol is detected and repaired.
+Every series is traded or adjusted (D38). What each means, and which
+pages use which, is in the guide's
+[price bases](docs/guide/pages/markets.md#price-bases).
 
 ## Optional IBKR setup
 

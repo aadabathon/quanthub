@@ -1,0 +1,215 @@
+# The commands
+
+Nine command lines read or keep what the app does, with no window. Each
+is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
+was read from each module's docstring and parser; the module is
+`quant_hub/<name>.py`.
+
+- **Text is for reading,** and `--json`, where a command has it, gives an
+  agent the same numbers with every unit named.
+- **What writes:** `snapshot`, `decide`, `trades`' two imports, `export`
+  (an archive) and `restore`. The rest only read. None trades.
+- `tests/test_guide.py` fails when a command, a subcommand or a flag is
+  missing here.
+
+## snapshot
+
+The daily run: what keeps the desk's record growing whether or not the
+app is open. Schedule it once a day, before the open (the main README's
+"Getting started").
+
+**Does, in order:**
+1. scores every claim whose day has passed;
+2. takes today's snapshot of the book with every voice's claims, stores
+   it, and writes its JSON to `desk/` beside the store;
+3. fetches the held names' news since the newest stored;
+4. copies the store to `[backup] folder`, keeping the newest
+   `[backup] keep`;
+5. with `[backup] offsite` set, makes the encrypted copy off the machine.
+
+It prints where each went, and stores what it did, which `desk status`
+reads. A step that fails doesn't stop the later ones, and the run then
+exits 1.
+
+**Flags:**
+- `--source massive|ibkr|file`: where the book's prices come from. The
+  default is Massive with `[massive] key`, else IBKR when it's on, else
+  imported files.
+- `--no-backup`: skip both copies of the store.
+- `--no-news`: skip the news.
+
+```
+py -3.12 -m quant_hub.snapshot
+```
+
+## desk
+
+Reads the desk, as the Desk page shows it. Every subcommand takes
+`--json`.
+
+- `status`: whether the desk is current: the last daily run, the
+  snapshot's age, the book's export and history, the backups and the
+  record. It exits 1 when something is wrong, and says what first.
+- `view [--snapshot N]`: a snapshot (the newest by default): the book,
+  the regime, every voice's claims in fractions and dollars, where they
+  agree and disagree, each proposal and its reasons.
+- `changes [--since N | --since YYYY-MM-DD]`: the newest snapshot against
+  an earlier one: the one before, or the newest on or before a date.
+- `record [--scored]`: every author's record, overall and by regime;
+  `--scored` adds every scored claim.
+- `scorecard`: you and an agent against the baseline, and head to head
+  with every voice and each other, on the claims you share.
+- `whatif --trade "SYM ±units" [--trade ...] [--snapshot N]`: every voice's
+  claims on the book after the trades you're weighing, beside the book as
+  held, at the snapshot's closes. A trade can be dollars, `"MSFT -$500"`.
+  Nothing is stored.
+
+```
+py -3.12 -m quant_hub.desk status
+py -3.12 -m quant_hub.desk changes --since 2026-11-20
+py -3.12 -m quant_hub.desk whatif --trade "MSFT -5" --trade "AAPL -$500"
+```
+
+## decide
+
+Records a decision on the desk: what you traded, why, and at least one
+claim of what you expect. It cites the newest snapshot, is never changed,
+and is scored like a voice under its author's name once its days pass.
+
+**Flags:**
+- `--claim`: what you expect, repeatable. A band of quantiles,
+  `"MSFT.return@21 q -12%,-4%,1%,6%,15%"`, or a chance,
+  `"book.fall@63 >= 10% p 25%"`.
+- `--trade`: what you traded, `"MSFT +5"`; repeatable.
+- `--why`: your reasoning, in a sentence or two.
+- `--author`: who decided; `me` by default, `llm` for an agent.
+- `--snapshot N`: cite another snapshot than the newest.
+- `--json FILE`: read the decision from a JSON file, the form an agent
+  writes. With `--list`, list as JSON.
+- `--list [N]`: list the newest N decisions instead (10 by default).
+
+```
+py -3.12 -m quant_hub.decide --claim "MSFT.return@21 q -12%,-4%,1%,6%,15%" --trade "MSFT +5" --why "earnings drift"
+py -3.12 -m quant_hub.decide --list
+```
+
+## trades
+
+Your broker's history, as the Trades and Portfolio pages read it. Every
+subcommand takes `--json`.
+
+- `import-activity FILE...`: a transaction history download. Each
+  transaction is stored once, however often its file comes back.
+- `import-positions FILE...`: one day's positions export, a file per
+  account. A file imported before is refused, and nothing is stored.
+- `trips [--since YYYY-MM-DD]`: round trips, first in first out, with
+  their P&L. `--since` keeps those open or touched since then, and lists
+  the trades made since.
+- `timing [--source S]`: how well each entry and exit was timed, against
+  luck.
+- `held [--source S]`: the account's returns as you held it, beside the
+  same deposits in SPY.
+
+`timing` and `held` read daily bars through yesterday from `--source`
+(`massive`, `ibkr` or `file`; the default as for `snapshot`).
+
+```
+py -3.12 -m quant_hub.trades import-activity Accounts_History.csv
+py -3.12 -m quant_hub.trades trips --since 2026-11-01
+```
+
+## timeline
+
+The Events page's rows, from the store only: each company's filings,
+insiders' trades, dividends, splits and short interest in the window, and
+what's ahead. What a company lacks is listed last, with the fetch that
+fills it.
+
+**Flags:**
+- the companies, as tickers or CIKs; or `--watchlist` for the Markets
+  page's symbols;
+- `--back`: days back, 90 by default; `--ahead`: days ahead, 30 by
+  default;
+- `--all-insiders`: every insider filing, not only open-market trades;
+- `--news`: the stored articles about each company too;
+- `--json`.
+
+```
+py -3.12 -m quant_hub.timeline MSFT AAPL --back 30
+```
+
+## news
+
+The News page's rows, from the store only: Massive's articles about each
+company, newest first, with Massive's label for it. It fetches nothing:
+the page's Fetch and the daily run do.
+
+**Flags:**
+- the tickers; or `--watchlist` for the Markets page's symbols, or
+  `--held` for the newest snapshot's holdings;
+- `--days`: days back, 7 by default; `--until YYYY-MM-DD`: the last day
+  shown, today by default;
+- `--mentions`: every article tagged with them, not only those about
+  them;
+- `--search WORDS`: words that must all appear;
+- `--json`.
+
+```
+py -3.12 -m quant_hub.news MSFT --days 7
+```
+
+## export
+
+Writes everything git doesn't hold into one zip: the store, every table
+as CSV, the state folder, the folders in `[export] include`, a README and
+a manifest of every file's SHA-256. It only reads.
+
+**Flags:**
+- `--out PATH`: a `.zip` path, or a folder to name it in; your home
+  folder by default.
+- `--with-keys`: keep the keys in TOML files, which are left out by
+  default.
+- `--with-backups`: take the store's older copies too.
+- `--verify ARCHIVE`: check an archive instead: every file's hash, every
+  table's rows and the store's integrity. It exits 1 on any problem.
+- `--json`.
+
+```
+py -3.12 -m quant_hub.export --out D:/backups
+py -3.12 -m quant_hub.export --verify quanthub-export-20261130-070512.zip
+```
+
+## restore
+
+Puts an export back, with Quant Hub closed. It checks the archive first
+and refuses one with any problem. Whatever is in the way is renamed to
+`<name>.before-restore-<time>`, never deleted. An encrypted archive
+(`.zip.gpg`) is decrypted first, and gpg asks for the passphrase.
+
+**Flags:**
+- the archive, a `.zip` or `.zip.gpg`;
+- `--dry-run`: say what it would do, and change nothing;
+- `--home DIR`: restore into another folder, for a drill or a look. The
+  store goes inside it.
+- `--include-to DIR`: put the include folders under this folder instead
+  of your home folder. With `--home`, they go back only when it's given;
+- `--json`.
+
+```
+py -3.12 -m quant_hub.restore quanthub-export-20261130-070512.zip --dry-run
+```
+
+## profile
+
+Reads your profile, `profile.toml` beside `settings.toml`: how you want
+the agent to work for you. It prints each field, says which are defaults,
+and names each problem. A bad field keeps its default; reading changes
+nothing.
+
+**Flags:**
+- `--template`: print a commented profile of the defaults, to start from;
+- `--json`.
+
+```
+py -3.12 -m quant_hub.profile --template
+```
