@@ -1584,3 +1584,49 @@ of MSFT, AAPL and KO through the app's client, counts only):
 - **Rendering:** at 1920 and 1280 px, on the scratch store of real news
   (MSFT, and a watchlist of MSFT and KO).
 
+## D150 — A user guide, planned: what each page needs, where to fetch it, and how to read it (2026-12-03)
+
+**Approved, every decision as proposed:**
+[docs/guide-plan.md](docs/guide-plan.md). Planning only: no code changes.
+
+**Found:**
+- **Quant Hub's documents are written for developers and agents.** The
+  README says in a paragraph what each of the 32 pages is; ARCHITECTURE.md,
+  AGENTS.md and this log say how the code fits, how to change it and why.
+  None says, page by page, what a page needs before it shows anything,
+  which button on which page fetches it, or how to read it.
+- **Pages lean on each other, unsaid.** After "Fetch holdings" the Heatmap
+  stays empty until Fetch latest on the Movers page has stored a session.
+  The Earnings matrix's multiples, the Ratio page and Description's β read
+  daily bars synced on the Regression page. The Desk, What-if and the
+  Hedge Lab read the book the Portfolio page stores.
+
+**Decided:**
+- **A user guide in the repository,** under `docs/guide/`, in Markdown,
+  changed in the same pull request as the code it describes:
+  - a start page, with every Ctrl+K code;
+  - `first-run.md`: the settings, then the first fetches in order;
+  - `data.md`: one row per kind of stored data, with its source, setting,
+    button, page and readers;
+  - the page entries by area (markets, companies, the book, the labs),
+    each in five parts: For, Needs, Using it, Reading it, Shows nothing?
+- **The math and the reasons stay where they are** (the docstrings, this
+  log); the guide links to them. The README stays the front door, and its
+  page paragraphs become links at G5.
+- **Kept true:**
+  - `tests/test_guide.py` fails when a page the app registers has no
+    entry, a Ctrl+K code isn't listed, or a link doesn't resolve;
+  - AGENTS.md gains the rule that a change to what a page needs, or to
+    what it says when empty, updates its entry in the same pull request;
+  - the "Shows nothing?" lines are recorded from each page opened against
+    an empty scratch store, never a user's.
+- **No new screenshots:** they go stale, and one of a real store can show
+  a user's holdings (hard rule 6).
+- **The order,** one pull request each: G1 (start, first run, what feeds
+  what, the test), G2 (markets), G3 (companies), G4 (the book and the
+  labs), G5 (each empty page names the page and button that fills it).
+
+**What it rules out:**
+- in-app help for now (a later decision, once the guide exists);
+- a documentation site or generator (no new dependencies);
+- an extension's pages, which its own repository documents.
