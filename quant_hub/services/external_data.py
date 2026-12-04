@@ -9,9 +9,11 @@ fetches them, through the providers, and serves them back from the store.
   copy has missed at most one rebuild. Each dataset succeeds or fails on its
   own, and a failure keeps the stored copy, saying so in the report.
 * ``refresh_fred`` brings FRED's series (HEDGE U2, D69): the VIX and the
-  3-month bill rates (``providers/fred.CATALOG``). A series is fetched when
-  its stored copy is more than ``FRED_STALE_AFTER`` old, or always with
-  ``force``. It needs ``[fred] key``; without one it says how to set it.
+  3-month bill rates, and since D145 the breakevens, the inflation-indexed
+  yields and the broad dollar index (``providers/fred.CATALOG``). A series
+  is fetched when its stored copy is more than ``FRED_STALE_AFTER`` old,
+  or always with ``force``. It needs ``[fred] key``; without one it says
+  how to set it.
 * ``refresh_economy`` brings Massive's economy data (F1, D145): the
   Treasury curve, inflation and its expectations, labor and the funding
   rates (``providers/massive_economy.CATALOG``), one call per endpoint

@@ -120,8 +120,9 @@ class DataPage(ScrollPage):
             "Shiller's CSV.")
         self._series.setMinimumHeight(300)
         self._fred_note = Note("ph.info", "info")
-        self._fred_note.set_text('FRED (the VIX and T-bill history) needs [fred] key = "…" in '
-                                 "settings.toml: a free key from fredaccount.stlouisfed.org.")
+        self._fred_note.set_text("FRED (the VIX, bill rates, breakevens, real yields and the "
+                                 'dollar index) needs [fred] key = "…" in settings.toml: a '
+                                 "free key from fredaccount.stlouisfed.org.")
         self._fred_note.hide()
         card.body.addWidget(self._fred_note)
         self._economy_note = Note("ph.info", "info")
