@@ -3836,3 +3836,36 @@ def test_hmap_watchlist_and_no_identity(heatmap_app):
     page.fetch()
     wait_for(app, lambda: not page.running)
     assert "Couldn't start: set [sec] identity" in page._progress._text.text()
+
+
+def test_hmap_with_no_session_draws_the_holdings_and_reads_again_on_return(tmp_path):
+    """D151: before any session, the holdings in gray with Open Movers. A
+    session stored while the page is away shows on coming back: the page
+    reads on every show, not only its first."""
+    from quant_hub.storage.schema import prepare_store
+    from test_heatmap import store_heatmap, store_sessions
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    store_heatmap(db, sessions=False)
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    try:
+        page = _heatmap(app, window)
+        assert page._header._status.full_text() == ("S&P 500 · no session stored · 3 stocks · "
+                                                    "N-PORT as of 2026-09-30")
+        assert page._stack.currentWidget() is page._map_holder
+        assert {t.key: t.fill for t in page._treemap.tiles} == {
+            "AAA": "", "BBB": "", "CUSIP 000000CC3": ""}               # the "no value" fill
+        assert page._map_card.subtitle.full_text() == "S&P 500 · no session · sized by weight"
+        assert "press Fetch latest on the Movers page" in page._sources._text.text()
+        assert page._movers_link.isVisibleTo(page) and page._movers.rowCount() == 0
+        page._movers_link.click()
+        wait_for(app, lambda: window._active == "Movers")
+        store_sessions(db)                                  # Fetch latest, as it were
+        window.show_page("Heatmap")
+        wait_for(app, lambda: page.view.day is not None)
+        assert page._header._status.full_text().startswith("S&P 500 · the session of 2026-11-27")
+        assert not page._movers_link.isVisibleTo(page)
+        assert {t.key: t.fill != "" for t in page._treemap.tiles}["AAA"]
+    finally:
+        _close(app, window)

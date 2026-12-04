@@ -18,9 +18,14 @@ Godel's HMAP and IMAP, on ``data/heatmap.py`` through ``HeatmapService``.
   - "Fetch holdings" and "Stop";
   - where it all came from;
   - the movers.
+- **With no session stored** (D151): the holdings alone, in gray, and
+  "Open Movers", whose Fetch latest stores the sessions the colors need.
 
 Threading: reading is a TaskRunner job with a token; fetching runs a
-``StepChain``.
+``StepChain``. The page reads every time it's shown (``base.py``'s
+"refresh on show"; about 0.2 s for the S&P 500), so a session fetched on
+the Movers page shows on coming back. The map on screen stays until the
+new read lands.
 """
 
 from __future__ import annotations
@@ -92,7 +97,6 @@ class HeatmapPage(ScrollPage):
         self._table_rows: list[Tile] = []      # the table's tiles, in its order
         self._mover_rows: list[Tile] = []
         self._token = 0
-        self._shown_once = False
         self._chain = StepChain(tasks, fatal, self, spacing_scale)
         self._chain.progress.connect(self._progress_text)
         self._chain.finished.connect(self._on_finished)
@@ -192,6 +196,10 @@ class HeatmapPage(ScrollPage):
         self._sources = Note("ph.database", "info", width=_NOTE_WIDTH)
         card.body.addWidget(self._sources)
         self._sources.setVisible(False)
+        self._movers_link = button("Open Movers", icon_name="ph.chart-line-up",
+                                   on_click=self.open_movers)
+        card.body.addWidget(self._movers_link)
+        self._movers_link.setVisible(False)                    # only with no session
         return card
 
     def _build_reading(self) -> Card:
@@ -203,9 +211,7 @@ class HeatmapPage(ScrollPage):
 
     # ---------------------------------------------------------- lifecycle
     def on_show(self) -> None:
-        if not self._shown_once:
-            self._shown_once = True
-            self.show()
+        self.show()                     # every time: a fetch elsewhere may have landed
 
     def on_hide(self) -> None:
         self._state_store.save(_STATE_KEY, {"universe": self._universe.current(),
@@ -250,8 +256,9 @@ class HeatmapPage(ScrollPage):
         self._session.select.blockSignals(False)
         report = (f" · N-PORT as of {view.report.report_date}" if view.report is not None
                   else "")
-        self._header.set_status(f"{view.universe} · the session of {view.day} · "
-                                f"{len(view.tiles)} stocks{report}")
+        session = "no session stored" if view.day is None else f"the session of {view.day}"
+        self._header.set_status(f"{view.universe} · {session} · {len(view.tiles)} stocks{report}")
+        self._movers_link.setVisible(view.day is None)
         self._show_sources()
         self._render()
 
@@ -264,6 +271,7 @@ class HeatmapPage(ScrollPage):
         self._movers.set_rows([])
         self._header.set_status(str(exc), error=False)
         self._sources.setVisible(False)
+        self._movers_link.setVisible(False)
 
     def _show_sources(self) -> None:
         view = self._view
@@ -294,11 +302,14 @@ class HeatmapPage(ScrollPage):
         by = self._size.current()
         tiles = self._visible()
         title = view.universe if self._zoom is None else f"{view.universe} · {self._zoom}"
-        self._map_card.set_subtitle(f"{title} · {view.day} · sized by {by.lower()}")
+        day = "no session" if view.day is None else view.day
+        self._map_card.set_subtitle(f"{title} · {day} · sized by {by.lower()}")
         self._back.setVisible(self._zoom is not None)
         sized = [t for t in tiles if size_of(t, by) > 0]
-        self._treemap.set_tiles([self._tile(t, size_of(t, by)) for t in sized],
-                                empty="No tile has a size: try another “Size by”.")
+        empty = ("Market caps need a stored session: press Fetch latest on the Movers page, or "
+                 "size by another." if view.day is None and by == "Market cap"
+                 else "No tile has a size: try another “Size by”.")
+        self._treemap.set_tiles([self._tile(t, size_of(t, by)) for t in sized], empty=empty)
         rows, tips = [], []
         for t in sorted(tiles, key=lambda t: -(t.weight or size_of(t, by))):
             pct = None if t.pct is None else 100 * t.pct
@@ -369,6 +380,10 @@ class HeatmapPage(ScrollPage):
         tile = next((t for t in self._visible() if t.key == key), None)
         if tile is not None and tile.ticker:
             self._shell.navigate("Description").show_ticker(tile.ticker)
+
+    def open_movers(self) -> None:
+        """Public: the Movers page, whose Fetch latest stores the sessions."""
+        self._shell.navigate("Movers")
 
     def _open_row(self, row: int) -> None:
         if 0 <= row < len(self._table_rows):

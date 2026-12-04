@@ -10,6 +10,12 @@
   ticker's close, change and market cap. The closes of the session on or
   before the report date drift the weights.
 
+**With no session stored** (D151), the map is the holdings alone: the
+weights as filed, the sectors, and no closes, changes or market caps, so
+no colors. The note says where sessions come from: Fetch latest on the
+Movers page. Before D151 the view refused, and the page stayed empty
+after "Fetch holdings" had stored everything it fetches.
+
 **Fetching** ("Fetch holdings") is a list of ``Step`` objects the page
 runs one per task (``gui/step_chain.py``):
 1. each fund's N-PORT check (the index fund, then the sector funds), at
@@ -59,15 +65,17 @@ _logger = logging.getLogger(__name__)
 UNIVERSES = (*INDEXES, WATCHLIST)
 MAP_STALE = timedelta(days=90)
 FIGI_SPACING_S = MIN_INTERVAL_S
+NO_SESSION = ("no market session stored, so there are no prices or colors: press Fetch latest "
+              "on the Movers page")
 
 
 @dataclass(frozen=True)
 class HeatmapView:
-    """A universe's tiles for one stored session, and what the page says
-    about where they came from."""
+    """A universe's tiles for one stored session (or none stored), and what
+    the page says about where they came from."""
 
     universe: str
-    day: date
+    day: date | None                # None: no session stored, the holdings alone
     previous_day: date | None
     tiles: tuple[Tile, ...] = field(repr=False)
     report: FundHoldings | None = field(repr=False)        # the index's N-PORT
@@ -98,17 +106,22 @@ class HeatmapService:
     # ---------------------------------------------------------------- view
     def view(self, universe: str, day: date | None = None) -> HeatmapView:
         """The universe's tiles on the stored session ``day`` (the latest
-        when None). Raises ``ValueError`` when the session or the index's
-        report isn't stored."""
+        when None; with none stored, the holdings alone). Raises
+        ``ValueError`` when the session asked for, or the index's report,
+        isn't stored."""
         if universe not in UNIVERSES:
             raise ValueError(f"the universe is one of {UNIVERSES}, not {universe!r}")
-        market = self._market.view(day)
-        movers = {m.ticker: m for m in market.movers}
+        market = (self._market.view(day) if day is not None or self._market.coverage().sessions
+                  else None)
+        movers = {m.ticker: m for m in market.movers} if market is not None else {}
         cusips = self._store.cusips()
         sector_reports = {f: r for f in SECTOR_FUNDS if (r := self._holdings.stored(f))}
         sectors = sector_map(sector_reports)
         sector_dates = {f: r.report_date for f, r in sector_reports.items()}
-        notes = [market.note] if market.note else []
+        if market is None:
+            notes = [NO_SESSION]
+        else:
+            notes = [market.note] if market.note else []
         if not sector_reports:
             notes.append("no sector funds' holdings stored, so every stock is Unclassified: "
                          "press Fetch holdings")
@@ -129,12 +142,16 @@ class HeatmapService:
             unmapped += ticker is None
             weights[key] = weights.get(key, 0.0) + c.weight
             meta.setdefault(key, (ticker, c.name, c.cusip))
-        then_day = _on_or_before(market.sessions, date.fromisoformat(report.report_date))
+        filed = date.fromisoformat(report.report_date)
+        sessions = market.sessions if market is not None else ()
+        session_day = market.day if market is not None else filed
+        then_day = _on_or_before(sessions, filed)
         then = self._store.closes(SOURCE, then_day) if then_day is not None else {}
         now = {t: m.row.close for t, m in movers.items()}
+        # With no session, ``now`` is empty: every weight keeps its filed share.
         drifted, kept = drifted_weights(weights, now, then, self._store.splits(SOURCE),
-                                        then_day or market.day, market.day)
-        if then_day is None:
+                                        then_day or session_day, session_day)
+        if then_day is None and market is not None:
             notes.append(f"weights as filed on {report.report_date}: no stored session reaches "
                          "back that far (backfill on the Movers page)")
         tiles = []
@@ -150,12 +167,15 @@ class HeatmapService:
                               cusip))
         if unmapped:
             notes.append(f"{unmapped} CUSIPs have no ticker yet: press Fetch holdings")
-        return HeatmapView(universe, market.day, market.previous_day, tuple(tiles), report,
-                           sector_dates, unmapped, unclassified, kept, market.sessions,
+        return HeatmapView(universe, market.day if market is not None else None,
+                           market.previous_day if market is not None else None, tuple(tiles),
+                           report, sector_dates, unmapped, unclassified, kept, sessions,
                            "; ".join(notes))
 
     def _watchlist_view(self, market, movers, cusips, sectors, sector_dates, notes
                         ) -> HeatmapView:
+        """The Markets watchlist's symbols as tiles; ``market`` is None when
+        no session is stored."""
         by_ticker = {m.ticker: sectors[c] for c, m in cusips.items()
                      if m.ticker and c in sectors}
         symbols = list(dict.fromkeys(s.strip().upper() for s in self._watchlist() if s.strip()))
@@ -168,6 +188,9 @@ class HeatmapService:
                               by_ticker.get(symbol, OTHER), None,
                               mover.row.close if mover else None,
                               mover.change if mover else None, mover.cap if mover else None))
+        if market is None:
+            return HeatmapView(WATCHLIST, None, None, tuple(tiles), None, sector_dates, 0, 0, 0,
+                               (), "; ".join(notes))
         missing = [s for s in symbols if s not in movers]
         if missing:
             notes.append(f"not in the session: {', '.join(missing[:5])}"

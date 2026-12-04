@@ -1630,3 +1630,57 @@ of MSFT, AAPL and KO through the app's client, counts only):
 - in-app help for now (a later decision, once the guide exists);
 - a documentation site or generator (no new dependencies);
 - an extension's pages, which its own repository documents.
+
+## D151 — The Heatmap without a session, and read again on every show (2026-12-03)
+
+**Found** (reported in use): "Fetch holdings" finished, and the Heatmap
+stayed empty, twice.
+- **No session stored.** The view asked for a stored session before
+  anything else and refused without one: "no sessions stored: press Fetch
+  latest", naming a button on another page. The holdings it had just
+  fetched were never drawn.
+- **After Fetch latest on the Movers page, still empty.** The page read the
+  store only the first time it was shown in a run, against `base.py`'s
+  "refresh on show". Coming back kept the empty state from before.
+
+**Decided:**
+- **With no session stored, the map is the holdings alone.**
+  `HeatmapService.view` returns `day` None and:
+  - the weights as filed (`drifted_weights` with no closes keeps every
+    filed share, so the math is unchanged);
+  - the sectors;
+  - no closes, changes or market caps.
+
+  Its note, `NO_SESSION`, says to press Fetch latest on the Movers page. A
+  session asked for by date must still be stored.
+- **The page:**
+  - the header says "no session stored";
+  - the tiles take the "no value" fill;
+  - "Open Movers" shows in the Holdings card until a session is stored;
+  - sized by market cap with no session, the map says caps need one.
+- **The page reads every time it's shown.** That's 0.17 s for the S&P
+  500's 475 stocks on a real store, off the GUI thread and guarded by its
+  token. The map on screen stays until the new read lands.
+
+**What it rules out:**
+- **A second Fetch latest on the Heatmap.** The Movers page owns the
+  sessions; the link goes there.
+
+**Not handled:** with the Movers page and the Heatmap shown side by side,
+a session fetched on Movers shows on the Heatmap's next show, not at once.
+Movers, News and Description keep the same read-once guard; G5 of the
+user guide (D150) reviews each page's empty state.
+
+**Checks:**
+- **Tests:**
+  - `tests/test_heatmap.py`: the holdings alone with no session (filed
+    weights, sectors, no prices, the note), the watchlist, the Dow still
+    refused, a session asked by date still refused, and a stored session
+    taking over.
+  - `tests/test_gui_smoke.py`: the gray map, the header, the note, Open
+    Movers going to Movers, then a session stored while away showing on
+    return. With the old read-once guard back, it times out.
+- **Rendering:** at 1920 and 1280 px, on a scratch copy of a real store,
+  with its sessions hidden and then restored: 475 gray tiles, then the
+  colored map.
+- **The full suite** passes: 2,731 tests, 2 skipped. `ruff check .` is clean.
