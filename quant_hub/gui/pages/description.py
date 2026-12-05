@@ -277,7 +277,7 @@ class DescriptionPage(ScrollPage):
 
     def _build_not_shown(self) -> Card:
         card = Card("Not shown")
-        note = Note("ph.info", "info", width=_NOTE_WIDTH)
+        note = Note("ph.info", "info", width=_NOTE_WIDTH, reading=True)
         note.set_text(NOT_SHOWN)
         card.body.addWidget(note)
         return card

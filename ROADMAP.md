@@ -71,9 +71,13 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
     the README's desk, trades, portfolio and export sections moved in;
   - the labs and Research (D158): the seven pages' entries, found the
     same way, with the README's research section moved in. Every page
-    now has its entry.
+    now has its entry;
+  - G5a (D160): a test that opens every page on an empty store and
+    finds each message it shows quoted in its entry, and the README's
+    pages as a line and a link each.
 
-  `tests/test_guide.py` keeps every page, code and command in it.
+  `tests/test_guide.py` keeps every page, code and command in it, and
+  `tests/test_guide_empty_states.py` what each page says when empty.
 
 ## Next, in order
 
@@ -85,9 +89,8 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
      that the guide quotes each empty state exactly; and the README's
      page paragraphs become links. Its design is approved (D159,
      [docs/guide-g5-design.md](docs/guide-g5-design.md)), as three pull
-     requests in order:
-     - **G5a:** the quote test, the guide caught up, and the README's
-       links;
+     requests in order. G5a, the quote test and the README's links, is
+     built (D160); next:
      - **G5b:** every empty page names its fix;
      - **G5c:** the prices behind the numbers, such as one default
        source in place of made-up prices.

@@ -13,7 +13,10 @@ it's empty, updates the guide in the same pull request. That's the
 page's rows in `docs/guide/data.md` and `first-run.md`, and its entry
 under `docs/guide/pages/` once it has one. `tests/test_guide.py` fails
 when a page or a Ctrl+K code is missing from the guide, or a link in it
-doesn't resolve.
+doesn't resolve. `tests/test_guide_empty_states.py` fails when a page,
+opened on an empty store, shows a message its entry's "Shows nothing?"
+doesn't quote; a note that explains how to read the page, rather than
+reports, is marked `Note(reading=True)` and skipped (D160).
 
 **Two kinds of chat.**
 - **Working on the code** follows this file.

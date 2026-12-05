@@ -243,7 +243,7 @@ class EventsPage(ScrollPage):
 
     def _build_stored(self) -> Card:
         self._stored_card = Card("Not stored", "What each company lacks, and the fetch")
-        self._stored_note = Note("ph.info", "info", width=_NOTE_WIDTH)
+        self._stored_note = Note("ph.info", "info", width=_NOTE_WIDTH, reading=True)
         self._stored_text = "Show reads the store; what's missing is named here."
         self._stored_note.set_text(self._stored_text)
         self._stored_card.body.addWidget(self._stored_note)
@@ -251,7 +251,7 @@ class EventsPage(ScrollPage):
 
     def _build_about(self) -> Card:
         card = Card("How it reads", "")
-        note = Note("ph.info", "info", width=_NOTE_WIDTH)
+        note = Note("ph.info", "info", width=_NOTE_WIDTH, reading=True)
         note.set_text(ABOUT)
         card.body.addWidget(note)
         return card

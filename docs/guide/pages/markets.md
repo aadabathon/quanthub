@@ -76,6 +76,10 @@ kind of quote it is, and what the store holds for each symbol.
   behind your back ([`gui/pages/markets.py`](../../../quant_hub/gui/pages/markets.py)).
 
 **Shows nothing?**
+- "Updated `<n>` quote(s) from `<source>` at `<time>`", in the header:
+  every row has its quote. From `synthetic`, where the page opens while
+  IBKR is off, the quotes are made up, and each row's Mode says
+  SYNTHETIC. For real quotes, turn IBKR on and connect (Needs).
 - "Select a symbol" / "Pick a row to see its quote, provenance and stored
   history.": select a row.
 - "`<n>` of `<n>` unavailable from `<source>` — select a row for the

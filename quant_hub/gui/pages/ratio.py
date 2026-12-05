@@ -267,7 +267,7 @@ class RatioPage(ScrollPage):
         self._now_walk = MetricTile("A random walk")
         card.body.addLayout(metric_row([self._now_ratio, self._now_z, self._now_rank,
                                         self._now_walk]))
-        self._now_note = Note("ph.info", "info")
+        self._now_note = Note("ph.info", "info", reading=True)
         self._now_note.set_text("Far from its recent average isn't a forecast that it comes "
                                 "back: the bands describe, they don't test.")
         card.body.addWidget(self._now_note)
@@ -298,7 +298,7 @@ class RatioPage(ScrollPage):
         self._coint_stats.show_truth(True)
         self._spread_reason = Note("ph.info", "info")
         self._spread_reason.setVisible(False)
-        caveat = Note("ph.info", "info")
+        caveat = Note("ph.info", "info", reading=True)
         caveat.set_text("Two years is a short span, so a “no” is weak evidence. Context, not "
                         "a rule: the page proposes no trade.")
         self._spread_card.body.addWidget(self._spread, 1)

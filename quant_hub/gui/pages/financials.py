@@ -226,7 +226,7 @@ class FinancialsPage(ScrollPage):
 
     def _build_reading(self) -> Card:
         card = Card("Reading the statements")
-        note = Note("ph.info", "info", width=SIDE_PANEL_WIDTH - 2 * SPACE_L)
+        note = Note("ph.info", "info", width=SIDE_PANEL_WIDTH - 2 * SPACE_L, reading=True)
         note.set_text(_READING)
         card.body.addWidget(note)
         return card
