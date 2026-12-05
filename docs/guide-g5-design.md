@@ -1,8 +1,8 @@
 # The user guide's G5: empty pages that name their fix — the design
 
 **Status: approved 2026-12-05 (D159), every decision as recommended**
-(section 10), except question 4, which is open until G5c. No code has
-changed yet. G5 is the last milestone of the
+(section 10). Question 4, where two approvals differed, was asked again
+and settled the same day: reset once. No code has changed yet. G5 is the last milestone of the
 user guide (D150, [guide-plan.md](guide-plan.md) section 6), and the one
 that changes code. It's built as three pull requests, G5a, G5b and G5c,
 each on the maintainer's go (**do not build ahead**, AGENTS.md hard rule
@@ -190,8 +190,8 @@ on, so G5c's decision records all five.
   - **Only a first open changes.** A saved choice is kept. Portfolio saves
     its source each time it's hidden (`gui/pages/portfolio.py:519`), so a
     store that opened Portfolio with IBKR off already holds `synthetic`.
-    Whether that saved `synthetic` is kept or reset once is open
-    (question 4). Either way:
+    G5c resets that saved `synthetic` once to the default (question 4).
+    Then:
   - **A warning wherever your own data is priced from `synthetic`:**
     Portfolio with an import, Valuation's Get price, What-if's and the
     Hedge Lab's today's book, and the Volatility Lab's premium. For
@@ -450,21 +450,20 @@ If G5b reads too long, its four behaviours can be their own pull request.
 ## 10. The answers (approved)
 
 Approved 2026-12-05 (D159), in two chats: "yes to all eight, as
-recommended" and "Yes, as recommended". The two agree except on question
-4, which is open.
+recommended" and "Yes, as recommended". The two agreed except on question
+4, which was asked again the same day and settled: reset once.
 1. **The default for Prices from:** one rule, Massive first, as the Desk,
    Regression and Trades already do (B1).
 2. **Markets with no key and IBKR off** opens on `file`. Every row says
    imported files have no live quotes.
 3. **A traded-only series on Adjusted:** the GARCH, Kalman and Markov
    Labs use traded and say so; Research keeps refusing (B3).
-4. **A saved `synthetic` on Portfolio: open, to settle before G5c.** Two
-   answers were approved:
-   - kept, with the warning (this design's recommendation);
-   - reset once to the default, with the warning when someone picks
-     `synthetic` on purpose afterwards.
-
-   Only G5c depends on it.
+4. **A saved `synthetic` on Portfolio is reset once** to the default,
+   by G5c, with the warning when someone picks `synthetic` on purpose
+   afterwards. It was saved automatically whenever Portfolio opened with
+   IBKR off, so it was rarely a choice. This design had recommended
+   keeping it with the warning; the two approvals differed, and asked
+   again, the maintainer chose the reset.
 5. **Explanations** are marked in the code, `Note(reading=True)`, where
    the note is.
 6. **The quote test** runs in the default suite.

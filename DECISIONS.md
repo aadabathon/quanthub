@@ -2303,7 +2303,8 @@ two-regime world. Nothing needed a long wait.
 ## D159 — The user guide's G5, designed: empty pages that name their fix, a test of their text, and the prices behind the numbers (2026-12-05)
 
 **Approved, every decision as recommended** ("yes to all eight, as
-recommended"; "Yes, as recommended"), but one left open (below):
+recommended"; "Yes, as recommended"), with question 4 asked again and
+settled (below):
 [docs/guide-g5-design.md](docs/guide-g5-design.md).
 Planning only: no code changes.
 
@@ -2364,13 +2365,16 @@ keys; sockets blocked, never `~/.quant_hub`):
 - changing the broker's "not connected" message: the commands show it
   too, and have no button.
 
-**Open, to settle before G5c:** Portfolio's saved `synthetic`. The
-approval came in two chats, which agree on every answer but this one:
+**Question 4, settled:** Portfolio's saved `synthetic` is reset once to
+the default, by G5c, with the warning when someone picks `synthetic` on
+purpose afterwards. The approval came in two chats that differed on this
+answer alone:
 - kept, with the warning (the design's recommendation);
-- reset once to the default, with the warning when someone picks
-  `synthetic` on purpose afterwards.
+- reset once.
 
-G5c's decision records the answer. G5a and G5b don't depend on it.
+Asked again on 2026-12-05, the maintainer chose to reset once: the
+saved `synthetic` was written automatically whenever Portfolio opened
+with IBKR off, so it was rarely a choice.
 
 **Checks:** `tests/test_guide.py`, `tests/test_roadmap.py` and
 `tests/test_public_hygiene.py` pass. `ruff check .` is clean.
