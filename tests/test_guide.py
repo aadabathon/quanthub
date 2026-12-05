@@ -1,5 +1,5 @@
 """The user guide covers every page, every Ctrl+K code and every command,
-and its links resolve (D150, D154, D155).
+and its links resolve (D150, D154, D155, D157).
 
 The guide under ``docs/guide/`` says what each page needs and where to
 fetch it. A page it doesn't name is one a user can't find the fix for, a
@@ -8,8 +8,8 @@ sends a reader nowhere. The suite runs with extensions off
 (``conftest.py``), so the pages are Quant Hub's own.
 
 Each area's entries under ``pages/`` are checked once the area is written
-(``AREAS``): G2 wrote the markets and G3 the companies; G4a and G4b add
-theirs to the map.
+(``AREAS``): G2 wrote the markets, G3 the companies and G4a the book;
+G4b adds the labs to the map.
 
 The test can tell that a page is named, not that what's said is still
 true: AGENTS.md's rule and review cover that.
@@ -34,8 +34,8 @@ DATA = GUIDE / "data.md"
 COMMANDS = GUIDE / "commands.md"
 
 # The areas written so far: each file under pages/, the start page's
-# heading for its area, and its pages in the start page's order. G4a adds
-# book.md and G4b labs.md.
+# heading for its area, and its pages in the start page's order. G4b adds
+# labs.md.
 AREAS = {
     "markets.md": ("Markets and prices",
                    ("Markets", "Movers", "Heatmap", "Prices", "Return histogram", "Overlay",
@@ -43,6 +43,8 @@ AREAS = {
     "companies.md": ("Companies",
                      ("Description", "Financials", "Earnings matrix", "Filings", "Dividends",
                       "Short interest", "Insiders", "Events", "News", "Valuation")),
+    "book.md": ("The book",
+                ("Dashboard", "Desk", "Portfolio", "Trades", "What-if", "Hedge Lab")),
 }
 PARTS = ("**For:**", "**Needs:**", "**Using it:**", "**Reading it:**", "**Shows nothing?**")
 # The command lines a user runs: each top-level module with a main and a

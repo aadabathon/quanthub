@@ -80,8 +80,8 @@ can stop at any point, and a second run edits what's there.
     - `[backup] offsite` and `recipient` for the encrypted copy off the
       machine.
 
-    The README's "Exporting everything" section has the one-time key
-    steps.
+    The user guide's "Exporting everything" (`docs/guide/data.md`) has
+    the one-time key steps.
 12. **The profile.** Start from `py -3.12 -m quant_hub.profile --template`,
     fill in their answers, and leave every skipped field commented out.
     Show them the whole file. On their OK, write it in UTF-8 to the `path`

@@ -2085,3 +2085,111 @@ outside the repository, never `~/.quant_hub`.
   on another, through `create_app(AppConfig(db_path=...))` with
   extensions off, offscreen; no fetch reached the network.
 - **The full suite** passes: 2,757 tests. `ruff check .` is clean.
+
+## D157 — The user guide's book (G4a), with the README's desk, trades, portfolio and export sections (2026-12-04)
+
+**Built:** G4a of the user guide (D150, [docs/guide-plan.md](docs/guide-plan.md)):
+- [docs/guide/pages/book.md](docs/guide/pages/book.md): the Dashboard,
+  the Desk, Portfolio, Trades, What-if and the Hedge Lab, each in the five
+  parts;
+- the README's "The desk", "Your trades" and "Portfolio", with "Optional
+  IBKR setup"'s "Your accounts", moved into their entries; "Exporting
+  everything" moved to [data.md](docs/guide/data.md#exporting-everything)'s
+  Data page, beside a new note on the store's copies. Each leaves its
+  heading, a line and a link (amendment a);
+- [data.md](docs/guide/data.md) gains a row, What-if's saved sets, and
+  says the Desk reads French's for its regimes too;
+- `tests/test_guide.py` checks the book area;
+- TRADING_CHAT.md and the `/setup` routine point to the guide where they
+  pointed to the moved sections.
+
+No code changes.
+
+**Found:** each page was opened offscreen on an empty scratch store, then
+again as each kind of data was added from the test suite's made-up book:
+a positions export, daily bars under `file`, Portfolio's Prices from set
+to `file`, a transaction history, and French's factors. On each, every
+button was pressed: Take a snapshot now, Resolve due claims, Record
+decision (empty, malformed and well formed), Measure timing, Measure
+returns, Compare, Build and add, Add to the comparison, and Run every
+hedge on both books. A second store ran the first three stages with IBKR
+on but never connected, a fresh clone's default, with From IBKR pressed.
+Sockets were blocked, so nothing reached the network or a broker. Each
+page's text was read from its widgets, not screenshots. The stores were in
+a scratch folder outside the repository, never `~/.quant_hub`.
+- **The Desk's book isn't Portfolio's,** as G1 found. It's the newest
+  positions export rolled forward by the history
+  (`ActivityService.current_holdings`), with no example: without an
+  export, Take says "no positions export imported on Portfolio to start
+  from". A From IBKR snapshot doesn't count. What-if and the Hedge Lab
+  read Portfolio's book (`PortfolioBook`), with its saved settings, and
+  the example portfolio when none is stored. The entries and the area's
+  intro say so.
+- **What a fresh clone shows depends on IBKR's setting.** On (the
+  default) but not connected, Portfolio shows "No portfolio yet" and
+  What-if "Today's book can't be read". Off, the sources are `synthetic`
+  and `file`, and Portfolio opens on `synthetic`.
+- **Seven messages, or behaviours, are wrong or confusing, for G5:**
+  - **Portfolio prices your own holdings from `synthetic` while IBKR is
+    off** (its default is `ibkr`, else the first source). After an
+    import, every risk number for the book is made up, and only the
+    replay's subtitle says "synthetic". What-if and the Hedge Lab's
+    today's mix inherit it. It's D155's Markets default and D156's
+    Valuation default again, on the user's own book.
+  - **What-if reads the book once,** the first time it opens. An import
+    on Portfolio, or a change to its settings, isn't seen until a
+    restart, and nothing says so.
+  - **Portfolio's empty state offers the example when it can't be
+    priced:** "Import a positions CSV, or look at the example." while the
+    example needs the same unconnected `ibkr`.
+  - **Trades' As held says "No closes for: SPY." when SPY has closes,**
+    only not adjusted ones: it reads the benchmark adjusted, with no
+    fallback, so a CSV with only `close` hits it. Portfolio falls back to
+    traded and says so.
+  - **The Dashboard's empty state names only IBKR:** "connect IBKR and use
+    “Sync 1Y history” on the Markets page". Massive and Regression's Sync
+    work too (D155's Prices note again).
+  - **The Hedge Lab's Also try holding says "sync it on Markets first"**
+    (from the code): Markets' Sync fetches a year, traded; Regression's
+    Sync fetches more, on both bases.
+  - **Small wording:** the Desk's empty note says `python -m
+    quant_hub.snapshot`, where the README and the guide say `py -3.12 -m`;
+    "Decision #1 recorded …: 1 claims"; What-if's and the Hedge Lab's
+    "… Import positions on the Portfolio page" has no closing period.
+- **`data.md` had no row for What-if's saved sets,** which are stored.
+  It has now.
+
+**Decided:**
+- **The entries follow G2's and G3's:** the page's name, its Ctrl+K line
+  (these six have no codes, so "its name"), then the five parts. The
+  decisions are before D127, so they're cited by number, with the module
+  whose docstring holds the math linked.
+- **The area's intro says what the six share:** where the book comes
+  from, that there are two books, built two ways, and how Prices from
+  works, its defaults and IBKR unconnected. Each entry then says only its
+  own.
+- **The moved sections are split into the five parts,** like Valuation's
+  in D156. The files Portfolio and Trades read sit under their own bold
+  heading inside Needs: they're what a user needs to have. The desk's
+  terminal commands stay in [commands.md](docs/guide/commands.md#desk),
+  linked, not repeated.
+- **Exporting everything goes beside the store's copies:** the daily run's
+  and the schema update's, which had no place in the guide. Restore's and
+  export's flags stay in commands.md.
+- **What-if's saved sets are a row of `data.md`:** stored data a page
+  reads.
+
+**What it rules out:**
+- guessing an empty state, or finding one on a user's store or exports;
+- saying the desk, the trades or the portfolio in the README and the
+  guide both;
+- fixing the seven here: G5 changes the pages' text, with tests.
+
+**Checks:**
+- **`tests/test_guide.py`:** 16 tests. The book area was seen to fail on
+  gaps made on purpose (an entry renamed, a link broken), then the file
+  was restored.
+- **The empty-store runs:** seven stages on one scratch store and three on
+  another, through `create_app(AppConfig(db_path=...))` with extensions
+  off, offscreen; no fetch reached the network.
+- **The full suite** passes: 2,757 tests. `ruff check .` is clean.

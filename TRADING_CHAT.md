@@ -104,7 +104,8 @@ downloads, saved to `[accounts] positions_folder` and `activity_folder`:
 - **`fidelity`:** Positions, then download; and Activity & Orders, then
   download.
 - **`ibkr` or `other`:** positions and activity as CSV in the generic
-  layouts the README's "Portfolio" and "Your trades" sections describe.
+  layouts the user guide's Portfolio and Trades entries describe
+  (`docs/guide/pages/book.md`).
 
 If the folders aren't set, ask where the files are, and suggest `/setup`
 to remember it.
