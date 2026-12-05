@@ -19,7 +19,9 @@ fetches it, and how to read what it shows (D150,
   Needs, Using it, Reading it, Shows nothing?
   - [pages/markets.md](pages/markets.md): markets and prices, with the
     price bases (G2).
-  - The companies, the book and the labs come with G3, G4a and G4b
+  - [pages/companies.md](pages/companies.md): the companies, from their
+    SEC filings and Massive (G3).
+  - The book and the labs come with G4a and G4b
     ([ROADMAP.md](../../ROADMAP.md)). Until then, the main README says in
     a paragraph what each of their pages is.
 - **[commands.md](commands.md):** the nine command lines, `py -3.12 -m
@@ -52,7 +54,7 @@ repository documents.
 - **Ratio:** two stored prices as a ratio, with its bands, its
   correlation and a regression of one on the other.
 
-**Companies**
+**Companies** ([pages/companies.md](pages/companies.md))
 - **Description:** a company at a glance, with a button to each page
   beside it.
 - **Financials:** the income statement, balance sheet and cash flow from

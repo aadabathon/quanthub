@@ -5,7 +5,7 @@ the start page, the first run and what feeds what, is built (D154). G2,
 markets and prices, is built (D155), with four amendments approved
 2026-12-04 (section 7): the README's long sections move into the guide,
 a page of the commands, G5's test of the empty-state text, and G4 split
-in two.** Planning only: no code has changed. Each milestone needs the maintainer's
+in two. G3, the companies, is built (D156).** Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
 
@@ -164,7 +164,8 @@ have since changed two of its messages; the entry as built is in
   with the milestone of its area, leaving its heading, a line and a link:
   - **G2, done:** "Price bases" to `pages/markets.md`; "Importing data"
     and "Free data" to `data.md`, beside the rows they describe.
-  - **G3:** "Valuation" to the Valuation entry in `pages/companies.md`.
+  - **G3, done:** "Valuation" to the Valuation entry in
+    `pages/companies.md`.
   - **G4a:** "The desk", "Your trades" and "Portfolio" to their entries in
     `pages/book.md`, with "Optional IBKR setup"'s "Your accounts" (From
     IBKR on Portfolio). "Exporting everything" goes to `data.md`'s Data
@@ -215,8 +216,9 @@ One pull request each, with its own decision:
    pages and the price bases; `commands.md`; the README's "Price bases",
    "Importing data" and "Free data" moved into the guide. Its empty-store
    runs found five messages for G5 (D155).
-3. **G3, companies:** `pages/companies.md`, ten pages; the README's
-   "Valuation".
+3. **G3, companies** (built, D156): `pages/companies.md`, ten pages; the
+   README's "Valuation"; the SEC's ticker map as a row of `data.md`. Its
+   empty-store runs found six messages for G5 (D156).
 4. **G4a, the book:** `pages/book.md`: Dashboard, Desk, Portfolio, Trades,
    What-if and Hedge Lab, six pages; the README's "The desk", "Your
    trades", "Portfolio" and "Exporting everything".
@@ -235,8 +237,8 @@ One pull request each, with its own decision:
      symbol in it is matched with those parts as placeholders, the
      `<date>` and `<SYM>` the entries already use. Messages seen only
      after data is added stay with review.
-   - **Its first list** is D155's: the messages G2 found wrong or
-     confusing.
+   - **Its first list** is D155's and D156's: the messages G2 and G3
+     found wrong or confusing.
 
 The Heatmap's empty state, which prompted this plan, is fixed on its own
 before G1. G5 does the same for the rest.

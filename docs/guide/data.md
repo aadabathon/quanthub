@@ -33,6 +33,7 @@ in brackets after it says what the page reads.
 | [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
 | [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap | Heatmap |
+| [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events, **Load** on Valuation | Description, Financials, Earnings matrix, Filings, Insiders (and who's buying across companies), Events, Valuation |
 | [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Load** on Valuation | Financials, Earnings matrix, Description, Valuation |
 | [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events | Filings, Description, Insiders, Events, Movers (the sectors) |
 | [Insiders' filings](#insiders-filings) | `[sec] identity` | **Fetch insiders** and **Fetch history** on Insiders; **Fetch** on Events | Insiders, Description (six months), Events |
@@ -227,6 +228,17 @@ filed without one (D143, D153).
   ticker has no row in the latest session.
 
 ## Companies
+
+### The SEC's ticker map
+
+Every listed ticker with its company's CIK, from the SEC's list (W5,
+D47).
+- **Why:** the company pages take a ticker, and the SEC files by CIK.
+  **Show** finds a ticker through the stored map, with no network.
+- **Fetched** by any SEC fetch on a company page, when the map lacks the
+  ticker or is a week old. Until the first, a ticker "isn't in the stored
+  SEC ticker map", and a CIK works instead.
+- **From:** the SEC, with `[sec] identity`.
 
 ### Companies' facts
 

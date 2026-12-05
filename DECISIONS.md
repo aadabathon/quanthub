@@ -1990,3 +1990,98 @@ repository, never `~/.quant_hub`.
   another, through `create_app(AppConfig(db_path=...))` with extensions
   off, offscreen; no fetch reached the network.
 - **The full suite** passes: 2,757 tests. `ruff check .` is clean.
+
+## D156 — The user guide's companies (G3), with Valuation's section and the SEC's ticker map (2026-12-04)
+
+**Built:** G3 of the user guide (D150, [docs/guide-plan.md](docs/guide-plan.md)):
+- [docs/guide/pages/companies.md](docs/guide/pages/companies.md):
+  Description, Financials, the Earnings matrix, Filings, Dividends, Short
+  interest, Insiders, Events, News and Valuation, each in the five parts;
+- the README's "Valuation" moved into Valuation's entry (amendment a),
+  leaving its heading, a line and a link;
+- [docs/guide/data.md](docs/guide/data.md) gains a row, the SEC's ticker
+  map;
+- `tests/test_guide.py` checks the companies area.
+
+No code changes.
+
+**Found:** each page was opened offscreen on an empty scratch store, with
+MSFT typed and **Show** pressed, then again as each kind of data was
+added from the test suite's fixtures: the SEC's ticker map, a company's
+facts, its profile and filing index, its daily bars, SPY's, dividends,
+short interest, splits, an insider's Form 4, an article, and the Markets
+watchlist. Then with fake keys, to see the notes that depend on them. A
+second store held dividends and short interest with no bars. The fetch
+buttons were pressed only without their settings, and sockets were
+blocked, so nothing reached the network. Each page's text was read from
+its widgets, not screenshots. The stores were in a scratch folder
+outside the repository, never `~/.quant_hub`.
+- **What the pages read and fetch with, checked in the code:**
+  - **Description's β and the Earnings matrix's multiples** read stored
+    daily bars from any source, as G1 found: the multiples the closes as
+    quoted, β the adjusted closes of the ticker and SPY over two years.
+  - **Financials, Filings and Description fetch with the SEC identity;**
+    what's stored shows without it.
+  - **Dividends, Short interest and News fetch with the Massive key.**
+  - **Insiders has Fetch history** for the SEC's quarterly files: three
+    years, or back to 2006.
+  - **Events reads** the filing index, the insiders, the dividends, the
+    splits, the short interest and the news.
+- **The SEC's ticker map had no row in `data.md`.** Every company page
+  but Dividends, Short interest and News finds a ticker through it, and
+  any SEC fetch on those pages stores it. Until then, Show says the
+  ticker "isn't in the stored SEC ticker map". It's now a row.
+- **Six messages are wrong or confusing, for G5:**
+  - **Description names buttons it doesn't have.** Its cards say
+    "press Fetch from SEC" (the ticker map, the facts, the filing index)
+    and "press Fetch from Massive" (dividends, short interest). Its own
+    **Fetch all** does each.
+  - **Insiders does the same:** "`<SYM>` isn't in the stored SEC ticker
+    map: Fetch from SEC updates it" and "no SEC filing index stored for
+    `<SYM>`: press Fetch from SEC". Its own **Fetch insiders** stores
+    both.
+  - **Events' splits note** says "Movers' Fetch stores every US stock's
+    splits". The button is **Fetch latest**.
+  - **Valuation's Price from opens on `synthetic`** while IBKR is off,
+    even with a Massive key (the default is `ibkr`, else the first
+    source). **Get price** then gives a made-up quote and uses it for the
+    margin of safety, saying "Priced from synthetic (quote · synthetic).".
+    It's D155's Markets default again.
+  - **Financials keeps the last company's subtitle after a failed
+    lookup:** "Couldn't show the statements" for AAPL sits under a card
+    that still names MSFT.
+  - **Small wording:** Events says "the Markets watchlist is empty", News
+    "the Markets watchlist has no tickers"; Insiders says "1 insider
+    filings" for one.
+- **Still open from D154:** the Dividends and Short interest pages'
+  reading notes say Massive's free plan serves two years. It served more.
+  The entries say what was served and how the page counts it.
+
+**Decided:**
+- **The entries follow G2's:** the page's name as the heading, its Ctrl+K
+  codes under it, then the five parts. "Reading it" names the decision
+  and links the module; Valuation's decisions are before D127, so they're
+  cited by number.
+- **Valuation's README section is its entry,** split into the five parts.
+  The `[sec] identity` snippet moved with it, under Needs.
+- **The area's intro says what the ten share:** Show reads the store, a
+  fetch button fetches first, the two settings, the ticker map, and that
+  prices come from Regression's Sync. Each entry then says only its own.
+- **A message that names another page's button is quoted as shown,** and
+  the entry says which button on the page does it. G5 changes the text.
+- **The ticker map is a row of `data.md`,** with its own section under
+  Companies: it's stored data a page needs before it shows anything.
+
+**What it rules out:**
+- guessing an empty state, or finding one on a user's store;
+- saying Valuation's controls in the README and the guide both;
+- fixing the six messages here: G5 changes the pages' text, with tests.
+
+**Checks:**
+- **`tests/test_guide.py`:** 16 tests. The companies area was seen to
+  fail on a gap made on purpose (an entry renamed, a code removed), then
+  the file was restored.
+- **The empty-store runs:** fourteen stages on one scratch store and two
+  on another, through `create_app(AppConfig(db_path=...))` with
+  extensions off, offscreen; no fetch reached the network.
+- **The full suite** passes: 2,757 tests. `ruff check .` is clean.
