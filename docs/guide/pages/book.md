@@ -1,0 +1,595 @@
+# The book
+
+The six pages about what you hold: the Dashboard, the Desk, Portfolio,
+Trades, What-if and the Hedge Lab. Each entry has five parts (the
+[plan](../../guide-plan.md#3-a-pages-entry)): For, Needs, Using it,
+Reading it, Shows nothing?
+
+- **Your book comes from your broker's files.** Portfolio imports a
+  positions export (or reads IBKR's accounts), and Trades imports the
+  transaction history. Nothing is fetched from a broker on its own, and
+  nothing on these pages trades.
+- **Two books, built two ways:**
+  - **Portfolio's** is the newest snapshot stored on Portfolio, imported
+    or read **From IBKR**. With none stored, it's a $100,000 example
+    portfolio. What-if and the Hedge Lab read this book, with Portfolio's
+    saved settings (`services/book.py`).
+  - **The Desk's** is the newest positions *export*, rolled forward by
+    every trade Trades has imported since its day. A snapshot read From
+    IBKR doesn't count, and there's no example: without an export, the
+    Desk has no book.
+- **Prices come from the page's "Prices from" source,** as
+  [daily bars](../data.md#daily-bars). `ibkr` and `massive` store what
+  they fetch and fetch only the days the store lacks; `file` reads your
+  CSV imports; `synthetic` makes prices up, for any symbol. Each source's
+  bars are kept under its own name.
+  - **The default** on the Desk and Trades is `massive` when it's keyed,
+    else `ibkr` when it's on, else `file`. Portfolio's is `ibkr`, else the
+    first source, which is `synthetic` while IBKR is off.
+  - **IBKR not connected:** `ibkr` serves the bars it stored before, and
+    says so. With none stored, the page says "not connected to IBKR".
+- **An extension can supply the book, and add voices** (D86–D89). This
+  guide covers what a fresh clone gets.
+- **"Needs"** links the rows of [data.md](../data.md), which say where
+  each kind of data comes from and how it stays fresh.
+  [first-run.md](../first-run.md#3-your-book) puts the imports in order.
+- **"Shows nothing?"** quotes each message as the page shows it. They were
+  found on 2026-12-04 by opening each page on an empty scratch store, then
+  again as each kind of data was added from the test suite's made-up
+  book: a positions export, daily bars, a transaction history and
+  French's factors. Once with IBKR off, and once with it on but never
+  connected; no socket could reach the network. A message marked *(from
+  the code)* was read there, not seen. Words in angle brackets, like
+  `<SYM>`, stand for what changes.
+
+## Dashboard
+
+**Ctrl+K:** its name.
+
+**For:** what the store holds, at a glance: a stored security's chart, a
+watchlist of every stored series, a model sandbox, and the import of CSV
+files of daily bars.
+
+**Needs:** [daily bars](../data.md#daily-bars), from any source. It reads
+the store only, never the network, so it's the same with IBKR connected
+or not. **Import CSV…** on its Market data card stores
+[CSV files](../data.md#csv-files) under the source `file`.
+
+**Using it:**
+- **Market explorer:** pick a stored symbol and a window (1M to ALL).
+  Windows end at the last stored bar, not today.
+- **Watchlist:** every stored series; click one to chart it.
+- **Model sandbox:** GBM fitted to a year of the explorer's symbol, fanned
+  forward. **Launch simulator** opens the Simulator.
+- **Market data:** every stored series with its bars, dates and source.
+  Its menu has **Import CSV…** and **Refresh**.
+- **Research tools:** shortcuts to the labs, Portfolio and Research.
+
+**Reading it:**
+- **The tiles:** tracked instruments, stored bars and the last sync.
+- **The fan** is the fitted model's spread, not a forecast: a year's
+  drift is about as uncertain as the volatility itself, so the page says
+  "illustrative". The fit and the paths are in
+  [`services/workstation.py`](../../../quant_hub/services/workstation.py),
+  with GBM in [`data/synthetic.py`](../../../quant_hub/data/synthetic.py).
+
+**Shows nothing?**
+- "No stored history yet" / "Import a CSV of daily bars from the Market
+  data card's menu, or connect IBKR and use “Sync 1Y history” on the
+  Markets page.": store some bars. **Sync** on Regression with Massive
+  works too.
+- "No forecast yet" / "Pick a stored symbol to fit and simulate.": pick
+  one in the explorer.
+- "Couldn't read the local store" and "Couldn't fit a forecast", each
+  with its reason *(from the code)*.
+- "Import failed: `<reason>`" and "Nothing imported" *(from the code)*:
+  the file's problem is named. The layout is in
+  [CSV files](../data.md#csv-files).
+
+## Desk
+
+**Ctrl+K:** its name.
+
+**For:** every voice's view of your book today, side by side, in dollars.
+Each model is a **voice** that states scorable claims about the book and
+the market, and what it would change. Nothing is averaged. Once a claim's
+day has passed it's scored against the no-edge baseline, so each voice
+earns a record, and so do your own decisions. (This was the README's
+"The desk" section.)
+
+**Needs:**
+- **A snapshot** ([desk snapshots and
+  decisions](../data.md#desk-snapshots-and-decisions)): **Take a snapshot
+  now** on this page, or the daily run, `py -3.12 -m quant_hub.snapshot`.
+  One a data day.
+- **For its book,** a [positions](../data.md#positions) export imported
+  with **Import…** on Portfolio, rolled forward by the
+  [transaction history](../data.md#transaction-history) imported on
+  Trades. **From IBKR** doesn't count.
+- **For its prices,** each holding's [daily bars](../data.md#daily-bars),
+  at least 63 sessions, from the source in **Prices from**. A holding
+  with too few is left out, and named. SPY's too, for the market's
+  claims: without them, the voices speak about the book alone.
+- **For the tail voice and the regimes,**
+  [French's factors](../data.md#frenchs-factors): **Fetch Ken French** on
+  Data. Each take fetches them again when they're a week old.
+
+**Using it:**
+- **Horizon:** 5, 21, 63 or 252 sessions, for every card.
+- **Snapshot:** the newest, or any stored one. **Take a snapshot now**
+  does what the daily run does, from **Prices from**: today's book, every
+  voice's claims, stored once and written as JSON to `desk/` beside the
+  store. On the same prices, nothing new is stored.
+- **How each voice has done:** the claim (`book.return`, `book.fall`,
+  `book.vol` and SPY's), overall or within calm, middling and stormy
+  markets. **Resolve due claims** does what the daily run does first.
+- **Your decisions:** who, your trades, why, and at least one claim of
+  what you expect, one a line, then **Record decision**. Claims are
+  written `MSFT.return@21 q -12%,-4%,1%,6%,15%` (a band of quantiles) or
+  `book.fall@63 >= 10% p 25%` (a chance). A decision cites the newest
+  snapshot and is never changed.
+- **Why:** pick a voice for its reasoning, its parameters and the papers
+  it rests on; **Open source** opens a paper.
+- **From a terminal or an agent:** `py -3.12 -m quant_hub.desk` reads it
+  all, `whatif` weighs trades on the book, and `py -3.12 -m
+  quant_hub.decide` records a decision. Each takes `--json`
+  ([commands.md](../commands.md#desk)).
+
+**Reading it:**
+- **A snapshot** freezes the book (the newest export rolled forward by
+  your history), priced on the last day every holding has a close, with
+  SPY beside it, and every voice's claims. It's canonical JSON with a
+  SHA-256, stored once.
+- **The voices,** each differing from the baseline in one assumption:
+
+  | Voice | What it assumes |
+  |---|---|
+  | baseline | no edge: a driftless random walk at recent volatility; every other voice is scored against it |
+  | garch | volatility clusters (GARCH(1,1)); proposes less risk when the next month looks rougher than usual |
+  | regimes | the market has states (a hidden Markov model), each with its own drift |
+  | bootstrap | the tails are what they've been: history resampled in blocks |
+  | tail | the next year is one of the market's last hundred, scaled by your book's β |
+
+- **The voices, side by side:** each voice's 90% range (the thin line),
+  middle half (the bar) and median (the tick) for the book in dollars, and
+  its worst 1 in 20 against the baseline's.
+- **Where they agree and disagree:** every claim the voices share, lowest
+  to highest, and how far apart. The book's in dollars, SPY's as
+  fractions.
+- **What each would do:** each voice's proposal in dollars, and what it
+  changes against holding under every voice's claims.
+- **How each voice has done:** once a claim's day has passed, it's scored
+  (the quantile score for bands, Brier for chances). Skill is the share
+  of the baseline's lost points a voice saved on the same snapshots; a
+  t-test on claims whose windows don't overlap says whether that's more
+  than luck. **Crossed** shows how often the outcome fell at or below each
+  band line: an honest voice crosses 5, 25, 50, 75 and 95%.
+- **Regimes** are the market's 63-session volatility at each snapshot
+  against the century's thirds.
+- How and why: D1, D2, D2b, D2c, D3, D4, D96 and D108, cited by number as
+  the code cites them. The voices' math is in
+  [`models/baseline.py`](../../../quant_hub/models/baseline.py),
+  [`models/voices.py`](../../../quant_hub/models/voices.py) and
+  [`models/tail.py`](../../../quant_hub/models/tail.py); the dollars in
+  [`models/comparison.py`](../../../quant_hub/models/comparison.py); the
+  scoring in [`models/scoring.py`](../../../quant_hub/models/scoring.py);
+  a trade weighed in [`models/weighing.py`](../../../quant_hub/models/weighing.py);
+  the snapshot in [`services/desk.py`](../../../quant_hub/services/desk.py).
+
+**Shows nothing?**
+- "No snapshot yet: take one from the side panel." and "No snapshot yet.
+  Take one here, or let the daily run take it (python -m
+  quant_hub.snapshot, once a day).": press **Take a snapshot now**, or run
+  `py -3.12 -m quant_hub.snapshot`.
+- **Take a snapshot now** says why it can't:
+  - "no positions export imported on Portfolio to start from": **Import…**
+    an export on Portfolio. A From IBKR snapshot isn't one.
+  - "no holding could be priced from `<source>`": no holding has bars from
+    that source. Pick another **Prices from**, or store the bars: **Sync**
+    on Regression, or **Import CSV…** on the Dashboard for `file`. With
+    `ibkr`, connect first.
+  - "no holding has enough history to price the book" *(from the code)*:
+    fewer than 63 sessions for every holding. Sync more history.
+- "Snapshot #`<n>` stored, written to `<path>`. Silent: tail: French's
+  market history isn't stored: french/ff3.mkt_rf hasn't been fetched yet
+  (Ctrl+K: Fetch Ken French factors)": the snapshot is stored without the
+  tail voice. **Fetch Ken French** on Data, then take the next one.
+- "Left out, never guessed: `<SYM>` (an option); …": options, and holdings
+  with too little history, aren't priced. The rest of the book is.
+- "Nothing new: this book on these prices is already snapshot #`<n>`.":
+  the book and its prices haven't changed since. Not an error.
+- "No claim has reached its day yet. The first resolves on `<date>`.": the
+  record fills as claims come due.
+- "… Regimes need French's market history in the store.": calm,
+  middling and stormy stay empty until French's factors are stored.
+- **Record decision** says "Not recorded: …":
+  - "a decision needs at least one claim of what you expect, so it can be
+    scored": write a claim.
+  - "no snapshot to decide on yet: take one first": take one.
+  - "'`<line>`': after the target, q and five quantiles, or an event and
+    its chance, e.g. >= 10% p 25%": the claim's form is wrong.
+
+## Portfolio
+
+**Ctrl+K:** its name.
+
+**For:** what today's holdings could lose, and where the risk sits: VaR
+and expected shortfall, each holding's share of the risk, today's mix
+replayed, Kelly with its error, growth by sleeve, and α and β by
+regression. (This was the README's "Portfolio" section, with "Optional
+IBKR setup"'s "Your accounts".)
+
+**Needs:**
+- [Positions](../data.md#positions): **Import…** on this page, or **From
+  IBKR** (shown only with `[ibkr]` on). Until one is stored, the page
+  analyses a $100,000 example portfolio of six stocks and funds, priced
+  from the same source.
+- **Each holding's and the benchmark's** [daily
+  bars](../data.md#daily-bars), over the lookback, from **Prices from**.
+  `ibkr` and `massive` fetch the days they lack; `file` reads your CSV
+  imports. Pick it before trusting a number: on `synthetic` every price is
+  made up, your holdings' too.
+- **For As held,** the [transaction
+  history](../data.md#transaction-history): **Import history…** on
+  Trades.
+
+**The files it reads:**
+- **Fidelity's downloads, as they are:**
+  - the Portfolio Positions download, one account per row;
+  - the Positions view's download, which has no account column, so all
+    its rows count as the view's account (e.g. "All Accounts").
+
+  To keep accounts apart, export each account from the Positions view and
+  select all of the day's files in one import. They become one snapshot,
+  with the accounts in the Account selector.
+- **Any other broker, through the generic layout:**
+
+  ```text
+  symbol,quantity,price,cost_basis,account
+  AAPL,50,227.52,7500,Brokerage
+  -AAPL260116C250,-1,4.15,,Brokerage
+  CASH,1250,,,Brokerage
+  ```
+
+  - Options are `ROOT YYMMDD C|P STRIKE`, contracts negative when short.
+  - A file with no date in it is dated the day it's imported.
+- **Imports are kept as dated snapshots.** A file imported twice is caught
+  by its hash before it's stored: the page names the earlier import and
+  asks, since a second copy of an older file would become the newest
+  snapshot and read as trades that never happened.
+- **Deleting a snapshot** (**Delete…** under Imported snapshots) backs
+  the store up first.
+- **From IBKR** reads the login's accounts, positions and balances,
+  read-only, and keeps them as a snapshot like a file import:
+  - stocks, ETFs and US equity options are modelled, and each account's
+    cash comes from its balances;
+  - anything else, and anything not in USD, is left out and named;
+  - positions are valued at the price source's last close.
+
+  It needs `[ibkr]` on, TWS running and **Connect IBKR** pressed. The
+  `ibapi` version it needs is in the main README's "Optional IBKR setup".
+
+**Using it:**
+- **Holdings:** Imported or Example; **Account**, one or all.
+- **Prices from, Benchmark, Lookback** (calendar days, at least 120) and
+  **Rate %** (cash's yield), then **Analyse**. **Lagged β** adds one day's
+  lag (the Dimson sum, for stale prices); **Extra factors** regresses on
+  up to three more ETFs.
+- **The book, replayed:** Today's mix, or **As held** once the history is
+  imported.
+- **Growth:** pick a sleeve for its read-only what-if at a scale.
+- **Regressions:** click a row for its rolling β.
+- What-if and the Hedge Lab read this page's settings, as last saved.
+
+**Reading it:**
+- **The headline:** equity; annual volatility; one-day VaR at 95% and
+  expected shortfall at 99%, historical and Gaussian; β to the
+  benchmark; and the worst drawdown today's mix would have had over the
+  lookback.
+- **Holdings by risk:** each holding's share of the value beside its
+  share of the risk (its risk contribution), sorted by risk. Amber is risk
+  well above weight. Options count by their delta.
+- **The book, replayed:** today's weights held over the lookback, against
+  the benchmark. **As held** is the account's own holdings and cash day
+  by day, chained time-weighted.
+- **One-day P&L:** the replay's days with options repriced in full, the
+  VaR marks, and a Gaussian of the same vol, so fat tails show.
+- **Sizing:** the mix's mean and drag, and Kelly leverage with its
+  standard error. Read the error first.
+- **Growth:** growth, CAGR and vol drag from the replay. Each sleeve's
+  contribution and verdict (adds, oversized, undersized or costs), its
+  minimum-variance size (the hedge ratio, well estimated) and its
+  growth-optimal size (with its much larger error). The options book's
+  greeks and carry.
+- **Regressions:** each holding's and the portfolio's α and β with
+  Newey–West errors; the residual links between holdings, strongest
+  first: are the streams orthogonal?
+- **Days that decide the numbers:** a day that outweighs the rest is
+  flagged, never removed, with the numbers beside the same without it.
+- **A note under the inputs** says when prices are traded rather than
+  adjusted, when the source is offline, and what was left out.
+- How and why: P1, P3, W2, W3, D53 and TR6, cited by number as the code
+  cites them. The math is in
+  [`models/portfolio.py`](../../../quant_hub/models/portfolio.py) (VaR,
+  expected shortfall, risk contributions, Kelly),
+  [`models/growth.py`](../../../quant_hub/models/growth.py),
+  [`models/regression.py`](../../../quant_hub/models/regression.py) and
+  [`models/held.py`](../../../quant_hub/models/held.py) (As held); the
+  files in [`importers/positions_csv.py`](../../../quant_hub/importers/positions_csv.py).
+
+**Shows nothing?**
+- "No positions imported yet: this is the example portfolio. Import a
+  broker's positions CSV (Fidelity, or symbol,quantity,price).": the
+  example, until an import. With IBKR off, it's priced on `synthetic`.
+- "The example portfolio: $100,000 in a plain stock and ETF mix." *(from
+  the code)*: Example is chosen.
+- "No portfolio yet" / "Import a positions CSV, or look at the example.",
+  with the reason in the header:
+  - "not connected to IBKR": **Prices from** is `ibkr` and nothing is
+    stored. Press **Connect IBKR**, or pick another source.
+  - "No holding's price history loaded from `<source>`, so there's nothing
+    to model. `<SYM>`: no history from `<source>` (not connected to IBKR).
+    Press Connect IBKR (top right): TWS being open isn't enough.": the
+    same, for your holdings.
+  - "this account holds only cash: there's no market risk to model" *(from
+    the code)*.
+  - "Lookback (calendar days) must be at least 120" *(from the code)*, or
+    another field's problem.
+- "IBKR: not connected to IBKR. Press Connect IBKR (top right): TWS being
+  open isn't enough.": **From IBKR** before connecting.
+- **Notes about what was used:**
+  - "Some prices are traded, not adjusted, so dividends show as drops.":
+    the source had no adjusted bars, such as a CSV with only `close`.
+  - "`<SYM>` has an overnight gap the size of a stock split: ×`<n>` on
+    `<date>` (1:`<n>`). Some older IBKR history isn't split-adjusted, so
+    check before trusting numbers that include it.": check that day's bar.
+  - "`<source>` is offline (`<reason>`), so prices are the stored bars,
+    through `<date>` …" *(from the code)*: connect, or read it as of then.
+  - "`<SYM>`: no history from `<source>` (`<reason>`)" and "`<SYM>`: only
+    `<n>` days of history from `<source>` in the lookback; the model needs
+    `<n>`" *(from the code)*: that holding is left out.
+- "No imports yet", under Imported snapshots: nothing imported.
+- "Not imported: `<reason>`": a file imported before, and you said no.
+
+## Trades
+
+**Ctrl+K:** its name.
+
+**For:** your broker's history, replayed against your positions exports:
+every round trip, how well each entry and exit was timed against luck,
+and the returns the account really had. (This was the README's "Your
+trades" section.)
+
+**Needs:**
+- [Transaction history](../data.md#transaction-history): **Import
+  history…** on this page.
+- **For the check,** [positions](../data.md#positions) exports imported on
+  Portfolio.
+- **For timing and returns,** each traded symbol's and SPY's
+  [daily bars](../data.md#daily-bars) from **Prices from**. The first run
+  fetches them, slowly on a free plan; later runs read the store.
+
+**The files it reads:** Fidelity's Activity & Orders download as it is,
+or this generic layout:
+
+```text
+date,account,kind,symbol,quantity,price,commission,fees,amount
+2026-03-02,Brokerage,buy,AAPL,10,180.00,0,0,-1800.00
+```
+
+- `date`, `kind` and `amount` are required; the rest, and `settle_date`,
+  are optional.
+- Quantity is the change in shares (a sale is negative), and amount the
+  change in cash (a buy is negative), net of costs.
+- The kinds are buy, sell, short, cover, reinvest, dividend, interest,
+  deposit, withdrawal, fee, split, transfer in and out, expire, assign,
+  exercise, journal and other.
+- **Overlapping downloads are fine:** each transaction is stored once.
+- The full layout is in
+  [`importers/activity_csv.py`](../../../quant_hub/importers/activity_csv.py).
+
+**Using it:**
+- **Import history…:** one file or several. Each file's rows and how many
+  were new are listed.
+- **Round trips:** select one for its pieces.
+- **Measure timing** and **Measure returns**, each from its **Prices
+  from**.
+- **From a terminal or an agent:** `py -3.12 -m quant_hub.trades`
+  imports, and prints the trips, the timing and the returns, with `--json`
+  ([commands.md](../commands.md#trades)).
+
+**Reading it:**
+- **Checked against your exports:** the history replayed to every
+  positions export, the newest import of each day. Every holding is
+  checked, and every export's cash **to the cent**. An export's cash line
+  is the core money-market fund only, so short-sale proceeds, unsettled
+  trades and a margin loan don't show in it, and the check accounts for
+  each. FIFO and average cost are checked against the exports' basis.
+- **Round trips:** FIFO, flat to flat, each account and symbol, with P&L
+  from the cash.
+- **How well you got in and out:** for each entry and exit, how many days
+  around it were a better price, against the exact law of luck (half, on
+  average); what the stock did 1, 5 and 20 sessions after, beyond the
+  market; and where the P&L came from: the market, the stock, your fills
+  and costs.
+- **As you held it:** the account's value day by day, its time-weighted
+  return (your choices) and money-weighted return (your dollars, timing
+  included), beside the same deposits put into SPY.
+- How and why: TR1 to TR6, D90, D92, D94, D95 and D100, cited by number
+  as the code cites them. The math is in
+  [`models/ledger.py`](../../../quant_hub/models/ledger.py) (the replay),
+  [`models/lots.py`](../../../quant_hub/models/lots.py) (the round trips),
+  [`models/timing.py`](../../../quant_hub/models/timing.py) and
+  [`models/held.py`](../../../quant_hub/models/held.py) (time- and
+  money-weighted returns).
+
+**Shows nothing?**
+- "No history yet: import your broker's activity." and "No history yet.
+  Import your broker's activity: Fidelity's Activity & Orders download, or
+  a CSV in the generic layout (date, account, kind, symbol, quantity,
+  price, commission, fees, amount).": press **Import history…**.
+- "no history imported yet": **Measure timing** or **Measure returns**
+  before an import.
+- "none imported on Portfolio", under Exports replayed: nothing to check
+  against. **Import…** an export on Portfolio.
+- "`<n>` transactions, `<n>` round trips. Some holdings aren't explained:
+  see Checked against your exports." Its lines say which:
+  - "At the first export (`<date>`): `<SYM>` held `<n>`, the history
+    reaches `<n>`": the history starts after the position was opened.
+    Import older history.
+  - "`<date>` → `<date>`: `<SYM>` `<n>` → `<n>`, traded `<n>`, unexplained
+    `<n>`" *(from the code)*: a trade between two exports is missing or
+    read as the wrong kind.
+- "Nothing was imported. `<problems>`" *(from the code)*: each row's
+  problem is named, and nothing is stored.
+- "0 of 0 pieces and 0 of `<n>` decisions measured. …": nothing is closed
+  yet, or its closes aren't stored.
+- "… No closes for: `<SYM>`.": that symbol has no bars from the source.
+  Store them, or pick another **Prices from**.
+- "No returns: `<reason>`." and "No stretch of history could be priced."
+  *(from the code)*: no stretch of the history has prices for what was
+  held.
+- "the rate is outside −99% to +1,000% a year", for the money-weighted
+  return: the window is too short for an annual rate to mean anything.
+
+## What-if
+
+**Ctrl+K:** its name.
+
+**For:** weight vectors run through Portfolio's analysis, side by side:
+today's book, your own, or the four references. Nothing trades, and no
+vector is stored as positions.
+
+**Needs:**
+- **Today's book,** Portfolio's: its newest
+  [positions](../data.md#positions) snapshot, with Portfolio's Prices
+  from, benchmark, lookback and rate. Until one is stored, the example
+  portfolio.
+- **Every name's** [daily bars](../data.md#daily-bars) from that source.
+- **For the crash stress,** [French's factors](../data.md#frenchs-factors):
+  **Fetch Ken French** on Data.
+- **For saved sets,** nothing: they're kept in the store
+  ([what-if's sets](../data.md#what-ifs-saved-sets)).
+
+**Using it:**
+- **Typed:** one holding a line (`MSFT 30`), with a name, then **Add to
+  the comparison** or **Save typed**.
+- **Builder,** then **Build and add:** Today; Today, picks to a total;
+  Index and cash; Picks netted into the core (the benchmark, here) at a
+  target β; or The four references: minimum variance, equal risk, equal
+  weight and max Sharpe, labelled in-sample.
+- **Compare** runs every vector. Select one in The vectors and
+  **Remove** it.
+- **Saved sets:** Load, Save typed, Delete.
+- **The book is read once,** when the page first opens *(from the
+  code)*. After an import on Portfolio, or a change to its settings,
+  restart the app to compare against it.
+
+**Reading it:**
+- **The comparison,** a column per vector: β ± SE, vol, VaR 95 and ES 99
+  (a day), the lookback's drawdown, the crash stress with its band, the
+  effective number of holdings, the top risk share and growth.
+- **Crash stress** replays the vector's β through every crash in
+  French's century of the market.
+- **Risk shares:** each name's share of each vector's volatility.
+- **Max Sharpe is in-sample:** fitted on the same history it's judged on,
+  so it flatters itself, and the notes say so.
+- **An extension's grader** adds Fails and Warns rows. Without one, they
+  aren't shown.
+- How and why: A2, A3, D72, D73 and D89, cited by number as the code cites
+  them. The math is in [`models/whatif.py`](../../../quant_hub/models/whatif.py)
+  (the builders and references) and
+  [`models/stress.py`](../../../quant_hub/models/stress.py) (the crash
+  stress), through [`services/whatif.py`](../../../quant_hub/services/whatif.py).
+
+**Shows nothing?**
+- "Today's book is the example portfolio: import yours on the Portfolio
+  page. Every vector is analysed as it is: `<source>` history, …": no
+  positions stored yet. With IBKR off, `<source>` is `synthetic`.
+- "Today's book can't be read: …", with why:
+  - "no positions are stored, and the example portfolio needs ibkr history
+    (not connected to IBKR). Import positions on the Portfolio page":
+    import, or pick another source on Portfolio.
+  - "No holding's price history loaded from `<source>`, so there's nothing
+    to model. …": as on Portfolio.
+  - "Portfolio's Benchmark is empty: set one on the Portfolio page",
+    "Portfolio's Lookback must be a whole number of days, at least 120:
+    fix it on the Portfolio page" and "Portfolio's Rate % isn't a number:
+    fix it on the Portfolio page" *(from the code)*.
+- "Load today's book and add at least one vector first.": **Compare**
+  before the book loaded, or with no vector.
+- "Today's book isn't loaded yet.": **Build and add** before it loaded.
+- "A vector needs a name and at least one holding.": type both.
+- "Crash stress needs Ken French's daily market: french/ff3.mkt_rf hasn't
+  been fetched yet (Ctrl+K: Fetch Ken French factors).": **Fetch Ken
+  French** on Data.
+- "No β to replay: the vector has no benchmark history.", "no β for the
+  core `<SYM>`: it isn't held today" and "no returns over the lookback for
+  the references" *(from the code)*.
+
+## Hedge Lab
+
+**Ctrl+K:** its name.
+
+**For:** puts, spreads, collars, trend, vol targeting and cash on the
+book, each on one yardstick: what it cost in calm years against what it
+saved in every crash. It doesn't pick a hedge.
+
+**Needs:**
+- **For the β proxy since 1926,** [French's
+  factors](../data.md#frenchs-factors): **Fetch Ken French** on Data.
+- **For today's mix,** Portfolio's book, as What-if reads it: its
+  [positions](../data.md#positions) and [daily
+  bars](../data.md#daily-bars).
+- **For the option programs** (the puts, spreads and collar), FRED's VIX
+  ([FRED's series](../data.md#freds-series)): `[fred] key`, then **Fetch
+  FRED** on Data.
+- **For today's surface,** the newest stored [option
+  chain](../data.md#option-chain-snapshots) of SPX, else SPY. Without one
+  the smile is flat.
+- **For Also try holding,** each symbol's stored
+  [daily bars](../data.md#daily-bars).
+
+**Using it:**
+- **Book:** β proxy since 1926, at the **β** you type; or Today's mix.
+- **Smile:** today's surface, or flat.
+- **Also try holding:** symbols to try as hedges, such as a Treasury
+  fund.
+- **Book value $,** optional: turns each option hedge into whole
+  contracts.
+- **Run every hedge,** then select a row: the frontier, the growth chart
+  and the crash table follow it.
+
+**Reading it:**
+- **Every hedge:** each candidate at 25, 50 and 100%, on the days it has
+  data for: Δ log growth ± SE, its cost a year in calm times, what it
+  saved per crash, and the deepest fall.
+- **The frontier:** cost against the average crash loss saved, dominated
+  hedges dimmed. Nothing is optimized: the best-looking dot is flattered
+  by being picked.
+- **The crashes:** each window the market fell 15% or more, with the book
+  unhedged and hedged.
+- **The β proxy** holds every crash since 1926. **Today's mix** is exact
+  but covers only Portfolio's lookback, which may hold no crash.
+- **Today's cost** of a put or spread, with its percentile in history:
+  is protection cheap or dear right now?
+- How and why: HEDGE U1 to U4, D70 and D71, cited by number as the code
+  cites them. The math is in [`models/hedge.py`](../../../quant_hub/models/hedge.py),
+  through [`services/hedge.py`](../../../quant_hub/services/hedge.py).
+
+**Shows nothing?**
+- "french/ff3.mkt_rf hasn't been fetched yet (Ctrl+K: Fetch Ken French
+  factors)": the β proxy needs French's. **Fetch Ken French** on Data.
+- "Not run: `<the option programs>`. FRED's VIX isn't stored for these
+  days (Ctrl+K: Fetch FRED series).": the puts, spreads and collar need
+  the VIX. The rest ran.
+- "Option marks: flat smile, ρ = 1, no costs: no stored SPX or SPY
+  chain.": no chain is stored, so the puts are priced off the VIX alone.
+- "no positions are stored, and the example portfolio needs ibkr history
+  (not connected to IBKR). Import positions on the Portfolio page", and
+  the other reasons What-if gives: Today's mix can't read the book.
+- "`<n>` windows, each the market down 15% or more; …", with 0: the
+  window holds no crash. Use the β proxy.
+- "no `<SYM>` bars are stored: sync it on Markets first" and "`<SYM>`'s
+  history doesn't overlap the book's" *(from the code)*: Also try
+  holding needs that symbol's bars, over the book's days.
