@@ -1,7 +1,8 @@
 # The user guide's G5: empty pages that name their fix — the design
 
 **Status: approved 2026-12-05 (D159), every decision as recommended**
-(section 10). No code has changed yet. G5 is the last milestone of the
+(section 10), except question 4, which is open until G5c. No code has
+changed yet. G5 is the last milestone of the
 user guide (D150, [guide-plan.md](guide-plan.md) section 6), and the one
 that changes code. It's built as three pull requests, G5a, G5b and G5c,
 each on the maintainer's go (**do not build ahead**, AGENTS.md hard rule
@@ -189,7 +190,8 @@ on, so G5c's decision records all five.
   - **Only a first open changes.** A saved choice is kept. Portfolio saves
     its source each time it's hidden (`gui/pages/portfolio.py:519`), so a
     store that opened Portfolio with IBKR off already holds `synthetic`.
-    Hence:
+    Whether that saved `synthetic` is kept or reset once is open
+    (question 4). Either way:
   - **A warning wherever your own data is priced from `synthetic`:**
     Portfolio with an import, Valuation's Get price, What-if's and the
     Hedge Lab's today's book, and the Volatility Lab's premium. For
@@ -447,21 +449,27 @@ If G5b reads too long, its four behaviours can be their own pull request.
 
 ## 10. The answers (approved)
 
-Approved 2026-12-05 (D159): "yes to all eight, as recommended".
+Approved 2026-12-05 (D159), in two chats: "yes to all eight, as
+recommended" and "Yes, as recommended". The two agree except on question
+4, which is open.
 1. **The default for Prices from:** one rule, Massive first, as the Desk,
    Regression and Trades already do (B1).
 2. **Markets with no key and IBKR off** opens on `file`. Every row says
    imported files have no live quotes.
 3. **A traded-only series on Adjusted:** the GARCH, Kalman and Markov
    Labs use traded and say so; Research keeps refusing (B3).
-4. **A saved `synthetic` on Portfolio** is kept, with the warning. A
-   choice can't be told from a default the page saved.
+4. **A saved `synthetic` on Portfolio: open, to settle before G5c.** Two
+   answers were approved:
+   - kept, with the warning (this design's recommendation);
+   - reset once to the default, with the warning when someone picks
+     `synthetic` on purpose afterwards.
+
+   Only G5c depends on it.
 5. **Explanations** are marked in the code, `Note(reading=True)`, where
    the note is.
 6. **The quote test** runs in the default suite.
-7. **D154's two years:** yes. The question gave no recommendation, so
-   "yes" is read as its first option: the notes say what was served, and
-   `covers_from` counts from the first record (B5, in G5c).
+7. **D154's two years:** yes. The notes and `covers_from` say what
+   Massive served (B5, in G5c).
 8. **The split:** three pull requests, G5a, G5b and G5c (section 9).
 
 ## 11. Fit with the hard rules

@@ -2303,7 +2303,8 @@ two-regime world. Nothing needed a long wait.
 ## D159 — The user guide's G5, designed: empty pages that name their fix, a test of their text, and the prices behind the numbers (2026-12-05)
 
 **Approved, every decision as recommended** ("yes to all eight, as
-recommended"): [docs/guide-g5-design.md](docs/guide-g5-design.md).
+recommended"; "Yes, as recommended"), but one left open (below):
+[docs/guide-g5-design.md](docs/guide-g5-design.md).
 Planning only: no code changes.
 
 **Found** (the code on `d54b83d`, and all 32 pages opened offscreen on
@@ -2342,9 +2343,9 @@ keys; sockets blocked, never `~/.quant_hub`):
 - **Explanations aren't messages:** a note that explains how to read a
   page is marked `Note(reading=True)` in the code, and the test skips it.
 - **One default for Prices from:** Massive when keyed, else IBKR when on,
-  else `file`, on every page. A saved choice is kept, and a page pricing
-  your own data from `synthetic` says the prices are made up. Markets
-  with neither key nor IBKR opens on `file`.
+  else `file`, on every page. A page pricing your own data from
+  `synthetic` says the prices are made up. Markets with neither key nor
+  IBKR opens on `file`.
 - **A series stored traded only, with Prices on Adjusted:** the GARCH,
   Kalman and Markov Labs use traded and say so, as Prices and Regression
   do. Research keeps refusing: its P&L would miss every dividend.
@@ -2353,18 +2354,23 @@ keys; sockets blocked, never `~/.quant_hub`):
   settings change, and marks a comparison made before as out of date.
 - **Dividends and short interest count from what Massive served**
   (D154's open question): from the earliest record, or two years back,
-  whichever is earlier. The question gave no recommendation; "yes" was
-  read as its first option.
+  whichever is earlier. The notes say so.
 - **A service's "not stored" message** keeps what's missing apart from
   its fix, so each page names its own button.
 
 **What it rules out:**
 - quoting messages seen only with data in the test: review and the
   AGENTS.md rule keep them, as the plan says;
-- resetting a saved price source: a choice can't be told from a default
-  the page saved;
 - changing the broker's "not connected" message: the commands show it
   too, and have no button.
+
+**Open, to settle before G5c:** Portfolio's saved `synthetic`. The
+approval came in two chats, which agree on every answer but this one:
+- kept, with the warning (the design's recommendation);
+- reset once to the default, with the warning when someone picks
+  `synthetic` on purpose afterwards.
+
+G5c's decision records the answer. G5a and G5b don't depend on it.
 
 **Checks:** `tests/test_guide.py`, `tests/test_roadmap.py` and
 `tests/test_public_hygiene.py` pass. `ruff check .` is clean.
