@@ -21,9 +21,10 @@ fetches it, and how to read what it shows (D150,
     price bases (G2).
   - [pages/companies.md](pages/companies.md): the companies, from their
     SEC filings and Massive (G3).
-  - The book and the labs come with G4a and G4b
-    ([ROADMAP.md](../../ROADMAP.md)). Until then, the main README says in
-    a paragraph what each of their pages is.
+  - [pages/book.md](pages/book.md): your book, from your broker's files
+    (G4a).
+  - The labs come with G4b ([ROADMAP.md](../../ROADMAP.md)). Until then,
+    the main README says in a paragraph what each of their pages is.
 - **[commands.md](commands.md):** the nine command lines, `py -3.12 -m
   quant_hub.<name>`: what each does and prints, its flags, and an
   example.
@@ -73,7 +74,7 @@ repository documents.
 - **Valuation:** a discounted cash flow from a company's SEC filings, and
   a screen.
 
-**The book**
+**The book** ([pages/book.md](pages/book.md))
 - **Dashboard:** what the store holds, a stored security's chart, and a
   model sandbox. It imports CSV files of daily bars.
 - **Desk:** every voice's view of your book today, in dollars, and each

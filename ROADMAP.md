@@ -66,7 +66,9 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
     state quoted as found on a scratch store; the price bases; and the
     nine command lines with their flags;
   - companies (D156): the ten pages' entries, found the same way, with
-    Valuation's section moved from the README.
+    Valuation's section moved from the README;
+  - the book (D157): the six pages' entries, found the same way, with
+    the README's desk, trades, portfolio and export sections moved in.
 
   `tests/test_guide.py` keeps every page, code and command in it.
 
@@ -75,12 +77,10 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
 1. **The user guide** (D150, [plan](docs/guide-plan.md)). It says what each
    page needs before it shows anything, which button on which page fetches
    it, and how to read what it shows.
-   - **G4a:** the book, six pages, with the README's "The desk", "Your
-     trades", "Portfolio" and "Exporting everything".
    - **G4b:** the labs and Research, seven pages, with the README's
      "Research workspace".
    - **G5:** every empty page names the page and button that would fill
-     it, starting from the messages D155 and D156 found; a test that the
+     it, starting from the messages D155, D156 and D157 found; a test that the
      guide quotes each empty state exactly; and the README's page
      paragraphs become links.
 2. **Godel, the rest of priority 4** (D144,

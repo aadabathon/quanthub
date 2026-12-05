@@ -25,7 +25,7 @@ in brackets after it says what the page reads.
 |---|---|---|---|
 | [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close), Insiders (the price beside each month), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data |
 | [Option-chain snapshots](#option-chain-snapshots) | `[ibkr]` with TWS; `[collect] chains` for the daily ones | **Fetch & fit** on the Volatility Lab, source `ibkr`; **Collect today's chains** on Data | Volatility Lab, Options Lab, Hedge Lab (today's shape), Data |
-| [French's factors](#frenchs-factors) | nothing | **Fetch Ken French** on Data | Regression, What-if (the crash stress), Hedge Lab (the β proxy), Desk (the tail voice), Data |
+| [French's factors](#frenchs-factors) | nothing | **Fetch Ken French** on Data | Regression, What-if (the crash stress), Hedge Lab (the β proxy), Desk (the tail voice and the regimes), Data |
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
 | [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
 | [Shiller's data](#shillers-data) | your download of `ie_data.xls` | **Import Shiller CSV…** on Data | Regression, Ratio (the price), Overlay (the price), Data |
@@ -44,6 +44,7 @@ in brackets after it says what the page reads.
 | [Transaction history](#transaction-history) | your broker's history export | **Import history…** on Trades | Trades, Portfolio (returns as held), Desk |
 | [Desk snapshots and decisions](#desk-snapshots-and-decisions) | positions, and bars from the run's source | **Take a snapshot now** and **Record decision** on the Desk; the daily run | Desk, News (the held names) |
 | [Saved valuations](#saved-valuations) | nothing | **Save valuation** on Valuation | Valuation |
+| [What-if's saved sets](#what-ifs-saved-sets) | nothing | **Save typed** on What-if | What-if |
 | [Research runs and papers](#research-runs-and-papers) | nothing | **Run**, **Run grid** and **Import PDFs…** on Research | Research |
 | [The watchlist](#the-watchlist) | nothing | **Add** on Markets | Markets, Heatmap (its universe), Events, News |
 | [Synthetic worlds](#synthetic-worlds) | nothing: never stored | each page's own run button | Simulator, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research |
@@ -309,7 +310,10 @@ A dated snapshot of your accounts' holdings and cash (P2).
   the same day, make one snapshot), or IBKR's live accounts.
 - **Fetch:** **Import…** or **From IBKR** on Portfolio. Before any import,
   Portfolio, What-if and the Hedge Lab use an example portfolio, and say
-  so.
+  so. It's priced from Portfolio's **Prices from**, which is `synthetic`,
+  made-up prices, while IBKR is off ([Portfolio](pages/book.md#portfolio)).
+- **The files:** the layouts it reads are in
+  [Portfolio](pages/book.md#portfolio).
 - **How far back:** every snapshot is kept, by date.
 - **Fresh:** import each new export.
 
@@ -320,6 +324,8 @@ Your broker's transaction history (TR1, D90).
   what's new.
 - **How far back:** as far as your exports go.
 - **Fresh:** import each new export.
+- **The files:** the layouts it reads are in
+  [Trades](pages/book.md#trades).
 
 ## Made in Quant Hub
 
@@ -342,6 +348,11 @@ theirs (D1, D96, D108).
 
 Each saved valuation, kept as it was, with a fingerprint of the filings
 it used (W6).
+
+### What-if's saved sets
+
+Named weight vectors, saved on What-if with **Save typed**. They're
+weights only, never positions (A3).
 
 ### Research runs and papers
 
@@ -369,7 +380,8 @@ The Data page shows what's stored, where it came from and how fresh it is:
   chains` list.
 - **Price history:** the daily bars per symbol, source and basis.
 - **Everything:** **Export everything…** writes the store, its tables as
-  CSV and your files to one zip, with the keys left out (D121).
+  CSV and your files to one zip, with the keys left out (D121,
+  [below](#exporting-everything)).
 
 Its buttons are the fetches in the table: **Fetch Ken French**, **Fetch
 FRED**, **Fetch economy**, **Import Shiller CSV…**, **Fetch holdings…**
@@ -378,3 +390,79 @@ setting.
 
 It doesn't list every US stock's day, the companies' data or the news.
 Their pages show what they hold.
+
+### The store's copies
+
+Two kinds of copy are made without asking:
+- **The daily run** (`py -3.12 -m quant_hub.snapshot`) copies the whole
+  store to `[backup] folder`, `backups/daily` beside the store by
+  default, keeping the newest `[backup] keep` (14).
+- **Before an update changes the store's schema,** the app copies it
+  into `~/.quant_hub/backups/`, and never deletes those copies itself.
+
+Both stay on the same disk. The export below is what leaves it.
+
+### Exporting everything
+
+(This was the main README's section of the same name.) Git holds the
+code. Everything else, including the desk's record, your decisions and
+your imports, lives in `~/.quant_hub`, and none of it can be rebuilt.
+**Export everything…** (on this page, or in Ctrl+K) writes it all into
+one zip:
+
+| in the zip | what |
+|---|---|
+| `store/` | the store, copied consistently while the app runs |
+| `tables/` | every table as CSV, with `schema.sql` to recreate them in any SQLite |
+| `home/` | the state folder as it is on disk |
+| `include/` | the folders in `[export] include`, such as your broker downloads |
+| `README.md` | what each part is, what was left out, and how to read it without Quant Hub |
+| `MANIFEST.json` | every file's size and SHA-256, and every table's rows |
+
+- **What's left out by default:** keys in TOML files (fetch them again
+  from their provider; `--with-keys` keeps them) and the store's older
+  copies (`--with-backups` takes them). The zip's README lists everything
+  left out, and why.
+- **It only reads.** The store is copied through SQLite's online backup,
+  so the app and the daily run can keep it open.
+- **It holds your data.** Keep the archive as private as a bank
+  statement.
+- **From a terminal:** `py -3.12 -m quant_hub.export`, with `--out` and
+  `--verify` ([commands.md](commands.md#export)).
+
+**Restore puts it back,** with Quant Hub closed:
+`py -3.12 -m quant_hub.restore <archive>`, with `--dry-run` first to see
+what it would do ([commands.md](commands.md#restore)).
+- **It checks first.** An archive with any problem, or a store from a
+  newer Quant Hub, is refused before anything changes.
+- **It never deletes.** Whatever is in the way is renamed to
+  `<name>.before-restore-<time>` beside it. If the app still has the store
+  open, that rename fails, every rename is undone, and nothing changes.
+- **`--home` restores into another folder,** for a drill or a look. The
+  store stays inside that folder, whatever the restored settings said, and
+  include folders go back only with `--include-to`, so nothing else is
+  touched.
+- **Keys** come back commented out; it lists each one to put back.
+
+**Off the machine, every day, encrypted.** A copy on the same disk doesn't
+survive the disk. With `[backup] offsite` set, each daily run also exports
+everything, encrypts it with gpg (Git for Windows ships one), and puts it
+in a folder a cloud drive syncs, keeping the newest 14 and one a month for
+24 months. The run holds no secret: the archive is encrypted to a key's
+public half, and its secret half lives off the machine. Setting it up, once:
+
+1. **Make the key,** with a passphrase of its own:
+   `gpg --quick-generate-key "Quant Hub backup" default default never`
+   (`never`: an expired key would stop the daily copy).
+2. **Keep its secret half off the machine:**
+   `gpg --export-secret-keys --armor <fingerprint>` into your password
+   manager, and onto a USB stick or paper; then delete the exported file.
+   **Without it no copy can be opened.**
+3. **Set** `offsite` and `recipient` (the fingerprint, from
+   `gpg --list-keys`) under `[backup]` in `settings.toml`.
+4. **Run the daily run once** (`py -3.12 -m quant_hub.snapshot`) and see the
+   `.zip.gpg` arrive; `py -3.12 -m quant_hub.desk status` shows its age.
+5. **Prove it:** on a scratch keyring, import the key from its stored copy
+   and restore the cloud copy into another folder:
+   `py -3.12 -m quant_hub.restore <the .zip.gpg> --home D:/drill`. gpg asks
+   for the passphrase. Until that works, there's no backup.

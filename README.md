@@ -312,74 +312,11 @@ git config core.hooksPath .githooks
 
 Git holds the code. Everything else, including the desk's record, your
 decisions and your imports, lives in `~/.quant_hub`, and none of it can be
-rebuilt. **Export everything…** (on the Data page, or in Ctrl+K) writes it
-all into one zip:
-
-| in the zip | what |
-|---|---|
-| `store/` | the store, copied consistently while the app runs |
-| `tables/` | every table as CSV, with `schema.sql` to recreate them in any SQLite |
-| `home/` | the state folder as it is on disk |
-| `include/` | the folders in `[export] include`, such as your broker downloads |
-| `README.md` | what each part is, what was left out, and how to read it without Quant Hub |
-| `MANIFEST.json` | every file's size and SHA-256, and every table's rows |
-
-```bash
-py -3.12 -m quant_hub.export                       # into your home folder
-py -3.12 -m quant_hub.export --out D:/backups      # or a folder, or a .zip path
-py -3.12 -m quant_hub.export --verify quanthub-export-20261130-070512.zip
-```
-
-- **What's left out by default:** keys in TOML files (fetch them again
-  from their provider; `--with-keys` keeps them) and the store's older
-  copies (`--with-backups` takes them). The README lists everything that
-  was left out, and why.
-- **It only reads.** The store is copied through SQLite's online backup,
-  so the app and the daily run can keep it open.
-- **It holds your data.** Keep the archive as private as a bank
-  statement.
-
-**Restore puts it back,** with Quant Hub closed:
-
-```bash
-py -3.12 -m quant_hub.restore quanthub-export-20261130-070512.zip --dry-run   # what it would do
-py -3.12 -m quant_hub.restore quanthub-export-20261130-070512.zip             # do it
-py -3.12 -m quant_hub.restore quanthub-export-20261130-070512.zip --home D:/drill --include-to D:/drill-home
-```
-
-- **It checks first.** An archive with any problem, or a store from a
-  newer Quant Hub, is refused before anything changes.
-- **It never deletes.** Whatever is in the way is renamed to
-  `<name>.before-restore-<time>` beside it. If the app still has the store
-  open, that rename fails, every rename is undone, and nothing changes.
-- **`--home` restores into another folder,** for a drill or a look. The
-  store stays inside that folder, whatever the restored settings said, and
-  include folders go back only with `--include-to`, so nothing else is
-  touched.
-- **Keys** come back commented out; it lists each one to put back.
-
-**Off the machine, every day, encrypted.** A copy on the same disk doesn't
-survive the disk. With `[backup] offsite` set, each daily run also exports
-everything, encrypts it with gpg (Git for Windows ships one), and puts it
-in a folder a cloud drive syncs, keeping the newest 14 and one a month for
-24 months. The run holds no secret: the archive is encrypted to a key's
-public half, and its secret half lives off the machine. Setting it up, once:
-
-1. **Make the key,** with a passphrase of its own:
-   `gpg --quick-generate-key "Quant Hub backup" default default never`
-   (`never`: an expired key would stop the daily copy).
-2. **Keep its secret half off the machine:**
-   `gpg --export-secret-keys --armor <fingerprint>` into your password
-   manager, and onto a USB stick or paper; then delete the exported file.
-   **Without it no copy can be opened.**
-3. **Set** `offsite` and `recipient` (the fingerprint, from
-   `gpg --list-keys`) under `[backup]` in `settings.toml`.
-4. **Run the daily run once** (`py -3.12 -m quant_hub.snapshot`) and see the
-   `.zip.gpg` arrive; `python -m quant_hub.desk status` shows its age.
-5. **Prove it:** on a scratch keyring, import the key from its stored copy
-   and restore the cloud copy into another folder:
-   `py -3.12 -m quant_hub.restore <the .zip.gpg> --home D:/drill`. gpg asks
-   for the passphrase. Until that works, there's no backup.
+rebuilt. **Export everything…** writes it all into one zip, `quant_hub.restore`
+puts it back, and the daily run can keep an encrypted copy off the machine.
+What's in the zip, restoring, and the one-time key steps for the copy off
+the machine are in the guide's
+[exporting everything](docs/guide/data.md#exporting-everything).
 
 ## Free data
 
@@ -397,156 +334,22 @@ guide's [CSV files](docs/guide/data.md#csv-files).
 
 ## The desk
 
-The Desk page reads the stored snapshots; nothing on it changes one.
-
-- **A snapshot** freezes today's book (the newest positions export rolled
-  forward by your history), priced on the last day every holding has a
-  close, with SPY beside it, and every voice's claims. It's canonical JSON
-  with a SHA-256, stored once, and written beside the store for you or an
-  LLM to read. There's one per data day.
-- **The voices:**
-
-  | Voice | What it assumes |
-  |---|---|
-  | baseline | no edge: a driftless random walk at recent volatility; every other voice is scored against it |
-  | garch | volatility clusters (GARCH(1,1)); proposes less risk when the next month looks rougher than usual |
-  | regimes | the market has states (a hidden Markov model), each with its own drift |
-  | bootstrap | the tails are what they've been: history resampled in blocks |
-  | tail | the next year is one of the market's last hundred, scaled by your book's β |
-
-- **The page:** each voice's 90% range, middle half and median for 5, 21,
-  63 or 252 sessions in dollars; where they agree and disagree; what each
-  would do, and what that change does under every voice's claims; each
-  voice's reasoning and the papers it rests on.
-- **The record:** once a claim's day has passed, what happened is fetched
-  and the claim scored (quantile score for bands, Brier for chances). Each
-  voice's skill is the share of the baseline's lost points it saves, and a
-  t-test on claims whose windows don't overlap says whether that's more
-  than luck. Calibration shows how often each band line was crossed. All
-  of it again within calm, middling and stormy markets.
-- **Your decisions:** on the Desk page, or from a terminal or an agent,
-  record what you decided and at least one claim of what you expect. It's
-  scored like a voice under your name:
-
-  ```bash
-  py -3.12 -m quant_hub.decide --claim "MSFT.return@21 q -12%,-4%,1%,6%,15%" \
-      --claim "book.fall@63 >= 10% p 25%" --trade "MSFT +5" --why "earnings drift"
-  py -3.12 -m quant_hub.decide --json decision.json     # the form an agent writes
-  py -3.12 -m quant_hub.decide --list
-  ```
-
-  A decision cites the newest snapshot's hash and is never changed.
-- **Reading the desk** without the window, yourself or through an agent:
-
-  ```bash
-  py -3.12 -m quant_hub.desk status              # is it current? if not, why
-  py -3.12 -m quant_hub.desk view                # the Desk page, in a terminal
-  py -3.12 -m quant_hub.desk changes --since 2026-11-20   # what moved since then
-  py -3.12 -m quant_hub.desk record              # everyone's record, yours too
-  ```
-
-  `status` checks the last daily run, the snapshot's age, the book's
-  export and history, and the backup, and exits 1 when something's wrong.
-  `whatif --trade "MSFT -5"` (or `"MSFT -$500"`, repeatable) shows every
-  voice's claims on the book after trades you're weighing, beside the book
-  as held, at the snapshot's closes. Nothing is stored. `scorecard` sets
-  you, and an agent recording decisions, against the baseline and head to
-  head with every voice and each other, on only the claims you share.
-  Add `--json` to any of them, or to `decide --list`, for an agent: the
-  same numbers, every unit named, so it reads what the desk computed
-  rather than computing its own.
+Every voice's view of your book, frozen once a day and scored, and your
+own decisions scored beside them. What it needs, how to read it and the
+voices are in the guide's [Desk](docs/guide/pages/book.md#desk); reading
+it from a terminal is in [commands.md](docs/guide/commands.md#desk).
 
 ## Your trades
 
-The Trades page imports your broker's transaction history: Fidelity's
-Activity & Orders download as it is, or this generic layout.
-
-```text
-date,account,kind,symbol,quantity,price,commission,fees,amount,settle_date
-2026-03-02,Brokerage,buy,AAPL,10,227.52,0,0,-2275.20,2026-03-03
-```
-
-- **Overlapping downloads are fine:** each transaction is stored once.
-- **Checked against your exports:** the history is replayed to every
-  positions snapshot imported on Portfolio. Every holding is checked, and
-  every export's cash is checked **to the cent**: a cash line is the core
-  money-market fund only, so short-sale proceeds, unsettled trades and a
-  margin loan don't show in it, and the check accounts for each.
-- **Round trips:** FIFO, flat to flat, P&L from the cash, with the lots'
-  basis checked against your broker's.
-- **How well you got in and out:** for each entry and exit, how many days
-  around it would have been better, against the exact law of luck; what
-  the stock did after, beyond the market; and where the P&L came from:
-  the market, the stock, your fills and costs.
-- **As you held it:** the account's value day by day, its time-weighted
-  return (your choices) and money-weighted return (your dollars, timing
-  included), beside the same deposits put into SPY. The Portfolio page
-  can replay its history this way too.
-- **From a terminal or an agent:**
-
-  ```bash
-  py -3.12 -m quant_hub.trades import-activity Accounts_History.csv
-  py -3.12 -m quant_hub.trades import-positions Portfolio_Positions.csv
-  py -3.12 -m quant_hub.trades trips --since 2026-11-01   # and the trades since
-  py -3.12 -m quant_hub.trades timing                     # against luck
-  py -3.12 -m quant_hub.trades held                       # returns as held
-  ```
-
-  `--json` gives an agent the same numbers, every unit named. An export
-  imported before is refused, and nothing is stored.
+The Trades page replays your broker's history against your positions
+exports. Its layout, its checks and how to read it are in the guide's
+[Trades](docs/guide/pages/book.md#trades).
 
 ## Portfolio
 
-The Portfolio page imports a broker's positions CSV (Import positions…)
-and shows its risk.
-
-- **Headline:** volatility, one-day VaR and expected shortfall (historical
-  and Gaussian), beta to a benchmark, and the worst drawdown today's mix
-  would have had over the lookback.
-- **Holdings table:** each holding's share of the value beside its share of
-  the risk, sorted by risk.
-- **Sizing:** Kelly leverage, shown with its standard error.
-- **Growth:** today's mix's growth rate, CAGR and vol drag, from the
-  replay with options repriced in full.
-  - Each sleeve's contribution and verdict: adds, oversized, undersized
-    or costs.
-  - Its minimum-variance size (the hedge ratio, well estimated) and its
-    growth-optimal size (shown with its much larger error).
-  - A read-only what-if, and the options book's greeks and annual carry.
-- **Regressions:**
-  - each holding's and the portfolio's α and β on the benchmark, and on up
-    to three extra factor ETFs
-  - Newey–West errors, and optionally the Dimson sum β for stale prices
-  - a rolling β for any row
-  - the residual links between holdings, strongest first: are the streams
-    orthogonal?
-
-**Fidelity's downloads are read as they are:**
-- the Portfolio Positions download, one account per row
-- the Positions view's download, which has no account column, so all its
-  rows count as the view's account (e.g. "All Accounts")
-
-To keep accounts apart, export each account from the Positions view and
-select all of the day's files in one import. They become one snapshot,
-with the accounts in the account selector.
-
-**Any other broker works through the generic layout:**
-
-```text
-symbol,quantity,price,cost_basis,account
-AAPL,50,227.52,7500,Brokerage
--AAPL260116C250,-1,4.15,,Brokerage
-CASH,1250,,,Brokerage
-```
-
-- Options are `ROOT YYMMDD C|P STRIKE`, contracts negative when short.
-- Imports are kept as dated snapshots.
-- **A file imported twice is caught before it's stored,** by its hash.
-  The page names the earlier import and asks: a second copy of an older
-  file would become the newest snapshot, and the change would read as
-  trades that never happened.
-- **Deleting a snapshot backs the store up first.**
-- Before any import, the page shows a $100,000 example portfolio.
+The Portfolio page imports your positions and shows their risk. The
+files it reads, its numbers and how to read them are in the guide's
+[Portfolio](docs/guide/pages/book.md#portfolio).
 
 ## Valuation
 
@@ -643,12 +446,8 @@ Run TWS or IB Gateway with API access enabled (Configure → API → Settings �
 - **TWS is optional.** The app works fully on synthetic data without it.
 
 **Your accounts.** Portfolio's **From IBKR** button reads the login's
-accounts, positions and balances. The read is read-only, and is kept as a
-snapshot like a file import.
-- Stocks, ETFs and US equity options are modelled. Each account's cash
-  comes from its balances.
-- Anything else, and anything not in USD, is left out and named.
-- Positions are valued at the price source's last close.
+accounts, positions and balances, read-only. What it keeps and what it
+leaves out are in the guide's [Portfolio](docs/guide/pages/book.md#portfolio).
 
 **The `ibapi` version.** PyPI's `ibapi` is the old 9.81 build. Reading
 accounts needs IBKR's current 10.x API, which isn't on PyPI.
