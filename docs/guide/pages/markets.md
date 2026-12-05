@@ -30,8 +30,9 @@ the code cites them: [DECISIONS.md](../../../DECISIONS.md) starts there.
   except Overlay, whose two views set it.
 - **A series stored on one basis only** is used on that one, and the page
   says so: "adjusted prices not stored, so traded".
-- **The GARCH, Kalman and Markov Labs** have the same choice, adjusted by
-  default.
+- **The GARCH, Kalman and Markov Labs, and Research,** have the same
+  choice, adjusted by default, but refuse a series stored traded only:
+  "choose Traded" ([the labs](labs.md)).
 - **From IBKR,** adjusted prices are fetched again whole once a day,
   since every dividend rescales the past. **From Massive,** a sync stores
   both bases at once.

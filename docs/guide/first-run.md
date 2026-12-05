@@ -135,6 +135,9 @@ What-if and the Hedge Lab then read the book as Portfolio analyses it.
   "today's shape" reads the newest stored chain of SPX, else SPY, with the
   VIX from step 2.
 
+Each lab's entry, with what it reads on which source, is in
+[pages/labs.md](pages/labs.md).
+
 ## 5. What can wait
 
 - **Backfill two years** on Movers: every missing session in the plan's

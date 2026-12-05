@@ -24,7 +24,7 @@ in brackets after it says what the page reads.
 | Data | Needs | Fetch it with | Read by |
 |---|---|---|---|
 | [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close), Insiders (the price beside each month), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data |
-| [Option-chain snapshots](#option-chain-snapshots) | `[ibkr]` with TWS; `[collect] chains` for the daily ones | **Fetch & fit** on the Volatility Lab, source `ibkr`; **Collect today's chains** on Data | Volatility Lab, Options Lab, Hedge Lab (today's shape), Data |
+| [Option-chain snapshots](#option-chain-snapshots) | `[ibkr]` with TWS; `[collect] chains` for the daily ones | **Fetch & fit** on the Volatility Lab, source `ibkr`; **Collect today's chains** on Data | Volatility Lab (Market chain, and the premium history), Options Lab (Surface), Hedge Lab (today's shape), Data |
 | [French's factors](#frenchs-factors) | nothing | **Fetch Ken French** on Data | Regression, What-if (the crash stress), Hedge Lab (the β proxy), Desk (the tail voice and the regimes), Data |
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
 | [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
@@ -358,7 +358,15 @@ weights only, never positions (A3).
 
 Every completed run, with its exact inputs, and your papers' notes, PDFs
 and links to runs. The literature canon ships with Quant Hub
-(`quant_hub/data/canon/`).
+(`quant_hub/data/canon/`): 256 papers, listed with their sources, but
+not their PDFs.
+- **Your PDFs** are copied into `market_data.papers/` beside the store
+  (`<store>.papers/` if you renamed it), each named by a hash of its
+  contents, so one file is kept once. **Import PDFs…** and **Attach
+  PDF…** on Research put them there.
+- **The store's copies don't take that folder:** the daily run's and the
+  schema update's copy the database only
+  ([below](#the-stores-copies)). **Export everything…** takes both.
 
 ### The watchlist
 

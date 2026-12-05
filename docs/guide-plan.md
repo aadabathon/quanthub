@@ -1,14 +1,15 @@
 # The user guide: what each page needs, where to fetch it, and how to read it — the plan
 
-**Status: approved 2026-12-03 (D150), every decision as proposed. G1,
-the start page, the first run and what feeds what, is built (D154). G2,
+**Status: approved 2026-12-03 (D150), every decision as proposed. G1, the
+start page, the first run and what feeds what, is built (D154). G2,
 markets and prices, is built (D155), with four amendments approved
-2026-12-04 (section 7): the README's long sections move into the guide,
-a page of the commands, G5's test of the empty-state text, and G4 split
-in two. G3, the companies, is built (D156), and G4a, the book (D157).**
-Planning only: no code has changed. Each milestone needs the maintainer's
-go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
-and AAPL; SPY stands for the market.
+2026-12-04 (section 7): the README's long sections move into the guide, a
+page of the commands, G5's test of the empty-state text, and G4 split in
+two. G3, the companies, is built (D156), G4a, the book (D157), and G4b,
+the labs and Research (D158): every page has its entry. G5, the code
+changes, is the one milestone left.** No code has changed yet. Each
+milestone needs the maintainer's go (**do not build ahead**, AGENTS.md
+hard rule 5). The examples use MSFT and AAPL; SPY stands for the market.
 
 **Why (D127).** Quant Hub has 32 pages, and most of them show nothing
 until something has been fetched, often on another page. Its documents
@@ -172,8 +173,9 @@ have since changed two of its messages; the entry as built is in
     accounts" (From IBKR on Portfolio). "Exporting everything" goes to
     `data.md`'s Data page, whose button it is, beside the daily run's
     backups.
-  - **G4b:** "Research workspace" to the Research entry in
-    `pages/labs.md`.
+  - **G4b, done:** "Research workspace" to the Research entry in
+    `pages/labs.md`, with where your PDFs go beside the row of
+    `data.md` that keeps them.
   - **They stay:** "Clone it, and an agent is ready", "Getting started",
     "Settings", "Your profile" and the rest of "Optional IBKR setup" are
     the front door; "Architecture", "Extending Quant Hub" and
@@ -225,9 +227,11 @@ One pull request each, with its own decision:
    Portfolio, Trades, What-if and Hedge Lab, six pages; the README's "The
    desk", "Your trades", "Portfolio" and "Exporting everything". Its
    empty-store runs found seven messages for G5 (D157).
-5. **G4b, the labs and Research:** `pages/labs.md`: the Simulator, the
-   Options, GARCH, Volatility, Kalman and Markov Labs, and Research, seven
-   pages; the README's "Research workspace".
+5. **G4b, the labs and Research** (built, D158): `pages/labs.md`: the
+   Simulator, the Options, GARCH, Volatility, Kalman and Markov Labs, and
+   Research, seven pages; the README's "Research workspace". With it,
+   every page has an entry, and the test checks all 32. Its empty-store
+   runs found six messages, or behaviours, for G5 (D158).
 6. **G5, empty pages point to their fix.** With G1's table as the
    checklist, each page's empty state names the page and button that
    would fill it. The README's page paragraphs become links. This is the
@@ -240,8 +244,8 @@ One pull request each, with its own decision:
      symbol in it is matched with those parts as placeholders, the
      `<date>` and `<SYM>` the entries already use. Messages seen only
      after data is added stay with review.
-   - **Its first list** is D155's, D156's and D157's: the messages G2,
-     G3 and G4a found wrong or confusing.
+   - **Its first list** is D155's, D156's, D157's and D158's: the
+     messages G2, G3, G4a and G4b found wrong or confusing.
 
 The Heatmap's empty state, which prompted this plan, is fixed on its own
 before G1. G5 does the same for the rest.

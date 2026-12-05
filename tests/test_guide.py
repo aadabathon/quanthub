@@ -1,5 +1,5 @@
 """The user guide covers every page, every Ctrl+K code and every command,
-and its links resolve (D150, D154, D155, D157).
+and its links resolve (D150, D154, D155, D157, D158).
 
 The guide under ``docs/guide/`` says what each page needs and where to
 fetch it. A page it doesn't name is one a user can't find the fix for, a
@@ -7,9 +7,10 @@ code it doesn't list can't be looked up, and a link that doesn't resolve
 sends a reader nowhere. The suite runs with extensions off
 (``conftest.py``), so the pages are Quant Hub's own.
 
-Each area's entries under ``pages/`` are checked once the area is written
-(``AREAS``): G2 wrote the markets, G3 the companies and G4a the book;
-G4b adds the labs to the map.
+Each area's entries under ``pages/`` are checked (``AREAS``): G2 wrote the
+markets, G3 the companies, G4a the book and G4b the labs. With the labs,
+every page has an entry: the Data page's is in ``data.md``, beside the
+data it shows.
 
 The test can tell that a page is named, not that what's said is still
 true: AGENTS.md's rule and review cover that.
@@ -33,9 +34,9 @@ START = GUIDE / "README.md"
 DATA = GUIDE / "data.md"
 COMMANDS = GUIDE / "commands.md"
 
-# The areas written so far: each file under pages/, the start page's
-# heading for its area, and its pages in the start page's order. G4b adds
-# labs.md.
+# The areas: each file under pages/, the start page's heading for its
+# area, and its pages in the start page's order. The one page in none of
+# them is Data, whose entry is data.md's (DATA_PAGE).
 AREAS = {
     "markets.md": ("Markets and prices",
                    ("Markets", "Movers", "Heatmap", "Prices", "Return histogram", "Overlay",
@@ -45,7 +46,11 @@ AREAS = {
                       "Short interest", "Insiders", "Events", "News", "Valuation")),
     "book.md": ("The book",
                 ("Dashboard", "Desk", "Portfolio", "Trades", "What-if", "Hedge Lab")),
+    "labs.md": ("The labs",
+                ("Simulator", "Options Lab", "GARCH Lab", "Volatility Lab", "Kalman Lab",
+                 "Markov Lab", "Research")),
 }
+DATA_PAGE = ("Data", "The Data page")
 PARTS = ("**For:**", "**Needs:**", "**Using it:**", "**Reading it:**", "**Shows nothing?**")
 # The command lines a user runs: each top-level module with a main and a
 # __main__ guard, but not the app itself.
@@ -250,6 +255,13 @@ def test_each_written_areas_pages_are_the_start_pages(pages):
     for file, (heading, area) in AREAS.items():
         assert area_pages(text, heading) == list(area), f"{file}: the start page's {heading}"
         assert set(area) <= set(pages), f"{file}: not pages: {sorted(set(area) - set(pages))}"
+
+
+def test_every_page_has_an_entry(pages):
+    in_areas = [page for _heading, area in AREAS.values() for page in area]
+    assert len(in_areas) == len(set(in_areas)), "a page is in two areas"
+    assert sorted(set(pages) - set(in_areas)) == [DATA_PAGE[0]], "pages with no area"
+    assert DATA_PAGE[1] in sections(DATA.read_text(encoding="utf-8")), "data.md: no Data page"
 
 
 def test_every_page_in_a_written_area_has_an_entry_in_five_parts():
