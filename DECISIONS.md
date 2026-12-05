@@ -2299,3 +2299,82 @@ two-regime world. Nothing needed a long wait.
   through `create_app(AppConfig(db_path=...))` with extensions off,
   offscreen; no fetch reached the network.
 - **The full suite** passes: 2,758 tests. `ruff check .` is clean.
+
+## D159 — The user guide's G5, designed: empty pages that name their fix, a test of their text, and the prices behind the numbers (2026-12-05)
+
+**Approved, every decision as recommended** ("yes to all eight, as
+recommended"; "Yes, as recommended"), with question 4 asked again and
+settled (below):
+[docs/guide-g5-design.md](docs/guide-g5-design.md).
+Planning only: no code changes.
+
+**Found** (the code on `d54b83d`, and all 32 pages opened offscreen on
+empty scratch stores, three ways: IBKR off, IBKR on but unconnected, fake
+keys; sockets blocked, never `~/.quant_hub`):
+- **The 24 items D155 to D158 listed,** each in the code with its file
+  and line: 14 are wording, 4 are behaviours that change no number, and 6
+  change a number someone might act on.
+- **Five pages open on made-up prices while IBKR is off.** A source list
+  starts with `synthetic`, and Markets, Valuation, Portfolio (with What-if
+  and the Hedge Lab), the GARCH, Kalman and Markov Labs' Market history,
+  and the Volatility Lab's Compare with history fall back to the first.
+  The Desk, Regression and Trades don't: they use Massive, else IBKR, else
+  `file`.
+- **Nine smaller things,** among them the labs' bare "not connected to
+  IBKR", French's and FRED's hints naming only Ctrl+K, and the Data page
+  having no "Shows nothing?".
+- **Messages written in a service name one page's button,** shown on
+  pages without it: "press Fetch from SEC" on Description and Insiders.
+- **The quote test's prototype,** on today's code: 3 s to build the app,
+  16 to 17 s to open the 32 pages. With IBKR off, 38 texts aren't quoted:
+  22 explanations and 16 messages. IBKR on adds two.
+
+**Decided:**
+- **Three pull requests, in order, each with its own decision:**
+  - **G5a:** the quote test, the guide caught up so it passes on today's
+    text, and the README's page paragraphs as links;
+  - **G5b:** every empty page names its fix: the wording items, four
+    small behaviours and the smaller finds;
+  - **G5c:** the behaviours that change numbers.
+- **The quote test** opens each page offscreen and reads its empty
+  states, its header's status and its notes. It searches the page's
+  "Shows nothing?" for each message, with dates, times, numbers, tickers
+  and source names allowed as placeholders. It runs with IBKR off and with
+  IBKR on but unconnected, in the default suite.
+- **Explanations aren't messages:** a note that explains how to read a
+  page is marked `Note(reading=True)` in the code, and the test skips it.
+- **One default for Prices from:** Massive when keyed, else IBKR when on,
+  else `file`, on every page. A page pricing your own data from
+  `synthetic` says the prices are made up. Markets with neither key nor
+  IBKR opens on `file`.
+- **A series stored traded only, with Prices on Adjusted:** the GARCH,
+  Kalman and Markov Labs use traded and say so, as Prices and Regression
+  do. Research keeps refusing: its P&L would miss every dividend.
+- **Trades' As held reads SPY** adjusted, else traded, and says which.
+- **What-if reads the book again** when the import or Portfolio's
+  settings change, and marks a comparison made before as out of date.
+- **Dividends and short interest count from what Massive served**
+  (D154's open question): from the earliest record, or two years back,
+  whichever is earlier. The notes say so.
+- **A service's "not stored" message** keeps what's missing apart from
+  its fix, so each page names its own button.
+
+**What it rules out:**
+- quoting messages seen only with data in the test: review and the
+  AGENTS.md rule keep them, as the plan says;
+- changing the broker's "not connected" message: the commands show it
+  too, and have no button.
+
+**Question 4, settled:** Portfolio's saved `synthetic` is reset once to
+the default, by G5c, with the warning when someone picks `synthetic` on
+purpose afterwards. The approval came in two chats that differed on this
+answer alone:
+- kept, with the warning (the design's recommendation);
+- reset once.
+
+Asked again on 2026-12-05, the maintainer chose to reset once: the
+saved `synthetic` was written automatically whenever Portfolio opened
+with IBKR off, so it was rarely a choice.
+
+**Checks:** `tests/test_guide.py`, `tests/test_roadmap.py` and
+`tests/test_public_hygiene.py` pass. `ruff check .` is clean.

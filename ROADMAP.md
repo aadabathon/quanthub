@@ -83,7 +83,14 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
    - **G5, the last:** every empty page names the page and button that
      would fill it, starting from the messages D155 to D158 found; a test
      that the guide quotes each empty state exactly; and the README's
-     page paragraphs become links.
+     page paragraphs become links. Its design is approved (D159,
+     [docs/guide-g5-design.md](docs/guide-g5-design.md)), as three pull
+     requests in order:
+     - **G5a:** the quote test, the guide caught up, and the README's
+       links;
+     - **G5b:** every empty page names its fix;
+     - **G5c:** the prices behind the numbers, such as one default
+       source in place of made-up prices.
 2. **Godel, the rest of priority 4** (D144,
    [plan](docs/godel-priority-4-plan.md)). G1 to G4b change no code, so
    these can run beside the guide.
