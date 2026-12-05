@@ -2347,6 +2347,9 @@ keys; sockets blocked, never `~/.quant_hub`):
   else `file`, on every page. A page pricing your own data from
   `synthetic` says the prices are made up. Markets with neither key nor
   IBKR opens on `file`.
+- **Portfolio's saved `synthetic` is reset once** to that default
+  (question 4, below). A `synthetic` picked after the reset is kept, with
+  the warning. Other pages keep a saved choice.
 - **A series stored traded only, with Prices on Adjusted:** the GARCH,
   Kalman and Markov Labs use traded and say so, as Prices and Regression
   do. Research keeps refusing: its P&L would miss every dividend.

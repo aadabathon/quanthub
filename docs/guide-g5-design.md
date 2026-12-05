@@ -187,11 +187,19 @@ on, so G5c's decision records all five.
     sources the service holds, so it can't name one that isn't there.
     Every page above uses it, and so do the Desk, Regression, Trades and
     the `snapshot` and `trades` commands (question 1).
-  - **Only a first open changes.** A saved choice is kept. Portfolio saves
-    its source each time it's hidden (`gui/pages/portfolio.py:519`), so a
-    store that opened Portfolio with IBKR off already holds `synthetic`.
-    G5c resets that saved `synthetic` once to the default (question 4).
-    Then:
+  - **Only a first open changes.** A saved choice is kept, but for one.
+    Portfolio saves its source each time it's hidden
+    (`gui/pages/portfolio.py:519`), so a store that opened Portfolio with
+    IBKR off already holds `synthetic`. G5c resets that saved `synthetic`
+    once to the default (question 4):
+    - a saved `synthetic` without G5c's mark is read as no choice, so the
+      default applies;
+    - the page saves the mark with its next save. `portfolio_settings`
+      (`services/book.py:139`) reads the same way, so What-if and the
+      Hedge Lab agree with the page before then;
+    - a `synthetic` picked after that is kept, and warned.
+
+    The other pages keep a saved choice. Then:
   - **A warning wherever your own data is priced from `synthetic`:**
     Portfolio with an import, Valuation's Get price, What-if's and the
     Hedge Lab's today's book, and the Volatility Lab's premium. For
@@ -208,9 +216,11 @@ on, so G5c's decision records all five.
   is stored and what fills it. Markets with neither shows each row
   UNAVAILABLE, "imported files have no live quotes" (question 2).
 - **Its test:** each of the five pages, built three ways: a fake Massive
-  key opens on `massive`; IBKR on and no key, `ibkr`; neither, `file`. A
-  saved `synthetic` is kept, and warned where it prices your data. A unit
-  test of `default_source()`.
+  key opens on `massive`; IBKR on and no key, `ibkr`; neither, `file`.
+  On Portfolio, a `synthetic` saved before G5c opens on the default
+  (`portfolio_settings` too), and one picked after is kept and warned.
+  On the other pages, a saved `synthetic` is kept, and warned where it
+  prices your data. A unit test of `default_source()`.
 
 ### B2. Trades' As held reads SPY like Portfolio does (item 15)
 
