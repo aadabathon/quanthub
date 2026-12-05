@@ -8,7 +8,8 @@ sends a reader nowhere. The suite runs with extensions off
 (``conftest.py``), so the pages are Quant Hub's own.
 
 Each area's entries under ``pages/`` are checked once the area is written
-(``AREAS``): G2 wrote the markets; G3 and G4 add theirs to the map.
+(``AREAS``): G2 wrote the markets and G3 the companies; G4a and G4b add
+theirs to the map.
 
 The test can tell that a page is named, not that what's said is still
 true: AGENTS.md's rule and review cover that.
@@ -33,12 +34,15 @@ DATA = GUIDE / "data.md"
 COMMANDS = GUIDE / "commands.md"
 
 # The areas written so far: each file under pages/, the start page's
-# heading for its area, and its pages in the start page's order. G3 adds
-# companies.md, G4a book.md and G4b labs.md.
+# heading for its area, and its pages in the start page's order. G4a adds
+# book.md and G4b labs.md.
 AREAS = {
     "markets.md": ("Markets and prices",
                    ("Markets", "Movers", "Heatmap", "Prices", "Return histogram", "Overlay",
                     "Regression", "Ratio")),
+    "companies.md": ("Companies",
+                     ("Description", "Financials", "Earnings matrix", "Filings", "Dividends",
+                      "Short interest", "Insiders", "Events", "News", "Valuation")),
 }
 PARTS = ("**For:**", "**Needs:**", "**Using it:**", "**Reading it:**", "**Shows nothing?**")
 # The command lines a user runs: each top-level module with a main and a

@@ -1,0 +1,721 @@
+# Companies
+
+The ten pages about the companies behind the tickers: Description,
+Financials, the Earnings matrix, Filings, Dividends, Short interest,
+Insiders, Events, News and Valuation. Each entry has five parts (the
+[plan](../../guide-plan.md#3-a-pages-entry)): For, Needs, Using it,
+Reading it, Shows nothing?
+
+- **Each page takes a ticker or a CIK.** **Show** reads the store, with
+  no network. The page's fetch button fetches first, then shows.
+  Valuation's **Load** is the exception: it fetches when no facts are
+  stored, or they're a day old.
+- **Two sources, two settings.** The SEC, with `[sec] identity`, gives the
+  facts, the profiles and filings, and the insiders. Massive, with
+  `[massive] key`, gives the dividends, the short interest and the news.
+  What's stored shows without either.
+- **A ticker needs the SEC's ticker map** to find its company. Every SEC
+  fetch stores the map, and a week-old one is fetched again. Until the
+  first, Show says the ticker "isn't in the stored SEC ticker map": fetch,
+  or type the CIK.
+- **Prices come from stored daily bars,** from any source: **Sync** on
+  Regression. These pages never fetch bars themselves.
+- **"Needs"** links the rows of [data.md](../data.md), which say where
+  each kind of data comes from and how it stays fresh.
+  [first-run.md](../first-run.md) times each fetch.
+- **"Shows nothing?"** quotes each message as the page shows it. They were
+  found on 2026-12-04 by opening each page on an empty scratch store, then
+  again as each kind of data was added from the test suite's fixtures.
+  No fetch reached the network: the fetch buttons were pressed only
+  without their settings. A message marked *(from the code)* was read
+  there, not seen. Words in angle brackets, like `<SYM>`, stand for what
+  changes.
+
+## Description
+
+**Ctrl+K:** `DES`, or its name.
+
+**For:** a company at a glance: its price, valuation, dividends, risk and
+six months of insiders' trades, with its SEC profile and size, and a
+button to each page beside it.
+
+**Needs:** each card reads its own data, and shows without the rest.
+- **Valuation, Size, Profile and the payout ratio:** [companies'
+  facts](../data.md#companies-facts) and [profiles and
+  filings](../data.md#companies-profiles-and-filings): `[sec] identity`,
+  then **Fetch all** on this page.
+- **Dividends, and Risk's short interest:** [dividends](../data.md#dividends)
+  and [short interest](../data.md#short-interest): `[massive] key`, then
+  **Fetch all.** It took 25 s for AAPL's SEC and Massive parts
+  ([first-run.md](../first-run.md)).
+- **Price, the multiples and the yields:** the ticker's
+  [daily bars](../data.md#daily-bars), as quoted: **Sync** on
+  Regression.
+- **β on SPY:** two years of the ticker's and SPY's daily bars: Sync both
+  on Regression, **Back** 2Y.
+- **Insiders:** [insiders' filings](../data.md#insiders-filings): **Fetch
+  insiders** on the Insiders page. Fetch all doesn't fetch them.
+
+**Using it:**
+- **Ticker or CIK,** then **Show** (the store) or **Fetch all** (the SEC
+  and Massive first; Massive spaces its calls, so about half a minute).
+- **Open:** this company on Financials, the Earnings matrix, Dividends,
+  Short interest, Filings, Insiders, Prices or Regression (the ticker on
+  SPY). **Latest 10-K** opens it on EDGAR: its Item 1 is the business
+  overview.
+- Hover a figure for its source, or why it's missing.
+
+**Reading it:**
+- **Price:** the last close, the 52-week high and low, and the 1-year
+  change, on the closes as quoted, with a year's chart.
+- **Valuation:** the Earnings matrix's "Last 4Q" column: the last four
+  quarters at the last close.
+- **Dividends:** the yields, the frequency and the dates, as on
+  Dividends. The payout ratio is the last four quarters' dividends paid
+  over their net income.
+- **Risk:** β on SPY from two years of weekly returns on adjusted closes,
+  with its Newey–West error; the Blume-adjusted β; R². Then the latest
+  short interest, as a share of the cover page's shares outstanding, and
+  days to cover.
+- **Insiders:** six months of open-market purchases and sales, counted
+  as on Insiders.
+- **Size:** the cover page's shares outstanding and public float, as
+  filed. Float shares are the float over the close on its date, so
+  approximate.
+- **Not shown:** what no free source gives, and why.
+- How and why: [D141](../../../DECISIONS.md#d141--the-description-page-des-a-company-at-a-glance-2026-12-02),
+  [`data/description.py`](../../../quant_hub/data/description.py) and
+  [`services/description.py`](../../../quant_hub/services/description.py).
+
+**Shows nothing?** Each card says why in its subtitle, and hovering a
+"—" says it again.
+- "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+- "`<SYM>` isn't in the stored SEC ticker map: Fetch from SEC updates it,
+  or use the CIK": on Valuation, Size and Insiders. Press **Fetch all**,
+  which stores the map, or type the CIK. Fetch from SEC is on Financials
+  and Filings.
+- "no SEC filings stored for `<SYM>`: press Fetch from SEC" (Valuation)
+  and "No SEC filing index stored for `<SYM>`: press Fetch from SEC"
+  (Profile): **Fetch all** here does both.
+- "no stored daily closes for `<SYM>`: sync them on the Regression page",
+  with "No stored closes" on the chart: **Sync** the ticker on
+  Regression. The multiples say "Missing. No stored close for the date".
+- "No β", hovering "No stored daily bars for `<SYM>`: sync them on the
+  Regression page" or "SPY isn't stored: sync it on the Regression page":
+  sync what it names.
+- "… β needs two years of weekly returns (sync more history on the
+  Regression page)" *(from the code)*: fewer than 60 weeks are stored.
+  Sync **Back** 2Y.
+- "no dividends stored for `<SYM>`: press Fetch from Massive", and
+  hovering Risk's short interest, "No short interest stored for `<SYM>`:
+  press Fetch from Massive": **Fetch all** here does both.
+- "Open market, 6 months · none stored", hovering "No insider filings
+  stored: press Fetch insiders on INS": press **Fetch insiders** on the
+  Insiders page.
+- "No public float in the stored facts: Fetch all adds it, if the filer
+  tags it" *(from the code)*: Fetch all; some filers don't tag it.
+- "no ticker for this company: look it up by ticker" *(from the code)*: a
+  CIK whose ticker isn't known. Dividends, short interest, the closes and
+  β are kept by ticker, so type the ticker.
+- "Fetching: the SEC part needs [sec] identity = "Your Name
+  you@example.com"; the Massive part needs [massive] key = "…" (free at
+  massive.com), in settings.toml, then a restart. What's stored shows
+  without them.": the note while either is missing.
+- **Fetch all without them:** the SEC's cards say "set [sec] identity =
+  "Your Name you@example.com" in settings.toml, then restart: the SEC
+  asks programs that download its filings to say who is asking". With
+  facts stored, the note says "SEC facts: refresh failed (`<reason>`);
+  serving the copy fetched `<date>`." With dividends stored and no key,
+  it says "Dividends: not fetched: set [massive] key …" *(from the
+  code)*.
+
+## Financials
+
+**Ctrl+K:** `FA`, or its name.
+
+**For:** a company's income statement, balance sheet and cash flow from
+its SEC filings, quarterly or yearly, every cell traced to the facts
+behind it.
+
+**Needs:** [companies' facts](../data.md#companies-facts):
+`[sec] identity`, then **Fetch from SEC** on this page. It took 0.4 s for
+MSFT ([first-run.md](../first-run.md)). Facts fetched on the Earnings
+matrix, Description or Valuation serve here too.
+
+**Using it:**
+- **Ticker or CIK,** then **Show** (the store) or **Fetch from SEC** (the
+  SEC first).
+- **Income statement, Balance sheet** or **Cash flow;** **Quarterly**
+  (the last 12 quarters) or **Yearly** (the last 10 years).
+- **Hover any cell** for the facts behind it: the concept, period, value,
+  form, filing date and accession, or why it's missing.
+- **Export CSV…** writes the statement shown; **Export JSON…** adds every
+  cell's provenance.
+
+**Reading it:**
+- **Values are as filed,** in millions of the filing's currency; EPS in
+  the currency, share counts in millions. Payments (capex, dividends,
+  buybacks, debt repaid) show as outflows, negative.
+- **Lighter cells are derived or computed.** A quarter the company didn't
+  report alone comes from its year-to-date figures (Q2 = half − Q1, Q4 =
+  year − nine months), and only from figures restated together. "—" is
+  missing; hover for why.
+- **TTM,** on the quarterly flow statements, is the last four quarters.
+- **Ratios** under the statement: the gross, operating and net margins,
+  and revenue growth year over year, each computed from the lines above.
+- How and why: [D135](../../../DECISIONS.md#d135--financial-statements-from-sec-facts-quarters-across-restatements-2026-12-01) and [D136](../../../DECISIONS.md#d136--the-financials-page-fa-three-statements-every-cell-traced-2026-12-02),
+  [`data/statements.py`](../../../quant_hub/data/statements.py).
+
+**Shows nothing?**
+- "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+- "Couldn't show the statements", with the reason:
+  - "`<SYM>` isn't in the stored SEC ticker map: Fetch from SEC updates
+    it, or use the CIK": press **Fetch from SEC**, or type the CIK.
+  - "no SEC filings stored for `<SYM>`: press Fetch from SEC": press it.
+  - Pressing Fetch from SEC without the identity: "set [sec] identity =
+    "Your Name you@example.com" in settings.toml, then restart: the SEC
+    asks programs that download its filings to say who is asking". Add
+    it, then restart.
+- "Fetching filings needs your SEC identity: add [sec] identity = "Your
+  Name you@example.com" to settings.toml and restart. Stored filings show
+  without it.": the note while the identity is missing.
+- "refresh failed (`<reason>`); serving the copy fetched `<date>`": the
+  fetch failed, and the page shows the stored facts.
+- "the facts stored on `<date>` hold only what the DCF reads: Fetch from
+  SEC to fill the statements" *(from the code)*: facts Valuation stored
+  before the statements existed. Fetch from SEC.
+- "No quarterly statements" or "No yearly statements", with the reason
+  *(from the code)*: the stored facts have no period for that view.
+- **A failed lookup leaves the last company's subtitle:** after "Couldn't
+  show the statements", the card above it still names the company shown
+  before.
+
+## Earnings matrix
+
+**Ctrl+K:** `EM`, or its name.
+
+**For:** one line of the statements by quarter and fiscal year, its
+growth, and the trailing multiples at the stored closes.
+
+**Needs:**
+- [Companies' facts](../data.md#companies-facts): `[sec] identity`,
+  then **Fetch from SEC** on this page or on Financials.
+- **For the multiples,** the ticker's [daily bars](../data.md#daily-bars),
+  as quoted: **Sync** on Regression. The past years' multiples need a
+  close at each year's end, so sync as far back as the years you want.
+
+**Using it:**
+- **Ticker or CIK,** then **Show** or **Fetch from SEC,** as on
+  Financials.
+- **The metric** (revenue, EBITDA, net income, EPS, the balance-sheet
+  totals, the cash flows and more), **Values** or **Growth**, and growth
+  **YoY** (year over year) or **PoP** (period over period).
+- **Hover any cell** for its provenance. **Export CSV…** writes the
+  matrix shown; **Export JSON…** writes everything, with provenance.
+
+**Reading it:**
+- **The matrix:** Q1 to Q4 and the year as rows, the last six fiscal years
+  as columns, latest first. Quarters are as Financials shows them; the
+  year is the year's own figure; a balance-sheet line's year is its
+  year-end balance.
+- **Growth** is x ÷ base − 1. From a zero or negative base it's "n/m".
+- **The chart:** the metric's quarters over time. A missing quarter is a
+  gap.
+- **The multiples:** market cap (the close × the cover page's shares
+  outstanding) and enterprise value (market cap + debt − cash −
+  short-term investments), then P/E, P/S, P/B, P/CF, EV/EBITDA,
+  EV/Sales, EV/CF, EV/FCF and the dividend yield. "Last 4Q" is at the
+  latest stored close over the last four quarters; each past year is at
+  its year-end close. There are no forward estimates.
+- How and why: [D138](../../../DECISIONS.md#d138--the-earnings-matrix-em-one-metric-by-quarter-and-year-its-growth-trailing-multiples-2026-12-02),
+  [`data/earnings_matrix.py`](../../../quant_hub/data/earnings_matrix.py).
+
+**Shows nothing?**
+- "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+- "Couldn't build the matrix", with the reason, the same as Financials':
+  the ticker isn't in the stored map, no filings are stored, or the
+  identity is missing. Do as there.
+- "No stored daily closes for `<SYM>`: sync them on the Regression page
+  for the multiples.": the matrix shows, and the multiples are "—".
+  **Sync** the ticker on Regression. Hovering a multiple says "Missing.
+  No stored close for the date".
+- "Refresh failed (`<reason>`); serving the copy fetched `<date>`.": as
+  on Financials.
+- "No fiscal years", with the reason *(from the code)*: the stored facts
+  have no fiscal year for the matrix.
+
+## Filings
+
+**Ctrl+K:** `CF`, or its name.
+
+**For:** a company's SEC profile and every filing it has made, latest
+first, each one a double-click from EDGAR.
+
+**Needs:** [companies' profiles and
+filings](../data.md#companies-profiles-and-filings): `[sec] identity`,
+then **Fetch from SEC** on this page. It took 0.4 s for MSFT's 4,550
+filings ([first-run.md](../first-run.md)). **Fetch all** on Description,
+**Fetch insiders** on Insiders and **Fetch** on Events store the same
+index.
+
+**Using it:**
+- **Ticker or CIK,** then **Show** (the store) or **Fetch from SEC** (the
+  SEC first).
+- **Filter,** applied as you choose: **Forms** (annual and quarterly,
+  current reports, proxies, insiders and holders, registrations and
+  offerings, other), **Form contains** (such as `10-K`), and **Filed in
+  the last** (1, 5 or 10 years).
+- **Double-click a filing,** or **Open on EDGAR**, for its main document;
+  **Open the index** lists every document in it.
+- **Export CSV…** writes the filings shown, with their EDGAR addresses.
+
+**Reading it:**
+- **The profile:** name, CIK, entity type and filer category; tickers,
+  exchanges and the SIC sector; fiscal-year end, state of incorporation
+  and EIN; address, phone and website; and former names.
+- **Each filing:** its date, form, what it is (an 8-K by its items'
+  names), the period or event date, its size and whether it has XBRL.
+- How and why: [D139](../../../DECISIONS.md#d139--sec-profiles-and-filing-indexes-in-the-store-and-the-filings-page-cf-2026-12-02),
+  [`data/filings.py`](../../../quant_hub/data/filings.py).
+
+**Shows nothing?**
+- "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+- "Couldn't show the filings", with the reason:
+  - "`<SYM>` isn't in the stored SEC ticker map: Fetch from SEC updates
+    it, or use the CIK": press **Fetch from SEC**, or type the CIK.
+  - "no SEC filing index stored for `<SYM>`: press Fetch from SEC": press
+    it.
+  - Pressing Fetch from SEC without the identity: "set [sec] identity =
+    "Your Name you@example.com" in settings.toml, then restart: the SEC
+    asks programs that download its filings to say who is asking".
+- "Fetching filings needs your SEC identity: add [sec] identity = "Your
+  Name you@example.com" to settings.toml and restart. A stored index
+  shows without it.": the note while the identity is missing.
+- "refresh failed (`<reason>`); serving the copy fetched `<date>`"
+  *(from the code)*: the fetch failed, and the page shows the stored
+  index.
+
+## Dividends
+
+**Ctrl+K:** `DVD`, or its name.
+
+**For:** a stock's dividend history, its yields and its growth.
+
+**Needs:**
+- [Dividends](../data.md#dividends): `[massive] key`, then **Fetch from
+  Massive** on this page. It took 12 s for MSFT
+  ([first-run.md](../first-run.md)). **Fetch all** on Description and
+  **Fetch** on Events store the same records.
+- **For the yields, the last close and the chart,** the ticker's
+  [daily bars](../data.md#daily-bars), as quoted: **Sync** on
+  Regression.
+
+**Using it:**
+- **Ticker,** then **Show** (the store) or **Fetch from Massive** (Massive
+  first).
+- Hover a figure for what it's made of, or why it's missing.
+
+**Reading it:**
+- **Amounts are cash per share.** The figures use each one on today's
+  split scale, the scale of the closes as quoted.
+- **The 12-month yield** is every dividend gone ex in the last 365 days
+  over the last close. **The indicated yield** is the latest regular
+  dividend times its payments a year, over the same close.
+- **Growth,** over 1 and 3 years, compares regular dividends only. A rate
+  needs its base year inside the span the fetches covered. The page
+  counts each fetch as covering the two years before it (D140), though
+  Massive served MSFT's dividends from 2004 on 2026-12-04 (D154).
+- **The chart:** the 12-month yield and the trailing dividends per share,
+  at each month's last close.
+- **The history,** latest first: the ex, declaration, record and pay
+  dates, the amount as declared and on today's split scale where a split
+  changed it, the currency, the type (any but recurring in lighter
+  ink) and the frequency.
+- How and why: [D140](../../../DECISIONS.md#d140--dividends-and-short-interest-from-massive-kept-the-dvd-and-si-pages-2026-12-02),
+  [`data/dividends.py`](../../../quant_hub/data/dividends.py).
+
+**Shows nothing?**
+- "No ticker yet" / "Enter a ticker on the right.": enter one.
+- "Couldn't show the dividends", with "no dividends stored for `<SYM>`:
+  press Fetch from Massive": press it.
+- Pressing Fetch from Massive without the key: "set [massive] key = "…"
+  in settings.toml (a free key from massive.com) and restart to fetch".
+- "Fetching needs a Massive key: add [massive] key = "…" to settings.toml
+  (free at massive.com) and restart. Stored dividends show without it.":
+  the note while the key is missing.
+- "No yield to chart" / "no stored daily closes for `<SYM>`: sync them on
+  the Regression page": the history shows, and the yields and the last
+  close are "—" ("no stored close"). **Sync** the ticker on Regression.
+- "No yield to chart" / "The stored history doesn't cover a whole year
+  yet." *(from the code)*: fetch again in time; the store keeps every
+  record.
+- "No dividends for `<SYM>`" / "None in the stored data, which covers
+  from `<date>`." *(from the code)*: Massive has none for it in that
+  span.
+- 3-year growth "—", "needs dividends back to `<date>`; the stored
+  history covers from `<date>`": the base year is before what the fetches
+  covered.
+
+## Short interest
+
+**Ctrl+K:** `SI`, or its name.
+
+**For:** a stock's short interest over time, from FINRA's twice-monthly
+reports, with days to cover.
+
+**Needs:**
+- [Short interest](../data.md#short-interest): `[massive] key`, then
+  **Fetch from Massive** on this page. It took 13 s for MSFT
+  ([first-run.md](../first-run.md)). **Fetch all** on Description and
+  **Fetch** on Events store the same reports.
+- **For each report's close,** the ticker's
+  [daily bars](../data.md#daily-bars), as quoted: **Sync** on
+  Regression.
+
+**Using it:**
+- **Ticker,** then **Show** (the store) or **Fetch from Massive** (Massive
+  first).
+- Hover the chart for each date's values.
+
+**Reading it:**
+- **Short interest** is the shares sold short and not yet covered, as of
+  a settlement date, collected by FINRA from broker-dealers twice a month.
+- **Days to cover** is short interest over the period's average daily
+  volume: how many days of ordinary trading buying them back would take.
+- **The latest report:** shares short, the change since the report
+  before, days to cover, average daily volume and the settlement date.
+- **The chart,** by settlement date: shares short, days to cover, and the
+  stored close on or before each date. **The reports,** latest first,
+  with each one's change.
+- How and why: [D140](../../../DECISIONS.md#d140--dividends-and-short-interest-from-massive-kept-the-dvd-and-si-pages-2026-12-02),
+  [`data/short_interest.py`](../../../quant_hub/data/short_interest.py).
+
+**Shows nothing?**
+- "No ticker yet" / "Enter a ticker on the right.": enter one.
+- "Couldn't show the short interest", with "no short interest stored for
+  `<SYM>`: press Fetch from Massive": press it.
+- Pressing Fetch from Massive without the key: "set [massive] key = "…"
+  in settings.toml (a free key from massive.com) and restart to fetch".
+- "Fetching needs a Massive key: add [massive] key = "…" to settings.toml
+  (free at massive.com) and restart. Stored reports show without it.":
+  the note while the key is missing.
+- "No stored daily closes for `<SYM>`: sync them on the Regression
+  page.": the reports show, and Close is "—". **Sync** the ticker on
+  Regression.
+- "No short interest for `<SYM>`" / "None in the stored reports." *(from
+  the code)*: Massive has none for it.
+
+## Insiders
+
+**Ctrl+K:** `INS`, or its name.
+
+**For:** a company's directors', officers' and 10% owners' buying and
+selling, from their SEC Forms 3, 4 and 5, and who's buying across
+companies.
+
+**Needs:**
+- [Insiders' filings](../data.md#insiders-filings): `[sec] identity`,
+  then **Fetch insiders** on this page. It refreshes the company's
+  [filing index](../data.md#companies-profiles-and-filings), then fetches
+  the insider filings of the last two years it doesn't have: 27 s for
+  MSFT's 259 ([first-run.md](../first-run.md)). **Fetch** on Events does
+  the same.
+- **For Across companies,** **Fetch history** on this page: the SEC's
+  quarterly insider files, every company's trades, for three years, or
+  back to 2006 with **Back to 2006**.
+- **For the chart's prices,** the ticker's
+  [daily bars](../data.md#daily-bars): **Sync** on Regression.
+
+**Using it:**
+- **Ticker or CIK,** then **Show** (the store) or **Fetch insiders.** A
+  fetch runs in steps, with its progress under the buttons; **Stop**
+  stops after the step running now.
+- **Transactions shown:** Open market, or All (with Form 3s and the
+  Form 144 notices).
+- **Double-click a transaction,** or **Open on EDGAR**, for its filing;
+  hover it for the filing's footnotes.
+- **Across companies:** **Window** (30, 90 or 180 days), **Companies**
+  (listed, or all) and a minimum number of **Buyers.** Double-click a
+  company to show it above.
+
+**Reading it:**
+- **Counted:** open-market purchases (P) and sales (S) of shares. Grants,
+  exercises, tax withholding and gifts aren't decisions to trade.
+- **A sale is planned** when its Rule 10b5-1 box is ticked or the filing
+  says so. Before the box existed (2023) it's often unknown.
+- **An amendment replaces its original,** and a joint filing (a fund and
+  its partner) counts once.
+- **Activity:** over 3, 6 and 12 months, the lines, buyers, sellers,
+  dollars bought and sold, the net, and the planned and unknown shares of
+  sales.
+- **The chart:** the stored closes, and below them each month's
+  open-market dollars: purchases up in blue, sales down in red.
+- How and why: [D146](../../../DECISIONS.md#d146--insiders-s4a-ins-each-companys-forms-3-4-and-5-counted-once-with-the-planned-sales-named-2026-12-03) and [D147](../../../DECISIONS.md#d147--insiders-history-s4b-the-secs-quarterly-files-for-every-company-and-whos-buying-across-companies-2026-12-03),
+  [`data/insiders.py`](../../../quant_hub/data/insiders.py).
+
+**Shows nothing?**
+- "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+- "Couldn't show the insiders", with the reason:
+  - "`<SYM>` isn't in the stored SEC ticker map: Fetch from SEC updates
+    it, or use the CIK" or "no SEC filing index stored for `<SYM>`: press
+    Fetch from SEC": press **Fetch insiders** here, which stores both.
+    Fetch from SEC is on Filings.
+- "`<n>` insider filings since `<date>` aren't stored: press Fetch
+  insiders": the company's index lists filings the store lacks. Press it.
+  While none are stored, the chart says "No open-market trades stored
+  since `<month>`".
+- "… no stored daily closes for `<SYM>`: sync them on the Regression
+  page": the chart has no prices. **Sync** the ticker on Regression.
+- "No quarterly files loaded" / "Fetch history loads the SEC's quarterly
+  insider files: every company's trades.": Across companies is empty
+  until **Fetch history**. Once a company's own filings are stored, it
+  lists them and says "no quarterly files: per-company filings only".
+- "Fetching insiders: Couldn't start: fetching insiders needs your SEC
+  identity: add [sec] identity = "Your Name you@example.com" to
+  settings.toml and restart." (Fetch insiders) and "Loading quarterly
+  files: Couldn't start: …" (Fetch history): add the identity, then
+  restart.
+- "Fetching needs your SEC identity: add [sec] identity = "Your Name
+  you@example.com" to settings.toml and restart. What's stored shows
+  without it.": the note while the identity is missing.
+- "… no SEC ticker map stored, so every company shows (Fetch from SEC on
+  Filings stores it)" *(from the code)*: Across companies can't tell
+  listed companies yet. Any SEC fetch stores the map.
+
+## Events
+
+**Ctrl+K:** `EVT`, or its name.
+
+**For:** companies' filings, insiders' trades, dividends, splits, short
+interest and news on one dated timeline, with what's ahead: the next
+results (estimated), dividend dates, the annual meeting and any split.
+
+**Needs:** for each company, what it reads from the store:
+- its [filing index](../data.md#companies-profiles-and-filings) and its
+  [insiders' filings](../data.md#insiders-filings): `[sec] identity`;
+- its [dividends](../data.md#dividends), [short
+  interest](../data.md#short-interest) and [news](../data.md#news):
+  `[massive] key`;
+- the [splits](../data.md#every-us-stocks-day), which **Fetch latest** on
+  Movers stores for every US stock.
+
+**Fetch** on this page fetches all but the splits, company by company,
+and skips a part whose setting is missing. Or fetch each on its own page.
+**The Markets watchlist** is a choice of companies:
+[its symbols](../data.md#the-watchlist), on the Markets page.
+
+**Using it:**
+- **Show:** Companies entered (tickers or CIKs) or the Markets watchlist,
+  then **Show** (the store) or **Fetch.** A fetch runs in steps, with its
+  progress under the buttons; **Stop** stops after the step running now.
+- **Back** (7 to 365 days) and **Ahead** (30 or 90 days); **Insiders:**
+  open-market trades or every filing; the category button above the
+  timeline picks the categories. News is unticked until chosen.
+- **Double-click a row:** an insider row opens Insiders, a news row the
+  article, any other its filing on EDGAR.
+- `py -3.12 -m quant_hub.timeline MSFT AAPL` prints the same rows
+  ([commands.md](../commands.md#timeline)).
+
+**Reading it:**
+- **Times are EDGAR's acceptance times,** in New York, with the session
+  that saw them: before 09:30 the open reacts, after 16:00 the next
+  session.
+- **One row per filing,** under its weightiest 8-K item. Prospectuses are
+  one row a day. Insiders are one row per Form 4, amendments in place of
+  their originals.
+- **Ahead rows** say "ahead". **Estimated** results are last year's
+  results 8-K plus 52 weeks. Warnings are tinted.
+- **Not stored** names what each company lacks, and the fetch that fills
+  it.
+- How and why: [D148](../../../DECISIONS.md#d148--events-evt-companies-filings-insiders-dividends-and-whats-ahead-on-one-timeline-2026-12-03),
+  [`data/company_events.py`](../../../quant_hub/data/company_events.py).
+
+**Shows nothing?**
+- "No companies yet" / "Enter tickers or CIKs on the right, or pick the
+  Markets watchlist." and "Nothing ahead stored" / "Enter companies on
+  the right, or Fetch.": enter some.
+- "Nothing stored in the window" / "Fetch adds what's missing (see Not
+  stored).": nothing for these companies in the window. **Not stored**
+  names each gap, such as:
+  - "`<SYM>`: no SEC filing index stored: Fetch (needs [sec] identity)";
+  - "`<SYM>`: no dividends stored: Fetch (needs [massive] key)", and the
+    same for short interest and news;
+  - "`<SYM>`: `<n>` insider filing in the window not stored: Fetch";
+  - "no splits stored: Movers' Fetch stores every US stock's splits
+    (Massive)": **Fetch latest** on Movers.
+
+  Without the setting in brackets, press **Fetch**; with it, add the
+  setting first.
+- "the Markets watchlist is empty: add symbols on Markets": **Add** them
+  on the Markets page.
+- "Fetching events: Couldn't start: fetching needs [sec] identity for the
+  SEC's parts and [massive] key for Massive's: add either to
+  settings.toml and restart.": Fetch had neither.
+- "Fetching needs [sec] identity = "Your Name you@example.com" and
+  [massive] key = "…" in settings.toml (then restart); Fetch skips the
+  parts without theirs. What's stored shows either way.": the note while
+  either is missing.
+- "No rows in the chosen categories" / "`<n>` rows in others: the filter
+  above picks." *(from the code)*: tick more categories.
+- "Enter a ticker or CIK, or pick the Markets watchlist." *(from the
+  code)*: Show with nothing entered.
+
+## News
+
+**Ctrl+K:** `N`, `CN`, `NH`, or its name.
+
+**For:** Massive's news about a company or the Markets watchlist, stored:
+the headline, publisher and time, with Massive's sentiment label.
+
+**Needs:**
+- [News](../data.md#news): `[massive] key`, then **Fetch** on this page:
+  90 days the first time, then what's new. 13 s for MSFT's 1,211 articles
+  ([first-run.md](../first-run.md)). **Fetch** on Events and the daily
+  run fetch it too.
+- **For the watchlist,** [its symbols](../data.md#the-watchlist), on the
+  Markets page.
+
+**Using it:**
+- **Show:** Tickers entered or the Markets watchlist, then **Show** (the
+  store), **Fetch** or **Fetch 2 years** (the free plan's reach). A fetch
+  runs in steps; **Stop** stops after the step running now.
+- **Filters:** **Window** (7, 30 or 90 days, or two years); **About it**
+  or **Mentions it**; the publishers, from the button above the table;
+  **Words**, each at the start of a word in the title, description or
+  keywords; **Up to** a day.
+- **Select an article** for the reader; double-click it, or **Open
+  article**, to open it in the browser.
+- `py -3.12 -m quant_hub.news MSFT --days 7` prints the same rows
+  ([commands.md](../commands.md#news)).
+
+**Reading it:**
+- **About it** keeps the articles Massive lists the company first in.
+  Their titles name the company in about 60% of them, against 6% of the
+  rest.
+- **Times** are the publishers', in New York, with the session that saw
+  them.
+- **The label** is Massive's sentiment for the ticker, with its
+  reasoning in the reader: Massive's, not a voice.
+- **The free plan's news** is commentary and press releases, not a wire.
+- **Not stored** names what each ticker's fetches haven't covered.
+- How and why: [D149](../../../DECISIONS.md#d149--news-s5--n-massives-news-per-ticker-stored-on-a-page-a-command-and-evt-2026-12-03),
+  [`data/news.py`](../../../quant_hub/data/news.py).
+
+**Shows nothing?**
+- "No tickers yet" / "Enter tickers on the right, or pick the Markets
+  watchlist.": enter some.
+- "No articles in the window" / "Fetch adds what's new (see Not stored),
+  or widen the window.": **Not stored** says why:
+  - "`<SYM>`: no news stored: Fetch (needs [massive] key)": add the key,
+    restart, then press **Fetch**. With the key, it ends at "Fetch".
+  - "`<SYM>`: stored from `<date>`: Fetch 2 years reaches further"
+    *(from the code)*: press **Fetch 2 years**, or narrow the window.
+- "the Markets watchlist has no tickers: add symbols on Markets": **Add**
+  them on the Markets page.
+- "Fetching news: Couldn't start: fetching news needs [massive] key =
+  "…" in settings.toml (a free key from massive.com); restart after
+  adding it.": add the key, then restart.
+- "Fetching needs [massive] key = "…" in settings.toml (a free key from
+  massive.com), then a restart. What's stored shows without it.": the
+  note while the key is missing.
+- "Up to: a date as YYYY-MM-DD, or blank for today." and "Enter a ticker,
+  or pick the Markets watchlist." *(from the code)*: fix the field.
+
+## Valuation
+
+**Ctrl+K:** its name.
+
+**For:** a discounted cash flow from a company's SEC filings, seeded
+from its own history, with what today's price implies, a screen of many
+companies, and saved valuations. (This was the README's "Valuation"
+section.)
+
+**Needs:**
+- [Companies' facts](../data.md#companies-facts): `[sec] identity`,
+  then **Load** on this page. Load fetches the facts when none are
+  stored or they're a day old, and **Refresh** fetches at once. Facts already stored work
+  without the identity. The SEC asks every program that downloads its
+  filings to say who is asking:
+
+  ```toml
+  [sec]
+  identity = "Your Name you@example.com"
+  ```
+- **For a price,** the source in **Price from:** its quote, else its last
+  close from [daily bars](../data.md#daily-bars). Or type one.
+- **For Holdings in the screen,** an imported
+  [positions](../data.md#positions) export: **Import…** on Portfolio.
+
+**Using it:**
+- **Company:** a ticker or CIK, then **Load** or **Refresh**. Every gap in
+  the filings is named with its reason, never filled in.
+- **Assumptions:** revenue growth, EBIT margin, tax rate, D&A and capex
+  as a share of revenue, and working capital as a share of the revenue
+  change. Each is one number for every year, or one per year
+  (`12, 10, 8, 6, 5`). Load seeds the first five from the company's own
+  trailing averages; **Seed from history** does it again. Years, WACC
+  and terminal growth stay yours, and net debt, shares and base revenue
+  can be overridden.
+- **The conventions are choices:** **Terminal flow** (last year, the
+  original modeler's, or steady state), **Value as of** (the fiscal year
+  end or today) and **Marketable securities** (netted or not).
+- **Price:** **Price from** a source, then **Get price**, or type it, for
+  the margin of safety and the reverse DCF. **Save valuation** keeps the
+  result.
+- **Screen:** type tickers, or **Holdings** for your latest import's
+  stocks, then **Run screen.** Each company is seeded from its own
+  filings, valued with this page's WACC, terminal growth, working capital
+  and conventions, and ranked cheapest first. **Export CSV…** writes it.
+- **Saved valuations:** immutable records. Click one to reopen it against
+  today's filings: it says whether they've changed since.
+
+**Reading it:**
+- **The tiles:** value per share, the price, the margin of safety, and
+  the terminal value's share of enterprise value, flagged above 75% as
+  "most of the value is past the horizon".
+- **The result:** the EV bridge, from the projection's and the terminal
+  value's present values to equity and per share, and the projection
+  year by year.
+- **Sensitivity:** value per share across ±2 points of WACC and ±1 point
+  of terminal growth, blank where growth reaches WACC.
+- **What the price implies:** every growth rate and WACC that gives the
+  price with the rest held fixed, and whether there can be only one.
+- **Limits:** an unlevered DCF is the wrong model for banks, insurers and
+  REITs, and IFRS filers aren't mapped yet.
+- How and why: D43, D46, D47 and D48, cited by number as the code cites
+  them. The math is in [`models/dcf.py`](../../../quant_hub/models/dcf.py),
+  and the mapping from the filings in
+  [`providers/sec_edgar.py`](../../../quant_hub/providers/sec_edgar.py).
+
+**Shows nothing?**
+- "Load a company by ticker or CIK.": on each result card until a
+  company loads.
+- "set [sec] identity = "Your Name you@example.com" in settings.toml,
+  then restart: the SEC asks programs that download its filings to say
+  who is asking": Load found no stored facts, and had no identity to
+  fetch them with. Add it, then restart.
+- "Fetching filings needs your SEC identity: add [sec] identity = "Your
+  Name you@example.com" to settings.toml and restart. Stored filings work
+  without it.": the note while the identity is missing.
+- "… refresh failed (`<reason>`); serving the copy fetched `<date>`", in
+  the header: the fetch failed, and the stored facts serve. Without the
+  identity, every Load after a day says so.
+- "Missing from the filings: …": the inputs the filings don't give, each
+  with its reason. Seeding uses what's there.
+- "The DCF refuses: `<the missing inputs>`. Override the missing input,
+  or pick another company." *(from the code)*: type the override (net
+  debt, shares or base revenue).
+- "Fetch or type a price to see what it implies.": **Get price**, or type
+  one.
+- "Every cell has terminal growth at or above WACC." *(from the code)*:
+  lower terminal growth or raise WACC.
+- "No imported positions: import them on the Portfolio page, or type
+  tickers.": Holdings needs a positions import.
+- "Type tickers to screen, or use Holdings.", "Run a screen first." and
+  "Value a company first." *(from the code)*: do that first.
+- A screen row with "—" and a note: that company failed, and the note
+  says why, such as the missing identity.
+- **Price from opens on `synthetic` while IBKR is off,** even with a
+  Massive key: Get price then gives a made-up quote, and says "Priced
+  from synthetic (quote · synthetic).". Choose `massive` or `file`, or
+  type the price.
