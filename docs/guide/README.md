@@ -23,8 +23,8 @@ fetches it, and how to read what it shows (D150,
     SEC filings and Massive (G3).
   - [pages/book.md](pages/book.md): your book, from your broker's files
     (G4a).
-  - The labs come with G4b ([ROADMAP.md](../../ROADMAP.md)). Until then,
-    the main README says in a paragraph what each of their pages is.
+  - [pages/labs.md](pages/labs.md): the labs and Research, each on a
+    synthetic world first, then on real history (G4b).
 - **[commands.md](commands.md):** the nine command lines, `py -3.12 -m
   quant_hub.<name>`: what each does and prints, its flags, and an
   example.
@@ -87,7 +87,7 @@ repository documents.
 - **Hedge Lab:** puts, spreads, collars, trend, vol targeting and cash on
   the book, each costed against what it saved in every crash.
 
-**The labs**
+**The labs** ([pages/labs.md](pages/labs.md))
 - **Simulator:** GBM and Monte Carlo against the closed forms.
 - **Options Lab:** Black–Scholes–Merton, implied vol, multi-leg
   strategies and a Monte Carlo check.

@@ -24,7 +24,7 @@ It covers:
 - a **desk** of models whose forecasts are scored, beside your own
   decisions.
 
-## Where it stands (2026-12-04)
+## Where it stands (2026-12-05)
 
 Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
 [README](README.md) says what each page does.
@@ -68,7 +68,10 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
   - companies (D156): the ten pages' entries, found the same way, with
     Valuation's section moved from the README;
   - the book (D157): the six pages' entries, found the same way, with
-    the README's desk, trades, portfolio and export sections moved in.
+    the README's desk, trades, portfolio and export sections moved in;
+  - the labs and Research (D158): the seven pages' entries, found the
+    same way, with the README's research section moved in. Every page
+    now has its entry.
 
   `tests/test_guide.py` keeps every page, code and command in it.
 
@@ -77,12 +80,10 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
 1. **The user guide** (D150, [plan](docs/guide-plan.md)). It says what each
    page needs before it shows anything, which button on which page fetches
    it, and how to read what it shows.
-   - **G4b:** the labs and Research, seven pages, with the README's
-     "Research workspace".
-   - **G5:** every empty page names the page and button that would fill
-     it, starting from the messages D155, D156 and D157 found; a test that the
-     guide quotes each empty state exactly; and the README's page
-     paragraphs become links.
+   - **G5, the last:** every empty page names the page and button that
+     would fill it, starting from the messages D155 to D158 found; a test
+     that the guide quotes each empty state exactly; and the README's
+     page paragraphs become links.
 2. **Godel, the rest of priority 4** (D144,
    [plan](docs/godel-priority-4-plan.md)). G1 to G4b change no code, so
    these can run beside the guide.

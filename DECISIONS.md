@@ -2193,3 +2193,109 @@ a scratch folder outside the repository, never `~/.quant_hub`.
   another, through `create_app(AppConfig(db_path=...))` with extensions
   off, offscreen; no fetch reached the network.
 - **The full suite** passes: 2,757 tests. `ruff check .` is clean.
+
+## D158 — The user guide's labs and Research (G4b): every page has its entry (2026-12-05)
+
+**Built:** G4b of the user guide (D150, [docs/guide-plan.md](docs/guide-plan.md)):
+- [docs/guide/pages/labs.md](docs/guide/pages/labs.md): the Simulator,
+  the Options Lab, the GARCH, Volatility, Kalman and Markov Labs, and
+  Research, each in the five parts;
+- the README's "Research workspace" moved into the Research entry,
+  leaving its heading, a line and a link (amendment a). Where your PDFs
+  go, and that the store's copies don't take them, moved beside
+  [data.md](docs/guide/data.md#research-runs-and-papers)'s row for
+  research runs and papers. The section's "five foundational references
+  seed the catalog" was out of date: the canon (D58) is the catalog now,
+  256 papers, and the entry says so;
+- `tests/test_guide.py` checks the labs area, and a new test that every
+  page has an entry: 31 in an area, and the Data page in data.md;
+- data.md says which part of the Volatility and Options Labs reads the
+  chains; markets.md's price bases say the labs refuse a series stored
+  traded only; the guide's start page and first-run.md link the new
+  entries.
+
+No code changes.
+
+**Found:** each lab was opened offscreen on an empty scratch store, then
+again with the test suite's made-up daily bars under `file`, then with a
+synthetic option chain stored as an IBKR snapshot. Each button was
+pressed on each source: Run simulation; Load, Surface, the Pricer, the
+Strategy and Monte Carlo tabs; every lab's Synthetic and Market history
+fits, with the Markov Lab's counts and worlds; the Volatility Lab's
+Load, 3D and Market chain on each chain source; and Research's Run, Run
+grid and its four tabs. A second store ran the same three stages with
+IBKR on but never connected, the bars stored as IBKR's too (traded
+only). Sockets were blocked, so nothing reached the network or a broker.
+Text was read from the widgets; the Volatility Lab's 3D view was checked
+from its state (a mesh built, no problem reported), not a screenshot.
+The stores were in a scratch folder outside the repository, never
+`~/.quant_hub`. Each lab fits itself the first time it's shown, in under
+two seconds; the Markov Lab's Auto takes about four, and eight on its
+two-regime world. Nothing needed a long wait.
+- **The labs keep their mode.** A lab left on Market history, or the
+  Volatility Lab left on Market chain, fits that again when next shown.
+  A Volatility Lab left on Market chain, with no chain stored, reopens on
+  "Fit failed: …" under "No fit yet". The intro and the entry say so.
+- **Six messages, or behaviours, are wrong or confusing, for G5:**
+  - **The Markov Lab says "BIC chose 2 regimes" when you chose them.**
+    The note appears whenever the fit's count differs from the synthetic
+    world's, including a count picked by hand.
+  - **The GARCH, Kalman and Markov Labs and Research refuse a series
+    stored traded only** on their default Adjusted: "SPY was imported
+    with traded prices only: choose Traded, or import a file with an
+    adj_close column". Prices, Return histogram, Regression and Ratio
+    have the same choice, and use traded and say so ("adjusted prices not
+    stored, so traded"). A CSV with only `close` meets it first. The
+    message is clear; the difference between pages isn't. (The Options
+    and Volatility Labs have no Prices choice, and use traded, D38.)
+  - **Made-up prices by default, again.** The Volatility Lab's Compare
+    with history opens on `synthetic` whatever is connected or keyed, so
+    a real chain's variance premium is priced against made-up SPY bars
+    until the source is changed; only "against SPY bars from synthetic"
+    says so. The GARCH, Kalman and Markov Labs' Market history opens on
+    `synthetic` whenever IBKR is off, even with a Massive key. It's
+    D155's, D156's and D157's default again.
+  - **The chain messages don't name IBKR:** "no saved SPY chain yet:
+    fetch one from a live source first", and the Options Lab's "Fetch one
+    in the Volatility Lab (Market chain mode) first". With IBKR off,
+    `stored` is the only chain source, so there's no live source to pick.
+  - **The Options Lab calls the chain's spot an edit.** After Surface,
+    Flat σ keeps the chain's spot, and a loaded underlying turns EDITED,
+    "edited by hand", though nothing was typed.
+  - **Small wording:** Research's "Test P&L:2020-12-22" has no space
+    after the colon; "1 stored day(s)", "PDF(s)" and "fit(s)".
+
+**Decided:**
+- **The entries follow G2's to G4a's:** the page's name, its Ctrl+K line
+  (these seven have no codes, so "its name"), then the five parts.
+  Decisions before D127 are cited by number, with the module whose
+  docstring holds the math linked.
+- **The area's intro says what the seven share:** a synthetic world
+  first, then real history from a named source; each lab's default
+  source; Prices on Adjusted; IBKR on but not connected; and that each
+  lab keeps its mode. The field errors every lab can show are said once,
+  there.
+- **"Reading it" names the papers** by author and year, with the canon
+  file that holds them (`quant_hub/data/canon/<strand>.json`): the papers
+  whose `lives_in` names the lab's modules. Research's Timeline tab shows
+  each one, with its question and its links.
+- **The README's section is split into the five parts,** like the book's
+  in D157. Its Python example moved whole, and was run again. Where the
+  PDFs go moved to data.md, beside the row of what it describes, as
+  "Exporting everything" did in D157.
+- **Every page has an entry, and the test says so.** The Data page's is
+  data.md's "The Data page", and the new test fails on a page in no area.
+
+**What it rules out:**
+- guessing an empty state, or finding one on a user's store;
+- saying the research workspace in the README and the guide both;
+- fixing the six here: G5 changes the pages' text, with tests.
+
+**Checks:**
+- **`tests/test_guide.py`:** 17 tests. The labs area was seen to fail on
+  gaps made on purpose (an entry renamed, a link broken, a page left out
+  of the areas), then the files were restored.
+- **The empty-store runs:** three stages on each of two scratch stores,
+  through `create_app(AppConfig(db_path=...))` with extensions off,
+  offscreen; no fetch reached the network.
+- **The full suite** passes: 2,758 tests. `ruff check .` is clean.

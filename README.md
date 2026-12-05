@@ -359,74 +359,10 @@ in the guide's [Valuation](docs/guide/pages/companies.md#valuation).
 
 ## Research workspace
 
-**Experiments** has Data, Rule and Costs forms.
-- **Windows:** training prices precede each test block, and reported
-  returns exclude the warm-up.
-- **Rules:** momentum, mean reversion, Kalman trend and level, GARCH
-  volatility targeting, and Markov calm-regime.
-  - They use equal asset budgets with a volatility target and a long/cash
-    exposure cap.
-  - Model rules refit on rolling training windows and use forward filters.
-- **The benchmark** enters an equal-weight buy-and-hold basket on the same
-  dates, with the same costs. Its exposure is 100%, whatever the risk
-  target.
-
-**What you can inspect:** equity, drawdown, rolling Sharpe, exposure,
-trade notionals, fees and fit windows. Each rule's threshold is explained.
-
-**Sweeps** vary the signal or risk window and the threshold. GARCH uses
-individual experiments instead.
-- All trials and the sweep manifest are saved.
-- The deflated Sharpe ratio assumes IID returns and an effective
-  independent-trial count that you choose.
-- A selected test window is **not an untouched holdout**. Searches you ran
-  outside the grid still count when you weigh the evidence.
-
-**Saved runs** replay the exact captured prices and target weights. They
-don't fetch newer bars or refit.
-- Each run keeps its configuration, provenance, fitted parameters,
-  software source fingerprint, statistics and an editable conclusion.
-- Reopening one warns if the implementation has changed.
-- The close-t execution convention is idealized. Impact, taxes, borrow
-  costs and serial-dependence corrections are outside v1.
-
-**Papers** keeps your reading next to your experiments.
-- **What it holds:** PDF imports, source-only references, metadata,
-  topics, reading status, searchable notes, and links to experiments.
-- **Five foundational references** seed the catalog. Their PDFs aren't
-  bundled: import your own files, or attach a PDF to an existing
-  reference.
-- **Where the files go:** imported copies live in `market_data.papers/`
-  beside the SQLite store, named by content hash.
-- **Back up both** the database and that folder: schema backups copy the
-  database only.
-- **Attach PDF…** can repair a missing file without replacing its notes.
-
-The pure engine also runs from Python. Target weights use decision dates
-and earn the following session's return. Costs include entry and
-drift-driven rebalancing, paid from equity.
-
-```python
-import pandas as pd
-from quant_hub.models.backtest import BacktestConfig, backtest
-from quant_hub.models.backtest_stats import performance_summary
-
-dates = pd.bdate_range("2025-01-02", periods=4)
-prices = pd.DataFrame({"ASSET": [100, 110, 99, 105]}, index=dates)
-targets = pd.DataFrame({"ASSET": [0.0, 1.0, 1.0]}, index=dates[:-1])
-run = backtest(prices, targets, BacktestConfig(half_spread_bps=2, commission_bps=1))
-report = performance_summary(run.net_returns, turnover=run.turnover)
-# The first 10% jump was observed before entering: the strategy does not earn it.
-print(run.equity)
-```
-
-- **`walk_forward_targets`** passes only training history to fitting, and
-  history through the decision date to prediction.
-- **Sharpe inference** assumes independent returns. The deflated Sharpe
-  ratio also needs the recorded trial Sharpes and an explicit
-  independent-trial count.
-- **The derivations** for the accounting and the statistics are in the two
-  modules' docstrings.
+Backtests that walk forward with explicit costs, sweeps with the deflated
+Sharpe ratio, saved runs that replay exactly, and a library of papers.
+Its forms, what a saved run keeps, where your PDFs go and the engine from
+Python are in the guide's [Research](docs/guide/pages/labs.md#research).
 
 ## Price bases
 
