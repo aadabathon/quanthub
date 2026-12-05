@@ -1,12 +1,11 @@
 # The user guide's G5: empty pages that name their fix — the design
 
-**Status: a draft, for the maintainer's review.** No code has changed. G5
-is the last milestone of the user guide (D150,
-[guide-plan.md](guide-plan.md) section 6), and the one that changes code.
-Nothing here is built until the design is approved (**do not build
-ahead**, AGENTS.md hard rule 5). On approval, it's recorded as the next
-decision, in this pull request. The examples use MSFT and AAPL; SPY stands
-for the market.
+**Status: approved 2026-12-05 (D159), every decision as recommended**
+(section 10). No code has changed yet. G5 is the last milestone of the
+user guide (D150, [guide-plan.md](guide-plan.md) section 6), and the one
+that changes code. It's built as three pull requests, G5a, G5b and G5c,
+each on the maintainer's go (**do not build ahead**, AGENTS.md hard rule
+5). The examples use MSFT and AAPL; SPY stands for the market.
 
 **What G5 is, from the plan:**
 - each page's empty state names the page and button that would fill it,
@@ -27,7 +26,7 @@ Contents:
 7. Messages a service shares
 8. The quote test
 9. The split
-10. Questions for the maintainer
+10. The answers (approved)
 11. Fit with the hard rules
 
 ## 1. How this was checked
@@ -123,8 +122,8 @@ Not in D155 to D158's lists. Each is small, and each goes with its class.
 - **(h) The Earnings matrix's SEC identity note** isn't quoted in its own
   entry, which says "the same as Financials'". Guide only (G5a).
 - **(i) Still open from D154:** the Dividends and Short interest reading
-  notes say Massive's free plan serves two years; it served more. That's
-  the maintainer's call (question 7).
+  notes say Massive's free plan serves two years; it served more. The
+  maintainer's answer (question 7) is B5.
 
 D154's other stale text, the settings' `[sec]` comment, has since been
 fixed (`config.py:16`, `:147`).
@@ -162,7 +161,7 @@ companies' "Enter a ticker" pages.
 ## 5. The behaviours that change a number
 
 Each is in G5c, with its test. B1 changes a default a user may have relied
-on, so G5c's decision records all four.
+on, so G5c's decision records all five.
 
 ### B1. One default for "Prices from" (items 9, 12, 14, 21, and (a))
 
@@ -267,6 +266,42 @@ on, so G5c's decision records all four.
 - **Its test (GUI smoke):** What-if shown; positions imported and
   Portfolio's source changed; What-if shown again: the context names the
   new book, and the comparison before says it's out of date.
+
+### B5. Dividends and short interest count from what was served ((i), question 7)
+
+Added on approval: question 7 was answered yes.
+- **What's wrong:** a fetch records that it covers two years back
+  (`services/corporate_actions.py:99`, `PLAN_HISTORY`, D140), whatever
+  Massive served. G1 saw MSFT's dividends from 2004 (91) and its short
+  interest from 2017-12-29 (214 reports, twice a month). Each looks
+  complete. The store keeps them all, yet the pages count from two years
+  back:
+  - Dividends' 3-year growth says it "needs dividends back to `<date>`";
+  - the yield chart starts two years back;
+  - Description's 5-year average yield is missing.
+
+  The reading notes say "Massive's free plan serves two years"
+  (`gui/pages/dividends.py:61`, `short_interest.py:57`,
+  `description.py:89`).
+- **The fix:**
+  - **A fetch covers from its earliest record,** or two years back,
+    whichever is earlier. So it never claims less than D140 did.
+  - **A store fetched before** is read the same way: the earliest stored
+    record, or the stored `covers_from`, whichever is earlier. Every
+    stored record came from a fetch that asked for all of them, so no
+    refetch or schema step is needed.
+  - **The notes,** and the docstrings that say two years
+    (`data/dividends.py:39`, `data/description.py:203`,
+    `services/corporate_actions.py:8`), say the history starts at the
+    earliest record Massive served.
+- **What changes:** where Massive served more than two years, Dividends'
+  3-year growth and the yield chart reach back to the first record, and
+  Description's 5-year average yield shows.
+- **Its test:**
+  - a fetch that served records from 2004 covers from the first one;
+  - a fetch that served a year of records covers two years back, as now;
+  - an old store, holding two years' coverage and records from 2004,
+    reads from 2004.
 
 ## 6. The behaviours that don't
 
@@ -403,35 +438,31 @@ Three pull requests, each with its own decision, in this order:
    guide's quote and a test, in the same commit.
    - **Why with the behaviours:** they too change what a page says or
      offers, each in a few lines.
-3. **G5c: the prices behind the numbers.** B1 to B4, and item 14. Its
-   decision records the default, and what B3 chose.
+3. **G5c: the prices behind the numbers.** B1 to B5, and item 14. Its
+   decision records the default, what B3 chose, and B5's coverage.
    - **Why alone:** these change numbers. A reader checks them apart from
      text, with the tests that pin each number's source.
 
 If G5b reads too long, its four behaviours can be their own pull request.
 
-## 10. Questions for the maintainer
+## 10. The answers (approved)
 
+Approved 2026-12-05 (D159): "yes to all eight, as recommended".
 1. **The default for Prices from:** one rule, Massive first, as the Desk,
-   Regression and Trades already do? Or IBKR first on the pages that had
-   it? (Recommended: one rule, Massive first.)
-2. **Markets with no key and IBKR off:** open on `file`, every row saying
-   imported files have no live quotes? Or keep `synthetic`'s quotes,
-   labelled as now? (Recommended: `file`.)
-3. **A traded-only series on Adjusted:** the three labs fall back with a
-   note, and Research keeps refusing? Or all fall back, or all refuse?
-   (Recommended: the labs fall back; Research refuses.)
-4. **A saved `synthetic` on Portfolio:** kept, with the warning? Or reset
-   once? (Recommended: kept, with the warning: a choice can't be told from
-   a default the page saved.)
-5. **Explanations:** marked in the code (`reading=True`), or listed in the
-   test? (Recommended: in the code, where the note is.)
-6. **The quote test in the default suite,** at 25 to 40 s more? Or marked
-   slow? (Recommended: the default suite.)
-7. **D154's two years:** Massive served MSFT's dividends from 2004 and its
-   short interest from 2017. Should the reading notes say what was served,
-   and `covers_from` count from the first record? Or leave it?
-8. **The split:** three pull requests, as in section 9?
+   Regression and Trades already do (B1).
+2. **Markets with no key and IBKR off** opens on `file`. Every row says
+   imported files have no live quotes.
+3. **A traded-only series on Adjusted:** the GARCH, Kalman and Markov
+   Labs use traded and say so; Research keeps refusing (B3).
+4. **A saved `synthetic` on Portfolio** is kept, with the warning. A
+   choice can't be told from a default the page saved.
+5. **Explanations** are marked in the code, `Note(reading=True)`, where
+   the note is.
+6. **The quote test** runs in the default suite.
+7. **D154's two years:** yes. The question gave no recommendation, so
+   "yes" is read as its first option: the notes say what was served, and
+   `covers_from` counts from the first record (B5, in G5c).
+8. **The split:** three pull requests, G5a, G5b and G5c (section 9).
 
 ## 11. Fit with the hard rules
 
@@ -444,6 +475,7 @@ If G5b reads too long, its four behaviours can be their own pull request.
 4. **Quant modules:** no model changes. B3 changes which prices a fit
    reads, and says so; the math is the same.
 5. **Do not build ahead:** this is the design. G5a starts on the
-   maintainer's go.
+   maintainer's go, and each of G5b and G5c after the one before is
+   merged.
 6. **For anyone:** the examples use MSFT and AAPL; nothing here reads a
    user's store.
