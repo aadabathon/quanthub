@@ -3172,9 +3172,15 @@ def test_financials_exports_the_statement_shown(financials_app, tmp_path):
 
 def test_financials_names_an_unknown_ticker_and_fa_opens_it(financials_app):
     app, window = financials_app
-    page = _financials(app, window, "NOPE")
+    page = _financials(app, window)
+    assert page._statement_card.subtitle.full_text().startswith("MICROSOFT")
+    page._identifier.set_text("NOPE")
+    page.show(False)
+    wait_for(app, lambda: "isn't" in page._header._status.full_text())
     assert "isn't in the stored SEC ticker map" in page._header._status.full_text()
     assert page._stack.currentWidget() is page._empty
+    # G5b item 10: the card no longer names the company shown before.
+    assert page._statement_card.subtitle.full_text() == ""
     window.show_page("Dashboard")
     window._top.search._commands["FA: go to Financials"]()
     assert window._active == "Financials"
