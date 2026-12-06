@@ -89,6 +89,11 @@ _MODE_TONE = {
 Outcome = Quote | Exception | None   # None = not fetched yet
 
 
+def _quotes(n: int) -> str:
+    """"1 quote", "6 quotes": the header's count."""
+    return f"{n} quote{'' if n == 1 else 's'}"
+
+
 def _fmt_time(ts: datetime, full: bool = False) -> str:
     """Time of day for today's quotes, else the date (the table) or the date
     and time (``full``, the inspector)."""
@@ -244,7 +249,7 @@ class MarketsPage(ScrollPage):
             return
         source = self._source_name
         self._refresh_button.setEnabled(False)
-        self._header.set_status(f"Refreshing {len(symbols)} quote(s) from {source}…")
+        self._header.set_status(f"Refreshing {_quotes(len(symbols))} from {source}…")
 
         def fetch() -> list[tuple[str, Quote | Exception]]:
             results: list[tuple[str, Quote | Exception]] = []
@@ -271,7 +276,7 @@ class MarketsPage(ScrollPage):
         failed = sum(isinstance(o, Exception) for _, o in results)
         self._header.set_status(
             f"{failed} of {len(results)} unavailable from {source} — select a row for the reason"
-            if failed else f"Updated {len(results)} quote(s) from {source} at {datetime.now():%H:%M:%S}")
+            if failed else f"Updated {_quotes(len(results))} from {source} at {datetime.now():%H:%M:%S}")
         self._render_table()
 
     def _on_refresh_failed(self, exc: Exception) -> None:

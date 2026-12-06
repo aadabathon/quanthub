@@ -1435,6 +1435,9 @@ def test_markets_synthetic_quotes_add_and_remove(qt_app):
     markets._source.set_current("synthetic")
     wait_for(app, lambda: all(o is not None for o in markets._outcomes.values()))
     assert markets._table.rowCount() == len(markets._symbols)
+    wait_for(app, lambda: markets._header._status.full_text().startswith("Updated "))
+    assert markets._header._status.full_text().startswith(   # G5b (b): not "quote(s)"
+        f"Updated {len(markets._symbols)} quotes from synthetic at ")
     markets._add_edit.setText("ZZZ")
     markets._add_symbol()
     wait_for(app, lambda: markets._outcomes.get("ZZZ") is not None)

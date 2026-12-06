@@ -249,7 +249,8 @@ def load_variance_premium(
         notes.append(f"No stored {symbol} chains, so no history: fetch one a day on the "
                      f"Volatility Lab, or add {symbol} to [collect] chains.")
     if unbracketed:
-        notes.append(f"{unbracketed} stored day(s) had no two expiries with a quote sum "
+        notes.append(f"{unbracketed} stored day{'' if unbracketed == 1 else 's'} had no two "
+                     "expiries with a quote sum "
                      f"around {tenor_days:g} days, and are left out.")
     today_quotes = quote_tenor(chain, tenor_days)
     if today_quotes is not None and not today_quotes.mid > 0:

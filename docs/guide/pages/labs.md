@@ -341,7 +341,7 @@ GARCH's forecast and the volatility realized: the variance premium.
   Connect for today's.
 - "No history yet" / "A synthetic chain has no history. A market chain's
   is its stored snapshots, one a day (D63).": fit a market chain.
-- "No history yet" / "`<n>` stored day(s) of `<SYM>` so far. The chart
+- "No history yet" / "`<n>` stored days of `<SYM>` so far. The chart
   needs two, and each day's window completes 30 calendar days later.":
   keep collecting the chain, one snapshot a day. "No stored `<SYM>`
   chains." *(from the code)*: none at all.

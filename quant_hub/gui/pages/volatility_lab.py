@@ -973,7 +973,8 @@ class VolatilityLabPage(ScrollPage):
         if view.days_with_snapshots == 0:
             return next((n for n in view.notes if n.startswith("No stored")),
                         f"No stored {view.symbol} chains.")
-        return (f"{view.days_with_snapshots} stored day(s) of {view.symbol} so far. The chart "
+        days = view.days_with_snapshots
+        return (f"{days} stored day{'' if days == 1 else 's'} of {view.symbol} so far. The chart "
                 "needs two, and each day's window completes "
                 f"{view.tenor_days:g} calendar days later.")
 

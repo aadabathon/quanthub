@@ -341,12 +341,13 @@ class ResearchPage(ScrollPage):
         self._provenance.setText(
             (_recorded_origin(payload) if payload.get("kind") == "recorded" else
              f"Training first block: {full_dates[0][:10]} → {full_dates[first - 1][:10]}. ")
-            + f"Test P&L:{str(dates[1].date())} → {str(dates[-1].date())} · {stats['observations']:,} sessions. "
+            + f"Test P&L: {str(dates[1].date())} → {str(dates[-1].date())} · {stats['observations']:,} sessions. "
             f"Before-cost return {result.gross_equity.iloc[-1] / result.config.initial_equity - 1:+.1%} · "
             f"Fees ${result.fees.sum():,.2f} · Sortino {_number(stats['sortino'])}. "
             f"Benchmark: equal-weight buy & hold, same dates and costs. "
             f"Sharpe inference assumes independent returns. "
-            + (f"{warning_count} fit(s) did not converge. " if warning_count else "")
+            + (f"{warning_count} fit{'' if warning_count == 1 else 's'} did not converge. "
+               if warning_count else "")
             + ("Implementation changed since this run; saved decisions replayed. " if run.code_changed else "")
             + "".join(split_warning(symbol, [SplitGap(datetime.fromisoformat(day), gap, ratio)
                                              for day, gap, ratio in rows]) + " "

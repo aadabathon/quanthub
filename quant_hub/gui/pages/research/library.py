@@ -154,7 +154,7 @@ class PaperLibrary(QWidget):
             return [self._service.save_paper({"title": Path(path).stem}, path) for path in paths]
         def done(papers):
             self._busy = False
-            self._status(f"Imported {len(papers)} PDF(s)")
+            self._status(f"Imported {len(papers)} PDF{'' if len(papers) == 1 else 's'}")
             self.refresh()
         self._tasks.submit(work, on_done=done, on_error=self._error)
 
