@@ -75,9 +75,8 @@ or not. **Import CSV…** on its Market data card stores
 
 **Shows nothing?**
 - "No stored history yet" / "Import a CSV of daily bars from the Market
-  data card's menu, or connect IBKR and use “Sync 1Y history” on the
-  Markets page.": store some bars. **Sync** on Regression with Massive
-  works too.
+  data card's menu, or sync daily bars on the Regression page (Massive or
+  IBKR).": store some bars, either way.
 - "No forecast yet" / "Pick a stored symbol to fit and simulate.": pick
   one in the explorer.
 - "Couldn't read the local store" and "Couldn't fit a forecast", each
