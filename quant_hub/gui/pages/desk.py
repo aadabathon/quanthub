@@ -620,7 +620,7 @@ class DeskPage(ScrollPage):
                      f"{low:.1%}, stormy from {high:.1%} (the century's thirds)")
             text += f"; this snapshot is {regime}." if regime else "."
         else:
-            text += " Regimes need French's market history in the store."
+            text += " Regimes need French's factors: Fetch Ken French on the Data page."
         return text
 
     def _render_bands(self, c: Comparison, h: int) -> None:

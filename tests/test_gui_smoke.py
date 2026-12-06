@@ -2812,7 +2812,8 @@ def test_the_desk_page_shows_each_voices_record(qt_app):
     garch = next(r for r in rows if r[0] == "garch" and r[1] == "bands")
     assert garch[5].endswith("%") and garch[6] == "too few: 1 of 5 independent windows"
     assert page._calibration.rowCount() == 8
-    assert "Regimes need French's market history" in page._record_note._text.text()
+    assert page._record_note._text.text().endswith(          # G5b (e): names its fix
+        " Regimes need French's factors: Fetch Ken French on the Data page.")
     page._record_target.set_current("book.fall")
     app.processEvents()
     assert {page._record_table.item(r, 1).text() for r in range(page._record_table.rowCount())} \

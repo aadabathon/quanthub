@@ -183,10 +183,10 @@ earns a record, and so do your own decisions. (This was the README's
 - **Take a snapshot now** says why it can't:
   - "no positions export imported on Portfolio to start from": **Import…**
     an export on Portfolio. A From IBKR snapshot isn't one.
-  - "no holding could be priced from `<source>`": no holding has bars from
-    that source. Pick another **Prices from**, or store the bars: **Sync**
-    on Regression, or **Import CSV…** on the Dashboard for `file`. With
-    `ibkr`, connect first.
+  - "no holding could be priced from `<source>`: sync their bars on the
+    Regression page, or pick another Prices from": no holding has bars
+    from that source. Do either; for `file`, **Import CSV…** on the
+    Dashboard stores them too. With `ibkr`, connect first.
   - "no holding has enough history to price the book" *(from the code)*:
     fewer than 63 sessions for every holding. Sync more history.
 - "Snapshot #`<n>` stored, written to `<path>`. Silent: tail: French's
@@ -200,8 +200,9 @@ earns a record, and so do your own decisions. (This was the README's
   the book and its prices haven't changed since. Not an error.
 - "No claim has reached its day yet. The first resolves on `<date>`.": the
   record fills as claims come due.
-- "… Regimes need French's market history in the store.": calm,
-  middling and stormy stay empty until French's factors are stored.
+- "… Regimes need French's factors: Fetch Ken French on the Data page.":
+  calm, middling and stormy stay empty until French's factors are
+  stored.
 - **Record decision** says "Not recorded: …":
   - "a decision needs at least one claim of what you expect, so it can be
     scored": write a claim.
