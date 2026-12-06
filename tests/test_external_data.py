@@ -75,8 +75,12 @@ def test_a_series_never_fetched_says_how_to_get_it(setup):
     service, client, _ = setup
     client.failing = set(DATASETS)
     assert all(o.status == "failed" and "stays" not in o.message for o in service.refresh_french())
-    with pytest.raises(LookupError, match="Fetch Ken French factors"):
+    with pytest.raises(LookupError) as raised:
         service.series("french", "ff3.mkt_rf")
+    assert str(raised.value) == ("french/ff3.mkt_rf hasn't been fetched yet (Fetch Ken French on "
+                                 "the Data page, or Ctrl+K: Fetch Ken French factors)")   # G5b (d)
+    with pytest.raises(LookupError, match=r"\(Fetch FRED on the Data page, or Ctrl\+K: Fetch "):
+        service.series("fred", "VIXCLS")
 
 
 def test_a_shiller_import_is_stored_whole_and_a_reimport_replaces_it(setup, tmp_path):

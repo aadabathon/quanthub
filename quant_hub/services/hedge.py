@@ -343,8 +343,8 @@ class HedgeService:
         if candidate.kind == "option":
             have = book.vix.loc[days].dropna().index
             if len(have) < 2:
-                raise HedgeDataError("FRED's VIX isn't stored for these days (Ctrl+K: Fetch "
-                                     "FRED series)")
+                raise HedgeDataError("FRED's VIX isn't stored for these days (Fetch FRED on the "
+                                     "Data page, or Ctrl+K: Fetch FRED series)")
             days = days[days.isin(have) & (days >= have[0])]
             vix = book.vix.loc[days].ffill()
             window = _Window(returns.loc[days], market.loc[days], rf.loc[days], vix)

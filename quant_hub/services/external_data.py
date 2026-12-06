@@ -251,9 +251,10 @@ class ExternalDataService:
         """A stored series. Raises ``LookupError`` saying how to fetch it."""
         stored = self._store.series(source, series)
         if stored is None:
-            hint = {FRENCH: " (Ctrl+K: Fetch Ken French factors)",
+            hint = {FRENCH: " (Fetch Ken French on the Data page, or Ctrl+K: Fetch Ken French "
+                            "factors)",
                     SHILLER: " (Ctrl+K: Import Shiller CSV…)",
-                    FRED: " (Ctrl+K: Fetch FRED series)",
+                    FRED: " (Fetch FRED on the Data page, or Ctrl+K: Fetch FRED series)",
                     economy.SOURCE: " (Ctrl+K: Fetch economy data)"}.get(source, "")
             raise LookupError(f"{source}/{series} hasn't been fetched yet{hint}")
         return stored
