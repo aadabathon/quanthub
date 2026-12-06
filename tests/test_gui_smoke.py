@@ -1472,6 +1472,14 @@ def test_markets_synthetic_quotes_add_and_remove(qt_app):
     wait_for(app, lambda: markets._outcomes.get("ZZZ") is not None)
     assert markets._selected == "ZZZ"
     assert markets._d_symbol.text() == "ZZZ" and markets._d_price.text() != "—"
+    # G5b item 3: synthetic prices are never stored, so Sync is off and says so.
+    assert not markets._sync_button.isEnabled()
+    assert markets._d_stored.text() == ("Synthetic prices are made up and never stored: pick "
+                                        "another source to sync.")
+    markets._source.set_current("ibkr")
+    assert markets._sync_button.isEnabled()
+    assert markets._d_stored.text().startswith("Nothing stored for ZZZ yet.")
+    markets._source.set_current("synthetic")
     markets._remove_selected()
     assert "ZZZ" not in markets._symbols
     assert markets._table.rowCount() == len(markets._symbols)

@@ -94,12 +94,12 @@ kind of quote it is, and what the store holds for each symbol.
 - "Nothing stored for `<SYM>` yet. Sync to fetch a year of daily bars into
   the local store.": press **Sync 1Y history** with the source `ibkr` or
   `massive`.
-  - From `synthetic`, Sync says "`<SYM>`: 261 bars available `<date>` →
-    `<date>` (synthetic)" and stores nothing: synthetic prices are never
-    stored.
   - From `file`, it says "Sync failed: no imported `<SYM>` bars from
     `<date>` to `<date>`: import a CSV from the Dashboard's Market data
     card".
+- "Synthetic prices are made up and never stored: pick another source to
+  sync.": the source is `synthetic`, so **Sync 1Y history** is off. Pick
+  another source.
 
 ## Movers
 
