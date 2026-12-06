@@ -537,7 +537,8 @@ class DescriptionPage(ScrollPage):
                 [f"Distinct insiders (or joint filers) who sold · {window}"] * 2,
                 [f"Shares × price · {window}"] * 2, ["Bought less sold"] * 2,
                 ["Sales under a Rule 10b5-1 plan, by the box or the filing's words"] * 2,
-                [f"{len(insiders.stored):,} insider filings stored · INS has them all"] * 2]
+                [f"{len(insiders.stored):,} insider filing{'' if len(insiders.stored) == 1 else 's'}"
+                 " stored · INS has them all"] * 2]
         self._insiders_card.set_subtitle(f"Open market, 6 months to {t.end:%b %d, %Y}")
         self._insiders.set_rows(rows, tips)
 

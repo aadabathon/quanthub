@@ -463,7 +463,9 @@ companies.
     use the CIK" or "no SEC filing index stored for `<SYM>`: press Fetch
     insiders": press it, which stores both, or type the CIK.
 - "`<n>` insider filings since `<date>` aren't stored: press Fetch
-  insiders": the company's index lists filings the store lacks. Press it.
+  insiders", or for one, "1 insider filing since `<date>` isn't stored:
+  press Fetch insiders": the company's index lists filings the store
+  lacks. Press it.
   While none are stored, the chart says "No open-market trades stored
   since `<month>`".
 - "… no stored daily closes for `<SYM>`: sync them on the Regression
@@ -612,8 +614,8 @@ the headline, publisher and time, with Massive's sentiment label.
     restart, then press **Fetch**. With the key, it ends at "Fetch".
   - "`<SYM>`: stored from `<date>`: Fetch 2 years reaches further"
     *(from the code)*: press **Fetch 2 years**, or narrow the window.
-- "the Markets watchlist has no tickers: add symbols on Markets": **Add**
-  them on the Markets page.
+- "the Markets watchlist is empty: add symbols on Markets": **Add** them
+  on the Markets page.
 - "Fetching news: Couldn't start: fetching news needs [massive] key =
   "…" in settings.toml (a free key from massive.com); restart after
   adding it.": add the key, then restart.

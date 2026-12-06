@@ -248,8 +248,8 @@ sized by index weight or market cap, colored by the session's change.
   latest on the Movers page. Or size by Weight or Equal." (the watchlist:
   "Or size by Equal."): sized by market cap, no stock has one, so
   nothing would be drawn. Do either.
-- "the Markets watchlist is empty" *(from the code)*: add symbols on the
-  Markets page.
+- "the Markets watchlist is empty: add symbols on Markets" *(from the
+  code)*: **Add** them on the Markets page.
 - "not in the session: `<SYM>`, …": those watchlist symbols have no row
   in that session. Check the spelling: the session holds US stocks and
   funds, not indexes.

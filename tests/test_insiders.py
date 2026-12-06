@@ -368,7 +368,7 @@ def test_a_fetch_takes_the_windows_xml_filings_newest_first_in_steps(service):
     assert notes[1] == "25 stored"
     assert notes[2] == "7 stored, 1 unreadable (0000000001-26-000001)"   # the oldest filler
     assert len(store.accessions(789019)) == 32
-    assert run(svc.plan("MSFT"))[0].endswith("1 insider filings to fetch since 2024-12-02")
+    assert run(svc.plan("MSFT"))[0].endswith("1 insider filing to fetch since 2024-12-02")
 
 
 def test_the_view_counts_once_and_names_whats_missing(service):

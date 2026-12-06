@@ -421,12 +421,14 @@ class InsidersPage(ScrollPage):
         fetched = (f"fetched {data.fetched_at:%Y-%m-%d %H:%M}" if data.fetched_at
                    else "none fetched yet")
         self._header.set_status(
-            f"{data.name} · CIK {data.cik} · {len(data.stored):,} insider filings stored, "
-            f"{fetched}")
+            f"{data.name} · CIK {data.cik} · {len(data.stored):,} insider filing"
+            f"{'' if len(data.stored) == 1 else 's'} stored, {fetched}")
         notes = []
         if data.missing:
-            notes.append(f"{data.missing:,} insider filings since {data.window_start} aren't "
-                         "stored: press Fetch insiders")
+            one = data.missing == 1
+            notes.append(f"{data.missing:,} insider filing{'' if one else 's'} since "
+                         f"{data.window_start} {'isn' if one else 'aren'}'t stored: press Fetch "
+                         "insiders")
         if data.note:
             notes.append(data.note)
         if closes is None:
