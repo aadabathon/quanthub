@@ -90,7 +90,7 @@ _NOTE = SIDE_PANEL_WIDTH - 2 * SPACE_L
 _ROW = 30
 _STATE_KEY = "desk.view"
 _EMPTY = ("No snapshot yet. Take one here, or let the daily run take it "
-          "(python -m quant_hub.snapshot, once a day).")
+          "(py -3.12 -m quant_hub.snapshot, once a day).")
 _TAKE = ("The daily run takes one each day. Taking one now stores today's book if "
          "it's new: on the same prices, nothing new is stored.")
 _ALL = "All snapshots"
@@ -292,7 +292,8 @@ class DeskPage(ScrollPage):
         decision_id, decision, summary = result
         first = min(resolves_on(summary.as_of, c.horizon) for c in decision.expects)
         self._decide_note.set_text(f"Decision #{decision_id} recorded on snapshot #{summary.id} "
-                                   f"(as of {summary.as_of}): {len(decision.expects)} claims; "
+                                   f"(as of {summary.as_of}): {len(decision.expects)} claim"
+                                   f"{'' if len(decision.expects) == 1 else 's'}; "
                                    f"the first resolves {first}.")
         self._claims_text.setPlainText("")
         self._why_text.setPlainText("")

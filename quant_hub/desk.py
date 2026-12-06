@@ -335,12 +335,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "view":
             view = desk.view(args.snapshot)
             if view is None:
-                raise ValueError("no snapshot yet: run python -m quant_hub.snapshot")
+                raise ValueError("no snapshot yet: run py -3.12 -m quant_hub.snapshot")
             doc, render = report.view(view, now), text_view
         elif args.command == "changes":
             summaries = {s.id: s for s in desk.summaries()}
             if not summaries:
-                raise ValueError("no snapshot yet: run python -m quant_hub.snapshot")
+                raise ValueError("no snapshot yet: run py -3.12 -m quant_hub.snapshot")
             newest = max(summaries)
             old_id = _since(desk, args.since, newest)
             if old_id not in summaries:

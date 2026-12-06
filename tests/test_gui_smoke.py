@@ -2854,6 +2854,12 @@ def test_the_desk_page_records_a_decision(qt_app):
     assert page._decisions_table.item(0, 3).text() == "2"
     assert page._decisions_table.item(0, 4).text() == "AAA -2"
     assert page._claims_text.toPlainText() == ""
+    assert ": 2 claims; the first resolves" in page._decide_note._text.text()
+    page._claims_text.setPlainText("book.fall@21 >= 10% p 20%")         # G5b item 18
+    page._why_text.setPlainText("one claim")
+    page.record_decision()
+    wait_for(app, lambda: page._decisions_table.rowCount() == 2)
+    assert ": 1 claim; the first resolves" in page._decide_note._text.text()
 
 
 # ------------------------------------------------------------------ Prices

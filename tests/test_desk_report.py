@@ -105,7 +105,7 @@ class TestStatus:
     def test_nothing_stored_says_what_to_do(self, parts, tmp_path):
         doc = plain(report.status(service(parts, ENDS), parts[0], tmp_path / "none", MONDAY))
         assert not doc["ok"] and doc["snapshot"] is None and doc["run"] is None
-        assert doc["problems"][:2] == ["no daily run recorded: schedule python -m "
+        assert doc["problems"][:2] == ["no daily run recorded: schedule py -3.12 -m "
                                        "quant_hub.snapshot", "no snapshot yet"]
         assert any(p.startswith("no backup in") for p in doc["problems"])
 

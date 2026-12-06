@@ -535,7 +535,7 @@ def status(desk, activity, backup_folder: Path | None, now: datetime, *,
     runs = desk.runs(1)
     last_run = runs[0] if runs else None
     if last_run is None:
-        problems.append("no daily run recorded: schedule python -m quant_hub.snapshot")
+        problems.append("no daily run recorded: schedule py -3.12 -m quant_hub.snapshot")
     else:
         if not last_run.ok:
             problems.append(f"the last daily run ({last_run.started_at:%Y-%m-%d %H:%M}) failed: "

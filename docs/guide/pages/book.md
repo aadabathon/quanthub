@@ -177,7 +177,7 @@ earns a record, and so do your own decisions. (This was the README's
 
 **Shows nothing?**
 - "No snapshot yet: take one from the side panel." and "No snapshot yet.
-  Take one here, or let the daily run take it (python -m
+  Take one here, or let the daily run take it (py -3.12 -m
   quant_hub.snapshot, once a day).": press **Take a snapshot now**, or run
   `py -3.12 -m quant_hub.snapshot`.
 - **Take a snapshot now** says why it can't:
@@ -517,7 +517,7 @@ vector is stored as positions.
   *(from the code)*.
 - "Today's book can't be read: no positions are stored, and the example
   portfolio needs ibkr history (not connected to IBKR). Import positions
-  on the Portfolio page": IBKR is on but not connected, so Portfolio's
+  on the Portfolio page.": IBKR is on but not connected, so Portfolio's
   Prices from is `ibkr`. Import, connect, or pick another source on
   Portfolio.
 - "Today's book can't be read: `<reason>`", with other reasons:
@@ -597,7 +597,7 @@ saved in every crash. It doesn't pick a hedge.
 - "Option marks: flat smile, ρ = 1, no costs: no stored SPX or SPY
   chain.": no chain is stored, so the puts are priced off the VIX alone.
 - "no positions are stored, and the example portfolio needs ibkr history
-  (not connected to IBKR). Import positions on the Portfolio page", and
+  (not connected to IBKR). Import positions on the Portfolio page.", and
   the other reasons What-if gives: Today's mix can't read the book.
 - "`<n>` windows, each the market down 15% or more; …", with 0: the
   window holds no crash. Use the β proxy.
