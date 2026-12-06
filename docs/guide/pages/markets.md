@@ -155,10 +155,11 @@ store.
   restart.": the same, after pressing Fetch latest.
 - "No rows pass the filters", with the session's notes under it, or
   "Widen the market-cap range or the universe." when there are none: no
-  stock passes the Universe and market-cap filters. Without
-  `[sec] identity` no row has a cap, so the default minimum, $2B, drops
-  every one. Set **Minimum market cap** to Any, or add the identity and
-  press Fetch latest again.
+  stock passes the Universe and market-cap filters.
+- "No rows pass the filters" / "No row has a market cap: caps need [sec]
+  identity. Set Minimum market cap to Any, or add the identity, restart
+  and press Fetch latest.": without `[sec] identity` no row has a cap,
+  so the default minimum, $2B, drops every one. Do either.
 - "The session before, `<date>`, isn't stored, so there are no changes":
   Change is "—". Press **Backfill two years**, and **Stop** once it has
   that session.

@@ -3700,6 +3700,24 @@ def test_most_shows_the_lists_and_filters(movers_app):
     assert page._stack.currentWidget() is page._empty              # no session before it
 
 
+def test_most_says_when_no_row_has_a_cap(movers_app):
+    # G5b item 4: without [sec] identity no row has a cap, and a minimum
+    # drops every row; the table says so, not only "no rows pass".
+    from dataclasses import replace
+    app, window, _db = movers_app
+    page = _movers(app, window)
+    capless = tuple(replace(m, cap=replace(m.cap, value=None)) for m in page.view.movers)
+    page._view = replace(page.view, movers=capless)
+    page._min_cap.select.set_current("$2B")
+    page._render()
+    assert page._stack.currentWidget() is page._empty
+    assert page._empty._body.text().startswith("No row has a market cap: caps need [sec] "
+                                               "identity.")
+    page._min_cap.select.set_current("Any")
+    page._render()
+    assert page._stack.currentWidget() is page._table
+
+
 def test_most_opens_des_on_a_row(movers_app):
     app, window, _db = movers_app
     page = _movers(app, window)

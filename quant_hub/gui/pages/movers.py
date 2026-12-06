@@ -318,11 +318,17 @@ class MoversPage(ScrollPage):
                                       + ", ".join(filters))
         if self._shown:
             self._stack.setCurrentWidget(self._table)
+            return
+        if (self._min_cap.current() != "Any" and view.movers
+                and all(m.cap.value is None for m in view.movers)):
+            # Without [sec] identity no row has a cap, so the minimum drops them all.
+            why = ("No row has a market cap: caps need [sec] identity. Set Minimum market cap "
+                   "to Any, or add the identity, restart and press Fetch latest.")
         else:
-            self._empty.set_text("No rows pass the filters",
-                                 view.note[:1].upper() + view.note[1:] if view.note else
-                                 "Widen the market-cap range or the universe.")
-            self._stack.setCurrentWidget(self._empty)
+            why = (view.note[:1].upper() + view.note[1:] if view.note else
+                   "Widen the market-cap range or the universe.")
+        self._empty.set_text("No rows pass the filters", why)
+        self._stack.setCurrentWidget(self._empty)
 
     # ------------------------------------------------------------ shortcuts
     def open_description(self, row: int) -> None:
