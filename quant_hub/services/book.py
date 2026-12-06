@@ -28,6 +28,11 @@ page analyses it:
 - **Your own holdings priced from ``synthetic``** carry a warning
   (``Book.made_up``), which What-if and the Hedge Lab show. The example
   isn't warned: it's an example.
+- **``fingerprint``** reads, without bars, what the book depends on: the
+  newest snapshot and those settings. What-if compares it on each show
+  and reads the book again when it has changed (D162). It isn't part of
+  the ``BookSource`` protocol, so an extension's source needn't have it;
+  without it, What-if reads that book once, as before.
 - **No sleeves and no core.** Each underlying is its own sleeve, and the
   netting builder nets into the benchmark.
 - **No β to suggest:** ``latest_beta`` is None, so the Hedge Lab starts at
@@ -220,6 +225,17 @@ class PortfolioBook:
                    if summaries and settings.source == SYNTHETIC else "")
         return Book(view, snapshot, settings.source, settings.benchmark, settings.lookback,
                     settings.rate, label=label, made_up=made_up)
+
+    def fingerprint(self) -> tuple:
+        """What ``book`` depends on, read cheaply (no bars): the newest
+        snapshot's id, and Portfolio's settings as ``book`` reads them. Two
+        equal fingerprints read the same book (module docstring)."""
+        summaries = self._portfolio.snapshots()
+        saved = self._state.load(PORTFOLIO_STATE_KEY)
+        names = self._market.source_names
+        return (summaries[0].id if summaries else None,
+                portfolio_source(saved, names) if names else None,
+                *(str(saved.get(k, "")).strip() for k in ("benchmark", "lookback", "rate")))
 
     def latest_beta(self) -> float | None:
         return None

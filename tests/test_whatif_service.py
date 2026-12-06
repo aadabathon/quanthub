@@ -168,3 +168,37 @@ def test_named_sets_are_kept_in_the_view_state_store(world):
         whatif.save("", {"SPY": 0.5})
     with pytest.raises(ValueError, match="leverage"):
         whatif.save("Levered", {"SPY": 0.8, "QQQ": 0.4})
+
+
+def test_the_books_version_changes_with_an_import_or_portfolios_settings(world, tmp_path):
+    # B4 (D162): What-if reads the book again when its version changes. The
+    # version is read without bars: the newest snapshot and the settings.
+    portfolio, book, state, _ = world
+    whatif = service(world)
+    ctx = whatif.context()
+    assert ctx.version is not None and whatif.book_version() == ctx.version   # unchanged
+    saved = state.load(PORTFOLIO_STATE_KEY)
+    state.save(PORTFOLIO_STATE_KEY, {**saved, "source_since_d162": True})
+    assert whatif.book_version() == ctx.version      # the mark alone reads the same book
+    state.save(PORTFOLIO_STATE_KEY, {**saved, "lookback": "365"})
+    assert whatif.book_version() != ctx.version
+    state.save(PORTFOLIO_STATE_KEY, saved)
+    assert whatif.book_version() == ctx.version
+    path = tmp_path / "later.csv"
+    path.write_text(export("10/23/2026", {"AAA": 40}, 9000), encoding="utf-8")
+    portfolio.import_positions(path)
+    assert whatif.book_version() != ctx.version
+
+
+def test_a_book_source_without_a_fingerprint_is_read_once(world):
+    portfolio, book, state, series = world
+
+    class Plain:                     # an extension's source, say: book and latest_beta only
+        def book(self, now=None):
+            return book.book(now)
+
+        def latest_beta(self):
+            return None
+
+    whatif = WhatIfService(portfolio, Plain(), state, now=lambda: NOW)
+    assert whatif.book_version() is None and whatif.context().version is None

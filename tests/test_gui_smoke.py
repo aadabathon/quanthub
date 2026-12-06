@@ -2841,6 +2841,46 @@ def test_the_whatif_page_says_what_todays_book_needs(qt_app, tmp_path):
     assert page._header._status.full_text().startswith("Load today's book")
 
 
+def test_whatif_reads_the_book_again_when_it_changes(qt_app, tmp_path):
+    # B4 (D162): an import or a Portfolio setting changed while What-if was
+    # hidden is seen on its next show; a comparison made before says it's
+    # out of date, and nothing is recomputed unasked.
+    from book_fixtures import export
+    app, window = qt_app
+    core = window._core
+    _whatif_book(core, tmp_path)
+    page = window.show_page("What-if")
+    wait_for(app, lambda: page._ctx is not None, timeout_s=60)
+    first = page._ctx
+    page._compare()
+    wait_for(app, lambda: page._last is not None, timeout_s=120)
+    assert not page._stale.isVisibleTo(page)
+    window.show_page("Markets")                                    # What-if hidden
+    path = tmp_path / "later.csv"
+    path.write_text(export("10/23/2026", {"AAA": 40, "BBB": 30}, 2000), encoding="utf-8")
+    core.portfolio.import_positions(path)
+    saved = core.state_store.load("portfolio")
+    core.state_store.save("portfolio", {**saved, "lookback": "365"})
+    window.show_page("What-if")
+    wait_for(app, lambda: page._ctx is not first and not page._loading, timeout_s=60)
+    assert page._ctx.book.snapshot.name == "later.csv"
+    assert "a 365-day lookback" in page._context_note._text.text()
+    assert page._vectors["Today"] == page._ctx.today                 # Today is the new book
+    assert page._stale.isVisibleTo(page)
+    assert page._stale._text.text() == "Today's book has changed since: press Compare again."
+    assert page._header._status.full_text().startswith("Today's book changed, so it was read")
+    unchanged, checked = page._ctx, []
+    on_version = page._on_version
+    page._on_version = lambda token, version: (checked.append(version),
+                                               on_version(token, version))
+    window.show_page("Markets")
+    window.show_page("What-if")                                    # nothing changed: kept
+    wait_for(app, lambda: checked == [unchanged.version], timeout_s=30)
+    assert page._ctx is unchanged and not page._loading
+    page._compare()
+    wait_for(app, lambda: not page._stale.isVisibleTo(page), timeout_s=120)
+
+
 def test_portfolio_and_the_book_read_one_settings_record(qt_app):
     # D89: What-if and the Hedge Lab analyse the book as Portfolio does, so
     # the page's fields, once saved, are the book's settings.

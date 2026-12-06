@@ -511,9 +511,12 @@ vector is stored as positions.
 - **Compare** runs every vector. Select one in The vectors and
   **Remove** it.
 - **Saved sets:** Load, Save typed, Delete.
-- **The book is read once,** when the page first opens *(from the
-  code)*. After an import on Portfolio, or a change to its settings,
-  restart the app to compare against it.
+- **The book is read when the page opens,** and again on a later show
+  if an import on Portfolio, or a change to its saved settings, has
+  changed it since (D162). A comparison made before stays, marked out of
+  date: press **Compare** again. The Today vector becomes the new book's.
+  An extension's book is read once, unless it says how to tell it has
+  changed.
 
 **Reading it:**
 - **The comparison,** a column per vector: β ± SE, vol, VaR 95 and ES 99
@@ -565,6 +568,11 @@ vector is stored as positions.
     fix it on the Portfolio page" *(from the code)*.
 - "Load today's book and add at least one vector first.": **Compare**
   before the book loaded, or with no vector.
+- "Today's book changed, so it was read again. Add vectors, then
+  Compare." *(from the code)*, in the header, and "Today's book has
+  changed since: press Compare again.", under a comparison made before:
+  an import or Portfolio's settings changed while the page was hidden.
+  Press **Compare**.
 - "Today's book isn't loaded yet.": **Build and add** before it loaded.
 - "A vector needs a name and at least one holding.": type both.
 - "Crash stress needs Ken French's daily market: french/ff3.mkt_rf hasn't
