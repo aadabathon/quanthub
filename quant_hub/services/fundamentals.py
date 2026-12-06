@@ -57,6 +57,7 @@ from quant_hub.providers.sec_edgar import (
     history_from_facts,
     parse_identifier,
 )
+from quant_hub.services.not_stored import NotStoredError
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 
 _logger = logging.getLogger(__name__)
@@ -153,8 +154,8 @@ class FundamentalsService:
         if refresh:
             filer, note = self._fetch(cik, filer)
         elif filer is None:
-            raise ValueError(f"no SEC filings stored for {identifier.strip().upper()}: "
-                             "press Fetch from SEC")
+            raise NotStoredError(f"no SEC filings stored for {identifier.strip().upper()}",
+                                 "press Fetch from SEC")
         name, fetched_at = filer
         facts = self._store.facts(cik)
         if (not refresh and any(f.taxonomy == "us-gaap" for f in facts)
@@ -191,8 +192,8 @@ class FundamentalsService:
                         f"{stored[1]:%Y-%m-%d %H:%M}")
                 _logger.warning("filings: %s", note)
         elif stored is None:
-            raise ValueError(f"no SEC filing index stored for {identifier.strip().upper()}: "
-                             "press Fetch from SEC")
+            raise NotStoredError(f"no SEC filing index stored for {identifier.strip().upper()}",
+                                 "press Fetch from SEC")
         profile, fetched_at = stored
         ticker = ticker or (profile.tickers[0] if profile.tickers else None) \
             or self._store.ticker_for(cik)
@@ -228,8 +229,8 @@ class FundamentalsService:
         found = self._store.ticker(parsed)
         if not fetch_tickers:
             if found is None:
-                raise ValueError(f"{parsed} isn't in the stored SEC ticker map: Fetch from SEC "
-                                 "updates it, or use the CIK")
+                raise NotStoredError(f"{parsed} isn't in the stored SEC ticker map",
+                                     "Fetch from SEC updates it", "use the CIK")
             return found[0], parsed
         if found is None or fetched is None or self._now() - fetched > TICKERS_STALE_AFTER:
             try:

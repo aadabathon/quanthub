@@ -9,6 +9,7 @@ import pytest
 from quant_hub.data.fundamentals import Fact
 from quant_hub.providers.sec_edgar import SecError, facts_from_companyfacts
 from quant_hub.services.fundamentals import FACTS_STALE_AFTER, FundamentalsService
+from quant_hub.services.not_stored import NotStoredError
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 from test_sec_edgar import companyfacts
@@ -163,6 +164,22 @@ class TestStatements:
         with pytest.raises(ValueError, match="press Fetch from SEC"):
             svc.statements("DEMO")
         assert sec.calls == []                       # no map refresh, no fetch
+
+    def test_whats_missing_is_kept_apart_from_its_fix(self, store):
+        # G5b, section 7: str() reads as before; a page names its own button.
+        svc = service(store, FakeSec(), Clock())
+        with pytest.raises(NotStoredError) as raised:
+            svc.statements("DEMO")
+        assert str(raised.value) == ("DEMO isn't in the stored SEC ticker map: Fetch from SEC "
+                                     "updates it, or use the CIK")
+        assert raised.value.fixed_by("press Fetch insiders") == (
+            "DEMO isn't in the stored SEC ticker map: press Fetch insiders, or use the CIK")
+        store.save_tickers({"DEMO": (1234, "DEMO Corp")}, T0)
+        with pytest.raises(ValueError) as raised:                  # still a ValueError
+            svc.statements("DEMO")
+        assert str(raised.value) == "no SEC filings stored for DEMO: press Fetch from SEC"
+        assert raised.value.fixed_by("press Fetch all") == (
+            "no SEC filings stored for DEMO: press Fetch all")
 
     def test_fetch_from_sec_fetches_then_builds_both_views(self, store):
         sec = FakeSec()

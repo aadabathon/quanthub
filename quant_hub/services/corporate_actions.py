@@ -29,6 +29,7 @@ import pandas as pd
 from quant_hub.data.dividends import DividendRecord
 from quant_hub.data.short_interest import ShortInterest
 from quant_hub.providers.massive import SOURCE, MassiveClient, MassiveError
+from quant_hub.services.not_stored import NotStoredError
 from quant_hub.services.workstation import WorkstationService
 from quant_hub.storage.corporate_store import DIVIDENDS, SHORT_INTEREST, CorporateStore
 
@@ -111,7 +112,7 @@ class CorporateActionsService:
                 _logger.warning("corporate actions: %s", note)
         held = self._store.fetched(SOURCE, ticker, kind)
         if held is None:
-            raise ValueError(f"no {word} stored for {ticker}: press Fetch from Massive")
+            raise NotStoredError(f"no {word} stored for {ticker}", "press Fetch from Massive")
         closes, closes_note = self._workstation.quoted_closes(ticker)
         records = {"dividends": tuple(self._store.dividends(SOURCE, ticker))} \
             if kind == DIVIDENDS else \

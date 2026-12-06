@@ -46,6 +46,7 @@ from quant_hub.services.fundamentals import (
     FundamentalsService,
 )
 from quant_hub.services.insiders import CompanyInsiders, InsiderService
+from quant_hub.services.not_stored import NotStoredError
 from quant_hub.services.regression import (
     BARS,
     DAILY_BARS,
@@ -211,12 +212,18 @@ class DescriptionService:
         return max(found, key=lambda c: last.get(c.source, datetime.min)).key
 
 
+#: The fix a missing part names: this page's own button, which fetches every
+#: part, not the service's ("press Fetch from SEC" is on Financials, G5b).
+FETCH_ALL = "press Fetch all"
+
+
 def _part(load: Callable[[], T]) -> Part[T]:
     try:
         return Part(load())
     except _FAILURES as exc:
         _logger.info("description: %s", exc)
-        return Part(None, str(exc))
+        return Part(None, exc.fixed_by(FETCH_ALL) if isinstance(exc, NotStoredError)
+                    else str(exc))
 
 
 def _corporate(load: Callable[[], CorporateData], skipped: str) -> Part[CorporateData]:

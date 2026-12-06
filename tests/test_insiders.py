@@ -472,6 +472,20 @@ def test_ins_shows_activity_the_chart_and_the_counted_lines(insiders_app):
     assert window._active == "Insiders"
 
 
+def test_ins_names_its_own_button_for_what_isnt_stored(insiders_app):
+    # G5b item 7: the service's "Fetch from SEC" is on Filings; this page's
+    # Fetch insiders stores the ticker map and the filing index too.
+    from test_gui_smoke import wait_for
+    app, window = insiders_app
+    page = window.show_page("Insiders")
+    page._identifier.set_text("AAPL")
+    page.show()
+    wait_for(app, lambda: page._header._status.full_text().startswith("AAPL isn't"))
+    assert page._header._status.full_text() == ("AAPL isn't in the stored SEC ticker map: "
+                                                "press Fetch insiders, or use the CIK")
+    assert page._table_empty._body.text() == page._header._status.full_text()
+
+
 def test_ins_without_an_identity_says_so_and_des_has_the_card(insiders_app):
     from test_gui_smoke import wait_for
     app, window = insiders_app

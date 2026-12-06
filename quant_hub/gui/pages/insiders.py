@@ -58,6 +58,7 @@ from quant_hub.services.insiders import (
     InsiderService,
     fatal,
 )
+from quant_hub.services.not_stored import NotStoredError
 from quant_hub.services.workstation import WorkstationService
 from quant_hub.storage.state_store import ViewStateStore
 from quant_hub.tasks import TaskRunner
@@ -442,11 +443,13 @@ class InsidersPage(ScrollPage):
             return
         self._data = None
         self._activity.set_rows([])
+        # This page's Fetch insiders stores the ticker map and the index too.
+        why = exc.fixed_by("press Fetch insiders") if isinstance(exc, NotStoredError) else str(exc)
         for stack, empty in ((self._chart_stack, self._chart_empty),
                              (self._table_stack, self._table_empty)):
-            empty.set_text("Couldn't show the insiders", str(exc))
+            empty.set_text("Couldn't show the insiders", why)
             stack.setCurrentWidget(empty)
-        self._header.set_status(str(exc), error=True)
+        self._header.set_status(why, error=True)
         _logger.warning("insiders: %s", exc)
 
     # ------------------------------------------------------------- render

@@ -3606,9 +3606,9 @@ def test_des_names_what_isnt_stored_and_what_a_fetch_skipped(des_app):
     app, window = des_app
     page = _description(app, window, "AAPL")
     assert page._valuation_card.subtitle.full_text() == (
-        "AAPL isn't in the stored SEC ticker map: Fetch from SEC updates it, or use the CIK")
+        "AAPL isn't in the stored SEC ticker map: press Fetch all, or use the CIK")
     assert page._dividends_card.subtitle.full_text() == ("no dividends stored for AAPL: press "
-                                                         "Fetch from Massive")
+                                                         "Fetch all")
     assert _figures(page._risk)["β on SPY"].toolTip() == ("No stored daily bars for AAPL: sync "
                                                           "them on the Regression page")
     assert page._stack.currentWidget() is page._empty
