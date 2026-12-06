@@ -337,6 +337,14 @@ class HeatmapPage(ScrollPage):
         if missing and by != "Equal":
             self._map_card.set_subtitle(self._map_card.subtitle.full_text()
                                         + f" · {missing} without a {by.lower()} not drawn")
+        if self._mode == MAP and tiles and not sized and by == "Market cap" and view.day:
+            # A session, but no caps: without [sec] identity the map would be blank.
+            other = "Equal" if self._universe.current() == WATCHLIST else "Weight or Equal"
+            self._empty.set_text("No stock has a market cap",
+                                 "Caps need [sec] identity, then Fetch latest on the Movers "
+                                 f"page. Or size by {other}.")
+            self._stack.setCurrentWidget(self._empty)
+            return
         self._stack.setCurrentWidget(self._map_holder if self._mode == MAP else self._table)
 
     def _tile(self, t: Tile, value: float) -> TreemapTile:

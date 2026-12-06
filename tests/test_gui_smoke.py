@@ -3818,6 +3818,23 @@ def test_hmap_draws_the_index_by_sector_and_zooms(heatmap_app):
     assert len(page._treemap.tiles) == 3 and not page._back.isVisibleTo(page)
 
 
+def test_hmap_says_when_no_stock_has_a_cap(heatmap_app):
+    # G5b item 5: sized by market cap with no caps, the map was blank; it
+    # says why, and the table still shows the stocks.
+    from dataclasses import replace
+    app, window = heatmap_app
+    page = _heatmap(app, window)
+    page._view = replace(page.view, tiles=tuple(replace(t, cap=None) for t in page.view.tiles))
+    page._size.select.set_current("Market cap")
+    page._render()
+    assert page._stack.currentWidget() is page._empty
+    assert page._empty._title.text() == "No stock has a market cap"
+    assert page._empty._body.text().endswith("Or size by Weight or Equal.")
+    page._size.select.set_current("Equal")
+    page._render()
+    assert page._stack.currentWidget() is page._map_holder
+
+
 def test_hmap_table_clicks_and_ctrl_k(heatmap_app):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest

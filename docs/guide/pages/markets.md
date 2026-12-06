@@ -242,8 +242,12 @@ sized by index weight or market cap, colored by the session's change.
   (backfill on the Movers page)": the tiles are sized as filed. Backfill on
   Movers past that date.
 - "… sized by market cap · `<n>` without a market cap not drawn": those
-  stocks have no market cap. With none, the map is blank. Choose **Size
-  by** Equal, or add `[sec] identity` and press Fetch latest on Movers.
+  stocks have no market cap. Choose **Size by** Equal, or add
+  `[sec] identity` and press Fetch latest on Movers.
+- "No stock has a market cap" / "Caps need [sec] identity, then Fetch
+  latest on the Movers page. Or size by Weight or Equal." (the watchlist:
+  "Or size by Equal."): sized by market cap, no stock has one, so
+  nothing would be drawn. Do either.
 - "the Markets watchlist is empty" *(from the code)*: add symbols on the
   Markets page.
 - "not in the session: `<SYM>`, …": those watchlist symbols have no row
