@@ -2519,4 +2519,7 @@ a test together. No number a page shows has changed.
   a Research run, so review checks them, as D160 left such messages.
 - **The quote test** passes with both settings, IBKR off now meeting
   Regression's new note.
+- **The full suite** passes (2,779 tests), and `ruff check .` is clean.
+  It caught the one slip: Regression's new note was shown before it had
+  a parent, so for a moment it was a window of its own.
 - **Also seen, not changed:** Movers' table subtitle says "1 rows".
