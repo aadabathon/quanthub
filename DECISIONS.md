@@ -2347,6 +2347,9 @@ keys; sockets blocked, never `~/.quant_hub`):
   else `file`, on every page. A page pricing your own data from
   `synthetic` says the prices are made up. Markets with neither key nor
   IBKR opens on `file`.
+- **Portfolio's saved `synthetic` is reset once** to that default
+  (question 4, below). A `synthetic` picked after the reset is kept, with
+  the warning. Other pages keep a saved choice.
 - **A series stored traded only, with Prices on Adjusted:** the GARCH,
   Kalman and Markov Labs use traded and say so, as Prices and Regression
   do. Research keeps refusing: its P&L would miss every dividend.
@@ -2378,3 +2381,74 @@ with IBKR off, so it was rarely a choice.
 
 **Checks:** `tests/test_guide.py`, `tests/test_roadmap.py` and
 `tests/test_public_hygiene.py` pass. `ruff check .` is clean.
+
+## D160 — The user guide's G5a: a test that the guide quotes each empty page, and the README's pages as links (2026-12-05)
+
+**Built:** G5a, the first of G5's three pull requests (D159,
+[docs/guide-g5-design.md](docs/guide-g5-design.md) section 9). No text a
+page shows has changed.
+- **The quote test,** `tests/test_guide_empty_states.py`, in the default
+  suite (D159's answer 6). It builds the app on an empty scratch store,
+  opens each of the 32 pages and waits until every job the page submitted
+  has called back. Then it reads what's visible: each empty state's title
+  and body, the header's status and each note. Each message must be
+  found in the page's "Shows nothing?", split at " · ". Dates, times,
+  numbers, tickers and source names may be `<…>` placeholders there;
+  nothing else is loose. It runs twice: IBKR off, and IBKR on but never
+  connected. Sockets are blocked, and the settings file is a scratch one.
+- **`Note(reading=True)`** (`gui/components.py`, answer 5) marks a note
+  that explains how to read the page, rather than reports what's
+  missing. It changes nothing on screen, and the test skips it. It's set
+  on the 22 notes the design lists. A new note counts as a message unless
+  its author marks it.
+- **The guide caught up:** the 18 messages it didn't quote (16 with IBKR
+  off, two more with it on), among them the labs' first-fit headers, and
+  a "Shows nothing?" for the Data page in data.md. What-if's two quotes
+  that ended in "…" are written out.
+- **The README's page paragraphs** became a line and a link each, 32
+  pages by area. It had no line for Markets, Regression, Ratio or the
+  Dashboard. `tests/test_guide.py` checks that the README links every
+  page's entry, and that its links resolve.
+- **AGENTS.md's guide rule** names the new test and the flag.
+
+**Found:**
+- **The design's count held** on `main` at `36f90fc`: with IBKR off, 38
+  texts weren't quoted, 22 explanations and 16 messages; IBKR on added
+  two.
+- **Six of the 22 explanations show a result later,** after a button:
+  Regression's Sync note, the Desk's decision note, Trades' timing and As
+  held notes, and Events' and News' notes of what's missing. The flag
+  marks the note, not its text. The test never meets those results,
+  since it reads each page only as it opens, so they stay with review,
+  like every message seen after a button.
+- **How long it takes:** about 15 s a setting (3 s to build the app, 12 s
+  to open the pages, the Markov Lab's first fit the longest), some 30 s
+  in all.
+
+**Decided:**
+- **When a page has settled:** every `TaskRunner.submit` is counted until
+  its callback runs, as G4b's probe counted. The test counts at the
+  class, so a job submitted while the window is built counts too. A page
+  is read once no job is in flight and nothing has happened for 0.2 s,
+  longer than a page's 150 ms debounce.
+- **"…" stands for nothing.** The design's prototype let an ellipsis in
+  the guide stand for a variable part; the test doesn't, as section 8
+  says: a quote is the whole message.
+- **A "Shows nothing?" part ends at the next heading,** of any level. The
+  Data page's then ends before its subsections, the store's copies and
+  exporting.
+- **The README's areas lead with the book,** as its list did. The guide's
+  start page has the same pages in its own order.
+
+**What it rules out:**
+- changing any page's text here: G5b does, with its quote in the guide,
+  and from now on the test makes the two agree;
+- quoting in the test what a page says only with data or after a button
+  (D159).
+
+**Checks:**
+- **The quote test** failed on gaps made on purpose: a quote changed
+  (the GARCH Lab's header) and an explanation unmarked (Movers'). It
+  passed once they were restored. The README check failed on a link
+  taken out and on an anchor that doesn't resolve.
+- **The full suite** passes, and `ruff check .` is clean.

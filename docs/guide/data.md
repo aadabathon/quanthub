@@ -399,6 +399,27 @@ setting.
 It doesn't list every US stock's day, the companies' data or the news.
 Their pages show what they hold.
 
+**Shows nothing?**
+- "`<n>` outside series · `<n>` funds · `<n>` chain snapshots · `<n>`
+  price histories", in the header: what's stored. On a fresh install all
+  four are 0. **Fetch Ken French** needs no setting, and each row of
+  [the table](#the-table) says what the others need. Under each empty
+  table, a line says what fills it.
+- "Select a series" / "Pick a row in Outside series to plot it here.":
+  the preview, until you select a row. With none stored, fetch a series
+  first.
+- "FRED (the VIX, bill rates, breakevens, real yields and the dollar
+  index) needs [fred] key = "…" in settings.toml: a free key from
+  fredaccount.stlouisfed.org.": add the key, then restart. **Fetch FRED**
+  needs it.
+- "Economy data (the Treasury curve, inflation, labor and the funding
+  rates, from Massive) needs [massive] key = "…" in settings.toml: a free
+  key from massive.com.": add the key, then restart. **Fetch economy**
+  needs it.
+- "Fetching needs [sec] identity = "Your Name you@example.com" in
+  settings.toml (the SEC's fair-access policy).", under Fund holdings:
+  add your name and email, then restart. **Fetch holdings…** needs it.
+
 ### The store's copies
 
 Two kinds of copy are made without asking:

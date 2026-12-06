@@ -406,7 +406,8 @@ class RegressionPage(ScrollPage):
         card.body.addWidget(self._sync_symbols)
         card.body.addLayout(form_grid([self._sync_source, self._sync_span], 2))
         card.body.addWidget(self._sync_button)
-        self._sync_note = Note("ph.info", "info", width=SIDE_PANEL_WIDTH - 2 * SPACE_L)
+        self._sync_note = Note("ph.info", "info", width=SIDE_PANEL_WIDTH - 2 * SPACE_L,
+                               reading=True)
         self._sync_note.set_text("IBKR (through TWS) serves years of daily bars; Massive's "
                                  "plan serves two.")
         card.body.addWidget(self._sync_note)

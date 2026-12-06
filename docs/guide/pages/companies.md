@@ -232,6 +232,10 @@ growth, and the trailing multiples at the stored closes.
 
 **Shows nothing?**
 - "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+- "Fetching filings needs your SEC identity: add [sec] identity = "Your
+  Name you@example.com" to settings.toml and restart. Stored filings show
+  without it.": the note while the identity is missing, as on Financials.
+  Add it, then restart.
 - "Couldn't build the matrix", with the reason, the same as Financials':
   the ticker isn't in the stored map, no filings are stored, or the
   identity is missing. Do as there.

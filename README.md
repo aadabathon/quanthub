@@ -8,126 +8,105 @@ closed forms.
 
 ![The Markov Lab: hidden volatility regimes, filtered against the true ones](docs/images/markov-lab.png)
 
-- **Desk:** every model's view of your book today, side by side, in
-  dollars. Each model is a **voice** that states scorable claims (quantiles
-  of the book's and the market's return, volatility and deepest fall, and
-  the chances of falls) and what it would change. Nothing is averaged.
-  Once a claim's day has passed it's scored against the no-edge baseline,
-  so each voice earns a record, by market regime too.
-- **Trades:** your broker's own history, imported and replayed against
-  your positions exports, holdings and cash, to the cent. It shows every
-  round trip, how well each entry and exit was timed against what luck
-  produces, and the returns the account really had, time- and
-  money-weighted, beside the same dollars in SPY.
-- **Research labs:**
-  - **Simulator:** GBM and Monte Carlo against the closed forms.
-  - **GARCH Lab:** conditional volatility, on synthetic or real history.
-  - **Options Lab:** Black–Scholes–Merton, implied vol, multi-leg
-    strategies and a Monte Carlo check.
-  - **Volatility Lab:** SVI/SSVI implied-vol surfaces with arbitrage
-    checks, as a heatmap or a rotatable 3D surface, and the variance
-    risk premium: model-free implied variance against GARCH's forecast
-    and the variance delivered.
-  - **Kalman Lab:** a hidden price level (and trend) filtered from noisy
-    closes, with the smoother and maximum-likelihood fits.
-  - **Markov Lab:** Gaussian regimes, filtered against hindsight states,
-    with forecasts.
-- **Research:**
-  - six daily strategies with rolling training and refits
-  - explicit costs and risk sizing, against matched benchmarks
-  - sweeps with the deflated Sharpe ratio
-  - exact saved inputs and decisions, with a cash rate that moves day by
-    day (French's bills) for century-long tests
-  - recorded runs: decisions made outside Research, kept with the same
-    evidence as its own
-  - a local paper library with PDFs, notes and links to experiments
-- **Portfolio:** imported positions with option-aware risk:
-  - historical and Gaussian VaR and expected shortfall
-  - risk contributions and Kelly with its uncertainty
-  - growth by sleeve, and α/β regressions
-- **What-if:** weight vectors (typed, built from today's book, or the four
-  references: minimum variance, equal risk, equal weight and an in-sample
-  max Sharpe) through Portfolio's analysis side by side: β ± SE, vol, VaR,
-  ES, drawdown, a century of crashes replayed at each vector's β, effective
-  holdings and growth. Nothing trades.
-- **Hedge Lab:** puts, spreads, collars, trend, vol targeting and cash on
-  the book (a β proxy since 1926, or today's mix), each on one yardstick:
-  its cost in calm years against what it saved in every crash.
-- **Return histogram:** one stored security's daily, weekly or monthly
-  returns against a normal, with the latest move's percentile, the
-  tails and a Q-Q view. Ctrl+K finds it as `HRH` too.
-- **Prices:** one stored security's daily bars as a table, newest first,
-  with each day's change. NYSE holidays are named rows, and a gap in the
-  store shows as missing, never filled. Exports to CSV and JSON. Ctrl+K
-  finds it as `HP` and `HCP` too.
-- **Overlay:** up to eight stored prices on one chart, each from the same
-  base date: total return on adjusted closes, or the prices as quoted on
-  a log scale, with each series' change, volatility and drawdown over the
-  window. Ctrl+K finds it as `HMS` too.
-- **Financials:** a company's income statement, balance sheet and cash
-  flow from its SEC filings, quarterly or yearly. Quarters a filing
-  doesn't report are derived from its year-to-date figures, but only
-  from figures restated together. Hover any number for the filing behind
-  it; export to CSV or JSON. Ctrl+K finds it as `FA` too.
-- **Earnings matrix:** one line of the statements by quarter and fiscal
-  year, its growth year over year or quarter over quarter, and trailing
-  multiples (P/E, P/S, EV/EBITDA and more) at the latest close and at
-  each past year's end. Ctrl+K finds it as `EM` too.
-- **Filings:** a company's SEC profile (sector, exchanges, fiscal-year
-  end, former names) and every filing it has made, latest first,
-  filtered by kind, form or date, each opening on EDGAR. Ctrl+K finds it
-  as `CF` too.
-- **Dividends and Short interest:** a stock's dividend history with its
-  12-month and indicated yields and growth, and FINRA's twice-monthly
-  short interest with days to cover, from Massive's free plan, kept so
-  the history grows. Ctrl+K finds them as `DVD` and `SI` too.
-- **Insiders:** a company's directors, officers and 10% owners buying
-  and selling, from their SEC Forms 3, 4 and 5: open-market purchases and
-  sales over 3, 6 and 12 months, the share of sales under 10b5-1 plans,
-  each month's dollars beside the price, and every transaction, with
-  amendments counted once. **Fetch history** loads the SEC's quarterly
-  insider files for every company (three years, or back to 2006), for each
-  company's history and an **Across companies** view of who's buying.
-  Ctrl+K finds it as `INS` too.
-- **Events:** companies' filings, insiders' trades, dividends, splits and
-  short interest on one dated timeline, for the companies you enter or the
-  Markets watchlist, with what's ahead: the next results (estimated from
-  last year's, ±7 days in 96% of past releases), declared dividends' dates
-  and the annual meeting. Each filing says when the market saw it: before
-  the open, during the session or after the close. Ctrl+K finds it as
-  `EVT` too; `py -3.12 -m quant_hub.timeline MSFT AAPL` prints the same
-  rows (`--json` for an agent).
-- **News:** Massive's news about a company or the Markets watchlist,
-  stored: the headline, publisher, time in New York with the session that
-  saw it, and Massive's sentiment label with its reasoning (Massive's, not
-  a voice). "About it" keeps the articles Massive lists the company first
-  in. Fetch takes 90 days, then what's new; **Fetch 2 years** takes the
-  free plan's reach. The daily run fetches the held names' news. The free
-  plan's news is commentary and press releases, not a wire. Ctrl+K finds
-  it as `N`, `CN` or `NH`; `py -3.12 -m quant_hub.news MSFT --days 7`
-  prints the same rows, and Events shows them as a News category.
-- **Description:** a company at a glance: its SEC profile, the cover
-  page's shares and public float, price, valuation (the Earnings matrix's
-  trailing multiples), dividends, β on SPY, short interest and six months
-  of insiders' trades, with a button to each page beside it. Ctrl+K finds
-  it as `DES` too.
-- **Movers:** a session's most active stocks, gainers, losers and dollar
-  volume, with market caps from the SEC's share counts, from every US
-  stock's day kept in the store (Massive's free plan; two years
-  backfilled on request). Ctrl+K finds it as `MOST` too.
-- **Heatmap:** the S&P 500, the Dow or your watchlist as a treemap by
-  sector, sized by index weight (from the fund's SEC filings) or market
-  cap, colored by the session's change, with a sector zoom, a table and
-  the day's movers. Ctrl+K finds it as `HMAP` or `IMAP` too.
-- **Valuation:** a discounted cash flow from a company's SEC filings.
-- **Market data:** daily history is validated and kept in a local SQLite
-  store through a coverage-aware cache. Data comes from CSV imports or,
-  optionally, Interactive Brokers.
-- **Free data, kept locally:** Ken French's factors, FRED's series, the
-  Treasury curve, inflation, labor and funding rates from Massive, your
-  copy of Shiller's monthly data, funds' holdings from SEC N-PORT, and a
-  daily option-chain snapshot. The **Data** page shows what's stored,
-  where it came from and how fresh it is.
+**Its 32 pages,** a line each. Each name links the page's entry in the
+[user guide](docs/guide/README.md): what the page needs, which button on
+which page fetches it, and how to read what it shows.
+
+**Your book**
+- **[Desk](docs/guide/pages/book.md#desk):** every model's view of your
+  book today, in dollars. Each model is a voice whose claims are scored
+  against a no-edge baseline, so each earns a record.
+- **[Portfolio](docs/guide/pages/book.md#portfolio):** your imported
+  positions with option-aware risk: VaR, expected shortfall, risk
+  contributions, Kelly and α/β.
+- **[Trades](docs/guide/pages/book.md#trades):** your broker's history,
+  replayed against your positions exports to the cent, with each round
+  trip's timing against luck and the returns the account really had.
+- **[What-if](docs/guide/pages/book.md#what-if):** weight vectors through
+  Portfolio's analysis side by side, with a century of crashes replayed at
+  each one's β. Nothing trades.
+- **[Hedge Lab](docs/guide/pages/book.md#hedge-lab):** puts, spreads,
+  collars, trend, vol targeting and cash on the book, each costed against
+  what it saved in every crash.
+- **[Dashboard](docs/guide/pages/book.md#dashboard):** what the store
+  holds, a stored security's chart and a model sandbox. It imports CSV
+  files of daily bars.
+
+**The labs and Research**
+- **[Simulator](docs/guide/pages/labs.md#simulator):** GBM and Monte
+  Carlo against the closed forms.
+- **[Options Lab](docs/guide/pages/labs.md#options-lab):**
+  Black–Scholes–Merton, implied vol, multi-leg strategies and a Monte
+  Carlo check.
+- **[GARCH Lab](docs/guide/pages/labs.md#garch-lab):** conditional
+  volatility, on synthetic or real history.
+- **[Volatility Lab](docs/guide/pages/labs.md#volatility-lab):** SVI/SSVI
+  implied-vol surfaces with arbitrage checks, as a heatmap or in 3D, and
+  the variance risk premium.
+- **[Kalman Lab](docs/guide/pages/labs.md#kalman-lab):** a hidden price
+  level, and trend, filtered from noisy closes.
+- **[Markov Lab](docs/guide/pages/labs.md#markov-lab):** Gaussian regimes,
+  filtered against the true states, with forecasts.
+- **[Research](docs/guide/pages/labs.md#research):** backtests that walk
+  forward with explicit costs, sweeps with the deflated Sharpe ratio,
+  saved runs that replay exactly, and a library of papers.
+
+**Markets and prices**
+- **[Markets](docs/guide/pages/markets.md#markets):** your watchlist's
+  quotes, each with its source and time, and what the store holds.
+- **[Movers](docs/guide/pages/markets.md#movers):** a session's most
+  active stocks, gainers, losers and dollar volume, from every US stock's
+  day.
+- **[Heatmap](docs/guide/pages/markets.md#heatmap):** the S&P 500, the
+  Dow or your watchlist as tiles by sector, colored by the session's
+  change.
+- **[Prices](docs/guide/pages/markets.md#prices):** one stored security's
+  daily bars as a table, newest first, with gaps shown and never filled.
+- **[Return histogram](docs/guide/pages/markets.md#return-histogram):** one
+  stored security's returns against a normal, with the latest move's
+  percentile.
+- **[Overlay](docs/guide/pages/markets.md#overlay):** up to eight stored
+  prices on one chart, from the same base date.
+- **[Regression](docs/guide/pages/markets.md#regression):** a security's
+  returns on up to four others or outside series, with β by sampling and
+  the diagnostics.
+- **[Ratio](docs/guide/pages/markets.md#ratio):** two stored prices as a
+  ratio, with its bands, its correlation and a regression of one on the
+  other.
+
+**Companies,** from their SEC filings and Massive
+- **[Description](docs/guide/pages/companies.md#description):** a company
+  at a glance, with a button to each page beside it.
+- **[Financials](docs/guide/pages/companies.md#financials):** the income
+  statement, balance sheet and cash flow, quarterly or yearly, each number
+  traced to its filing.
+- **[Earnings matrix](docs/guide/pages/companies.md#earnings-matrix):** one
+  line of the statements by quarter and year, its growth, and trailing
+  multiples.
+- **[Filings](docs/guide/pages/companies.md#filings):** a company's SEC
+  profile and every filing it has made.
+- **[Dividends](docs/guide/pages/companies.md#dividends):** a stock's
+  dividend history, its yields and its growth.
+- **[Short interest](docs/guide/pages/companies.md#short-interest):**
+  FINRA's twice-monthly short interest, with days to cover.
+- **[Insiders](docs/guide/pages/companies.md#insiders):** directors',
+  officers' and 10% owners' buying and selling, and who's buying across
+  companies.
+- **[Events](docs/guide/pages/companies.md#events):** filings, insiders'
+  trades, dividends, splits and short interest on one dated timeline,
+  with what's ahead.
+- **[News](docs/guide/pages/companies.md#news):** Massive's news about a
+  company or your watchlist, with the session that saw it.
+- **[Valuation](docs/guide/pages/companies.md#valuation):** a discounted
+  cash flow from a company's SEC filings, with a screen and saved
+  valuations.
+
+**The store**
+- **[Data](docs/guide/data.md#the-data-page):** what's stored, where it
+  came from and how fresh it is. Daily bars come from CSV files, Massive
+  or IBKR, beside French's factors, FRED's series, Massive's economy
+  data, Shiller's, funds' holdings and option-chain snapshots, all kept
+  in a local SQLite store.
 
 The synthetic labs know the true process, so they show the truth and the
 estimate side by side. **Quant Hub never places orders.** Brokerage access

@@ -177,7 +177,7 @@ class TradesPage(ScrollPage):
         self._intervals.balance_columns()
         self._intervals.setMinimumHeight(120)
         card.body.addWidget(self._intervals)
-        cash = Note("ph.info", "info", width=_NOTE)
+        cash = Note("ph.info", "info", width=_NOTE, reading=True)
         cash.set_text("An export's cash is its core money-market fund only: each account's "
                       "settled cash and margin, with short sales' cash aside and no line for a "
                       "margin loan. That's what each export is checked against.")
@@ -204,7 +204,7 @@ class TradesPage(ScrollPage):
         self._timing_button = button("Measure timing", "primary", "ph.timer",
                                      on_click=self.measure)
         card.body.addWidget(self._timing_button)
-        self._timing_note = Note("ph.info", "info", width=_NOTE)
+        self._timing_note = Note("ph.info", "info", width=_NOTE, reading=True)
         self._timing_note.set_text("Better days: the closes around each decision that were a "
                                    "better price, out of the window; luck averages half (10/20, "
                                    "5/10). After: what the stock did next, beyond the market, "
@@ -280,7 +280,7 @@ class TradesPage(ScrollPage):
             ("Prices", [("carried", "Carried at a last trade price")]),
         ])
         self._held_card.body.addWidget(self._held_stats)
-        self._held_note = Note("ph.info", "info")
+        self._held_note = Note("ph.info", "info", reading=True)
         self._held_note.set_text("Time-weighted: what the holdings did, deposits and "
                                  "withdrawals left out. Money-weighted: the rate your actual "
                                  "dollars earned, timing in. Measured over the price source's "

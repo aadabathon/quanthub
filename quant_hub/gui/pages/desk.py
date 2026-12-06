@@ -198,7 +198,7 @@ class DeskPage(ScrollPage):
         self._effects.balance_columns()
         self._effects.setMinimumHeight(4 * _ROW + 36)
         self._proposals_card.body.addWidget(self._effects)
-        self._effects_note = Note("ph.info", "info")
+        self._effects_note = Note("ph.info", "info", reading=True)
         self._effects_note.set_text("Each cell is what the proposal changes against holding, read "
                                     "under that voice's claims; + is better for you. Scaling the "
                                     "book by m scales every outcome by m exactly, so a voice "
@@ -258,7 +258,7 @@ class DeskPage(ScrollPage):
         self._decide_button = button("Record decision", "primary", "ph.note-pencil",
                                      on_click=self.record_decision)
         card.body.addWidget(self._decide_button)
-        self._decide_note = Note("ph.info", "info")
+        self._decide_note = Note("ph.info", "info", reading=True)
         self._decide_note.set_text("Recorded on the newest snapshot and never changed. Each "
                                    "claim resolves on its day and is scored against the "
                                    "baseline's, as the voices are.")

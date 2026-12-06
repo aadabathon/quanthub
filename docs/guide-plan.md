@@ -9,7 +9,9 @@ two. G3, the companies, is built (D156), G4a, the book (D157), and G4b,
 the labs and Research (D158): every page has its entry. G5, the code
 changes, is the one milestone left. Its design is approved (D159,
 [guide-g5-design.md](guide-g5-design.md)): three pull requests, G5a to
-G5c.** No code has changed yet. Each
+G5c. G5a, the test that the guide quotes each empty state, with the
+guide caught up and the README's pages as links, is built (D160). G5b
+and G5c are next.** No text a page shows has changed yet. Each
 milestone needs the maintainer's go (**do not build ahead**, AGENTS.md
 hard rule 5). The examples use MSFT and AAPL; SPY stands for the market.
 

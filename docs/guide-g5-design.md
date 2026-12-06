@@ -2,7 +2,10 @@
 
 **Status: approved 2026-12-05 (D159), every decision as recommended**
 (section 10). Question 4, where two approvals differed, was asked again
-and settled the same day: reset once. No code has changed yet. G5 is the last milestone of the
+and settled the same day: reset once. **G5a is built (D160):** the quote
+test, `Note(reading=True)` on the 22 explanations, the guide caught up
+and the README's links, with no text on a page changed. G5b and G5c are
+next. G5 is the last milestone of the
 user guide (D150, [guide-plan.md](guide-plan.md) section 6), and the one
 that changes code. It's built as three pull requests, G5a, G5b and G5c,
 each on the maintainer's go (**do not build ahead**, AGENTS.md hard rule
@@ -187,11 +190,19 @@ on, so G5c's decision records all five.
     sources the service holds, so it can't name one that isn't there.
     Every page above uses it, and so do the Desk, Regression, Trades and
     the `snapshot` and `trades` commands (question 1).
-  - **Only a first open changes.** A saved choice is kept. Portfolio saves
-    its source each time it's hidden (`gui/pages/portfolio.py:519`), so a
-    store that opened Portfolio with IBKR off already holds `synthetic`.
-    G5c resets that saved `synthetic` once to the default (question 4).
-    Then:
+  - **Only a first open changes.** A saved choice is kept, but for one.
+    Portfolio saves its source each time it's hidden
+    (`gui/pages/portfolio.py:519`), so a store that opened Portfolio with
+    IBKR off already holds `synthetic`. G5c resets that saved `synthetic`
+    once to the default (question 4):
+    - a saved `synthetic` without G5c's mark is read as no choice, so the
+      default applies;
+    - the page saves the mark with its next save. `portfolio_settings`
+      (`services/book.py:139`) reads the same way, so What-if and the
+      Hedge Lab agree with the page before then;
+    - a `synthetic` picked after that is kept, and warned.
+
+    The other pages keep a saved choice. Then:
   - **A warning wherever your own data is priced from `synthetic`:**
     Portfolio with an import, Valuation's Get price, What-if's and the
     Hedge Lab's today's book, and the Volatility Lab's premium. For
@@ -208,9 +219,11 @@ on, so G5c's decision records all five.
   is stored and what fills it. Markets with neither shows each row
   UNAVAILABLE, "imported files have no live quotes" (question 2).
 - **Its test:** each of the five pages, built three ways: a fake Massive
-  key opens on `massive`; IBKR on and no key, `ibkr`; neither, `file`. A
-  saved `synthetic` is kept, and warned where it prices your data. A unit
-  test of `default_source()`.
+  key opens on `massive`; IBKR on and no key, `ibkr`; neither, `file`.
+  On Portfolio, a `synthetic` saved before G5c opens on the default
+  (`portfolio_settings` too), and one picked after is kept and warned.
+  On the other pages, a saved `synthetic` is kept, and warned where it
+  prices your data. A unit test of `default_source()`.
 
 ### B2. Trades' As held reads SPY like Portfolio does (item 15)
 

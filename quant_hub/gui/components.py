@@ -804,11 +804,19 @@ def centered(widget: QWidget, align=Qt.AlignLeft) -> QWidget:
 
 class Note(QFrame):
     """An inline explanation box: ``critical`` for a problem (why a quote is
-    unavailable), ``info`` for a finding the reader should know about."""
+    unavailable), ``info`` for a finding the reader should know about.
+
+    ``reading=True`` marks a note that explains how to read the page, such
+    as what a list ranks, rather than reporting what's missing (D160). It
+    changes nothing on screen. The guide's quote test
+    (``tests/test_guide_empty_states.py``) skips these notes, and must find
+    every other note quoted in the page's "Shows nothing?". So a new note
+    counts as a message unless its author marks it."""
 
     def __init__(self, icon_name: str = "ph.warning", tone: str = "critical",
-                 width: int | None = None) -> None:
+                 width: int | None = None, reading: bool = False) -> None:
         super().__init__()
+        self.reading = reading
         set_role(self, "note")
         self.setProperty("tone", tone)
         layout = QHBoxLayout(self)

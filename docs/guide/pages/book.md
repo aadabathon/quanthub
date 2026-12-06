@@ -321,6 +321,11 @@ IBKR setup"'s "Your accounts".)
 - "No positions imported yet: this is the example portfolio. Import a
   broker's positions CSV (Fidelity, or symbol,quantity,price).": the
   example, until an import. With IBKR off, it's priced on `synthetic`.
+- "example portfolio · as of `<date>` · `<n>` holdings in the model", in
+  the header: the example is modelled. After an import, the header names
+  your snapshot in its place.
+- "No rolling β yet", on the Rolling β card: nothing is modelled yet, for
+  one of the reasons below. It fills once the portfolio is.
 - "The example portfolio: $100,000 in a plain stock and ETF mix." *(from
   the code)*: Example is chosen.
 - "No portfolio yet" / "Import a positions CSV, or look at the example.",
@@ -503,13 +508,20 @@ vector is stored as positions.
   stress), through [`services/whatif.py`](../../../quant_hub/services/whatif.py).
 
 **Shows nothing?**
+- "Today's book is loaded. Add vectors, then Compare.", in the header:
+  the book is read. Add a vector, then press **Compare**.
 - "Today's book is the example portfolio: import yours on the Portfolio
-  page. Every vector is analysed as it is: `<source>` history, …": no
-  positions stored yet. With IBKR off, `<source>` is `synthetic`.
-- "Today's book can't be read: …", with why:
-  - "no positions are stored, and the example portfolio needs ibkr history
-    (not connected to IBKR). Import positions on the Portfolio page":
-    import, or pick another source on Portfolio.
+  page. Every vector is analysed as it is: `<source>` history, `<SYM>` as
+  the benchmark, a `<n>`-day lookback, cash at `<rate>`.": no positions
+  stored yet. With IBKR off, `<source>` is `synthetic`. After an import,
+  it says "Today's book is `<name>`, the newest snapshot on Portfolio."
+  *(from the code)*.
+- "Today's book can't be read: no positions are stored, and the example
+  portfolio needs ibkr history (not connected to IBKR). Import positions
+  on the Portfolio page": IBKR is on but not connected, so Portfolio's
+  Prices from is `ibkr`. Import, connect, or pick another source on
+  Portfolio.
+- "Today's book can't be read: `<reason>`", with other reasons:
   - "No holding's price history loaded from `<source>`, so there's nothing
     to model. …": as on Portfolio.
   - "Portfolio's Benchmark is empty: set one on the Portfolio page",

@@ -188,7 +188,7 @@ class MoversPage(ScrollPage):
 
     def _build_reading(self) -> Card:
         card = Card("Reading the lists")
-        note = Note("ph.info", "info", width=_NOTE_WIDTH)
+        note = Note("ph.info", "info", width=_NOTE_WIDTH, reading=True)
         note.set_text(_READING)
         card.body.addWidget(note)
         return card

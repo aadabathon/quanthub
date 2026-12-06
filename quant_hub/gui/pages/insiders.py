@@ -262,7 +262,7 @@ class InsidersPage(ScrollPage):
 
     def _build_about(self) -> Card:
         card = Card("How it counts", "")
-        note = Note("ph.info", "info", width=_NOTE_WIDTH)
+        note = Note("ph.info", "info", width=_NOTE_WIDTH, reading=True)
         note.set_text(ABOUT)
         card.body.addWidget(note)
         return card

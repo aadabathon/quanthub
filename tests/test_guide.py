@@ -1,5 +1,6 @@
 """The user guide covers every page, every Ctrl+K code and every command,
-and its links resolve (D150, D154, D155, D157, D158).
+its links resolve, and the README links every page's entry (D150, D154,
+D155, D157, D158, D160).
 
 The guide under ``docs/guide/`` says what each page needs and where to
 fetch it. A page it doesn't name is one a user can't find the fix for, a
@@ -13,7 +14,8 @@ every page has an entry: the Data page's is in ``data.md``, beside the
 data it shows.
 
 The test can tell that a page is named, not that what's said is still
-true: AGENTS.md's rule and review cover that.
+true: AGENTS.md's rule and review cover that. What each page says on an
+empty store is checked apart, in ``test_guide_empty_states.py``.
 """
 
 import importlib
@@ -304,3 +306,15 @@ def test_the_guides_links_resolve():
 def test_the_readme_points_to_the_guide():
     text = (REPO / "README.md").read_text(encoding="utf-8")
     assert "docs/guide/README.md" in {target for target, _ in LINK.findall(text)}
+
+
+def test_the_readme_links_every_pages_entry(pages):
+    readme = REPO / "README.md"
+    linked = set(LINK.findall(readme.read_text(encoding="utf-8")))
+    entries = {page: (f"docs/guide/pages/{file}", slug(page))
+               for file, (_heading, area) in AREAS.items() for page in area}
+    entries[DATA_PAGE[0]] = ("docs/guide/data.md", slug(DATA_PAGE[1]))
+    missing = [page for page in pages if entries.get(page) not in linked]
+    assert not missing, f"pages whose guide entry README.md doesn't link: {missing}"
+    broken = broken_links(readme)
+    assert not broken, f"links in README.md that don't resolve: {broken}"

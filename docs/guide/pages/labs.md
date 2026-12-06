@@ -100,6 +100,7 @@ the first time it's shown: 500 paths of 252 days in under a second.
   `random-prices.json`.
 
 **Shows nothing?**
+- "Simulated `<n>` paths × `<n>` days", in the header: the run worked.
 - "No simulation yet" / "Set the process on the right and press Run
   simulation." *(from the code)*: only before the first run, which starts
   on its own.
@@ -217,6 +218,8 @@ whose parameters you set, or to a real history.
   (1982) and Bollerslev (1986), in `econometrics.json`.
 
 **Shows nothing?**
+- "Fitted `<n>` returns in `<n>` iterations", in the header: the fit
+  worked.
 - "No fit yet" / "Choose an input on the right and press Fit GARCH."
   *(from the code)*: only before the first fit, which starts on its own.
 - "no imported `<SYM>` bars from `<date>` to `<date>`: import a CSV from
@@ -312,6 +315,8 @@ GARCH's forecast and the volatility realized: the variance premium.
   Jacquier (2014), in `derivatives.json`.
 
 **Shows nothing?**
+- "Fitted `<n>` expiries from `<n>` quotes", in the header: the fit of a
+  synthetic chain worked. A market chain's names its snapshot instead.
 - "No fit yet" / "Set up the experiment above and press Generate & fit."
   *(from the code)*: only before the first fit, which starts on its own.
 - "Fit failed: no saved `<SYM>` chain yet: fetch one from a live source
@@ -384,6 +389,8 @@ maximum likelihood, with the filter and the smoother.
   Rauch, Tung and Striebel (1965), in `econometrics.json`.
 
 **Shows nothing?**
+- "Fitted `<n>` closes in `<n>` iterations", in the header: the fit
+  worked.
 - "No fit yet" / "Choose an input on the right and press Fit model."
   *(from the code)*: only before the first fit, which starts on its own.
 - "no imported `<SYM>` bars from `<date>` to `<date>`: import a CSV from
@@ -449,6 +456,10 @@ regime ahead.
   `econometrics.json`.
 
 **Shows nothing?**
+- "Fitted `<n>` regimes (lowest BIC) to `<n>` returns · `<n>` EM
+  iterations", in the header: the fit worked. "(lowest BIC)" is there
+  when Regimes is Auto (BIC). A one-regime fit says "Fitted 1 regime to
+  `<n>` returns" *(from the code)*.
 - "No fit yet" / "Choose an input on the right and press Fit regimes."
   *(from the code)*: only before the first fit, which starts on its own.
 - "no imported `<SYM>` bars from `<date>` to `<date>`: import a CSV from
