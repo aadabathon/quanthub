@@ -58,8 +58,10 @@ from quant_hub.gui.pages.base import (
     PRICE_BASES,
     ScrollPage,
     basis_field,
+    basis_note,
     connect_hint,
     history_note,
+    lab_history,
     saved_grid,
 )
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
@@ -323,14 +325,15 @@ class KalmanLabPage(ScrollPage):
 
         def work() -> _Run:
             end = datetime.now()
-            history = self._market.get_history(symbol, end - timedelta(days=lookback), end,
-                                               source=source, basis=basis)
+            history = lab_history(self._market, symbol, end - timedelta(days=lookback), end,
+                                  source, basis)            # Adjusted, else traded (B3)
             closes = history.closes
             y = np.log(closes.to_numpy(dtype=float))
             fit = fitter(y)
             return _Run(closes.index, y, fit, rts_smoother(fit.filtered), None, None, None,
-                        f"{history.symbol} · {history.source} · {basis.value} · "
-                        f"{len(y):,} daily closes{history_note(history)}")
+                        f"{history.symbol} · {history.source} · {history.basis.value} · "
+                        f"{len(y):,} daily closes{basis_note(basis, history)}"
+                        f"{history_note(history)}")
         return work
 
     def _on_done(self, run: _Run) -> None:

@@ -270,3 +270,23 @@ def test_a_recorded_run_is_checked(service):
         research.record("x", market, beta, costs=BacktestConfig(), series={"s": [1, 2]})
     with pytest.raises(ValueError, match="not both"):
         research.record("x", market, beta, costs=BacktestConfig(cash_rate=0.02), cash=bills)
+
+
+def test_a_traded_only_series_on_adjusted_is_still_refused(service):
+    # B3 (D162): the GARCH, Kalman and Markov Labs fall back to traded;
+    # Research doesn't. Its P&L would miss every dividend of a held leg.
+    from quant_hub.services.file_import import ImportedBasisMissingError
+    _, store, _ = service
+
+    class Source:
+        name = "file"
+
+        def get_history(self, symbol, start, end, basis):
+            raise ImportedBasisMissingError(
+                f"{symbol} was imported with traded prices only: choose Traded, or import a "
+                "file with an adj_close column")
+
+    research = ResearchService(MarketService([Source()]), store)
+    experiment = replace(small_experiment(), source="file", symbols=("A", "B"), basis="adjusted")
+    with pytest.raises(ImportedBasisMissingError, match="choose Traded"):
+        research.prices(experiment)

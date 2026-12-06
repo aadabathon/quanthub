@@ -49,6 +49,47 @@ def history_note(history: PriceHistory) -> str:
     return note
 
 
+def lab_history(market, symbol: str, start, end, source: str,
+                basis: PriceBasis) -> PriceHistory:
+    """A lab's Market history on its Prices choice (D162's B3). Adjusted
+    falls back to traded where the source holds only traded closes (a CSV
+    with only ``close``), through ``MarketService.get_return_history``
+    (D38); the history's ``basis`` says which, and ``basis_note`` says it on
+    the page. Traded is read as traded. Call it on the worker thread.
+
+    **Why falling back is right here, and not for Research.** On traded
+    closes, each dividend D on a price P is a drop on its ex-date: one log
+    return lower by about D/P, and nothing else changes. For SPY that's
+    some 0.3% once a quarter (a yield near 1.3%).
+    - **The GARCH Lab's σ:** one return in about 63 moves by 0.3%. Its
+      square, 9e-6, is a tenth of one day's variance (1e-4 at 1% a day),
+      so the average variance moves by about 9e-6 / 63, near 0.1%, and σ
+      by half that. The fitted mean drops by the yield, 1.3% a year.
+    - **The Kalman Lab's level** reads log closes: the traded level steps
+      down by D/P at each ex-date, which the filter reads as a small move
+      of the level. Traded is what the stock was quoted at.
+    - **The Markov Lab's regimes** differ in mean by percents a year and
+      in vol by points; half a basis point a day moves neither.
+
+    Each says so in its subtitle. Research's P&L is a sum of returns, and
+    on traded prices a held leg misses every dividend: for SPY about 1.3% a
+    year, some 14% over ten years compounded. That's a number you'd act
+    on, so Research keeps refusing, and its message says what to do (D159's
+    question 3)."""
+    if basis is PriceBasis.ADJUSTED:
+        return market.get_return_history(symbol, start, end, source)
+    return market.get_history(symbol, start, end, source=source, basis=basis)
+
+
+def basis_note(wanted: PriceBasis, history: PriceHistory) -> str:
+    """" · adjusted prices not stored, so traded" where ``history`` fell
+    back from ``wanted`` (``lab_history``), else "": the words Prices, the
+    Return histogram and Regression use."""
+    if history.basis is wanted:
+        return ""
+    return f" · {wanted.value} prices not stored, so {history.basis.value}"
+
+
 def split_warning(symbol: str, gaps: Sequence[SplitGap]) -> str:
     """One sentence naming ``symbol``'s split-sized gaps (D57), for a page's
     warnings."""

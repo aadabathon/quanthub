@@ -1042,6 +1042,38 @@ def test_portfolio_says_what_would_price_the_example(tmp_path, monkeypatch):
         _close(app, window)
 
 
+# ------------------------------------------- A traded-only series (B3, D162)
+
+def test_the_labs_fit_a_traded_only_series_on_adjusted_and_say_so(qt_app):
+    # A CSV with only close is stored traded. On Prices Adjusted the GARCH,
+    # Kalman and Markov Labs used to refuse it; now they fit it on traded
+    # closes, and the subtitle says so, as Prices and Regression do.
+    app, window = qt_app
+    today = pd.Timestamp.today().normalize()
+    dates = pd.bdate_range(end=today - pd.Timedelta(days=1), periods=600)
+    closes = 300 * np.exp(np.cumsum(np.random.default_rng(5).normal(0, 0.012, len(dates))))
+    frame = pd.DataFrame({"open": closes, "high": closes, "low": closes, "close": closes,
+                          "volume": np.full(len(dates), 2e6)}, index=dates)
+    window._core.store.insert_bars(InstrumentKey("MSFT"), "file", "1 day", frame)
+    for name, card in (("GARCH Lab", "_vol_card"), ("Kalman Lab", "_level_card"),
+                       ("Markov Lab", "_chart_card")):
+        lab = window.show_page(name)
+        wait_for(app, lambda lab=lab: lab._run_result is not None, timeout_s=30)  # first fit
+        lab._modes.set_current("Market history")
+        lab._on_mode("Market history")
+        lab._source.select.set_current("file")
+        lab._symbol.set_text("MSFT")
+        lab._lookback.set_text("900")
+        assert lab._basis.current() == "Adjusted"
+        lab._fit()
+        subtitle = getattr(lab, card).subtitle
+        wait_for(app, lambda s=subtitle: "MSFT" in s.full_text(), timeout_s=30)
+        text = subtitle.full_text()
+        assert "MSFT · file · traded · " in text, name
+        assert " · adjusted prices not stored, so traded" in text, name
+        assert not lab._header._status.full_text().startswith("MSFT was imported"), name
+
+
 # ----------------------------------------------------------------- GARCH Lab
 
 def test_garch_synthetic_fit_shows_truth(qt_app):
