@@ -198,8 +198,8 @@ class TradesPage(ScrollPage):
         card = Card("How well you got in and out", "Your days, fills and what came after, "
                                                    "against luck")
         sources = [s for s in self._market.source_names if s != "synthetic"] or ["synthetic"]
-        default = next((s for s in ("massive", "ibkr") if s in sources), sources[0])
-        self._timing_source = SelectField("Prices from", sources, default, _NOTE // 2)
+        self._timing_source = SelectField("Prices from", sources,
+                                          self._market.default_source(), _NOTE // 2)
         card.body.addLayout(form_grid([self._timing_source], 1))
         self._timing_button = button("Measure timing", "primary", "ph.timer",
                                      on_click=self.measure)
@@ -258,8 +258,8 @@ class TradesPage(ScrollPage):
         self._held_card = Card("As you held it", "The account's own value day by day, its "
                                                  "returns, and the same dollars in SPY")
         sources = [s for s in self._market.source_names if s != "synthetic"] or ["synthetic"]
-        default = next((s for s in ("massive", "ibkr") if s in sources), sources[0])
-        self._held_source = SelectField("Prices from", sources, default, _NOTE // 2)
+        self._held_source = SelectField("Prices from", sources,
+                                        self._market.default_source(), _NOTE // 2)
         self._held_button = button("Measure returns", "primary", "ph.chart-line-up",
                                    on_click=self.measure_held)
         self._held_card.body.addLayout(form_grid([self._held_source, self._held_button], 2))

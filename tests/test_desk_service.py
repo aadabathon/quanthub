@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from desk_fixtures import NOW, Bars, service
+from desk_fixtures import NOW, Bars, service, sources_for
 from quant_hub.data.desk import Decision
 from quant_hub.data.types import PriceHistory
 from quant_hub.extensions import VoiceSpec
@@ -17,7 +17,6 @@ from quant_hub.services.desk import (
     PAPERS,
     VOICES,
     DeskService,
-    default_source,
     tail_voice,
 )
 from quant_hub.services.market_service import MarketService
@@ -99,6 +98,7 @@ def test_the_command_line_takes_one_snapshot(parts, monkeypatch, capsys):
 
     class Core:
         config = type("Config", (), {"ibkr_enabled": False, "massive_key": ""})()
+        market_service = sources_for(config)
         desk = service(parts, {"AAA": "2026-11-20", "BBB": "2026-11-20"})
 
         def shutdown(self):
@@ -119,6 +119,7 @@ def test_the_command_line_prefers_massive_when_keyed(parts, monkeypatch):
 
     class Core:
         config = type("Config", (), {"ibkr_enabled": True, "massive_key": "k" * 32})()
+        market_service = sources_for(config)
         desk = service(parts, {"AAA": "2026-11-20", "BBB": "2026-11-20"})
 
         def shutdown(self):
@@ -157,12 +158,6 @@ def test_every_voice_names_its_papers_and_each_paper_names_the_voice():
             assert paper_id in canon, (voice, paper_id)
             module = modules.get(voice, "quant_hub/models/voices.py")
             assert module in canon.paper(paper_id).lives_in, (voice, paper_id)
-
-
-@pytest.mark.parametrize("keyed, ibkr, source", [(True, True, "massive"), (True, False, "massive"),
-                                                 (False, True, "ibkr"), (False, False, "file")])
-def test_the_default_source(keyed, ibkr, source):
-    assert default_source(keyed, ibkr) == source
 
 
 def test_the_market_is_priced_beside_the_book(parts):
@@ -305,6 +300,7 @@ def test_the_daily_run_counts_an_extension_that_wont_load_as_a_problem(parts, mo
     class Core:
         config = type("Config", (), {"ibkr_enabled": False, "massive_key": "",
                                      "extensions_enabled": True})()
+        market_service = sources_for(config)
         desk = service(parts, ENDS)
 
         def shutdown(self):

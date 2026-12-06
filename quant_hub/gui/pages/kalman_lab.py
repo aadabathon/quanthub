@@ -212,9 +212,9 @@ class KalmanLabPage(ScrollPage):
         synthetic.setLayout(form_grid(
             [self._level_sd, self._noise_sd, self._days, self._seed, self._slope_sd], 2))
         market = QWidget()
-        default_source = saved.get("source", "ibkr")
-        self._source = SelectField("Source", names,
-                                   default_source if default_source in names else names[0], _HALF)
+        source = saved.get("source")           # kept; without one, the default (D162)
+        self._source = SelectField("Source", names, source if source in names
+                                   else self._market.default_source(), _HALF)
         self._symbol = Field("Symbol", saved.get("symbol", "SPY"), _HALF, uppercase=True)
         self._lookback = Field("Lookback (calendar days)", saved.get("lookback", "1825"), _HALF)
         self._basis = basis_field(saved, _HALF)

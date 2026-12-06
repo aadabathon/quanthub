@@ -72,6 +72,7 @@ from quant_hub.models.dcf import (
     sensitivity,
     value,
 )
+from quant_hub.services.market_service import SYNTHETIC, made_up_warning
 from quant_hub.services.portfolio import PortfolioService
 from quant_hub.services.valuation import (
     Price,
@@ -247,9 +248,9 @@ class ValuationPage(ScrollPage):
     def _build_price(self, saved: dict) -> Card:
         card = Card("Price", "For the margin of safety and the reverse DCF")
         sources = self._valuation.price_sources
-        source = saved.get("price_source", "ibkr")
+        source = saved.get("price_source")
         self._source = SelectField("Price from", sources, source if source in sources
-                                   else sources[0], _HALF)
+                                   else self._valuation.default_price_source, _HALF)
         self._price = Field("Price", "", _HALF, placeholder="fetch or type")
         self._price.edit.textEdited.connect(self._on_price_typed)
         self._price.committed.connect(self._recompute)
@@ -622,14 +623,21 @@ class ValuationPage(ScrollPage):
         source = self._source.current()
         self._header.set_status(f"Pricing {symbol} from {source}…")
         self._tasks.submit(lambda: self._valuation.price(symbol, source),
-                           on_done=self._on_price, on_error=self._on_error)
+                           on_done=lambda price: self._on_price(price, symbol),
+                           on_error=self._on_error)
 
-    def _on_price(self, price: Price) -> None:
+    def _on_price(self, price: Price, symbol: str) -> None:
         self._price.set_text(f"{price.value:.2f}")
         self._price_basis = price.basis
         self._price_caption.setText(f"{price.source}: {price.basis}, {price.as_of:%Y-%m-%d %H:%M}")
-        self._header.set_status(f"Priced from {price.source} ({price.basis}).")
+        if price.source == SYNTHETIC:      # a made-up price says so (D162)
+            self._header.set_status(self._made_up(f"{symbol.strip().upper()}'s"), error=True)
+        else:
+            self._header.set_status(f"Priced from {price.source} ({price.basis}).")
         self._recompute()
+
+    def _made_up(self, whose: str) -> str:
+        return made_up_warning(self._valuation.price_sources, whose, "Price from")
 
     # --------------------------------------------------------------- screen
     def _fill_holdings(self) -> None:
@@ -675,9 +683,10 @@ class ValuationPage(ScrollPage):
         self._screen_button.setEnabled(False)
         self._header.set_status(f"Screening {len(tickers)} companies…")
         self._tasks.submit(lambda: self._valuation.screen(tickers, source, cfg, template, today),
-                           on_done=self._on_screen, on_error=self._on_screen_error)
+                           on_done=lambda rows: self._on_screen(rows, source),
+                           on_error=self._on_screen_error)
 
-    def _on_screen(self, rows: list[ScreenRow]) -> None:
+    def _on_screen(self, rows: list[ScreenRow], source: str) -> None:
         self._screen_button.setEnabled(True)
         self._screen_rows = rows
         table = []
@@ -698,7 +707,10 @@ class ValuationPage(ScrollPage):
         self._screen.set_rows(table)
         self._screen.setFixedHeight(36 + len(table) * _ROW)
         valued = sum(math.isfinite(r.value_per_share) for r in rows)
-        self._header.set_status(f"Screened {len(rows)}: {valued} valued, cheapest first.")
+        made_up = source == SYNTHETIC
+        self._header.set_status(f"Screened {len(rows)}: {valued} valued, cheapest first."
+                                + (" " + self._made_up("the companies'") if made_up else ""),
+                                error=made_up)
 
     def _on_screen_error(self, exc: Exception) -> None:
         self._screen_button.setEnabled(True)

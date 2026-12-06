@@ -125,6 +125,11 @@ class ValuationService:
     def price_sources(self) -> list[str]:
         return self._market.source_names
 
+    @property
+    def default_price_source(self) -> str:
+        """Where Price from opens without a saved choice (D162)."""
+        return self._market.default_source()
+
     def company(self, identifier: str, refresh: bool = False) -> FinancialHistory:
         return self._fundamentals.history(identifier, refresh=refresh)
 

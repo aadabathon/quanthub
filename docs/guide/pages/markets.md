@@ -46,8 +46,10 @@ the code cites them: [DECISIONS.md](../../../DECISIONS.md) starts there.
 kind of quote it is, and what the store holds for each symbol.
 
 **Needs:**
-- Nothing to open: with IBKR off, the page opens on the source
-  `synthetic`, whose quotes are made up and say so.
+- Nothing to open. **Source** opens on `massive` when it's keyed, else
+  `ibkr` when it's on, else `file` (D162). With neither, every row is
+  UNAVAILABLE, since imported files have no quotes; `synthetic`, whose
+  quotes are made up and say so, is there to pick.
 - **Live or delayed quotes** need IBKR: `[ibkr]` on, TWS running, and
   **Connect IBKR** at the top of the window. Massive's free plan has no
   quotes, and imported files have none.
@@ -78,15 +80,16 @@ kind of quote it is, and what the store holds for each symbol.
 **Shows nothing?**
 - "Updated `<n>` quotes from `<source>` at `<time>`" (or "1 quote"), in the
   header:
-  every row has its quote. From `synthetic`, where the page opens while
-  IBKR is off, the quotes are made up, and each row's Mode says
-  SYNTHETIC. For real quotes, turn IBKR on and connect (Needs).
+  every row has its quote. From `synthetic`, which the page opens on
+  only if you picked it, the quotes are made up, and each row's Mode
+  says SYNTHETIC. For real quotes, turn IBKR on and connect (Needs).
 - "Select a symbol" / "Pick a row to see its quote, provenance and stored
   history.": select a row.
 - "`<n>` of `<n>` unavailable from `<source>` — select a row for the
   reason": a row says UNAVAILABLE. Its Details give why:
   - "`<SYM>`: imported files have no live quotes": the source `file` has
-    no quotes. Choose another source.
+    no quotes. It's where the page opens with neither a Massive key nor
+    IBKR. Choose another source.
   - "Massive's free plan is end of day: no live quote" *(from the code)*:
     the same for `massive`.
   - "not connected to IBKR" *(from the code)*: press **Connect IBKR** at

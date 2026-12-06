@@ -41,6 +41,12 @@ Fidelity, or the generic layout; ``services/portfolio.py``), or a built-in
 example portfolio before anything is imported. Prices come from a named
 source; returns are adjusted (D38). One TaskRunner job computes everything,
 so every number describes the same picture.
+
+**Prices from** opens on a saved choice, else the one default (D162,
+``services/book.portfolio_source``, which What-if and the Hedge Lab read
+too). Your own holdings priced from ``synthetic`` are warned; the example
+isn't. When the example can't be priced, the empty state says what would
+price it, instead of offering it.
 """
 
 from __future__ import annotations
@@ -90,11 +96,12 @@ from quant_hub.services.book import (
     DEFAULT_BENCHMARK,
     DEFAULT_LOOKBACK,
     DEFAULT_RATE,
-    DEFAULT_SOURCE,
     MIN_LOOKBACK,
     PORTFOLIO_STATE_KEY,
+    SOURCE_MARK,
+    portfolio_source,
 )
-from quant_hub.services.market_service import MarketService
+from quant_hub.services.market_service import SYNTHETIC, MarketService, made_up_warning
 from quant_hub.services.portfolio import (
     PORTFOLIO_ROW,
     DuplicateImportError,
@@ -119,6 +126,12 @@ _MAX_FACTORS = 3                        # extra factor columns the table fits at
 _HALF = (SIDE_PANEL_WIDTH - 2 * SPACE_L - SPACE_M) // 2
 _FULL = 2 * _HALF + SPACE_M
 _ROW = 32
+_NO_PORTFOLIO = "No portfolio yet"
+
+
+class _ExampleUnpriced(LookupError):
+    """The example portfolio couldn't be priced from the page's source: the
+    source's own message, so the header reads as it did."""
 
 
 def _money(value: float) -> str:
@@ -228,8 +241,10 @@ class PortfolioPage(ScrollPage):
         self._replay_card = Card("The book, replayed", "")
         self._replay_stack = QStackedWidget()
         self._replay = StackedTimeSeries(readout_per_panel=True)
-        self._replay_empty = EmptyState("ph.chart-pie-slice", "No portfolio yet",
-                                        "Import a positions CSV, or look at the example.")
+        # The example is offered by showing it; when it can't be priced, the
+        # body says what would (_on_error).
+        self._replay_empty = EmptyState("ph.chart-pie-slice", _NO_PORTFOLIO,
+                                        "Import a positions CSV.")
         self._replay_stack.addWidget(self._replay)
         self._replay_stack.addWidget(self._replay_empty)
         self._replay_stack.setCurrentWidget(self._replay_empty)
@@ -253,8 +268,8 @@ class PortfolioPage(ScrollPage):
         if self._held is not None:
             self._render_held(self._held)
             return
-        source = self._view.source if self._view is not None else next(
-            (s for s in ("massive", "ibkr") if s in self._market.source_names), "file")
+        source = (self._view.source if self._view is not None
+                  else self._market.default_source())
         self._replay_card.set_subtitle(f"Rebuilding the account day by day from {source}…")
         self._tasks.submit(lambda: self._activity.held(self._market, source)[0],
                            on_done=self._held_done, on_error=self._held_error)
@@ -391,9 +406,7 @@ class PortfolioPage(ScrollPage):
         self._accounts.select.current_changed.connect(lambda _a: self._analyse())
         card.body.addWidget(self._accounts)
         names = self._market.source_names
-        default = saved.get("source", DEFAULT_SOURCE)
-        self._source = SelectField("Prices from", names,
-                                   default if default in names else names[0], _HALF)
+        self._source = SelectField("Prices from", names, portfolio_source(saved, names), _HALF)
         self._benchmark = Field("Benchmark", saved.get("benchmark", DEFAULT_BENCHMARK), _HALF,
                                 uppercase=True)
         self._lookback = Field("Lookback (calendar days)",
@@ -518,6 +531,7 @@ class PortfolioPage(ScrollPage):
     def on_hide(self) -> None:
         self._state_store.save(_STATE_KEY, {
             "mode": self._mode, "account": self._account, "source": self._source.current(),
+            SOURCE_MARK: True,          # a synthetic saved from now on is a choice (D162)
             "benchmark": self._benchmark.text(), "lookback": self._lookback.text(),
             "rate": self._rate.text(), "import_dir": self._import_dir,
             "lags": self._lags.current(), "factors": self._factors.text(),
@@ -637,7 +651,10 @@ class PortfolioPage(ScrollPage):
             if summaries:
                 snapshot = portfolio.load(summaries[0].id)
             else:
-                snapshot, fallback = example_snapshot(market, source), mode == _IMPORTED
+                try:
+                    snapshot, fallback = example_snapshot(market, source), mode == _IMPORTED
+                except Exception as exc:     # any source failure: said, and what would price it
+                    raise _ExampleUnpriced(str(exc)) from exc
             chosen = account if account in snapshot.accounts else None
             return portfolio.analyse(snapshot, chosen, source, benchmark, lookback, rate,
                                      dimson_lags=lags, factors=factors), fallback
@@ -680,6 +697,11 @@ class PortfolioPage(ScrollPage):
     def _on_error(self, exc: Exception) -> None:
         self._analyse_button.setEnabled(True)
         self._header.set_status(str(exc), error=True)
+        if isinstance(exc, _ExampleUnpriced):          # item 14: what would price it
+            self._replay_empty.set_text(_NO_PORTFOLIO, (
+                f"Import a positions CSV. The example can't be priced from "
+                f"{self._source.current()}: pick {SYNTHETIC} in Prices from to see it on "
+                "made-up prices."))
         _logger.error("portfolio: %s", exc)
 
     # -------------------------------------------------------------- render
@@ -830,6 +852,9 @@ class PortfolioPage(ScrollPage):
 
     def _render_notes(self, view: PortfolioView, fallback: bool) -> None:
         warnings = list(view.left_out)
+        if view.source == SYNTHETIC and view.snapshot.source != "Example":
+            warnings.insert(0, made_up_warning(self._market.source_names, "your holdings'",
+                                               "Prices from"))
         warnings.extend(split_warning(symbol, gaps) for symbol, gaps in view.split_gaps.items())
         if view.snapshot.source == "IBKR":
             warnings.extend(f"Left out by IBKR's read: {note}." for note in self._broker_left_out)

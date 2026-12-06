@@ -207,6 +207,9 @@ class WhatIfPage(ScrollPage):
         self._context_note = Note("ph.info", "info", width=_NOTE)
         self._context_note.hide()
         card.body.addWidget(self._context_note)
+        self._made_up = Note("ph.warning", "critical", width=_NOTE)   # D162
+        self._made_up.hide()
+        card.body.addWidget(self._made_up)
         self._on_builder(TODAY)
         return card
 
@@ -237,6 +240,8 @@ class WhatIfPage(ScrollPage):
                                     f"{ctx.benchmark} as the benchmark, a {ctx.lookback}-day "
                                     f"lookback, cash at {ctx.rate:.2%}.")
         self._context_note.setVisible(True)
+        self._made_up.set_text(ctx.book.made_up)
+        self._made_up.setVisible(bool(ctx.book.made_up))
         if not self._vectors:
             self._put(TODAY, ctx.today)
         self._header.set_status("Today's book is loaded. Add vectors, then Compare.")

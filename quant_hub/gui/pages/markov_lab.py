@@ -303,9 +303,9 @@ class MarkovLabPage(ScrollPage):
         rows.addWidget(self._world)
         rows.addLayout(form_grid([self._days, self._seed], 2))
         market = QWidget()
-        default_source = saved.get("source", "ibkr")
-        self._source = SelectField("Source", names,
-                                   default_source if default_source in names else names[0], _HALF)
+        source = saved.get("source")           # kept; without one, the default (D162)
+        self._source = SelectField("Source", names, source if source in names
+                                   else self._market.default_source(), _HALF)
         self._symbol = Field("Symbol", saved.get("symbol", "SPY"), _HALF, uppercase=True)
         self._lookback = Field("Lookback (calendar days)", saved.get("lookback", "1825"), _HALF)
         self._basis = basis_field(saved, _HALF)

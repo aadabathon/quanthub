@@ -80,7 +80,7 @@ def test_ibkr_turned_off_leaves_no_controls_or_sources(tmp_path):
         assert not window._top._button.isVisibleTo(window)
         assert not window.status._ibkr.isVisibleTo(window)
         lab = window.show_page("Kalman Lab")
-        assert lab._source.current() == "synthetic"     # its saved default was ibkr
+        assert lab._source.current() == "file"          # D162: never synthetic by default
         assert core.accounts is None
         assert not hasattr(window.show_page("Portfolio"), "_broker_button")   # E1
         # A1 part 2: the ISIN bridge asks nothing of a broker that's off.
@@ -900,6 +900,146 @@ def test_the_data_page_lists_the_store_and_its_buttons_run_the_commands(qt_app, 
     wait_for(app, lambda: calls == [True])
     with pytest.raises(KeyError, match="no command named"):
         window._run_command("Nothing like this")
+
+
+# ------------------------------------------------------- Prices from (D162)
+
+def _no_network(*_args, **_kwargs):
+    raise OSError("this test reaches no network")
+
+
+def _block_sockets(monkeypatch) -> None:
+    import socket
+    for owner, name in ((socket.socket, "connect"), (socket.socket, "connect_ex"),
+                        (socket, "create_connection"), (socket, "getaddrinfo")):
+        monkeypatch.setattr(owner, name, _no_network)
+
+
+# Each page that prices from a source, and the source it opens on.
+_OPENS_ON = {
+    "Markets": lambda page: page._source_name,
+    "Valuation": lambda page: page._source.current(),
+    "Portfolio": lambda page: page._source.current(),
+    "GARCH Lab": lambda page: page._source.current(),
+    "Kalman Lab": lambda page: page._source.current(),
+    "Markov Lab": lambda page: page._source.current(),
+    "Volatility Lab": lambda page: page._source.current(),
+    "Desk": lambda page: page._take_source.current(),
+    "Trades": lambda page: page._timing_source.current(),
+}
+
+
+@pytest.mark.parametrize("ibkr, key, default", [
+    (False, "k" * 32, "massive"),       # a (fake) Massive key, IBKR off
+    (True, "", "ibkr"),                 # IBKR on, no key: a fresh clone
+    (False, "", "file"),                # neither
+])
+def test_every_prices_from_opens_on_the_one_default(tmp_path, monkeypatch, ibkr, key, default):
+    # D162: Massive when keyed, else IBKR when on, else file; never synthetic.
+    # The pages are built, not shown, so nothing is fetched (and nothing can be).
+    _block_sockets(monkeypatch)
+    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=ibkr,
+                                       massive_key=key), argv=["test"])
+    try:
+        assert window._core.market_service.default_source() == default
+        for name, opens_on in _OPENS_ON.items():
+            assert opens_on(window._build_page(name)) == default, name
+        assert window._pages["Trades"]._held_source.current() == default
+        regression = window._build_page("Regression")
+        if default != "file":            # with neither, Sync is off (G5b's item 2)
+            assert regression._sync_source.current() == default
+    finally:
+        _close(app, window)
+
+
+def test_a_saved_choice_is_kept_but_portfolios_synthetic_is_reset_once(tmp_path, monkeypatch):
+    from quant_hub.services.book import SOURCE_MARK, portfolio_settings
+    _block_sockets(monkeypatch)
+    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=False),
+                             argv=["test"])
+    try:
+        core = window._core
+        names = core.market_service.source_names
+        # Saved before D162: Portfolio saved synthetic by itself while IBKR was off.
+        core.state_store.save("portfolio", {"source": "synthetic", "lookback": "365"})
+        core.state_store.save("garch_lab", {"source": "synthetic"})
+        portfolio = window._build_page("Portfolio")
+        assert portfolio._source.current() == "file"
+        assert portfolio_settings(core.state_store, names).source == "file"   # What-if agrees
+        assert window._build_page("GARCH Lab")._source.current() == "synthetic"   # kept
+        portfolio.on_hide()                                    # its next save carries the mark
+        saved = core.state_store.load("portfolio")
+        assert (saved["source"], saved[SOURCE_MARK]) == ("file", True)
+        # synthetic picked after the reset is kept, on the page and for What-if.
+        core.state_store.save("portfolio", {**saved, "source": "synthetic"})
+        assert portfolio_settings(core.state_store, names).source == "synthetic"
+        again = window._factories["Portfolio"](window._shell)
+        assert again._source.current() == "synthetic"
+        again.deleteLater()
+    finally:
+        _close(app, window)
+
+
+def test_your_own_data_priced_from_synthetic_says_so(tmp_path, monkeypatch):
+    from quant_hub.services.book import SOURCE_MARK
+    _block_sockets(monkeypatch)
+    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=False),
+                             argv=["test"])
+    try:
+        window.show()
+        core = window._core
+        core.state_store.save("portfolio", {"source": "synthetic", SOURCE_MARK: True})
+        core.state_store.save("valuation", {"price_source": "synthetic"})
+        portfolio = window.show_page("Portfolio")
+        wait_for(app, lambda: portfolio._view is not None)
+        assert portfolio._view.snapshot.source == "Example"
+        assert not portfolio._warning.isVisibleTo(portfolio)      # an example isn't warned
+        path = tmp_path / "positions.csv"
+        path.write_text("symbol,quantity,price,cost_basis,account\nMSFT,10,400,,Brokerage\n"
+                        "AAPL,20,200,,Brokerage\nCASH,1000,,,Brokerage\n", encoding="utf-8")
+        portfolio.import_files([path])
+        wait_for(app, lambda: portfolio._view.snapshot.source != "Example")
+        assert portfolio._warning.isVisibleTo(portfolio)
+        assert portfolio._warning._text.text().startswith(
+            "Priced from synthetic: made-up prices, not your holdings'. Pick file in "
+            "Prices from.")
+        whatif = window.show_page("What-if")
+        wait_for(app, lambda: whatif._ctx is not None)
+        assert whatif._made_up.isVisibleTo(whatif)
+        assert whatif._made_up._text.text() == (
+            "Priced from synthetic: made-up prices, not your holdings'. Pick file in "
+            "Portfolio's Prices from.")
+        valuation = window.show_page("Valuation")
+        assert valuation._source.current() == "synthetic"         # a saved choice is kept
+        valuation._identifier.set_text("MSFT")
+        valuation._get_price()
+        wait_for(app, lambda: "MSFT's" in valuation._header._status.full_text())
+        assert valuation._header._status.full_text() == (
+            "Priced from synthetic: made-up prices, not MSFT's. Pick file in Price from.")
+    finally:
+        _close(app, window)
+
+
+def test_portfolio_says_what_would_price_the_example(tmp_path, monkeypatch):
+    # Item 14: on file with nothing imported, the example can't be priced, so
+    # the empty state doesn't offer it: it says what would price it.
+    _block_sockets(monkeypatch)
+    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=False),
+                             argv=["test"])
+    try:
+        window.show()
+        portfolio = window.show_page("Portfolio")
+        wait_for(app, lambda: "no imported" in portfolio._header._status.full_text())
+        assert portfolio._replay_stack.currentWidget() is portfolio._replay_empty
+        assert portfolio._replay_empty._body.text() == (
+            "Import a positions CSV. The example can't be priced from file: pick synthetic "
+            "in Prices from to see it on made-up prices.")
+        portfolio._source.select.set_current("synthetic")
+        portfolio._analyse()
+        wait_for(app, lambda: portfolio._view is not None)
+        assert portfolio._view.snapshot.source == "Example"
+    finally:
+        _close(app, window)
 
 
 # ----------------------------------------------------------------- GARCH Lab

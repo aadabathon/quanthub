@@ -130,7 +130,8 @@ class MarketsPage(ScrollPage):
         self._refreshed_once = False
         names = market_service.source_names
         source = saved.get("source")
-        self._source_name = source if source in names else ("ibkr" if "ibkr" in names else names[0])
+        # A saved choice is kept; without one, the one default (D162).
+        self._source_name = source if source in names else market_service.default_source()
         self._syncing = False
 
         self._header = PageHeader(

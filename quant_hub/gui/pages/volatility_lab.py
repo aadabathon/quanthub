@@ -82,6 +82,7 @@ from quant_hub.gui.components import (
     EmptyState,
     Field,
     MetricTile,
+    Note,
     PageHeader,
     PageStack,
     SegmentedControl,
@@ -124,7 +125,7 @@ from quant_hub.models.vol_surface import (
     surface_mesh,
     synthetic_chain,
 )
-from quant_hub.services.market_service import MarketService
+from quant_hub.services.market_service import SYNTHETIC, MarketService, made_up_warning
 from quant_hub.services.option_chains import ChainService
 from quant_hub.services.vol_context import (
     VariancePremiumView,
@@ -142,7 +143,7 @@ _DEFAULTS = {
     "spot": "100", "rate": "4", "div": "0", "expiries": "7,30,60,91,182,365",
     "strikes": "21", "spread": "4", "noise": "0.5", "seed": "7",
     "v0": "25", "v_inf": "20", "kappa": "2", "rho": "-0.6", "eta": "1.2",
-    "source": "synthetic", "symbol": "SPY", "lookback": "1825",
+    "symbol": "SPY", "lookback": "1825",
     "mode": "Synthetic", "chain_source": "ibkr", "chain_symbol": "SPY",
     "targets": "7,30,60,91,182,365", "chain_strikes": "21", "chain_rate": "4",
     "fit_method": "SVI",
@@ -239,8 +240,8 @@ class VolatilityLabPage(ScrollPage):
         self._mesh_problem = ""
         self._surface3d: Surface3D | None = None
         saved = {**_DEFAULTS, **{k: str(v) for k, v in state_store.load(_STATE_KEY).items()}}
-        if saved["source"] not in market_service.source_names:
-            saved["source"] = market_service.source_names[0]
+        if saved.get("source") not in market_service.source_names:
+            saved["source"] = market_service.default_source()    # kept, else D162's
         if saved["chain_source"] not in chains.source_names:
             saved["chain_source"] = chains.source_names[0]
         self._mode = _MARKET if saved["mode"] == _MARKET else _SYNTHETIC
@@ -464,6 +465,10 @@ class VolatilityLabPage(ScrollPage):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(SPACE_M)
         days = f"{HEADLINE_DAYS:g}d"
+        # A market chain against made-up history (D162); shown with the body only.
+        self._made_up = Note("ph.warning", "critical")
+        self._made_up.hide()
+        column.addWidget(self._made_up)
         self._premium_tiles = {
             "kvar": MetricTile(f"√K_var · {days}"), "quotes": MetricTile(f"Quote sum · {days}"),
             "garch": MetricTile("Against GARCH"), "trailing": MetricTile("Against realized")}
@@ -900,6 +905,11 @@ class VolatilityLabPage(ScrollPage):
             for e in view.expiries])
         self._premium_notes.setText(" ".join(view.notes))
         self._premium_notes.setVisible(bool(view.notes))
+        made_up = view.source == SYNTHETIC and self._truth is None   # a market chain's
+        self._made_up.set_text(made_up_warning(
+            self._market.source_names, f"{view.realized_symbol}'s",
+            "Compare with history") if made_up else "")
+        self._made_up.setVisible(made_up)
         self._premium_stack.setCurrentWidget(self._premium_body)
         self._render_history()
 

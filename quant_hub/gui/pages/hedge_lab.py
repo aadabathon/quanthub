@@ -85,6 +85,7 @@ class _Outcome:
     shape: Shape
     today: dict[str, TodayCost]
     value: float | None
+    made_up: str = ""              # today's mix priced from synthetic (D162)
 
 
 def _pct(x: float | None, signed: bool = False) -> str:
@@ -130,6 +131,9 @@ class HedgeLabPage(ScrollPage):
         self._shape_note = Note("ph.info", "info", width=_NOTE)
         self._shape_note.hide()
         card.body.addWidget(self._shape_note)
+        self._made_up = Note("ph.warning", "critical", width=_NOTE)
+        self._made_up.hide()
+        card.body.addWidget(self._made_up)
         self._run_button = button("Run every hedge", "primary", "ph.play", on_click=self._run)
         card.body.addWidget(self._run_button)
         return card
@@ -216,11 +220,13 @@ class HedgeLabPage(ScrollPage):
     def _job(self, kind: str, beta: float, flat: bool, streams: tuple[str, ...],
              value: float | None) -> _Outcome:
         """Worker thread: the book, today's shape, every hedge, today's prices."""
+        made_up = ""
         if kind == PROXY:
             book = self._hedge.proxy_book(beta)
         else:
             today = self._books.book()
             book = self._hedge.mix_book(today.view, today.rate)
+            made_up = today.made_up
         shape = self._hedge.shape(flat=flat)
         candidates = v1_candidates(streams)
         run = self._hedge.run(book, candidates, SIZES, shape)
@@ -231,7 +237,7 @@ class HedgeLabPage(ScrollPage):
                     today[candidate.name] = self._hedge.today(book, candidate, shape)
                 except (HedgeDataError, ValueError):
                     pass
-        return _Outcome(run, shape, today, value)
+        return _Outcome(run, shape, today, value, made_up)
 
     def _error(self, exc: Exception) -> None:
         self._run_button.setEnabled(True)
@@ -256,6 +262,8 @@ class HedgeLabPage(ScrollPage):
         self._missing.setVisible(bool(missing))
         self._shape_note.set_text(f"Option marks: {outcome.shape.label}.")
         self._shape_note.setVisible(True)
+        self._made_up.set_text(outcome.made_up)
+        self._made_up.setVisible(bool(outcome.made_up))
         self._draw_frontier(selected=None)
         self._header.set_status(f"{len(self._rows)} hedges on {run.book} (β {run.beta:.2f}). "
                                 "Select one to see it against the book.")

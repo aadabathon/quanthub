@@ -719,7 +719,8 @@ section.)
   "Value a company first." *(from the code)*: do that first.
 - A screen row with "—" and a note: that company failed, and the note
   says why, such as the missing identity.
-- **Price from opens on `synthetic` while IBKR is off,** even with a
-  Massive key: Get price then gives a made-up quote, and says "Priced
-  from synthetic (quote · synthetic).". Choose `massive` or `file`, or
-  type the price.
+- "Priced from synthetic: made-up prices, not `<SYM>`'s. Pick massive,
+  ibkr or file in Price from." *(from the code; it names the sources you
+  have)*: **Get price** on `synthetic`, which Price from opens on only if
+  you picked it (D162). A screen on `synthetic` adds "not the
+  companies'" to its header. Pick a real source, or type the price.

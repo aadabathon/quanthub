@@ -22,9 +22,10 @@ Using it, Reading it, Shows nothing?
     Its "SPY" isn't SPY, and the page says "synthetic" wherever it names
     its data.
   - **The defaults:** the GARCH, Kalman and Markov Labs' Market history
-    opens on `ibkr` while IBKR is on, else on `synthetic`; the Volatility
-    Lab's Compare with history on `synthetic`; the Options Lab on
-    `manual`; and Research on its controlled world.
+    and the Volatility Lab's Compare with history open on `massive` when
+    it's keyed, else `ibkr` when it's on, else `file` (D162); a saved
+    choice is kept. The Options Lab opens on `manual`, and Research on
+    its controlled world.
   - **Prices** is Adjusted by default on the GARCH, Kalman and Markov
     Labs and Research, which need returns. A CSV with only `close` is
     traded, and they refuse it on Adjusted: choose Traded. The Options and
@@ -257,7 +258,10 @@ GARCH's forecast and the volatility realized: the variance premium.
   `stored` fits the newest saved one, with no connection.
 - **Compare with history** and the **Variance premium:** [daily
   bars](../data.md#daily-bars) for the symbol (for SPX chains, SPY's) from
-  its Source, `synthetic` by default.
+  its Source, which opens on the default above. A market chain priced
+  against `synthetic` history says "Priced from synthetic: made-up
+  prices, not `<SYM>`'s. Pick massive, ibkr or file in Compare with
+  history.", above its numbers.
 - **Premium history:** a market chain's stored snapshots, at least two
   days of them. **Collect today's chains** on Data, or the collection
   when TWS connects, takes one a day.
