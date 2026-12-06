@@ -230,9 +230,7 @@ class UnderlyingCard(Card):
     def _on_surface_error(self, exc: Exception) -> None:
         self._vol_modes.setEnabled(True)
         self._vol_modes.set_current(FLAT)
-        hint = (" Fetch one in the Volatility Lab (Market chain mode) first."
-                if "no saved" in str(exc) else "")
-        self._report(f"No surface: {exc}.{hint}", True)
+        self._report(f"No surface: {exc}.", True)      # a missing chain names its fix (G5b)
 
     def _show_surface_fields(self) -> None:
         on_surface = self._surface is not None

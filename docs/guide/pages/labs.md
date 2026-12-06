@@ -172,9 +172,9 @@ The rest is optional:
   has none. Import a CSV, or pick another source.
 - "Load failed: not connected to IBKR": the source `ibkr`, with nothing
   stored. Press **Connect IBKR**, or pick another source.
-- "No surface: no saved `<SYM>` chain yet: fetch one from a live source
-  first. Fetch one in the Volatility Lab (Market chain mode) first.":
-  fetch one there with the source `ibkr`, then press Surface again.
+- "No surface: no saved `<SYM>` chain yet: fetch one on the Volatility
+  Lab's Market chain with the source ibkr (IBKR on and connected).":
+  fetch one there, then press Surface again.
 - "Can't price this contract" and "Can't value this position" *(from the
   code)*, with the reason in the header, such as "Strike must be at least
   0.01": fix the field.
@@ -319,8 +319,9 @@ GARCH's forecast and the volatility realized: the variance premium.
   synthetic chain worked. A market chain's names its snapshot instead.
 - "No fit yet" / "Set up the experiment above and press Generate & fit."
   *(from the code)*: only before the first fit, which starts on its own.
-- "Fit failed: no saved `<SYM>` chain yet: fetch one from a live source
-  first": Market chain with the source `stored`, and no chain stored for
+- "Fit failed: no saved `<SYM>` chain yet: fetch one on the Volatility
+  Lab's Market chain with the source ibkr (IBKR on and connected)":
+  Market chain with the source `stored`, and no chain stored for
   the symbol. With IBKR off, `stored` is the only chain source, so turn
   IBKR on to fetch one. Left on Market chain, the page shows this as it
   opens, under "No fit yet": press **Synthetic**, then **Generate & fit**.

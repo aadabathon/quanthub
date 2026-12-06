@@ -95,7 +95,9 @@ class TestChainService:
 
     def test_errors_name_what_is_missing(self):
         service = ChainService([_FakeSource()], ChainStore(":memory:"))
-        with pytest.raises(NoStoredChainError, match="no saved SPY chain"):
+        with pytest.raises(NoStoredChainError, match="no saved SPY chain yet: fetch one on the "
+                                                     "Volatility Lab's Market chain with the "
+                                                     "source ibkr"):
             service.get_chain("SPY", STORED)
         with pytest.raises(UnknownChainSourceError):
             service.get_chain("SPY", "nowhere")
