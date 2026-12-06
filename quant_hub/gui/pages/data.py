@@ -244,6 +244,11 @@ class DataPage(ScrollPage):
             'No daily collection: add [collect] chains = ["SPX", "SPY"] to settings.toml.')
         self._fill(self._bars, [[b.symbol, b.source, b.basis.value, f"{b.n_bars:,}", _day(b.first),
                               _day(b.last)] for b in o.bars])
+        if not (o.series or o.funds or o.chains or o.bars):
+            # A fresh install: four zeros would say nothing about where to start.
+            self._header.set_status("Nothing stored yet: Fetch Ken French needs no setting; "
+                                    "each card says what the others need.")
+            return
         self._header.set_status(f"{len(o.series)} outside series · {len(o.funds)} funds · "
                                 f"{len(o.chains)} chain snapshots · {len(o.bars)} price histories")
 

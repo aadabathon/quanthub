@@ -848,6 +848,20 @@ def test_connecting_starts_the_daily_chains_one_symbol_per_task(qt_app, monkeypa
 
 
 
+def test_the_data_page_says_where_to_start_on_an_empty_store(tmp_path):
+    # G5b (g): a fresh install's header says what to press, not four zeros.
+    app, window = create_app(AppConfig(db_path=tmp_path / "market_data.db"), argv=["test"])
+    window.show()
+    try:
+        page = window.show_page("Data")
+        wait_for(app, lambda: page._header._status.full_text().startswith("Nothing stored"))
+        assert page._header._status.full_text() == (
+            "Nothing stored yet: Fetch Ken French needs no setting; each card says what the "
+            "others need.")
+    finally:
+        _close(app, window)
+
+
 def test_the_data_page_lists_the_store_and_its_buttons_run_the_commands(qt_app, monkeypatch):
     from datetime import datetime
 

@@ -400,11 +400,12 @@ It doesn't list every US stock's day, the companies' data or the news.
 Their pages show what they hold.
 
 **Shows nothing?**
+- "Nothing stored yet: Fetch Ken French needs no setting; each card says
+  what the others need.", in the header: a fresh install. Press **Fetch
+  Ken French**; each row of [the table](#the-table) says what the others
+  need. Under each empty table, a line says what fills it.
 - "`<n>` outside series · `<n>` funds · `<n>` chain snapshots · `<n>`
-  price histories", in the header: what's stored. On a fresh install all
-  four are 0. **Fetch Ken French** needs no setting, and each row of
-  [the table](#the-table) says what the others need. Under each empty
-  table, a line says what fills it.
+  price histories", in the header: what's stored, once anything is.
 - "Select a series" / "Pick a row in Outside series to plot it here.":
   the preview, until you select a row. With none stored, fetch a series
   first.
