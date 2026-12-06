@@ -363,8 +363,8 @@ def test_a_cik_reads_by_cik_and_no_splits_is_a_note(stores):
                                          filings_from_submissions(submissions(), []), NOW)
     view = events_service(stores).load(["789019"])
     assert view.companies[0].company == "MSFT"                # the index's ticker
-    assert view.notes == ("no splits stored: Movers' Fetch stores every US stock's splits "
-                          "(Massive)",)
+    assert view.notes == ("no splits stored: Fetch latest on the Movers page stores every US "
+                          "stock's splits (Massive)",)
 
 
 def test_fetch_runs_the_sec_then_massive_and_notes_what_it_cant(stores):

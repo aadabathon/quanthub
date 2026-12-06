@@ -144,7 +144,8 @@ class CompanyEventsService:
             statuses.append(status)
         events = timeline(records, today, back, ahead, every_insider, news)
         notes = () if splits else (
-            "no splits stored: Movers' Fetch stores every US stock's splits (Massive)",)
+            "no splits stored: Fetch latest on the Movers page stores every US stock's "
+            "splits (Massive)",)
         return Timeline(today, start, end, tuple(events), tuple(next_up(events)),
                         tuple(statuses), use_watchlist, notes)
 

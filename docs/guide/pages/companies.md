@@ -543,8 +543,8 @@ and skips a part whose setting is missing. Or fetch each on its own page.
   - "`<SYM>`: no dividends stored: Fetch (needs [massive] key)", and the
     same for short interest and news;
   - "`<SYM>`: `<n>` insider filing in the window not stored: Fetch";
-  - "no splits stored: Movers' Fetch stores every US stock's splits
-    (Massive)": **Fetch latest** on Movers.
+  - "no splits stored: Fetch latest on the Movers page stores every US
+    stock's splits (Massive)": press it there.
 
   Without the setting in brackets, press **Fetch**; with it, add the
   setting first.
