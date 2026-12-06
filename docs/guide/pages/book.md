@@ -601,6 +601,7 @@ saved in every crash. It doesn't pick a hedge.
   the other reasons What-if gives: Today's mix can't read the book.
 - "`<n>` windows, each the market down 15% or more; …", with 0: the
   window holds no crash. Use the β proxy.
-- "no `<SYM>` bars are stored: sync it on Markets first" and "`<SYM>`'s
-  history doesn't overlap the book's" *(from the code)*: Also try
-  holding needs that symbol's bars, over the book's days.
+- "no `<SYM>` bars are stored: sync it on the Regression page" and
+  "`<SYM>`'s history doesn't overlap the book's" *(from the code)*: Also
+  try holding needs that symbol's bars, over the book's days. **Sync** it
+  on Regression, with **Back** long enough to cover them.

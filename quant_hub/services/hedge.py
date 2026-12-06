@@ -242,7 +242,7 @@ class HedgeService:
         symbol = symbol.strip().upper()
         stored = [s for s in self._bars.summary() if s.symbol == symbol and s.bar_size == "1 day"]
         if not stored:
-            raise HedgeDataError(f"no {symbol} bars are stored: sync it on Markets first")
+            raise HedgeDataError(f"no {symbol} bars are stored: sync it on the Regression page")
         best = max(stored, key=lambda s: (s.basis is PriceBasis.ADJUSTED, s.n_bars))
         frame = self._bars.query_bars(InstrumentKey(symbol), best.source, "1 day", best.first,
                                       best.last, best.basis)
