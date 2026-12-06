@@ -4,8 +4,9 @@
 (section 10). Question 4, where two approvals differed, was asked again
 and settled the same day: reset once. **G5a is built (D160):** the quote
 test, `Note(reading=True)` on the 22 explanations, the guide caught up
-and the README's links, with no text on a page changed. G5b and G5c are
-next. G5 is the last milestone of the
+and the README's links, with no text on a page changed. **G5b is built
+(D161):** every empty page names its fix, with the four behaviours of
+section 6. G5c is next. G5 is the last milestone of the
 user guide (D150, [guide-plan.md](guide-plan.md) section 6), and the one
 that changes code. It's built as three pull requests, G5a, G5b and G5c,
 each on the maintainer's go (**do not build ahead**, AGENTS.md hard rule
