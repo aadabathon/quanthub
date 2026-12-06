@@ -4,7 +4,10 @@ Spot and volatility are typed in, or loaded from a named source through
 ``services/underlying.py`` (``synthetic``, or ``ibkr`` via the SQLite-first
 cache). Loading runs on the TaskRunner because the IBKR path blocks. The
 subtitle says which numbers came from where; a badge says MANUAL / LOADED /
-EDITED (a loaded value overridden by hand).
+EDITED (Spot or Vol typed by hand). EDITED is set by the field's own edit
+signal, not by comparing values, so a value the page set itself is never
+"edited by hand": Load sets both, Surface sets Spot to the chain's, and
+Flat σ keeps the chain's Spot, which the subtitle names.
 
 Volatility (C4): "Flat σ" uses the card's one σ, rate and dividend yield
 for every contract. "Surface" loads the newest saved chain for the symbol
@@ -59,6 +62,9 @@ RECENTRE_MOVE = 0.20
 FLAT, SURFACE = "Flat σ", "Surface"
 
 
+# Where Spot's value came from (G5b item 23).
+LOADED, CHAIN, TYPED = "loaded", "chain", "typed"
+
 class UnderlyingCard(Card):
     changed = Signal()            # the MarketInputs changed (typed or loaded)
     recentre = Signal(float)      # a new symbol loaded at this spot
@@ -71,6 +77,8 @@ class UnderlyingCard(Card):
         self._snapshot: UnderlyingSnapshot | None = None
         self._surface: MarketSurface | None = None
         self._surface_snapshot: int | None = None
+        self._spot_from = LOADED      # where Spot's value came from: LOADED, CHAIN or TYPED
+        self._vol_typed = False       # Vol % typed since the last Load
         self._vol_modes = SegmentedControl([FLAT, SURFACE], FLAT)
         self._vol_modes.setToolTip("Flat σ: one vol, rate and dividend yield for every "
                                    "contract. Surface: each contract's implied vol and "
@@ -112,6 +120,8 @@ class UnderlyingCard(Card):
         for field in (self._spot, self._vol, self._rate, self._div):
             field.edit.textEdited.connect(lambda _t: live())
             field.committed.connect(self._edited)
+        self._spot.edit.textEdited.connect(lambda _t: self._on_typed(spot=True))
+        self._vol.edit.textEdited.connect(lambda _t: self._on_typed(spot=False))
         for field in (self._symbol, self._lookback):
             field.committed.connect(self._load)
         self._source.select.current_changed.connect(lambda _s: self._source_changed())
@@ -149,6 +159,14 @@ class UnderlyingCard(Card):
         if notify and not manual:
             self._load()
 
+    def _on_typed(self, spot: bool) -> None:
+        """Spot or Vol typed by hand: only the field's own edit signal
+        marks EDITED (G5b item 23)."""
+        if spot:
+            self._spot_from = TYPED
+        else:
+            self._vol_typed = True
+
     def _edited(self) -> None:
         self._update_provenance()
         self.changed.emit()
@@ -170,6 +188,7 @@ class UnderlyingCard(Card):
 
     def _on_loaded(self, snapshot: UnderlyingSnapshot) -> None:
         self._snapshot = snapshot
+        self._spot_from, self._vol_typed = LOADED, False
         self._load_button.setEnabled(True)
         self._spot.set_text(f"{snapshot.spot:.2f}")
         self._vol.set_text(f"{snapshot.realized_vol * 100:.2f}")
@@ -200,6 +219,7 @@ class UnderlyingCard(Card):
 
     def _on_surface(self, result: tuple[MarketSurface, int]) -> None:
         self._surface, self._surface_snapshot = result
+        self._spot_from = CHAIN
         self._vol_modes.setEnabled(True)
         self._spot.set_text(f"{self._surface.spot:.2f}")
         self._show_surface_fields()
@@ -246,7 +266,7 @@ class UnderlyingCard(Card):
     def _update_provenance(self) -> None:
         surface = self._surface
         if surface is not None:
-            edited = self._spot.text() != f"{surface.spot:.2f}"
+            edited = self._spot_from == TYPED          # vol and carry are the surface's
             self._badge.set_badge("SURFACE", "warning" if edited else "info")
             self.set_subtitle(
                 f"{surface.symbol} · vol and carry from the {surface.source} chain as of "
@@ -260,11 +280,12 @@ class UnderlyingCard(Card):
             self.set_subtitle("Manual inputs · vol is the Black–Scholes σ you assume"
                               if manual else "Press Load to fetch spot and realized vol")
             return
-        edited = (self._spot.text() != f"{snap.spot:.2f}"
-                  or self._vol.text() != f"{snap.realized_vol * 100:.2f}")
+        edited = self._spot_from == TYPED or self._vol_typed
         self._badge.set_badge("EDITED" if edited else "LOADED", "warning" if edited else "info")
+        spot = ("the chain's" if self._spot_from == CHAIN else
+                f"{snap.spot_basis} {snap.spot_time:%Y-%m-%d %H:%M}")
         self.set_subtitle(
-            f"{snap.symbol} · {snap.source} · spot: {snap.spot_basis} "
-            f"{snap.spot_time:%Y-%m-%d %H:%M} · vol: realized over {snap.returns_used} daily "
+            f"{snap.symbol} · {snap.source} · spot: {spot} · vol: realized over "
+            f"{snap.returns_used} daily "
             f"returns {snap.history_start:%Y-%m-%d} → {snap.history_end:%Y-%m-%d}"
             + (" · edited by hand" if edited else ""))

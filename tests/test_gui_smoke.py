@@ -2090,10 +2090,42 @@ def test_options_load_recentres_and_flags_edits(qt_app):
     spot = u._snapshot.spot
     assert u._badge.text() == "LOADED"
     assert abs(float(lab._pricer._strike.text()) - spot) <= spot * 0.05   # re-centred
+    # G5b item 23: EDITED means typed. A value the page sets isn't.
     u._spot.set_text(f"{spot + 1:.2f}")
     u._edited()
+    assert u._badge.text() == "LOADED"
+    from PySide6.QtTest import QTest
+    QTest.keyClicks(u._spot.edit, "5")
+    u._edited()
     assert u._badge.text() == "EDITED"
+    u._on_loaded(u._snapshot)                          # Load clears it
+    assert u._badge.text() == "LOADED"
 
+
+
+def test_options_lab_flat_after_surface_keeps_the_chains_spot(qt_app):
+    # G5b item 23: Flat σ after Surface moves no number, and nothing reads as
+    # typed: the subtitle names the chain's spot.
+    from quant_hub.models.svi import SSVISurface
+    from quant_hub.models.vol_surface import SyntheticChainSpec, synthetic_chain
+    app, window = qt_app
+    truth = SSVISurface(v0=0.25**2, v_inf=0.20**2, kappa=2.0, rho=-0.6, eta=1.2)
+    window._core.chain_store.save(synthetic_chain(truth, SyntheticChainSpec(
+        rate=0.045, dividend_yield=0.015, noise=0.0, parity_pairs=5)))
+    u = window.show_page("Options Lab")._underlying
+    u._source.select.set_current("synthetic")
+    u._symbol.set_text("SYNTH")
+    u._load()
+    wait_for(app, lambda: u._snapshot is not None and u._snapshot.symbol == "SYNTH")
+    u._vol_modes.set_current("Surface")
+    u._on_vol_mode("Surface")
+    wait_for(app, lambda: u.surface() is not None)
+    assert u._badge.text() == "SURFACE"
+    u._vol_modes.set_current("Flat σ")
+    u._on_vol_mode("Flat σ")
+    assert u._spot.text() == "100.00"                          # the chain's, kept
+    assert u._badge.text() == "LOADED"
+    assert "spot: the chain's" in u.subtitle.full_text()
 
 def test_options_state_round_trip_keeps_saved_shape(qt_app):
     """The saved shape predates the Qt UI; keeping it keeps users' inputs."""

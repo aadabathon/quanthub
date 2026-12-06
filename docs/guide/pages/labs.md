@@ -127,7 +127,9 @@ The rest is optional:
 - **Underlying:** Source (`manual`, or a market source), Symbol, Vol
   lookback (days) and **Load**; then Spot, Vol %, Rate % and Div yield %,
   which you can change by hand. **Flat σ** or **Surface**. The badge says
-  MANUAL, LOADED, EDITED (a loaded value changed by hand) or SURFACE.
+  MANUAL, LOADED, EDITED (Spot or Vol typed by hand) or SURFACE. Load
+  clears EDITED. After Surface, Flat σ keeps the chain's spot, and the
+  subtitle says "spot: the chain's".
   Loading another symbol, or the same one more than 20% away, re-centres
   the strikes on spot.
 - **Pricer:** Call or Put, Strike and Days to expiry; **Price from σ**,
