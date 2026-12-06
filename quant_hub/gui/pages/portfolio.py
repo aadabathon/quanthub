@@ -130,8 +130,12 @@ _NO_PORTFOLIO = "No portfolio yet"
 
 
 class _ExampleUnpriced(LookupError):
-    """The example portfolio couldn't be priced from the page's source: the
+    """The example portfolio couldn't be priced from ``source``: the
     source's own message, so the header reads as it did."""
+
+    def __init__(self, message: str, source: str) -> None:
+        super().__init__(message)
+        self.source = source
 
 
 def _money(value: float) -> str:
@@ -657,7 +661,7 @@ class PortfolioPage(ScrollPage):
                 try:
                     snapshot, fallback = example_snapshot(market, source), mode == _IMPORTED
                 except Exception as exc:     # any source failure: said, and what would price it
-                    raise _ExampleUnpriced(str(exc)) from exc
+                    raise _ExampleUnpriced(str(exc), source) from exc
             chosen = account if account in snapshot.accounts else None
             return portfolio.analyse(snapshot, chosen, source, benchmark, lookback, rate,
                                      dimson_lags=lags, factors=factors), fallback
@@ -702,9 +706,8 @@ class PortfolioPage(ScrollPage):
         self._header.set_status(str(exc), error=True)
         if isinstance(exc, _ExampleUnpriced):          # item 14: what would price it
             self._replay_empty.set_text(_NO_PORTFOLIO, (
-                f"Import a positions CSV. The example can't be priced from "
-                f"{self._source.current()}: pick {SYNTHETIC} in Prices from to see it on "
-                "made-up prices."))
+                f"Import a positions CSV. The example can't be priced from {exc.source}: "
+                f"pick {SYNTHETIC} in Prices from to see it on made-up prices."))
         _logger.error("portfolio: %s", exc)
 
     # -------------------------------------------------------------- render

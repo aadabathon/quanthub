@@ -58,7 +58,9 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
   The Data page shows what's stored.
 - **Your state, kept safe:** export, restore and an encrypted copy off the
   machine (D121–D123); a profile and `/setup` for the agent (D129–D131).
-- **The user guide** ([docs/guide/](docs/guide/README.md)):
+- **The user guide** ([docs/guide/](docs/guide/README.md); D150's
+  [plan](docs/guide-plan.md) and G5's
+  [design](docs/guide-g5-design.md)):
   - its start (D154): every page by area with its Ctrl+K codes, a first
     run from a fresh install with each fetch timed, and what feeds what,
     one row per kind of stored data;
@@ -78,36 +80,29 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
   - G5b (D161): every empty page names the page and button that would
     fill it, with the guide quoting each new message, and four small
     behaviours: Sync off where it can't store anything, Financials'
-    stale subtitle, and the Options Lab's EDITED.
+    stale subtitle, and the Options Lab's EDITED;
+  - G5c (D162), the last: the prices behind the numbers. "Prices from"
+    opens on Massive, else IBKR, else `file`, never on made-up prices,
+    and your own data priced from `synthetic` says so. Trades' As held
+    reads SPY traded where that's all that's stored, the GARCH, Kalman
+    and Markov Labs fit a traded-only series, What-if reads the book
+    again when it changes, and dividends and short interest count from
+    the first record Massive served. The guide is done.
 
   `tests/test_guide.py` keeps every page, code and command in it, and
   `tests/test_guide_empty_states.py` what each page says when empty.
 
 ## Next, in order
 
-1. **The user guide** (D150, [plan](docs/guide-plan.md)). It says what each
-   page needs before it shows anything, which button on which page fetches
-   it, and how to read what it shows.
-   - **G5, the last:** every empty page names the page and button that
-     would fill it, starting from the messages D155 to D158 found; a test
-     that the guide quotes each empty state exactly; and the README's
-     page paragraphs become links. Its design is approved (D159,
-     [docs/guide-g5-design.md](docs/guide-g5-design.md)), as three pull
-     requests in order. G5a, the quote test and the README's links, is
-     built (D160), and G5b, every empty page naming its fix (D161);
-     next:
-     - **G5c:** the prices behind the numbers, such as one default
-       source in place of made-up prices.
-2. **Godel, the rest of priority 4** (D144,
-   [plan](docs/godel-priority-4-plan.md)). G1 to G4b change no code, so
-   these can run beside the guide.
+1. **Godel, the rest of priority 4** (D144,
+   [plan](docs/godel-priority-4-plan.md)).
    - **ER, Earnings:** each results release, the stock's reaction to it,
      and the move the options price for the next one. Its derivation is
      reviewed first.
    - **S6 + HDS, Holders:** the SEC's 13F data sets, quarter by quarter.
    - **X, Massive's extras:** daily short volume, float and peers, and
      IPOs.
-3. **Godel, the rest of priority 3's market tranche** (D137,
+2. **Godel, the rest of priority 3's market tranche** (D137,
    [plan](docs/godel-priority-3-plan.md)): World (WEI, GLCO, FX), EQS
    (Screener), SECF (Find), then G (Chart). Each is planned in full when
    it's next.
@@ -143,8 +138,7 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
 - **Heston and FFT pricing,** when a voice needs them.
 - **Intraday bars and streaming quotes,** which need a timezone policy
   first.
-- **In-app help,** with F1 opening the page's guide entry, once the guide
-  exists (D150).
+- **In-app help,** with F1 opening the page's guide entry (D150).
 
 ## Not planned
 

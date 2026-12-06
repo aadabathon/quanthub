@@ -229,7 +229,8 @@ class PortfolioBook:
     def fingerprint(self) -> tuple:
         """What ``book`` depends on, read cheaply (no bars): the newest
         snapshot's id, and Portfolio's settings as ``book`` reads them. Two
-        equal fingerprints read the same book (module docstring)."""
+        equal fingerprints read the same holdings with the same settings;
+        bars synced since don't count (module docstring)."""
         summaries = self._portfolio.snapshots()
         saved = self._state.load(PORTFOLIO_STATE_KEY)
         names = self._market.source_names

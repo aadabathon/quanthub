@@ -2523,3 +2523,109 @@ a test together. No number a page shows has changed.
   It caught the one slip: Regression's new note was shown before it had
   a parent, so for a moment it was a window of its own.
 - **Also seen, not changed:** Movers' table subtitle says "1 rows".
+
+## D162 — The user guide's G5c: the prices behind the numbers, and the guide done (2026-12-05)
+
+**Built:** G5c, the last of G5's three pull requests (D159,
+[docs/guide-g5-design.md](docs/guide-g5-design.md) sections 5 and 9): B1
+to B5, with item 14 and (f). One commit each, with its tests and the
+guide's quotes. These change numbers, so each B's says which, and from
+what source.
+- **B1, one default for "Prices from":** `MarketService.default_source()`
+  is Massive when keyed, else IBKR when on, else `file`, read from the
+  sources the service holds. Markets, Valuation, Portfolio (and so
+  What-if and the Hedge Lab), the GARCH, Kalman and Markov Labs' Market
+  history and the Volatility Lab's Compare with history open on it. The
+  Desk, Regression, Trades and the `snapshot` and `trades` commands use
+  it too, in place of `services/desk.py`'s `default_source`. With
+  neither key nor IBKR, Markets opens on `file`, every row saying
+  imported files have no live quotes (D159's answer 2).
+  - **A saved choice is kept, but Portfolio's `synthetic` is reset
+    once** (answer 4). A saved `synthetic` without the mark
+    `source_since_d162` reads as no choice. The page saves the mark with
+    its next save, and `portfolio_settings` reads the same way, so
+    What-if and the Hedge Lab agree before then. A `synthetic` picked
+    after is kept.
+  - **Your own data priced from `synthetic` says so:** "Priced from
+    synthetic: made-up prices, not your holdings'. Pick massive, ibkr or
+    file in Prices from.", naming only the sources you have. On
+    Portfolio with an import, What-if's and the Hedge Lab's book,
+    Valuation's Get price and a market chain's variance premium. The
+    example portfolio isn't warned.
+  - **Item 14:** with nothing imported and no prices for the example,
+    Portfolio says "Import a positions CSV. The example can't be priced
+    from `<source>`: pick synthetic in Prices from to see it on made-up
+    prices.", rather than offering it.
+- **B2, Trades' As held:** SPY is read adjusted, else traded (D38).
+  Stored with traded closes only, it now has its line, which trails its
+  total return by its dividends, and the note says "SPY on traded
+  closes, so its dividends show as drops." Portfolio's As held, the same
+  report, says it in its subtitle. (f): "No closes from `<source>` for:
+  `<SYM>`. Sync them on the Regression page."
+- **B3, a traded-only series on Adjusted** (answer 3, option (c)): the
+  GARCH, Kalman and Markov Labs fit it on traded closes and say
+  "adjusted prices not stored, so traded", as Prices and Regression do.
+  Research keeps refusing: a held leg's P&L would miss every dividend.
+  The reasoning, with its sizes, is in `gui/pages/base.py`'s
+  `lab_history`.
+- **B4, What-if reads the book again:** on each show, a check on the
+  worker of the newest import and Portfolio's settings
+  (`PortfolioBook.fingerprint`). When either has changed, the book is
+  read again, and a comparison made before says "Today's book has
+  changed since: press Compare again." Nothing is recomputed unasked.
+- **B5, dividends and short interest** (answer 7): a fetch covers from
+  its earliest record, or two years back, whichever is earlier. A store
+  fetched before reads the same way, from its records, with no fetch
+  again and no schema step. The notes say the history starts at the
+  earliest record Massive served.
+
+**Decided, where the design left room or was wrong:**
+- **The rule reads names, not settings.** Core registers `massive` only
+  with a key and `ibkr` only when on, so the two agree, and the default
+  can't name a source that isn't there. A service built without `file`
+  falls back to its first source.
+- **A saved source no longer registered** (`ibkr` after turning IBKR
+  off) falls back to the default on every page, not to the list's
+  first, which was `synthetic`.
+- **Valuation's screen is warned too.** The design named Get price; a
+  screen prices each row from the same field, so its header says the
+  same, "not the companies'".
+- **The Volatility Lab warns only for a market chain.** A synthetic chain
+  against synthetic history is a made-up world, labelled as one.
+- **The warning for What-if and the Hedge Lab comes with the book**
+  (`Book.made_up`), set by `PortfolioBook`. An extension's book carries
+  none unless it sets one: only it knows where its settings live.
+- **B4's check is optional:** `fingerprint` isn't part of `BookSource`,
+  a runtime-checked protocol, so an extension's source without it still
+  passes, and What-if reads that book once, as before. The Today vector
+  becomes the new book's. A read that fails drops the old book, so
+  Compare asks for it again.
+- **B3 falls back only from Adjusted.** A series stored adjusted only, on
+  Traded, is still refused: the design spoke of traded-only series, and
+  levels on adjusted prices would be wrong.
+- **The 5-year average yield** was listed as "not shown" on Description
+  for want of history, and the design expected it to show. It's computed
+  nowhere, so B5 doesn't make it show. Its note now says it isn't
+  computed yet. Building it is new work (AGENTS.md hard rule 5).
+
+**What someone with a store sees, the first time:**
+- **Portfolio,** if it was ever opened with IBKR off, held `synthetic`.
+  It opens on `massive` with a key, else `ibkr` when on, else `file`. On
+  `file` with no imported bars, nothing is priced, and the page says so.
+  Every number on Portfolio, and in What-if and the Hedge Lab's today's
+  mix, is then from real bars, or there is none.
+- **Every other page** keeps its saved choice, and one never opened
+  opens on the default. Markets, Valuation, the labs' Market history and
+  the Volatility Lab saved their source by themselves too, so a store
+  that opened them with IBKR off keeps `synthetic` there, as answer 4
+  decided only for Portfolio. Valuation's Get price and a market chain's
+  premium now say the prices are made up; Markets' rows and the labs'
+  subtitles say `synthetic`, as before. Pick a source once.
+- **Dividends** read from the first record fetched: MSFT's 3-year growth
+  shows, and the yield chart reaches back.
+
+**What it rules out:** removing `synthetic` from the lists. The labs and
+the example need it, and picking it is now warned.
+
+**Checks:**
+CHECKS

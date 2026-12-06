@@ -48,9 +48,10 @@ kind of quote it is, and what the store holds for each symbol.
 
 **Needs:**
 - Nothing to open. **Source** opens on `massive` when it's keyed, else
-  `ibkr` when it's on, else `file` (D162). With neither, every row is
-  UNAVAILABLE, since imported files have no quotes; `synthetic`, whose
-  quotes are made up and say so, is there to pick.
+  `ibkr` when it's on, else `file` (D162). On `massive` or `file` every
+  row is UNAVAILABLE, since neither has quotes, but Stored 1Y and the
+  Details still show what's stored. `synthetic`, whose quotes are made up
+  and say so, is there to pick.
 - **Live or delayed quotes** need IBKR: `[ibkr]` on, TWS running, and
   **Connect IBKR** at the top of the window. Massive's free plan has no
   quotes, and imported files have none.
