@@ -2628,4 +2628,21 @@ what source.
 the example need it, and picking it is now warned.
 
 **Checks:**
-CHECKS
+- **The full suite** passes (2,798 tests, one skipped), and `ruff check
+  .` is clean. Its first run found eleven older tests leaning on the old
+  default: Portfolio's smoke tests saved `synthetic` without the mark,
+  the Volatility Lab's premium test loaded from the source it opened on,
+  and a faked `Core` had no sources. They now say where their prices
+  come from.
+- **Each number's source is pinned:** unit tests of `default_source()`,
+  the reset, the warning, B2's two bases, B4's version and B5's
+  coverage; smoke tests of the pages built three ways (a fake Massive
+  key, IBKR on, neither), the reset, the warnings, item 14, the labs on
+  a traded-only series, As held and What-if's re-read.
+- **The quote test** passes with both settings. With IBKR off,
+  Portfolio and What-if now meet `file`'s messages, which the guide
+  quotes.
+- **Checked by review only:** the Volatility Lab's premium warning needs
+  a stored market chain, and the Hedge Lab's a century's run. Both show
+  text tested elsewhere (`made_up_warning`, `Book.made_up`).
+- **The holdings scan** over the added lines: no hits.
