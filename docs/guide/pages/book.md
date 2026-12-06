@@ -437,7 +437,9 @@ date,account,kind,symbol,quantity,price,commission,fees,amount
   and costs.
 - **As you held it:** the account's value day by day, its time-weighted
   return (your choices) and money-weighted return (your dollars, timing
-  included), beside the same deposits put into SPY.
+  included), beside the same deposits put into SPY. SPY's line is on
+  its adjusted closes, its total return, else on traded ones, and the
+  note says so.
 - How and why: TR1 to TR6, D90, D92, D94, D95 and D100, cited by number
   as the code cites them. The math is in
   [`models/ledger.py`](../../../quant_hub/models/ledger.py) (the replay),
@@ -467,8 +469,13 @@ date,account,kind,symbol,quantity,price,commission,fees,amount
   problem is named, and nothing is stored.
 - "0 of 0 pieces and 0 of `<n>` decisions measured. …": nothing is closed
   yet, or its closes aren't stored.
-- "… No closes for: `<SYM>`.": that symbol has no bars from the source.
-  Store them, or pick another **Prices from**.
+- "… No closes from `<source>` for: `<SYM>`. Sync them on the Regression
+  page.": that symbol has no bars from the source. **Sync** them on
+  Regression, or pick another **Prices from**.
+- "… SPY on traded closes, so its dividends show as drops.": SPY is
+  stored with traded closes only, such as a CSV with only `close`, so
+  the same dollars in SPY trail its total return by its dividends (D38,
+  D162). Store its adjusted closes for the total return.
 - "No returns: `<reason>`." and "No stretch of history could be priced."
   *(from the code)*: no stretch of the history has prices for what was
   held.

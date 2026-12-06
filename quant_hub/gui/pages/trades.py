@@ -57,6 +57,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QFileDialog
 
 from quant_hub.data.activity import Transaction
+from quant_hub.data.types import PriceBasis
 from quant_hub.gui.charts import Panel, Series, StackedTimeSeries
 from quant_hub.gui.components import (
     Card,
@@ -374,13 +375,14 @@ class TradesPage(ScrollPage):
         self._header.set_status(f"Measuring returns as held from {source}: every symbol's "
                                 "closes, then the account day by day…")
         self._tasks.submit(lambda: self._activity.held(self._market, source),
-                           on_done=self._render_held, on_error=self._held_error)
+                           on_done=lambda result: self._render_held(result, source),
+                           on_error=self._held_error)
 
     def _held_error(self, exc: Exception) -> None:
         self._held_button.setEnabled(True)
         self._header.set_status(str(exc), error=True)
 
-    def _render_held(self, result: tuple[HeldReport, dict[str, str]]) -> None:
+    def _render_held(self, result: tuple[HeldReport, dict[str, str]], source: str) -> None:
         self._held_button.setEnabled(True)
         report, missing = result
         s = self._held_stats
@@ -447,8 +449,11 @@ class TradesPage(ScrollPage):
                      + ", ".join(report.carried_names[:8]) + ".")
         if r.stopped:
             text += f" The time-weighted chain stopped: {r.stopped}."
+        if m is not None and report.market_basis is PriceBasis.TRADED:     # D38's fallback
+            text += f" {m.symbol} on traded closes, so its dividends show as drops."
         if missing:
-            text += " No closes for: " + ", ".join(sorted(missing)[:8]) + "."
+            text += (f" No closes from {source} for: " + ", ".join(sorted(missing)[:8])
+                     + ". Sync them on the Regression page.")
         self._held_note.set_text(text)
         self._header.set_status("Returns as held measured.")
 

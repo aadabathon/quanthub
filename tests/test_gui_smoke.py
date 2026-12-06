@@ -3061,14 +3061,25 @@ def test_returns_as_held_on_the_trades_and_portfolio_pages(qt_app, tmp_path):
     s = page._held_stats
     assert s.value_text("twr").endswith("a year") and "a year" in s.value_text("mwr")
     assert s.value_text("in") == "$500.00"                     # the later deposit; the first is V0
-    assert s.value_text("spy_v1") == "—"                        # no SPY closes in the test
-    assert "No closes for: SPY" in page._held_note._text.text()
+    assert s.value_text("spy_v1") == "—"                        # no SPY closes yet
+    assert page._held_note._text.text().endswith(              # (f): names the source and fix
+        " No closes from file for: SPY. Sync them on the Regression page.")
+    # B2 (D162): SPY imported with traded closes only gets its line, through
+    # D38's fallback, and the note says so.
+    window._core.store.insert_bars(InstrumentKey("SPY"), "file", "1 day", frame * 8)
+    page.measure_held()
+    wait_for(app, lambda: page._header._status.full_text() == "Returns as held measured.", 30)
+    assert s.value_text("spy_v1") != "—"
+    assert page._held_note._text.text().endswith(
+        " SPY on traded closes, so its dividends show as drops.")
     portfolio = window.show_page("Portfolio")
     assert portfolio._replay_mode_control.isVisibleTo(portfolio)
     report, _ = window._core.activity.held(window._core.market_service, "file")
     portfolio._replay_mode = "As held"
     portfolio._held_done(report)
-    assert portfolio._replay_card.subtitle.full_text().startswith("The account's own holdings")
+    subtitle = portfolio._replay_card.subtitle.full_text()
+    assert subtitle.startswith("The account's own holdings")
+    assert " · SPY on traded closes, so its dividends show as drops · " in subtitle
 
 
 def test_the_desk_page_records_a_decision(qt_app):

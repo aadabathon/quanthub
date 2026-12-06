@@ -300,9 +300,12 @@ class PortfolioPage(ScrollPage):
                                       1.2, fmt="{:.1%}", fill=True)], axis="percent",
                   stretch=1)])
         self._replay_stack.setCurrentWidget(self._replay)
+        traded = market is not None and report.market_basis is PriceBasis.TRADED
         self._replay_card.set_subtitle(
             f"The account's own holdings and cash, {report.start} to {report.end}, chained "
-            "time-weighted (deposits left out) · the rest of the page is today's mix")
+            "time-weighted (deposits left out)"
+            + (f" · {market.symbol} on traded closes, so its dividends show as drops"
+               if traded else "") + " · the rest of the page is today's mix")
 
     def _build_losses(self) -> Card:
         self._losses_card = Card("One-day P&L", "")
