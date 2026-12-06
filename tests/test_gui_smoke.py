@@ -1313,8 +1313,11 @@ def test_markov_lab_notes(qt_app):
 
 # ----------------------------------------------------------------- Portfolio
 def _portfolio(app, window, **state):
-    """The Portfolio page priced from the synthetic source (no IBKR in tests)."""
-    window._core.state_store.save("portfolio", {"source": "synthetic", **state})
+    """The Portfolio page priced from the synthetic source (no IBKR in tests),
+    picked on purpose: saved with D162's mark, so it isn't reset."""
+    from quant_hub.services.book import SOURCE_MARK
+    window._core.state_store.save("portfolio", {"source": "synthetic", SOURCE_MARK: True,
+                                                **state})
     page = window.show_page("Portfolio")
     wait_for(app, lambda: page._view is not None, timeout_s=30)
     return page
@@ -2373,6 +2376,7 @@ def test_vol_lab_prices_a_synthetic_fits_variance(qt_app):
     assert lab._premium_stack.currentWidget() is lab._premium_empty
     assert lab._premium_empty._title.text() == _NOT_LOADED[0]
 
+    lab._source.set_current("synthetic")              # picked: the default is ibkr (D162)
     lab._premium_load.click()                         # the overlay's source: synthetic SPY
     wait_for(app, lambda: lab._premium is not None, timeout_s=30)
     assert lab._premium_inputs == ("SPY", "synthetic", 1825)
