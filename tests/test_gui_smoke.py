@@ -1671,6 +1671,22 @@ def test_regression_syncs_only_when_asked(regression_app):
     wait_for(app, lambda: calls and page._sync_button.isEnabled())
     assert calls == [(["MSFT", "SPY"], page._sync_source.current(), 5)]
     assert "MSFT: 5 adjusted bars" in page._sync_note._text.text()
+    assert not page._no_source.isVisibleTo(page)                # IBKR is on: a source
+
+
+def test_regression_without_a_source_turns_sync_off(tmp_path):
+    # G5b item 2: neither IBKR nor a Massive key; Sync is off and says why.
+    app, window = create_app(AppConfig(db_path=tmp_path / "market_data.db",
+                                       ibkr_enabled=False), argv=["test"])
+    window.show()
+    try:
+        page = window.show_page("Regression")
+        assert page._sync_source.current() in (None, "")
+        assert not page._sync_button.isEnabled()
+        assert page._no_source.isVisibleTo(page)
+        assert page._no_source._text.text().startswith('Sync needs [massive] key = "…"')
+    finally:
+        _close(app, window)
 
 
 def test_regression_offsets_parse_and_refuse():

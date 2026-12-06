@@ -442,10 +442,11 @@ move β most.
     a higher frequency, or sync more history (IBKR serves years of daily
     bars; Massive's plan two)": do one of those.
   - "`<SYM>` is the target; it can't be a regressor too": pick another.
-- **Sync with neither IBKR nor a Massive key:** the Source field is
-  missing. Pressing Sync says "Synced from" in the header and
-  `<SYM>: "unknown data source ''; available: ['synthetic', 'file']"` in
-  the card: add `[massive] key`, or turn IBKR on, and restart.
+- "Sync needs [massive] key = "…" in settings.toml, or IBKR turned on,
+  then a restart. A CSV goes in from the Dashboard.", in the Sync history
+  card: with neither, there's no source to sync from, so **Sync** is
+  off. Add the key or turn IBKR on, then restart; or import a CSV on the
+  Dashboard.
 - "Name a symbol to sync" *(from the code)*: type one in Symbols.
 - "`<SYM>` isn't stored" *(from the code)*: Ratio's **Open in Regression**
   named a series this page doesn't have. Sync it.
