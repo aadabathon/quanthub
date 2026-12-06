@@ -213,7 +213,7 @@ class OverlayPage(ScrollPage):
         keys = list(self._choices)
         if not keys:
             self._show_empty("Nothing stored yet",
-                             "Sync daily bars on the Regression page (IBKR or Massive), or "
+                             "Sync daily bars on the Regression page (Massive or IBKR), or "
                              "import a CSV on the Dashboard.")
             return
         current = (list(self._saved.get("series") or []) if first

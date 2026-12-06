@@ -280,10 +280,9 @@ CSV…** on the Dashboard. It never fetches.
   [`data/trading_calendar.py`](../../../quant_hub/data/trading_calendar.py).
 
 **Shows nothing?**
-- "No stored history yet" / "Import a CSV of daily bars on the Dashboard,
-  or connect IBKR and use “Sync 1Y history” on the Markets page.": no
-  daily bars are stored. Massive works too: **Sync** on Regression, or
-  Sync 1Y history on Markets with the source `massive`.
+- "No stored history yet" / "Sync daily bars on the Regression page
+  (Massive or IBKR), or import a CSV on the Dashboard.": no daily bars
+  are stored. Do either.
 - "No table yet" / "Pick a stored series on the right." *(from the code)*:
   pick one.
 - "`<SYM>` · FILE · traded · … · adjusted prices not stored, so traded":
@@ -321,9 +320,8 @@ fetches.
 - How: D84, [`data/return_distribution.py`](../../../quant_hub/data/return_distribution.py).
 
 **Shows nothing?**
-- "No stored history yet" / "Import a CSV of daily bars on the Dashboard,
-  or connect IBKR and use “Sync 1Y history” on the Markets page.": as for
-  Prices.
+- "No stored history yet" / "Sync daily bars on the Regression page
+  (Massive or IBKR), or import a CSV on the Dashboard.": as for Prices.
 - "No distribution yet" / "Pick a stored series on the right." *(from the
   code)*: pick one.
 - "No Q-Q view" / "Too few returns to plot." *(from the code)*: choose a
@@ -368,8 +366,8 @@ date, as total return or as the prices themselves.
 - How: [D134](../../../DECISIONS.md#d134--the-overlay-page-hms-eight-prices-from-one-base-date-2026-12-01), [`data/overlay.py`](../../../quant_hub/data/overlay.py).
 
 **Shows nothing?**
-- "Nothing stored yet" / "Sync daily bars on the Regression page (IBKR or
-  Massive), or import a CSV on the Dashboard.": do either.
+- "Nothing stored yet" / "Sync daily bars on the Regression page (Massive
+  or IBKR), or import a CSV on the Dashboard.": do either.
 - "No overlay yet" / "Pick stored series on the right." and "No series
   chosen" / "Pick up to eight stored series on the right." *(from the
   code)*: pick one or more.
@@ -428,7 +426,7 @@ move β most.
   [`services/regression.py`](../../../quant_hub/services/regression.py).
 
 **Shows nothing?**
-- "Nothing stored yet" / "Sync daily bars on the right (IBKR or Massive),
+- "Nothing stored yet" / "Sync daily bars on the right (Massive or IBKR),
   or fetch French's factors on the Data page.": do either.
 - "No fit yet" / "Pick a target and a regressor on the right." and "No
   regressor" / "Pick at least one regressor on the right." *(from the
@@ -483,7 +481,7 @@ the other.
 
 **Shows nothing?**
 - "Two stored prices needed" / "Sync daily bars on the Regression page
-  (IBKR or Massive).": sync two symbols there.
+  (Massive or IBKR).": sync two symbols there.
 - "No ratio yet" / "Pick two stored prices on the right." *(from the
   code)*: pick them.
 - "Couldn't compare them", with the reason:

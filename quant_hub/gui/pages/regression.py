@@ -451,7 +451,7 @@ class RegressionPage(ScrollPage):
         keys = list(self._choices)
         if not keys:
             self._show_empty("Nothing stored yet",
-                             "Sync daily bars on the right (IBKR or Massive), or fetch French's "
+                             "Sync daily bars on the right (Massive or IBKR), or fetch French's "
                              "factors on the Data page.")
             return
         saved_rows = list(self._saved.get("regressors") or []) if first else []
