@@ -1055,6 +1055,13 @@ def test_markov_lab_synthetic_fit_shows_truth_and_views(qt_app):
     assert len(lab._chart._x) == 252
 
 
+def test_markov_lab_names_who_chose_the_count(qt_app):
+    # G5b item 19: a count picked by hand isn't BIC's.
+    app, window = qt_app
+    lab = _markov_lab(app, window, count="3 regimes")
+    assert "You chose 3 regimes; this world has 2, so " in lab._finding._text.text()
+
+
 def test_markov_lab_auto_on_market_history(qt_app):
     # The synthetic source's history is GBM: no regimes, so BIC keeps one.
     app, window = qt_app

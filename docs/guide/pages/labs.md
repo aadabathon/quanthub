@@ -473,8 +473,8 @@ regime ahead.
   Choose Traded, or connect.
 - "BIC chose `<n>` regimes; this world has `<m>`, so there's no TRUE
   column to line up. Short samples often can't tell regimes apart.": the
-  fit's count isn't the world's. It says "BIC chose" when you picked the
-  count by hand too.
+  fit's count isn't the world's. With a count picked by hand, not Auto
+  (BIC), it says "You chose `<n>` regimes; …".
 - "EM stopped at `<n>` iterations without converging. That usually means
   more regimes than the data supports: compare the BIC values." *(from
   the code)*.
