@@ -1055,6 +1055,20 @@ def test_markov_lab_synthetic_fit_shows_truth_and_views(qt_app):
     assert len(lab._chart._x) == 252
 
 
+def test_a_not_connected_error_names_connect_ibkr():
+    # G5b (c): the labs, Research and Portfolio say what to press; any other
+    # error reads as it is.
+    from quant_hub.broker.types import NotConnectedError
+    from quant_hub.gui.pages.base import connect_hint
+    assert connect_hint(NotConnectedError("not connected to IBKR")) == (
+        "not connected to IBKR: press Connect IBKR (top right), or pick another source")
+    offline = ("ibkr is offline (not connected to IBKR) and has no stored adjusted MSFT bars "
+               "for 2026-01-02..2026-12-04")
+    assert connect_hint(offline, "import a positions CSV") == (
+        f"{offline}: press Connect IBKR (top right), or import a positions CSV")
+    assert connect_hint(ValueError("enter a symbol")) == "enter a symbol"
+
+
 def test_markov_lab_names_who_chose_the_count(qt_app):
     # G5b item 19: a count picked by hand isn't BIC's.
     app, window = qt_app
@@ -1396,7 +1410,8 @@ def test_portfolio_from_ibkr_while_disconnected_says_how_to_connect(qt_app):
     wait_for(app, lambda: page._broker_button.isEnabled()
              and "IBKR" in page._header._status.full_text(), timeout_s=30)
     status = page._header._status.full_text()
-    assert "not connected" in status and "Press Connect IBKR" in status
+    assert status == ("IBKR: not connected to IBKR: press Connect IBKR (top right), or import a "
+                      "positions CSV.")                        # G5b (c)
 
 
 def test_portfolio_from_ibkr_keeps_and_analyses_the_read(qt_app):

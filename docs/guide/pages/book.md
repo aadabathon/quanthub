@@ -339,8 +339,9 @@ IBKR setup"'s "Your accounts".)
     the code)*.
   - "Lookback (calendar days) must be at least 120" *(from the code)*, or
     another field's problem.
-- "IBKR: not connected to IBKR. Press Connect IBKR (top right): TWS being
-  open isn't enough.": **From IBKR** before connecting.
+- "IBKR: not connected to IBKR: press Connect IBKR (top right), or import
+  a positions CSV.": **From IBKR** before connecting. TWS being open
+  isn't enough: the app connects only when asked.
 - **Notes about what was used:**
   - "Some prices are traded, not adjusted, so dividends show as drops.":
     the source had no adjusted bars, such as a CSV with only `close`.

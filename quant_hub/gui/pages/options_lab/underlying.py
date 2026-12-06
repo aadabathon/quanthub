@@ -39,7 +39,7 @@ from quant_hub.gui.components import (
     button,
     divider,
 )
-from quant_hub.gui.pages.base import debounce
+from quant_hub.gui.pages.base import connect_hint, debounce
 from quant_hub.gui.theme import FIELD_M, FIELD_S, SPACE_M
 from quant_hub.models.black_scholes import MarketInputs
 from quant_hub.models.market_surface import MarketSurface
@@ -241,7 +241,7 @@ class UnderlyingCard(Card):
 
     def _on_load_error(self, exc: Exception) -> None:
         self._load_button.setEnabled(True)
-        self._report(f"Load failed: {exc}", True)
+        self._report(f"Load failed: {connect_hint(exc)}", True)
 
     def _update_provenance(self) -> None:
         surface = self._surface

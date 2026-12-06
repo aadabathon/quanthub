@@ -26,6 +26,7 @@ from quant_hub.gui.pages.base import (
     PRICE_BASES,
     ScrollPage,
     basis_field,
+    connect_hint,
     saved_grid,
     split_warning,
 )
@@ -398,7 +399,7 @@ class ResearchPage(ScrollPage):
 
     def _error(self, exc):
         self._set_busy(False)
-        self._header.set_status(str(exc), error=True)
+        self._header.set_status(connect_hint(exc), error=True)
 
     def _restore(self, state):
         for key, value in state.get("fields", {}).items():

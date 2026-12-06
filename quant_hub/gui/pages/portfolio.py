@@ -78,7 +78,7 @@ from quant_hub.gui.components import (
     label,
     metric_row,
 )
-from quant_hub.gui.pages.base import ScrollPage, saved_grid, split_warning
+from quant_hub.gui.pages.base import ScrollPage, connect_hint, saved_grid, split_warning
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
 from quant_hub.models.growth import ADDS, COSTS, GrowthReport, what_if
 from quant_hub.models.held import HeldReport, drawdown, growth
@@ -606,9 +606,9 @@ class PortfolioPage(ScrollPage):
 
     def _on_broker_error(self, exc: Exception) -> None:
         self._broker_button.setEnabled(True)
-        hint = (" Press Connect IBKR (top right): TWS being open isn't enough."
-                if "not connected" in str(exc).lower() else "")
-        self._header.set_status(f"IBKR: {exc}.{hint}", error=True)
+        # From IBKR's other way round is a positions CSV, not another source.
+        self._header.set_status(f"IBKR: {connect_hint(exc, 'import a positions CSV')}.",
+                                error=True)
         _logger.error("portfolio: IBKR accounts: %s", exc)
 
     # ------------------------------------------------------------- analyse

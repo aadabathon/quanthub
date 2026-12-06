@@ -170,8 +170,8 @@ The rest is optional:
 - "Load failed: no imported `<SYM>` bars from `<date>` to `<date>`:
   import a CSV from the Dashboard's Market data card": the source `file`
   has none. Import a CSV, or pick another source.
-- "Load failed: not connected to IBKR": the source `ibkr`, with nothing
-  stored. Press **Connect IBKR**, or pick another source.
+- "Load failed: not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
+  `ibkr`, with nothing stored. Do either.
 - "No surface: no saved `<SYM>` chain yet: fetch one on the Volatility
   Lab's Market chain with the source ibkr (IBKR on and connected).":
   fetch one there, then press Surface again.
@@ -228,11 +228,11 @@ whose parameters you set, or to a real history.
 - "`<SYM>` was imported with traded prices only: choose Traded, or import
   a file with an adj_close column": your CSV has `close` but not
   `adj_close`, and Prices is Adjusted. Choose Traded.
-- "not connected to IBKR": the source `ibkr`, with nothing stored for the
-  window. Press **Connect IBKR**, or pick another source.
+- "not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
+  `ibkr`, with nothing stored for the window. Do either.
 - "ibkr is offline (not connected to IBKR) and has no stored adjusted
-  `<SYM>` bars for `<date>`..`<date>`": what IBKR stored is traded only.
-  Choose Traded, or connect.
+  `<SYM>` bars for `<date>`..`<date>`: press Connect IBKR (top right), or pick another source":
+  what IBKR stored is traded only. Choose Traded, or connect.
 - "Optimizer did not converge; treat this fit with caution" *(from the
   code)*: the fit is shown, but its numbers may not be the maximum.
 
@@ -325,17 +325,17 @@ GARCH's forecast and the volatility realized: the variance premium.
   the symbol. With IBKR off, `stored` is the only chain source, so turn
   IBKR on to fetch one. Left on Market chain, the page shows this as it
   opens, under "No fit yet": press **Synthetic**, then **Generate & fit**.
-- "Fit failed: not connected to IBKR": Market chain with the source
-  `ibkr`. Press **Connect IBKR**, or pick `stored` for the newest saved
-  chain.
+- "Fit failed: not connected to IBKR: press Connect IBKR (top right), or pick another source": Market
+  chain with the source `ibkr`. Connect, or pick `stored` for the newest
+  saved chain.
 - "No comparison yet" / "Press Load history. It uses the source, symbol
   and lookback of Compare with history, on the Term structure view: for
   SPX chains, SPY's bars.": press it.
 - "History load failed: no imported `<SYM>` bars from `<date>` to
   `<date>`: import a CSV from the Dashboard's Market data card": the
   source `file` has none. The premium cards keep the last pricing that
-  worked. "History load failed: not connected to IBKR": the source `ibkr`,
-  with nothing stored.
+  worked. "History load failed: not connected to IBKR: press Connect IBKR (top
+  right), or pick another source": the source `ibkr`, with nothing stored.
 - "`<SYM>` bars are stored ones only: not connected to IBKR", in the
   Variance premium card: it's priced against what IBKR stored before.
   Connect for today's.
@@ -400,11 +400,11 @@ maximum likelihood, with the filter and the smoother.
 - "`<SYM>` was imported with traded prices only: choose Traded, or import
   a file with an adj_close column": your CSV has `close` but not
   `adj_close`, and Prices is Adjusted. Choose Traded.
-- "not connected to IBKR": the source `ibkr`, with nothing stored for the
-  window. Press **Connect IBKR**, or pick another source.
+- "not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
+  `ibkr`, with nothing stored for the window. Do either.
 - "ibkr is offline (not connected to IBKR) and has no stored adjusted
-  `<SYM>` bars for `<date>`..`<date>`": what IBKR stored is traded only.
-  Choose Traded, or connect.
+  `<SYM>` bars for `<date>`..`<date>`: press Connect IBKR (top right), or pick another source":
+  what IBKR stored is traded only. Choose Traded, or connect.
 - "Optimizer did not converge; treat this fit with caution" *(from the
   code)*.
 
@@ -467,11 +467,11 @@ regime ahead.
   the Dashboard's Market data card": the source `file` has none.
 - "`<SYM>` was imported with traded prices only: choose Traded, or import
   a file with an adj_close column": choose Traded.
-- "not connected to IBKR": the source `ibkr`, with nothing stored for the
-  window. Press **Connect IBKR**, or pick another source.
+- "not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
+  `ibkr`, with nothing stored for the window. Do either.
 - "ibkr is offline (not connected to IBKR) and has no stored adjusted
-  `<SYM>` bars for `<date>`..`<date>`": what IBKR stored is traded only.
-  Choose Traded, or connect.
+  `<SYM>` bars for `<date>`..`<date>`: press Connect IBKR (top right), or pick another source":
+  what IBKR stored is traded only. Choose Traded, or connect.
 - "BIC chose `<n>` regimes; this world has `<m>`, so there's no TRUE
   column to line up. Short samples often can't tell regimes apart.": the
   fit's count isn't the world's. With a count picked by hand, not Auto
@@ -598,11 +598,11 @@ it replays exactly; and the literature, as a timeline and a library.
   the Universe.
 - "`<SYM>` was imported with traded prices only: choose Traded, or import
   a file with an adj_close column": choose Traded.
-- "not connected to IBKR": the source `ibkr`, with nothing stored for the
-  window. Press **Connect IBKR**, or pick another source.
+- "not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
+  `ibkr`, with nothing stored for the window. Do either.
 - "ibkr is offline (not connected to IBKR) and has no stored adjusted
-  `<SYM>` bars for `<date>`..`<date>`": what IBKR stored is traded only.
-  Choose Traded, or connect.
+  `<SYM>` bars for `<date>`..`<date>`: press Connect IBKR (top right), or pick another source":
+  what IBKR stored is traded only. Choose Traded, or connect.
 - "Pick a paper" / "Click a dot or a label. Scroll to zoom into a decade,
   drag to move through time.": on the Timeline, pick one.
 - "The literature canon didn't load", with the reason *(from the code)*:
