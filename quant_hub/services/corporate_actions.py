@@ -5,12 +5,26 @@ the records from the store, fetched from Massive first only on request
 (``refresh``, "Fetch from Massive"), with the ticker's stored closes as
 quoted (``WorkstationService.quoted_closes``) for the yields and the chart.
 
-- **Massive's free plan** serves two years of each. The one ``MassiveClient``
-  Quant Hub shares spaces every request under its five a minute, so a
-  fetch here waits its turn behind bar syncs.
-- **Covered from:** each fetch records the earliest day it covered (two
-  years back from the fetch), and the store keeps the earliest across
-  fetches. The dividend growth rates need their base year inside it.
+- **Massive's free plan** serves more than the two years D140 assumed:
+  on 2026-12-04, MSFT's dividends from 2004 and its short interest from
+  2017. The one ``MassiveClient`` Quant Hub shares spaces every request
+  under its five a minute, so a fetch here waits its turn behind bar
+  syncs.
+- **Covered from** (D162): the earliest day the stored history is
+  complete from. The dividend growth rates, the yield chart and the
+  description's yields need their base year inside it.
+  - **A fetch covers from its earliest record, or two years back,
+    whichever is earlier.** A fetch asks for every record the plan
+    serves (``dividend_records`` and ``short_interest`` have no date
+    filter), so from the earliest record served to the fetch, none the
+    plan holds is missing. A fetch that served less than two years still
+    covers two years back, as D140 said: a company that paid nothing
+    then had nothing to serve. So it never claims less than D140 did.
+  - **A store fetched before D162** is read the same way: the earliest
+    stored record, or the stored ``covers_from``, whichever is earlier.
+    Every stored record came from a fetch that asked for all of them, so
+    nothing is fetched again and the store's shape doesn't change.
+  - The store keeps the earliest across fetches.
 - **Without a key,** stored records still show; fetching says how to add
   one. Without stored records, "Show" says to fetch.
 
@@ -20,7 +34,7 @@ Runs on the task-worker thread (database, and the network on a fetch).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -35,7 +49,7 @@ from quant_hub.storage.corporate_store import DIVIDENDS, SHORT_INTEREST, Corpora
 
 _logger = logging.getLogger(__name__)
 
-#: How far back one fetch reaches on Massive's free plan.
+#: How far back a fetch covers at least (D140): it never claims less (D162).
 PLAN_HISTORY = timedelta(days=730)
 NO_KEY = ('set [massive] key = "…" in settings.toml (a free key from massive.com) and '
           "restart to fetch")
@@ -53,6 +67,17 @@ class CorporateData:
     closes: pd.Series | None = field(default=None, repr=False)
     closes_note: str = ""
     note: str = ""                   # a failed fetch served from the store, or ""
+
+
+def covered_from(days: Iterable[date], floor: date | None) -> date | None:
+    """The earliest day a history is complete from: its earliest record's
+    day, or ``floor``, whichever is earlier (module docstring, D162). None
+    with neither."""
+    return min((d for d in (*days, floor) if d is not None), default=None)
+
+
+def _days(records, kind: str) -> list[date]:
+    return [r.ex_date for r in records] if kind == DIVIDENDS else [r.settled for r in records]
 
 
 class CorporateActionsService:
@@ -97,13 +122,13 @@ class CorporateActionsService:
                 raise MassiveError(NO_KEY)
             try:
                 fetched_at = self._now()
-                covers_from = fetched_at.date() - PLAN_HISTORY
-                if kind == DIVIDENDS:
-                    self._store.save_dividends(SOURCE, ticker, self._client.dividend_records(
-                        ticker), fetched_at, covers_from)
-                else:
-                    self._store.save_short_interest(SOURCE, ticker, self._client.short_interest(
-                        ticker), fetched_at, covers_from)
+                served = (self._client.dividend_records(ticker) if kind == DIVIDENDS
+                          else self._client.short_interest(ticker))
+                covers_from = covered_from(_days(served, kind),
+                                           fetched_at.date() - PLAN_HISTORY)
+                save = (self._store.save_dividends if kind == DIVIDENDS
+                        else self._store.save_short_interest)
+                save(SOURCE, ticker, served, fetched_at, covers_from)
             except MassiveError as exc:
                 held = self._store.fetched(SOURCE, ticker, kind)
                 if held is None:
@@ -114,8 +139,11 @@ class CorporateActionsService:
         if held is None:
             raise NotStoredError(f"no {word} stored for {ticker}", "press Fetch from Massive")
         closes, closes_note = self._workstation.quoted_closes(ticker)
-        records = {"dividends": tuple(self._store.dividends(SOURCE, ticker))} \
-            if kind == DIVIDENDS else \
-            {"short_interest": tuple(self._store.short_interest(SOURCE, ticker))}
-        return CorporateData(ticker, fetched_at=held[0], covers_from=held[1], closes=closes,
-                             closes_note=closes_note, note=note, **records)
+        stored = tuple(self._store.dividends(SOURCE, ticker) if kind == DIVIDENDS
+                       else self._store.short_interest(SOURCE, ticker))
+        records = {"dividends" if kind == DIVIDENDS else "short_interest": stored}
+        # A store fetched before D162 holds two years' coverage beside older
+        # records: read from the earliest (module docstring).
+        return CorporateData(ticker, fetched_at=held[0],
+                             covers_from=covered_from(_days(stored, kind), held[1]),
+                             closes=closes, closes_note=closes_note, note=note, **records)

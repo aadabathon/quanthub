@@ -47,6 +47,17 @@ then asks for nothing older (``services/cached_source.py``), and the
 report says from what day the source serves, so the stretch before the
 window is named, not silent.
 
+**The market's closes are adjusted, else traded** (D38, D162). The
+market book puts the same deposits into the benchmark, growing them by
+its close to close. On adjusted closes that ratio is the total return,
+dividends reinvested. Where the source holds only traded closes (a CSV
+with only ``close``), the ratio drops by each dividend on its ex-date and
+nothing is credited, so the line trails the total return by about the
+dividend yield (some 1.3% a year for SPY). That still beats no line: the
+report's ``market_basis`` says which it is, and the page says so. Your own
+holdings stay traded, valued as held: their dividends arrive as the
+history's cash, so adjusted closes would count them twice.
+
 ``timing`` and ``held`` are the methods here that read prices; nothing
 touches a broker.
 
@@ -273,17 +284,19 @@ class ActivityService:
                 served.add(prices.served_from)
             except Exception as exc:     # any source failure: carried at cost, named
                 missing[symbol] = str(exc)
-        try:
-            prices = market.get_history(benchmark, start, end, source, basis=PriceBasis.ADJUSTED)
+        market_basis = None
+        try:              # adjusted, else traded (module docstring)
+            prices = market.get_return_history(benchmark, start, end, source)
             bench = (benchmark, prices.frame["close"].astype(float))
             served.add(prices.served_from)
+            market_basis = prices.basis
         except Exception as exc:         # no market book; the returns still stand
             missing[benchmark] = str(exc)
             bench = None
         # One source, one day: every history that started late says the same.
         served_from = max((d for d in served if d is not None), default=None)
         return replace(held(history, cash, sessions, closes, bench),
-                       served_from=served_from), missing
+                       served_from=served_from, market_basis=market_basis), missing
 
     def _file_snapshots(self) -> list[PositionSnapshot]:
         """The snapshots imported from files (not a live broker's), the newest

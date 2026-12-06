@@ -173,6 +173,7 @@ import numpy as np
 import pandas as pd
 
 from quant_hub.data.activity import TRADES, Kind, Transaction
+from quant_hub.data.types import PriceBasis
 
 CARRIED_LIMIT = 0.10             # the window starts at 90% priced by closes (section 7)
 TRADING_DAYS = 252
@@ -435,6 +436,7 @@ class HeldReport:
     reason: str                    # why there's no window, else ""
     history_start: date | None = None   # the first session replayed (section 7)
     served_from: date | None = None     # the source's first served day, when it limits
+    market_basis: PriceBasis | None = None   # the market's closes: adjusted, else traded (D38)
 
 
 @dataclass(frozen=True)

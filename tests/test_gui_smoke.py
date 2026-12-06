@@ -80,7 +80,7 @@ def test_ibkr_turned_off_leaves_no_controls_or_sources(tmp_path):
         assert not window._top._button.isVisibleTo(window)
         assert not window.status._ibkr.isVisibleTo(window)
         lab = window.show_page("Kalman Lab")
-        assert lab._source.current() == "synthetic"     # its saved default was ibkr
+        assert lab._source.current() == "file"          # D162: never synthetic by default
         assert core.accounts is None
         assert not hasattr(window.show_page("Portfolio"), "_broker_button")   # E1
         # A1 part 2: the ISIN bridge asks nothing of a broker that's off.
@@ -902,6 +902,178 @@ def test_the_data_page_lists_the_store_and_its_buttons_run_the_commands(qt_app, 
         window._run_command("Nothing like this")
 
 
+# ------------------------------------------------------- Prices from (D162)
+
+def _no_network(*_args, **_kwargs):
+    raise OSError("this test reaches no network")
+
+
+def _block_sockets(monkeypatch) -> None:
+    import socket
+    for owner, name in ((socket.socket, "connect"), (socket.socket, "connect_ex"),
+                        (socket, "create_connection"), (socket, "getaddrinfo")):
+        monkeypatch.setattr(owner, name, _no_network)
+
+
+# Each page that prices from a source, and the source it opens on.
+_OPENS_ON = {
+    "Markets": lambda page: page._source_name,
+    "Valuation": lambda page: page._source.current(),
+    "Portfolio": lambda page: page._source.current(),
+    "GARCH Lab": lambda page: page._source.current(),
+    "Kalman Lab": lambda page: page._source.current(),
+    "Markov Lab": lambda page: page._source.current(),
+    "Volatility Lab": lambda page: page._source.current(),
+    "Desk": lambda page: page._take_source.current(),
+    "Trades": lambda page: page._timing_source.current(),
+}
+
+
+@pytest.mark.parametrize("ibkr, key, default", [
+    (False, "k" * 32, "massive"),       # a (fake) Massive key, IBKR off
+    (True, "", "ibkr"),                 # IBKR on, no key: a fresh clone
+    (False, "", "file"),                # neither
+])
+def test_every_prices_from_opens_on_the_one_default(tmp_path, monkeypatch, ibkr, key, default):
+    # D162: Massive when keyed, else IBKR when on, else file; never synthetic.
+    # The pages are built, not shown, so nothing is fetched (and nothing can be).
+    _block_sockets(monkeypatch)
+    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=ibkr,
+                                       massive_key=key), argv=["test"])
+    try:
+        assert window._core.market_service.default_source() == default
+        for name, opens_on in _OPENS_ON.items():
+            assert opens_on(window._build_page(name)) == default, name
+        assert window._pages["Trades"]._held_source.current() == default
+        regression = window._build_page("Regression")
+        if default != "file":            # with neither, Sync is off (G5b's item 2)
+            assert regression._sync_source.current() == default
+    finally:
+        _close(app, window)
+
+
+def test_a_saved_choice_is_kept_but_portfolios_synthetic_is_reset_once(tmp_path, monkeypatch):
+    from quant_hub.services.book import SOURCE_MARK, portfolio_settings
+    _block_sockets(monkeypatch)
+    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=False),
+                             argv=["test"])
+    try:
+        core = window._core
+        names = core.market_service.source_names
+        # Saved before D162: Portfolio saved synthetic by itself while IBKR was off.
+        core.state_store.save("portfolio", {"source": "synthetic", "lookback": "365"})
+        core.state_store.save("garch_lab", {"source": "synthetic"})
+        portfolio = window._build_page("Portfolio")
+        assert portfolio._source.current() == "file"
+        assert portfolio_settings(core.state_store, names).source == "file"   # What-if agrees
+        assert window._build_page("GARCH Lab")._source.current() == "synthetic"   # kept
+        portfolio.on_hide()                                    # its next save carries the mark
+        saved = core.state_store.load("portfolio")
+        assert (saved["source"], saved[SOURCE_MARK]) == ("file", True)
+        # synthetic picked after the reset is kept, on the page and for What-if.
+        core.state_store.save("portfolio", {**saved, "source": "synthetic"})
+        assert portfolio_settings(core.state_store, names).source == "synthetic"
+        again = window._factories["Portfolio"](window._shell)
+        assert again._source.current() == "synthetic"
+        again.deleteLater()
+    finally:
+        _close(app, window)
+
+
+def test_your_own_data_priced_from_synthetic_says_so(tmp_path, monkeypatch):
+    from quant_hub.services.book import SOURCE_MARK
+    _block_sockets(monkeypatch)
+    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=False),
+                             argv=["test"])
+    try:
+        window.show()
+        core = window._core
+        core.state_store.save("portfolio", {"source": "synthetic", SOURCE_MARK: True})
+        core.state_store.save("valuation", {"price_source": "synthetic"})
+        portfolio = window.show_page("Portfolio")
+        wait_for(app, lambda: portfolio._view is not None)
+        assert portfolio._view.snapshot.source == "Example"
+        assert not portfolio._warning.isVisibleTo(portfolio)      # an example isn't warned
+        path = tmp_path / "positions.csv"
+        path.write_text("symbol,quantity,price,cost_basis,account\nMSFT,10,400,,Brokerage\n"
+                        "AAPL,20,200,,Brokerage\nCASH,1000,,,Brokerage\n", encoding="utf-8")
+        portfolio.import_files([path])
+        wait_for(app, lambda: portfolio._view.snapshot.source != "Example")
+        assert portfolio._warning.isVisibleTo(portfolio)
+        assert portfolio._warning._text.text().startswith(
+            "Priced from synthetic: made-up prices, not your holdings'. Pick file in "
+            "Prices from.")
+        whatif = window.show_page("What-if")
+        wait_for(app, lambda: whatif._ctx is not None)
+        assert whatif._made_up.isVisibleTo(whatif)
+        assert whatif._made_up._text.text() == (
+            "Priced from synthetic: made-up prices, not your holdings'. Pick file in "
+            "Portfolio's Prices from.")
+        valuation = window.show_page("Valuation")
+        assert valuation._source.current() == "synthetic"         # a saved choice is kept
+        valuation._identifier.set_text("MSFT")
+        valuation._get_price()
+        wait_for(app, lambda: "MSFT's" in valuation._header._status.full_text())
+        assert valuation._header._status.full_text() == (
+            "Priced from synthetic: made-up prices, not MSFT's. Pick file in Price from.")
+    finally:
+        _close(app, window)
+
+
+def test_portfolio_says_what_would_price_the_example(tmp_path, monkeypatch):
+    # Item 14: on file with nothing imported, the example can't be priced, so
+    # the empty state doesn't offer it: it says what would price it.
+    _block_sockets(monkeypatch)
+    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=False),
+                             argv=["test"])
+    try:
+        window.show()
+        portfolio = window.show_page("Portfolio")
+        wait_for(app, lambda: "no imported" in portfolio._header._status.full_text())
+        assert portfolio._replay_stack.currentWidget() is portfolio._replay_empty
+        assert portfolio._replay_empty._body.text() == (
+            "Import a positions CSV. The example can't be priced from file: pick synthetic "
+            "in Prices from to see it on made-up prices.")
+        portfolio._source.select.set_current("synthetic")
+        portfolio._analyse()
+        wait_for(app, lambda: portfolio._view is not None)
+        assert portfolio._view.snapshot.source == "Example"
+    finally:
+        _close(app, window)
+
+
+# ------------------------------------------- A traded-only series (B3, D162)
+
+def test_the_labs_fit_a_traded_only_series_on_adjusted_and_say_so(qt_app):
+    # A CSV with only close is stored traded. On Prices Adjusted the GARCH,
+    # Kalman and Markov Labs used to refuse it; now they fit it on traded
+    # closes, and the subtitle says so, as Prices and Regression do.
+    app, window = qt_app
+    today = pd.Timestamp.today().normalize()
+    dates = pd.bdate_range(end=today - pd.Timedelta(days=1), periods=600)
+    closes = 300 * np.exp(np.cumsum(np.random.default_rng(5).normal(0, 0.012, len(dates))))
+    frame = pd.DataFrame({"open": closes, "high": closes, "low": closes, "close": closes,
+                          "volume": np.full(len(dates), 2e6)}, index=dates)
+    window._core.store.insert_bars(InstrumentKey("MSFT"), "file", "1 day", frame)
+    for name, card in (("GARCH Lab", "_vol_card"), ("Kalman Lab", "_level_card"),
+                       ("Markov Lab", "_chart_card")):
+        lab = window.show_page(name)
+        wait_for(app, lambda lab=lab: lab._run_result is not None, timeout_s=30)  # first fit
+        lab._modes.set_current("Market history")
+        lab._on_mode("Market history")
+        lab._source.select.set_current("file")
+        lab._symbol.set_text("MSFT")
+        lab._lookback.set_text("900")
+        assert lab._basis.current() == "Adjusted"
+        lab._fit()
+        subtitle = getattr(lab, card).subtitle
+        wait_for(app, lambda s=subtitle: "MSFT" in s.full_text(), timeout_s=30)
+        text = subtitle.full_text()
+        assert "MSFT · file · traded · " in text, name
+        assert " · adjusted prices not stored, so traded" in text, name
+        assert not lab._header._status.full_text().startswith("MSFT was imported"), name
+
+
 # ----------------------------------------------------------------- GARCH Lab
 
 def test_garch_synthetic_fit_shows_truth(qt_app):
@@ -1141,8 +1313,11 @@ def test_markov_lab_notes(qt_app):
 
 # ----------------------------------------------------------------- Portfolio
 def _portfolio(app, window, **state):
-    """The Portfolio page priced from the synthetic source (no IBKR in tests)."""
-    window._core.state_store.save("portfolio", {"source": "synthetic", **state})
+    """The Portfolio page priced from the synthetic source (no IBKR in tests),
+    picked on purpose: saved with D162's mark, so it isn't reset."""
+    from quant_hub.services.book import SOURCE_MARK
+    window._core.state_store.save("portfolio", {"source": "synthetic", SOURCE_MARK: True,
+                                                **state})
     page = window.show_page("Portfolio")
     wait_for(app, lambda: page._view is not None, timeout_s=30)
     return page
@@ -2201,6 +2376,7 @@ def test_vol_lab_prices_a_synthetic_fits_variance(qt_app):
     assert lab._premium_stack.currentWidget() is lab._premium_empty
     assert lab._premium_empty._title.text() == _NOT_LOADED[0]
 
+    lab._source.set_current("synthetic")              # picked: the default is ibkr (D162)
     lab._premium_load.click()                         # the overlay's source: synthetic SPY
     wait_for(app, lambda: lab._premium is not None, timeout_s=30)
     assert lab._premium_inputs == ("SPY", "synthetic", 1825)
@@ -2669,6 +2845,46 @@ def test_the_whatif_page_says_what_todays_book_needs(qt_app, tmp_path):
     assert page._header._status.full_text().startswith("Load today's book")
 
 
+def test_whatif_reads_the_book_again_when_it_changes(qt_app, tmp_path):
+    # B4 (D162): an import or a Portfolio setting changed while What-if was
+    # hidden is seen on its next show; a comparison made before says it's
+    # out of date, and nothing is recomputed unasked.
+    from book_fixtures import export
+    app, window = qt_app
+    core = window._core
+    _whatif_book(core, tmp_path)
+    page = window.show_page("What-if")
+    wait_for(app, lambda: page._ctx is not None, timeout_s=60)
+    first = page._ctx
+    page._compare()
+    wait_for(app, lambda: page._last is not None, timeout_s=120)
+    assert not page._stale.isVisibleTo(page)
+    window.show_page("Markets")                                    # What-if hidden
+    path = tmp_path / "later.csv"
+    path.write_text(export("10/23/2026", {"AAA": 40, "BBB": 30}, 2000), encoding="utf-8")
+    core.portfolio.import_positions(path)
+    saved = core.state_store.load("portfolio")
+    core.state_store.save("portfolio", {**saved, "lookback": "365"})
+    window.show_page("What-if")
+    wait_for(app, lambda: page._ctx is not first and not page._loading, timeout_s=60)
+    assert page._ctx.book.snapshot.name == "later.csv"
+    assert "a 365-day lookback" in page._context_note._text.text()
+    assert page._vectors["Today"] == page._ctx.today                 # Today is the new book
+    assert page._stale.isVisibleTo(page)
+    assert page._stale._text.text() == "Today's book has changed since: press Compare again."
+    assert page._header._status.full_text().startswith("Today's book changed, so it was read")
+    unchanged, checked = page._ctx, []
+    on_version = page._on_version
+    page._on_version = lambda token, version: (checked.append(version),
+                                               on_version(token, version))
+    window.show_page("Markets")
+    window.show_page("What-if")                                    # nothing changed: kept
+    wait_for(app, lambda: checked == [unchanged.version], timeout_s=30)
+    assert page._ctx is unchanged and not page._loading
+    page._compare()
+    wait_for(app, lambda: not page._stale.isVisibleTo(page), timeout_s=120)
+
+
 def test_portfolio_and_the_book_read_one_settings_record(qt_app):
     # D89: What-if and the Hedge Lab analyse the book as Portfolio does, so
     # the page's fields, once saved, are the book's settings.
@@ -2921,14 +3137,25 @@ def test_returns_as_held_on_the_trades_and_portfolio_pages(qt_app, tmp_path):
     s = page._held_stats
     assert s.value_text("twr").endswith("a year") and "a year" in s.value_text("mwr")
     assert s.value_text("in") == "$500.00"                     # the later deposit; the first is V0
-    assert s.value_text("spy_v1") == "—"                        # no SPY closes in the test
-    assert "No closes for: SPY" in page._held_note._text.text()
+    assert s.value_text("spy_v1") == "—"                        # no SPY closes yet
+    assert page._held_note._text.text().endswith(              # (f): names the source and fix
+        " No closes from file for: SPY. Sync them on the Regression page.")
+    # B2 (D162): SPY imported with traded closes only gets its line, through
+    # D38's fallback, and the note says so.
+    window._core.store.insert_bars(InstrumentKey("SPY"), "file", "1 day", frame * 8)
+    page.measure_held()
+    wait_for(app, lambda: page._header._status.full_text() == "Returns as held measured.", 30)
+    assert s.value_text("spy_v1") != "—"
+    assert page._held_note._text.text().endswith(
+        " SPY on traded closes, so its dividends show as drops.")
     portfolio = window.show_page("Portfolio")
     assert portfolio._replay_mode_control.isVisibleTo(portfolio)
     report, _ = window._core.activity.held(window._core.market_service, "file")
     portfolio._replay_mode = "As held"
     portfolio._held_done(report)
-    assert portfolio._replay_card.subtitle.full_text().startswith("The account's own holdings")
+    subtitle = portfolio._replay_card.subtitle.full_text()
+    assert subtitle.startswith("The account's own holdings")
+    assert " · SPY on traded closes, so its dividends show as drops · " in subtitle
 
 
 def test_the_desk_page_records_a_decision(qt_app):

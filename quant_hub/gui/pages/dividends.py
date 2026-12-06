@@ -58,8 +58,8 @@ _READING = (
     "scale, the scale of the closes as quoted. The 12-month yield is every dividend gone "
     "ex in the last 365 days over the last close; the indicated yield is the latest regular "
     "dividend times its payments a year. Growth compares regular dividends only, year "
-    "against year. Massive's free plan serves two years; the store keeps every fetch, so "
-    "the history grows.")
+    "against year. The history starts at the earliest dividend Massive served, or two years "
+    "back if that's later, and the store keeps every fetch.")
 
 
 def _pct(figure: Figure, signed: bool = False) -> str:

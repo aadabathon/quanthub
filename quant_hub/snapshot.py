@@ -53,7 +53,6 @@ from quant_hub.console import safe_console
 from quant_hub.core import build_core
 from quant_hub.data.desk import Run
 from quant_hub.extensions import Extension, extend_desk, shut_down
-from quant_hub.services.desk import default_source
 from quant_hub.services.offsite import OffsiteError, copy_offsite
 from quant_hub.storage.backup import backup_store
 
@@ -77,8 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     notes: list[str] = []
     stored = pending = 0
     snapshot_id = None
-    source = args.source or default_source(bool(core.config.massive_key),
-                                           core.config.ibkr_enabled)
+    source = args.source or core.market_service.default_source()
     extensions: list[Extension] = []
     try:
         # Installed extensions' voices speak here too (D2e). A problem loading

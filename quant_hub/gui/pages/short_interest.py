@@ -54,8 +54,8 @@ _READING = (
     "FINRA collects short positions from broker-dealers twice a month, as of a settlement "
     "date. Short interest is the shares sold short and not yet covered. Days to cover is "
     "short interest over the period's average daily volume: how many days of ordinary "
-    "trading buying them back would take. Massive's free plan serves two years; the store "
-    "keeps every report it was given.")
+    "trading buying them back would take. The history starts at the earliest report Massive "
+    "served, and the store keeps every report it was given.")
 
 
 def shares_text(value: float | None) -> str:

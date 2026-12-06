@@ -22,6 +22,17 @@ page analyses it:
   (``PORTFOLIO_STATE_KEY``), so What-if analyses the book exactly as
   Portfolio does. A value that Portfolio would refuse is named, with where
   to fix it.
+- **"Prices from" is read as the page opens on it** (``portfolio_source``,
+  D162): a saved choice, else the one default (Massive, else IBKR, else
+  ``file``). A ``synthetic`` saved before D162 counts as no choice, once.
+- **Your own holdings priced from ``synthetic``** carry a warning
+  (``Book.made_up``), which What-if and the Hedge Lab show. The example
+  isn't warned: it's an example.
+- **``fingerprint``** reads, without bars, what the book depends on: the
+  newest snapshot and those settings. What-if compares it on each show
+  and reads the book again when it has changed (D162). It isn't part of
+  the ``BookSource`` protocol, so an extension's source needn't have it;
+  without it, What-if reads that book once, as before.
 - **No sleeves and no core.** Each underlying is its own sleeve, and the
   netting builder nets into the benchmark.
 - **No β to suggest:** ``latest_beta`` is None, so the Hedge Lab starts at
@@ -54,7 +65,12 @@ from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from quant_hub.data.positions import PositionSnapshot
-from quant_hub.services.market_service import MarketService
+from quant_hub.services.market_service import (
+    SYNTHETIC,
+    MarketService,
+    made_up_warning,
+    pick_default,
+)
 from quant_hub.services.portfolio import (
     PortfolioService,
     PortfolioView,
@@ -64,8 +80,10 @@ from quant_hub.storage.state_store import ViewStateStore
 
 #: The record the Portfolio page saves its fields in, and PortfolioBook reads.
 PORTFOLIO_STATE_KEY = "portfolio"
-#: The Portfolio page's defaults, as its fields hold them (text).
-DEFAULT_SOURCE = "ibkr"
+#: Saved with Portfolio's settings from D162 on (``portfolio_source``).
+SOURCE_MARK = "source_since_d162"
+#: The Portfolio page's defaults, as its fields hold them (text). Its
+#: "Prices from" has no fixed default: it's ``MarketService.default_source``.
 DEFAULT_BENCHMARK = "SPY"
 DEFAULT_LOOKBACK = "730"           # calendar days
 DEFAULT_RATE = "4.0"               # percent a year
@@ -89,6 +107,7 @@ class Book:
     sleeves: Mapping[str, str] = field(default_factory=dict)   # underlying -> sleeve
     core: frozenset[str] = frozenset()  # the book's core names
     label: str = ""                     # where the book came from, for the pages
+    made_up: str = ""                   # the warning while your holdings are synthetic's
 
 
 @runtime_checkable
@@ -127,6 +146,26 @@ class PortfolioSettings:
     rate: float
 
 
+def portfolio_source(saved: Mapping, sources: Sequence[str]) -> str:
+    """Portfolio's "Prices from": the page opens on it, and What-if and the
+    Hedge Lab read the book through it (D162).
+
+    - **A saved choice is kept** while its source is registered.
+    - **But one is reset, once:** a saved ``synthetic`` without
+      ``SOURCE_MARK``. Before D162 the page opened on ``synthetic`` whenever
+      IBKR was off, and saved its source on every hide, so a ``synthetic``
+      saved then was rarely a choice. It reads as no choice. The page saves
+      the mark with its next save, so a ``synthetic`` saved after that was
+      picked on purpose, and is kept (with the warning).
+    - **Without a choice,** the one default: Massive, else IBKR, else
+      ``file`` (``market_service.pick_default``).
+    """
+    source = saved.get("source")
+    if source == SYNTHETIC and not saved.get(SOURCE_MARK):
+        source = None
+    return source if source in sources else pick_default(sources)
+
+
 def portfolio_settings(state: ViewStateStore, sources: Sequence[str]) -> PortfolioSettings:
     """The settings the Portfolio page last saved, else its defaults.
 
@@ -136,9 +175,7 @@ def portfolio_settings(state: ViewStateStore, sources: Sequence[str]) -> Portfol
     saved = state.load(PORTFOLIO_STATE_KEY)
     if not sources:
         raise BookError("no price source is registered")
-    source = str(saved.get("source", DEFAULT_SOURCE))
-    if source not in sources:                       # the page falls back the same way
-        source = DEFAULT_SOURCE if DEFAULT_SOURCE in sources else sources[0]
+    source = portfolio_source(saved, sources)      # as the page opens on it
     benchmark = str(saved.get("benchmark", DEFAULT_BENCHMARK)).strip().upper()
     if not benchmark:
         raise BookError("Portfolio's Benchmark is empty: set one on the Portfolio page")
@@ -183,8 +220,23 @@ class PortfolioBook:
         view = self._portfolio.analyse(snapshot, None, settings.source, settings.benchmark,
                                        settings.lookback, settings.rate,
                                        now=now or self._now())
+        made_up = (made_up_warning(self._market.source_names, "your holdings'",
+                                   "Portfolio's Prices from")
+                   if summaries and settings.source == SYNTHETIC else "")
         return Book(view, snapshot, settings.source, settings.benchmark, settings.lookback,
-                    settings.rate, label=label)
+                    settings.rate, label=label, made_up=made_up)
+
+    def fingerprint(self) -> tuple:
+        """What ``book`` depends on, read cheaply (no bars): the newest
+        snapshot's id, and Portfolio's settings as ``book`` reads them. Two
+        equal fingerprints read the same holdings with the same settings;
+        bars synced since don't count (module docstring)."""
+        summaries = self._portfolio.snapshots()
+        saved = self._state.load(PORTFOLIO_STATE_KEY)
+        names = self._market.source_names
+        return (summaries[0].id if summaries else None,
+                portfolio_source(saved, names) if names else None,
+                *(str(saved.get(k, "")).strip() for k in ("benchmark", "lookback", "rate")))
 
     def latest_beta(self) -> float | None:
         return None

@@ -12,10 +12,10 @@ changes, is the one milestone left. Its design is approved (D159,
 G5c. G5a, the test that the guide quotes each empty state, with the
 guide caught up and the README's pages as links, is built (D160), and
 G5b, every empty page naming the page and button that fills it, with
-four small behaviours (D161). G5c, the prices behind the numbers, is
-next.** Each
-milestone needs the maintainer's go (**do not build ahead**, AGENTS.md
-hard rule 5). The examples use MSFT and AAPL; SPY stands for the market.
+four small behaviours (D161), and G5c, the prices behind the numbers:
+one default source in place of made-up prices, and four behaviours that
+change a number (D162). The guide is done.** Each milestone needed the
+maintainer's go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT and AAPL; SPY stands for the market.
 
 **Why (D127).** Quant Hub has 32 pages, and most of them show nothing
 until something has been fetched, often on another page. Its documents

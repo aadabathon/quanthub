@@ -325,9 +325,11 @@ index.
   over the last close. **The indicated yield** is the latest regular
   dividend times its payments a year, over the same close.
 - **Growth,** over 1 and 3 years, compares regular dividends only. A rate
-  needs its base year inside the span the fetches covered. The page
-  counts each fetch as covering the two years before it (D140), though
-  Massive served MSFT's dividends from 2004 on 2026-12-04 (D154).
+  needs its base year inside the span the fetches covered, which starts
+  at the earliest dividend Massive served, or two years back if that's
+  later (D162). Massive served MSFT's from 2004 on 2026-12-04 (D154), so
+  both rates show. A store fetched before D162 reads the same way, with
+  no fetch again. The header says "covering from `<date>`".
 - **The chart:** the 12-month yield and the trailing dividends per share,
   at each month's last close.
 - **The history,** latest first: the ex, declaration, record and pay
@@ -390,6 +392,8 @@ reports, with days to cover.
 - **The chart,** by settlement date: shares short, days to cover, and the
   stored close on or before each date. **The reports,** latest first,
   with each one's change.
+- **The history** starts at the earliest report Massive served: MSFT's
+  from 2017, on 2026-12-04 (D162).
 - How and why: [D140](../../../DECISIONS.md#d140--dividends-and-short-interest-from-massive-kept-the-dvd-and-si-pages-2026-12-02),
   [`data/short_interest.py`](../../../quant_hub/data/short_interest.py).
 
@@ -719,7 +723,8 @@ section.)
   "Value a company first." *(from the code)*: do that first.
 - A screen row with "—" and a note: that company failed, and the note
   says why, such as the missing identity.
-- **Price from opens on `synthetic` while IBKR is off,** even with a
-  Massive key: Get price then gives a made-up quote, and says "Priced
-  from synthetic (quote · synthetic).". Choose `massive` or `file`, or
-  type the price.
+- "Priced from synthetic: made-up prices, not `<SYM>`'s. Pick massive,
+  ibkr or file in Price from." *(from the code; it names the sources you
+  have)*: **Get price** on `synthetic`, which Price from opens on only if
+  you picked it (D162). A screen on `synthetic` adds "not the
+  companies'" to its header. Pick a real source, or type the price.

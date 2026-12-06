@@ -4,8 +4,8 @@ FINRA collects short positions from broker-dealers twice a month, as of a
 settlement date. Massive serves them (``/stocks/v1/short-interest``) with
 the average daily volume over the period and the days to cover, which is
 short interest over that volume, as Godel shows them. The store keeps
-each report as given, upserted by settlement date, so the history grows
-past the free plan's two years.
+each report as given, upserted by settlement date. The plan serves more
+than two years: MSFT's reports from 2017, on 2026-12-04 (D162).
 
 For each report :math:`k`, with :math:`S_k` the shares short:
 

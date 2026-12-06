@@ -85,9 +85,8 @@ NOT_SHOWN = (
     "Not shown, for want of a free source: the employee count (filers rarely tag it), "
     "insider and institutional ownership as shares of the company (the Insiders card shows "
     "their trades), and forward P/E (no estimates). The business "
-    "overview is the 10-K's Item 1: “Latest 10-K” opens it. The 5-year average yield needs "
-    "five years of dividends; Massive's free plan serves two, and the stored history grows "
-    "with each fetch.")
+    "overview is the 10-K's Item 1: “Latest 10-K” opens it. The 5-year average yield isn't "
+    "computed yet, though Massive serves the dividends it needs.")
 _MISSING = "—"
 
 

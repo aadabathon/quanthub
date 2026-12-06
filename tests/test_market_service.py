@@ -11,7 +11,12 @@ import pytest
 
 from quant_hub.data.sources import SyntheticSource
 from quant_hub.data.types import PriceBasis
-from quant_hub.services.market_service import MarketService, UnknownSourceError
+from quant_hub.services.market_service import (
+    MarketService,
+    UnknownSourceError,
+    made_up_warning,
+    pick_default,
+)
 
 
 class RecordingSource:
@@ -88,3 +93,41 @@ class TestRouting:
     def test_source_names_listed(self):
         service, _, _ = make_service()
         assert service.source_names == ["alpha", "beta"]
+
+
+class TestTheDefault:
+    """D162: "Prices from" opens on Massive when keyed, else IBKR when on,
+    else file, read from the sources the service holds (core registers
+    massive only with a key, ibkr only when on). Never synthetic while
+    another is held."""
+
+    @pytest.mark.parametrize("names, default", [
+        (["synthetic", "file", "ibkr", "massive"], "massive"),   # keyed and on
+        (["synthetic", "file", "massive"], "massive"),           # keyed, IBKR off
+        (["synthetic", "file", "ibkr"], "ibkr"),                 # on, no key
+        (["synthetic", "file"], "file"),                         # neither
+    ])
+    def test_massive_else_ibkr_else_file(self, names, default):
+        service = MarketService(sources=[RecordingSource(n) for n in names])
+        assert service.default_source() == default
+        assert pick_default(names) == default
+
+    def test_it_can_only_name_a_source_it_holds(self):
+        # Built without file, as some tests build it: its first source.
+        assert MarketService(sources=[SyntheticSource()]).default_source() == "synthetic"
+        service, _, _ = make_service()
+        assert service.default_source() == "alpha"
+        with pytest.raises(ValueError, match="no price source"):
+            pick_default([])
+
+
+class TestMadeUpWarning:
+    def test_it_names_the_real_sources_held_in_the_defaults_order(self):
+        names = ["synthetic", "file", "ibkr", "massive"]
+        assert made_up_warning(names, "your holdings'", "Prices from") == (
+            "Priced from synthetic: made-up prices, not your holdings'. Pick massive, ibkr or "
+            "file in Prices from.")
+        assert made_up_warning(["synthetic", "file"], "MSFT's", "Price from") == (
+            "Priced from synthetic: made-up prices, not MSFT's. Pick file in Price from.")
+        assert made_up_warning(["synthetic"], "MSFT's", "Price from") == (
+            "Priced from synthetic: made-up prices, not MSFT's.")

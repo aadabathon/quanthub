@@ -33,6 +33,17 @@ The context loads when the page opens: today's book comes from the book
 source, which is the newest Portfolio snapshot with Portfolio's settings
 unless an extension supplies its own. The page says what's missing
 otherwise. The comparison is one TaskRunner job.
+
+**Read again when it changes (D162).** On each later show, a cheap check
+on the worker (``WhatIfService.book_version``: the newest import and
+Portfolio's saved settings) says whether the book has changed since it
+was read. If it has, it's read again, and what's on screen stays until
+the new read lands, as the Heatmap does (D151). A comparison already
+shown stays too, marked "Today's book has changed since: press Compare
+again.": nothing is recomputed unasked. The Today vector, if listed,
+becomes the new book's. Each check and read carries a token, so a late
+answer from an earlier one is dropped. A book source without a
+fingerprint (an extension's, say) is read once, as before.
 """
 
 from __future__ import annotations
@@ -134,6 +145,7 @@ class WhatIfPage(ScrollPage):
         self._last: Comparison | None = None
         self._saved: dict[str, dict[str, float]] = {}
         self._loading = False
+        self._token = 0             # the latest check or read; earlier answers are dropped
         self._header = PageHeader("What-if", "Weight vectors through Portfolio's analysis; "
                                              "nothing here trades")
         self.body.addWidget(self._header)
@@ -176,6 +188,10 @@ class WhatIfPage(ScrollPage):
             "means dominates it (Michaud 1989). It's here as a lesson, not a target.")
         self._sharpe_note.hide()
         card.body.addWidget(self._sharpe_note)
+        self._stale = Note("ph.warning", "warning")
+        self._stale.set_text("Today's book has changed since: press Compare again.")
+        self._stale.hide()
+        card.body.addWidget(self._stale)
         self._notes = Note("ph.info", "info")
         self._notes.hide()
         card.body.addWidget(self._notes)
@@ -207,6 +223,9 @@ class WhatIfPage(ScrollPage):
         self._context_note = Note("ph.info", "info", width=_NOTE)
         self._context_note.hide()
         card.body.addWidget(self._context_note)
+        self._made_up = Note("ph.warning", "critical", width=_NOTE)   # D162
+        self._made_up.hide()
+        card.body.addWidget(self._made_up)
         self._on_builder(TODAY)
         return card
 
@@ -222,28 +241,67 @@ class WhatIfPage(ScrollPage):
 
     # ------------------------------------------------------------- context
     def on_show(self) -> None:
-        if self._ctx is None and not self._loading:
-            self._loading = True
-            self._header.set_status("Reading today's book: its positions, settings and history…")
-            self._tasks.submit(self._whatif.context, on_done=self._on_context,
-                               on_error=self._on_context_error)
+        if self._loading:
+            pass                                    # a read is on its way
+        elif self._ctx is None:
+            self._read("Reading today's book: its positions, settings and history…")
+        else:                                       # read again if it has changed (B4)
+            self._token += 1
+            token = self._token
+            self._tasks.submit(self._whatif.book_version,
+                               on_done=lambda version: self._on_version(token, version),
+                               on_error=lambda _exc: None)    # the read itself would say
         self._refresh_sets()
 
-    def _on_context(self, ctx: Context) -> None:
+    def _read(self, status: str) -> None:
+        self._loading = True
+        self._token += 1
+        token = self._token
+        self._header.set_status(status)
+        self._tasks.submit(self._whatif.context,
+                           on_done=lambda ctx: self._on_context(ctx, token),
+                           on_error=lambda exc: self._on_context_error(exc, token))
+
+    def _on_version(self, token: int, version: object) -> None:
+        if token != self._token or self._loading or self._ctx is None:
+            return
+        if version is not None and version != self._ctx.version:
+            self._read("Today's book has changed: reading it again…")
+
+    def _on_context(self, ctx: Context, token: int | None = None) -> None:
+        if token is not None and token != self._token:
+            return
         self._loading = False
+        again = self._ctx is not None
         self._ctx = ctx
         self._context_note.set_text(f"Today's book is {ctx.book.label}. Every vector is "
                                     f"analysed as it is: {ctx.source} history, "
                                     f"{ctx.benchmark} as the benchmark, a {ctx.lookback}-day "
                                     f"lookback, cash at {ctx.rate:.2%}.")
         self._context_note.setVisible(True)
-        if not self._vectors:
-            self._put(TODAY, ctx.today)
-        self._header.set_status("Today's book is loaded. Add vectors, then Compare.")
+        self._made_up.set_text(ctx.book.made_up)
+        self._made_up.setVisible(bool(ctx.book.made_up))
+        if not self._vectors or (again and TODAY in self._vectors):
+            self._put(TODAY, ctx.today)                 # Today is today's book
+        if again:
+            self._mark_stale()
+            self._header.set_status("Today's book changed, so it was read again. Add vectors, "
+                                    "then Compare.")
+        else:
+            self._header.set_status("Today's book is loaded. Add vectors, then Compare.")
 
-    def _on_context_error(self, exc: Exception) -> None:
+    def _on_context_error(self, exc: Exception, token: int | None = None) -> None:
+        if token is not None and token != self._token:
+            return
         self._loading = False
+        if self._ctx is not None:       # the book as now set can't be read: the old one's gone
+            self._ctx = None
+            self._mark_stale()
         self._header.set_status(f"Today's book can't be read: {exc}", error=True)
+
+    def _mark_stale(self) -> None:
+        """A comparison on screen was made against the book as it was."""
+        self._stale.setVisible(self._last is not None)
 
     # ------------------------------------------------------------ vectors
     def _put(self, name: str, weights: dict[str, float]) -> None:
@@ -321,16 +379,19 @@ class WhatIfPage(ScrollPage):
         ctx, vectors = self._ctx, dict(self._vectors)
         self._compare_button.setEnabled(False)
         self._header.set_status(f"Comparing {len(vectors)} vectors…")
-        self._tasks.submit(lambda: self._whatif.compare(ctx, vectors), on_done=self._render,
+        self._tasks.submit(lambda: self._whatif.compare(ctx, vectors),
+                           on_done=lambda comparison: self._render(comparison, ctx),
                            on_error=self._on_error)
 
     def _on_error(self, exc: Exception) -> None:
         self._compare_button.setEnabled(True)
         self._header.set_status(str(exc), error=True)
 
-    def _render(self, comparison: Comparison) -> None:
+    def _render(self, comparison: Comparison, ctx: Context | None = None) -> None:
         self._compare_button.setEnabled(True)
         self._last = comparison
+        # Made against the book read before a newer read landed: out of date.
+        self._stale.setVisible(ctx is not None and ctx is not self._ctx)
         rows = comparison.rows
         self._table.set_columns([("Measure", "left"), *((r.name, "right") for r in rows)])
         graded = self._whatif.graded

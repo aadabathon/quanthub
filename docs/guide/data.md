@@ -278,8 +278,9 @@ Each dividend's dates, amount, frequency and type (S2, D140).
 - **From:** Massive's free plan, on Massive's terms.
 - **How far back:** what the plan serves, which was more than D140's two
   years: on 2026-12-04, MSFT's dividends from 2004. Every record is
-  kept. The page counts each fetch as covering the two years before it,
-  and the growth rates need their base year inside that.
+  kept. The stored history counts as complete from the earliest record
+  served, or two years back if that's later, and the growth rates need
+  their base year inside that (D162).
 - **Fresh:** by hand.
 
 ### Short interest
@@ -310,8 +311,9 @@ A dated snapshot of your accounts' holdings and cash (P2).
   the same day, make one snapshot), or IBKR's live accounts.
 - **Fetch:** **Import…** or **From IBKR** on Portfolio. Before any import,
   Portfolio, What-if and the Hedge Lab use an example portfolio, and say
-  so. It's priced from Portfolio's **Prices from**, which is `synthetic`,
-  made-up prices, while IBKR is off ([Portfolio](pages/book.md#portfolio)).
+  so. It's priced from Portfolio's **Prices from**: `massive`, else
+  `ibkr`, else `file`, where it needs imported bars; or `synthetic`,
+  made-up prices, if you pick it ([Portfolio](pages/book.md#portfolio)).
 - **The files:** the layouts it reads are in
   [Portfolio](pages/book.md#portfolio).
 - **How far back:** every snapshot is kept, by date.

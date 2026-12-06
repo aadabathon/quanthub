@@ -70,6 +70,7 @@ class Context:
     today: dict[str, float]
     betas: dict[str, float]
     as_of: datetime
+    version: object = None      # the book source's fingerprint as read; None: none offered
 
     @property
     def source(self) -> str:
@@ -164,16 +165,27 @@ class WhatIfService:
         return self._grader is not None
 
     # ------------------------------------------------------------ context
+    def book_version(self) -> object:
+        """A cheap read of what today's book depends on, when the book
+        source offers one (``PortfolioBook.fingerprint``, D162), else None.
+        The page compares it on each show and reads the book again when it
+        has changed."""
+        fingerprint = getattr(self._book, "fingerprint", None)
+        return fingerprint() if callable(fingerprint) else None
+
     def context(self) -> Context:
         """Today's book and the analysis settings (module docstring).
-        Raises the book source's error, which names what's missing."""
+        Raises the book source's error, which names what's missing. The
+        version is read first, so a change while the book is read shows
+        as a change next time."""
         as_of = self._now()
+        version = self.book_version()
         book = self._book.book(now=as_of)
         view = book.view
         equity = view.report.equity
         today = W.validate({row.symbol: row.value / equity for row in view.rows if row.value > 0})
         betas = {row.symbol: row.beta for row in view.rows if row.beta is not None}
-        return Context(book, today, betas, as_of)
+        return Context(book, today, betas, as_of, version)
 
     # ----------------------------------------------------------- builders
     def scaled(self, ctx: Context, total: float) -> dict[str, float]:

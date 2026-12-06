@@ -22,12 +22,16 @@ Using it, Reading it, Shows nothing?
     Its "SPY" isn't SPY, and the page says "synthetic" wherever it names
     its data.
   - **The defaults:** the GARCH, Kalman and Markov Labs' Market history
-    opens on `ibkr` while IBKR is on, else on `synthetic`; the Volatility
-    Lab's Compare with history on `synthetic`; the Options Lab on
-    `manual`; and Research on its controlled world.
+    and the Volatility Lab's Compare with history open on `massive` when
+    it's keyed, else `ibkr` when it's on, else `file` (D162); a saved
+    choice is kept. The Options Lab opens on `manual`, and Research on
+    its controlled world.
   - **Prices** is Adjusted by default on the GARCH, Kalman and Markov
     Labs and Research, which need returns. A CSV with only `close` is
-    traded, and they refuse it on Adjusted: choose Traded. The Options and
+    traded: on Adjusted the three labs use it as traded and say
+    "adjusted prices not stored, so traded" (D162), while Research
+    refuses it, since its P&L would miss every dividend: choose Traded
+    there. The Options and
     Volatility Labs have no Prices choice: they use adjusted closes, or
     traded ones where no adjusted are stored (D38).
   - **IBKR on but not connected:** `ibkr` serves the bars it stored
@@ -227,9 +231,10 @@ whose parameters you set, or to a real history.
 - "no imported `<SYM>` bars from `<date>` to `<date>`: import a CSV from
   the Dashboard's Market data card": the source `file` has none. Import a
   CSV, or pick another source.
-- "`<SYM>` was imported with traded prices only: choose Traded, or import
-  a file with an adj_close column": your CSV has `close` but not
-  `adj_close`, and Prices is Adjusted. Choose Traded.
+- "… · adjusted prices not stored, so traded", in the fit's subtitle:
+  your CSV has `close` but not `adj_close`, so the fit is on traded
+  closes though Prices is Adjusted (D162). Each dividend is a small drop
+  in them; import a file with `adj_close` for total returns.
 - "not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
   `ibkr`, with nothing stored for the window. Do either.
 - "ibkr is offline (not connected to IBKR) and has no stored adjusted
@@ -257,7 +262,10 @@ GARCH's forecast and the volatility realized: the variance premium.
   `stored` fits the newest saved one, with no connection.
 - **Compare with history** and the **Variance premium:** [daily
   bars](../data.md#daily-bars) for the symbol (for SPX chains, SPY's) from
-  its Source, `synthetic` by default.
+  its Source, which opens on the default above. A market chain priced
+  against `synthetic` history says "Priced from synthetic: made-up
+  prices, not `<SYM>`'s. Pick massive, ibkr or file in Compare with
+  history.", above its numbers.
 - **Premium history:** a market chain's stored snapshots, at least two
   days of them. **Collect today's chains** on Data, or the collection
   when TWS connects, takes one a day.
@@ -399,9 +407,10 @@ maximum likelihood, with the filter and the smoother.
 - "no imported `<SYM>` bars from `<date>` to `<date>`: import a CSV from
   the Dashboard's Market data card": the source `file` has none. Import a
   CSV, or pick another source.
-- "`<SYM>` was imported with traded prices only: choose Traded, or import
-  a file with an adj_close column": your CSV has `close` but not
-  `adj_close`, and Prices is Adjusted. Choose Traded.
+- "… · adjusted prices not stored, so traded", in the fit's subtitle:
+  your CSV has `close` but not `adj_close`, so the fit is on traded
+  closes though Prices is Adjusted (D162). Each dividend is a small drop
+  in them; import a file with `adj_close` for total returns.
 - "not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
   `ibkr`, with nothing stored for the window. Do either.
 - "ibkr is offline (not connected to IBKR) and has no stored adjusted
@@ -467,8 +476,10 @@ regime ahead.
   *(from the code)*: only before the first fit, which starts on its own.
 - "no imported `<SYM>` bars from `<date>` to `<date>`: import a CSV from
   the Dashboard's Market data card": the source `file` has none.
-- "`<SYM>` was imported with traded prices only: choose Traded, or import
-  a file with an adj_close column": choose Traded.
+- "… · adjusted prices not stored, so traded", in the fit's subtitle:
+  your CSV has `close` but not `adj_close`, so the fit is on traded
+  closes though Prices is Adjusted (D162). Each dividend is a small drop
+  in them; import a file with `adj_close` for total returns.
 - "not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
   `ibkr`, with nothing stored for the window. Do either.
 - "ibkr is offline (not connected to IBKR) and has no stored adjusted
@@ -599,7 +610,9 @@ it replays exactly; and the literature, as a timeline and a library.
   the Dashboard's Market data card": the source `file` lacks a symbol in
   the Universe.
 - "`<SYM>` was imported with traded prices only: choose Traded, or import
-  a file with an adj_close column": choose Traded.
+  a file with an adj_close column": choose Traded. Research doesn't fall
+  back as the labs do: on traded prices a held leg's P&L misses every
+  dividend (D162).
 - "not connected to IBKR: press Connect IBKR (top right), or pick another source": the source
   `ibkr`, with nothing stored for the window. Do either.
 - "ibkr is offline (not connected to IBKR) and has no stored adjusted

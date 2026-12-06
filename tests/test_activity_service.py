@@ -163,3 +163,41 @@ def test_timing_reads_bars_and_names_what_it_couldnt_get(service, tmp_path):
     assert report.windows[(True, 5)].n == 1 and report.windows[(False, 5)].n == 1
     with pytest.raises(ValueError, match="no history"):
         ActivityService(ActivityStore(":memory:")).timing(MarketService([Source()]), "test")
+
+
+@pytest.mark.parametrize("stored, basis", [("traded", "traded"), ("both", "adjusted")])
+def test_as_held_reads_the_market_adjusted_else_traded(service, tmp_path, stored, basis):
+    # B2 (D162): SPY stored with traded closes only (a CSV with only close)
+    # still gets its line, through D38's fallback, and the report says which
+    # closes it is on. Stored adjusted, it reads adjusted, as before.
+    from datetime import datetime
+
+    import numpy as np
+    import pandas as pd
+
+    from quant_hub.data.sources import BasisUnavailableError
+    from quant_hub.data.types import PriceBasis, PriceHistory
+    from quant_hub.services.market_service import MarketService
+
+    class Source:
+        name = "file"
+
+        def get_history(self, symbol, start, end, basis):
+            if symbol == "SPY" and stored == "traded" and basis is PriceBasis.ADJUSTED:
+                raise BasisUnavailableError("SPY was imported with traded prices only")
+            index = pd.bdate_range("2026-01-02", "2026-04-30")
+            closes = np.linspace(10, 12, len(index)) if symbol == "AAA" else \
+                np.linspace(400, 420, len(index))
+            return PriceHistory(symbol, "file", pd.DataFrame(
+                {"open": closes, "high": closes, "low": closes, "close": closes,
+                 "volume": np.full(len(index), 1e6)}, index=index), basis)
+
+        def get_quote(self, symbol):
+            raise NotImplementedError
+
+    service.import_activity(write(tmp_path, "march.csv", HEADER
+                                  + "2026-02-27,Brokerage,deposit,,,,,,1000.00\n" + MARCH[len(HEADER):]))
+    report, missing = service.held(MarketService([Source()]), "file", now=datetime(2026, 5, 1))
+    assert "SPY" not in missing
+    assert report.market is not None and report.market.symbol == "SPY"
+    assert report.market_basis is PriceBasis(basis)

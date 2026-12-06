@@ -23,9 +23,13 @@ Reading it, Shows nothing?
   they fetch and fetch only the days the store lacks; `file` reads your
   CSV imports; `synthetic` makes prices up, for any symbol. Each source's
   bars are kept under its own name.
-  - **The default** on the Desk and Trades is `massive` when it's keyed,
-    else `ibkr` when it's on, else `file`. Portfolio's is `ibkr`, else the
-    first source, which is `synthetic` while IBKR is off.
+  - **The default,** on every page, is `massive` when it's keyed, else
+    `ibkr` when it's on, else `file` (D162). A saved choice is kept, but
+    for one: a `synthetic` Portfolio saved before D162 counts once as no
+    choice, since the page saved it by itself whenever IBKR was off.
+  - **`synthetic` is never the default.** Pick it, and your own holdings
+    are warned: "Priced from synthetic: made-up prices, not your
+    holdings'.". The example portfolio isn't: it's an example.
   - **IBKR not connected:** `ibkr` serves the bars it stored before, and
     says so. With none stored, the page says "not connected to IBKR".
 - **An extension can supply the book, and add voices** (D86–D89). This
@@ -228,8 +232,8 @@ IBKR setup"'s "Your accounts".)
 - **Each holding's and the benchmark's** [daily
   bars](../data.md#daily-bars), over the lookback, from **Prices from**.
   `ibkr` and `massive` fetch the days they lack; `file` reads your CSV
-  imports. Pick it before trusting a number: on `synthetic` every price is
-  made up, your holdings' too.
+  imports. It opens on the default above. On `synthetic` every price is
+  made up, your holdings' too, and the page says so.
 - **For As held,** the [transaction
   history](../data.md#transaction-history): **Import history…** on
   Trades.
@@ -321,7 +325,7 @@ IBKR setup"'s "Your accounts".)
 **Shows nothing?**
 - "No positions imported yet: this is the example portfolio. Import a
   broker's positions CSV (Fidelity, or symbol,quantity,price).": the
-  example, until an import. With IBKR off, it's priced on `synthetic`.
+  example, until an import, priced from **Prices from**.
 - "example portfolio · as of `<date>` · `<n>` holdings in the model", in
   the header: the example is modelled. After an import, the header names
   your snapshot in its place.
@@ -329,14 +333,23 @@ IBKR setup"'s "Your accounts".)
   one of the reasons below. It fills once the portfolio is.
 - "The example portfolio: $100,000 in a plain stock and ETF mix." *(from
   the code)*: Example is chosen.
-- "No portfolio yet" / "Import a positions CSV, or look at the example.",
-  with the reason in the header:
+- "No portfolio yet" / "Import a positions CSV. The example can't be
+  priced from `<source>`: pick synthetic in Prices from to see it on
+  made-up prices.": nothing is imported, and **Prices from** has no
+  prices for the example. The header says why:
+  - "no imported `<SYM>` bars from `<date>` to `<date>`: import a CSV from
+    the Dashboard's Market data card": **Prices from** is `file`, where it
+    opens with neither a Massive key nor IBKR. Import your positions, or
+    pick `synthetic` to see the example.
   - "not connected to IBKR": **Prices from** is `ibkr` and nothing is
     stored. Press **Connect IBKR**, or pick another source.
+- "No portfolio yet" / "Import a positions CSV.": before the first
+  analysis lands, or when your import can't be modelled. The header says
+  why:
   - "No holding's price history loaded from `<source>`, so there's nothing
     to model. `<SYM>`: no history from `<source>` (not connected to IBKR).
-    Press Connect IBKR (top right): TWS being open isn't enough.": the
-    same, for your holdings.
+    Press Connect IBKR (top right): TWS being open isn't enough.": IBKR
+    not connected, for your holdings.
   - "this account holds only cash: there's no market risk to model" *(from
     the code)*.
   - "Lookback (calendar days) must be at least 120" *(from the code)*, or
@@ -345,6 +358,9 @@ IBKR setup"'s "Your accounts".)
   a positions CSV.": **From IBKR** before connecting. TWS being open
   isn't enough: the app connects only when asked.
 - **Notes about what was used:**
+  - "Priced from synthetic: made-up prices, not your holdings'. Pick
+    massive, ibkr or file in Prices from." *(from the code; it names the
+    sources you have)*: your import, on `synthetic`. Pick a real source.
   - "Some prices are traded, not adjusted, so dividends show as drops.":
     the source had no adjusted bars, such as a CSV with only `close`.
   - "`<SYM>` has an overnight gap the size of a stock split: ×`<n>` on
@@ -421,7 +437,9 @@ date,account,kind,symbol,quantity,price,commission,fees,amount
   and costs.
 - **As you held it:** the account's value day by day, its time-weighted
   return (your choices) and money-weighted return (your dollars, timing
-  included), beside the same deposits put into SPY.
+  included), beside the same deposits put into SPY. SPY's line is on
+  its adjusted closes, its total return, else on traded ones, and the
+  note says so.
 - How and why: TR1 to TR6, D90, D92, D94, D95 and D100, cited by number
   as the code cites them. The math is in
   [`models/ledger.py`](../../../quant_hub/models/ledger.py) (the replay),
@@ -451,8 +469,13 @@ date,account,kind,symbol,quantity,price,commission,fees,amount
   problem is named, and nothing is stored.
 - "0 of 0 pieces and 0 of `<n>` decisions measured. …": nothing is closed
   yet, or its closes aren't stored.
-- "… No closes for: `<SYM>`.": that symbol has no bars from the source.
-  Store them, or pick another **Prices from**.
+- "… No closes from `<source>` for: `<SYM>`. Sync them on the Regression
+  page.": that symbol has no bars from the source. **Sync** them on
+  Regression, or pick another **Prices from**.
+- "… SPY on traded closes, so its dividends show as drops.": SPY is
+  stored with traded closes only, such as a CSV with only `close`, so
+  the same dollars in SPY trail its total return by its dividends (D38,
+  D162). Store its adjusted closes for the total return.
 - "No returns: `<reason>`." and "No stretch of history could be priced."
   *(from the code)*: no stretch of the history has prices for what was
   held.
@@ -488,9 +511,12 @@ vector is stored as positions.
 - **Compare** runs every vector. Select one in The vectors and
   **Remove** it.
 - **Saved sets:** Load, Save typed, Delete.
-- **The book is read once,** when the page first opens *(from the
-  code)*. After an import on Portfolio, or a change to its settings,
-  restart the app to compare against it.
+- **The book is read when the page opens,** and again on a later show
+  if an import on Portfolio, or a change to its saved settings, has
+  changed it since (D162). A comparison made before stays, marked out of
+  date: press **Compare** again. The Today vector becomes the new book's.
+  An extension's book is read once, unless it says how to tell it has
+  changed.
 
 **Reading it:**
 - **The comparison,** a column per vector: β ± SE, vol, VaR 95 and ES 99
@@ -515,14 +541,24 @@ vector is stored as positions.
 - "Today's book is the example portfolio: import yours on the Portfolio
   page. Every vector is analysed as it is: `<source>` history, `<SYM>` as
   the benchmark, a `<n>`-day lookback, cash at `<rate>`.": no positions
-  stored yet. With IBKR off, `<source>` is `synthetic`. After an import,
-  it says "Today's book is `<name>`, the newest snapshot on Portfolio."
-  *(from the code)*.
+  stored yet, and Portfolio's **Prices from** priced the example. After
+  an import, it says "Today's book is `<name>`, the newest snapshot on
+  Portfolio." *(from the code)*.
+- "Priced from synthetic: made-up prices, not your holdings'. Pick
+  massive, ibkr or file in Portfolio's Prices from." *(from the code)*:
+  your import is priced from `synthetic`. Pick a real source on
+  Portfolio.
 - "Today's book can't be read: no positions are stored, and the example
   portfolio needs ibkr history (not connected to IBKR). Import positions
   on the Portfolio page.": IBKR is on but not connected, so Portfolio's
   Prices from is `ibkr`. Import, connect, or pick another source on
   Portfolio.
+- "Today's book can't be read: no positions are stored, and the example
+  portfolio needs file history (no imported `<SYM>` bars from `<date>` to
+  `<date>`: import a CSV from the Dashboard's Market data card). Import
+  positions on the Portfolio page.": neither a Massive key nor IBKR, so
+  Portfolio's Prices from is `file`. Import positions, or pick
+  `synthetic` on Portfolio to see the example.
 - "Today's book can't be read: `<reason>`", with other reasons:
   - "No holding's price history loaded from `<source>`, so there's nothing
     to model. …": as on Portfolio.
@@ -532,6 +568,11 @@ vector is stored as positions.
     fix it on the Portfolio page" *(from the code)*.
 - "Load today's book and add at least one vector first.": **Compare**
   before the book loaded, or with no vector.
+- "Today's book changed, so it was read again. Add vectors, then
+  Compare." *(from the code)*, in the header, and "Today's book has
+  changed since: press Compare again.", under a comparison made before:
+  an import or Portfolio's settings changed while the page was hidden.
+  Press **Compare**.
 - "Today's book isn't loaded yet.": **Build and add** before it loaded.
 - "A vector needs a name and at least one holding.": type both.
 - "Crash stress needs Ken French's daily market: french/ff3.mkt_rf hasn't
@@ -603,6 +644,10 @@ saved in every crash. It doesn't pick a hedge.
 - "no positions are stored, and the example portfolio needs ibkr history
   (not connected to IBKR). Import positions on the Portfolio page.", and
   the other reasons What-if gives: Today's mix can't read the book.
+- "Priced from synthetic: made-up prices, not your holdings'. Pick
+  massive, ibkr or file in Portfolio's Prices from." *(from the code)*:
+  Today's mix ran on your import priced from `synthetic`. Pick a real
+  source on Portfolio, and run again.
 - "`<n>` windows, each the market down 15% or more; …", with 0: the
   window holds no crash. Use the β proxy.
 - "no `<SYM>` bars are stored: sync it on the Regression page" and

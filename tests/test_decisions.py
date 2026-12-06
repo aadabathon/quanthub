@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 import pytest
 
+from desk_fixtures import sources_for
 from quant_hub.config import load_config
 from quant_hub.data.desk import Book, Holding, Snapshot, parse_claim, parse_trades
 from quant_hub.models.baseline import baseline
@@ -197,6 +198,7 @@ class TestBackups:
             config = type("Config", (), {"ibkr_enabled": False, "massive_key": "",
                                          "db_path": source, "backup_folder": None,
                                          "backup_keep": 14})()
+            market_service = sources_for(config)
             desk = Desk()
 
             def shutdown(self):

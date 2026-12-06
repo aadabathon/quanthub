@@ -155,13 +155,6 @@ def tail_voice(external: ExternalDataService) -> Voice:
     return tail
 
 
-def default_source(massive_keyed: bool, ibkr_enabled: bool) -> str:
-    """Where a snapshot's prices come from unless told: Massive when keyed
-    (daily bars without TWS), else IBKR when it's on, else the store's file
-    imports."""
-    return "massive" if massive_keyed else "ibkr" if ibkr_enabled else "file"
-
-
 @dataclass(frozen=True)
 class Taken:
     """A snapshot as stored, where it was written, and what was left out."""

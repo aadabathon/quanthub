@@ -67,6 +67,23 @@ def build_parts(tmp_path):
     return activity, store, (activity_store, positions, store)
 
 
+class _Named:
+    """A source that only has its name: the default reads names alone."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+def sources_for(config) -> MarketService:
+    """The sources ``build_core`` would hold for ``config``: synthetic and
+    file, ibkr when it's on, massive when keyed (``core.py``). A faked
+    ``Core`` carries it, so a command's default source (D162) is read as in
+    the app. Nothing is fetched through it."""
+    names = ["synthetic", "file", *(["ibkr"] if config.ibkr_enabled else []),
+             *(["massive"] if config.massive_key else [])]
+    return MarketService(sources=[_Named(n) for n in names])
+
+
 def service(parts, ends, **kw) -> DeskService:
     """A desk over ``parts`` whose closes end on ``ends`` per symbol."""
     activity, store, folder = parts

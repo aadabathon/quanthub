@@ -35,7 +35,6 @@ from datetime import date, datetime
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
 from quant_hub.services import trades_report as report
-from quant_hub.services.desk import default_source
 from quant_hub.services.portfolio import DuplicateImportError
 
 
@@ -144,8 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     core = build_core()
     try:
         activity = core.activity
-        source = getattr(args, "source", None) or default_source(
-            bool(core.config.massive_key), core.config.ibkr_enabled)
+        source = getattr(args, "source", None) or core.market_service.default_source()
         if args.command == "import-activity":
             doc = report.imported_activity(activity.import_activity(args.files), now)
             render = text_imported

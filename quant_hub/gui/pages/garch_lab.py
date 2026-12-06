@@ -42,8 +42,10 @@ from quant_hub.gui.pages.base import (
     PRICE_BASES,
     ScrollPage,
     basis_field,
+    basis_note,
     connect_hint,
     history_note,
+    lab_history,
     saved_grid,
 )
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
@@ -154,9 +156,9 @@ class GARCHLabPage(ScrollPage):
         synthetic.setLayout(form_grid(
             [self._mean, self._omega, self._alpha, self._beta, self._days, self._seed], 2))
         market = QWidget()
-        default_source = saved.get("source", "ibkr")
-        self._source = SelectField("Source", names,
-                                   default_source if default_source in names else names[0], _HALF)
+        source = saved.get("source")           # kept; without one, the default (D162)
+        self._source = SelectField("Source", names, source if source in names
+                                   else self._market.default_source(), _HALF)
         self._symbol = Field("Symbol", saved.get("symbol", "SPY"), _HALF, uppercase=True)
         self._lookback = Field("Lookback (calendar days)", saved.get("lookback", "1825"), _HALF)
         self._basis = basis_field(saved, _HALF)
@@ -230,12 +232,13 @@ class GARCHLabPage(ScrollPage):
 
         def work() -> _Run:
             end = datetime.now()
-            history = self._market.get_history(symbol, end - timedelta(days=lookback), end,
-                                               source=source, basis=basis)
+            history = lab_history(self._market, symbol, end - timedelta(days=lookback), end,
+                                  source, basis)            # Adjusted, else traded (B3)
             returns = history.log_returns()
             return _Run(returns.index, returns.to_numpy(), fit_garch11(returns.to_numpy()), None,
-                        f"{history.symbol} · {history.source} · {basis.value} · "
-                        f"{len(returns):,} daily log returns{history_note(history)}")
+                        f"{history.symbol} · {history.source} · {history.basis.value} · "
+                        f"{len(returns):,} daily log returns{basis_note(basis, history)}"
+                        f"{history_note(history)}")
         return work
 
     def _on_done(self, run: _Run) -> None:

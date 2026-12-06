@@ -64,7 +64,6 @@ from quant_hub.gui.theme import apply_theme
 from quant_hub.services.book import BookSource, Grader
 from quant_hub.services.company_events import CompanyEventsService
 from quant_hub.services.description import DescriptionService
-from quant_hub.services.desk import default_source
 from quant_hub.services.earnings_matrix import EarningsMatrixService
 from quant_hub.services.heatmap import HeatmapService
 from quant_hub.services.overlay import OverlayService
@@ -84,8 +83,7 @@ def _sections(core: Core, book: BookSource | None = None,
         shell, core.workstation, core.file_import, core.tasks, core.state_store, core.config))
     desk = ("Desk", "ph.users-three", lambda _shell: DeskPage(
         core.desk, [s for s in core.market_service.source_names if s != "synthetic"],
-        default_source(bool(core.config.massive_key), core.config.ibkr_enabled),
-        core.tasks, core.state_store))
+        core.market_service.default_source(), core.tasks, core.state_store))
     markets = ("Markets", "ph.chart-bar", lambda shell: MarketsPage(
         shell, core.market_service, core.workstation, core.tasks, core.state_store))
     movers = ("Movers", "ph.chart-line-up", lambda shell: MoversPage(
@@ -102,8 +100,7 @@ def _sections(core: Core, book: BookSource | None = None,
     regression = ("Regression", "mdi6.chart-scatter-plot", lambda _shell: RegressionPage(
         RegressionService(core.workstation, core.external_data, core.market_service),
         [s for s in core.market_service.source_names if s not in ("synthetic", "file")],
-        default_source(bool(core.config.massive_key), core.config.ibkr_enabled),
-        core.tasks, core.state_store))
+        core.market_service.default_source(), core.tasks, core.state_store))
     ratio = ("Ratio", "mdi6.scale-balance", lambda shell: RatioPage(
         shell, RatioService(RegressionService(core.workstation, core.external_data,
                                               core.market_service)),
