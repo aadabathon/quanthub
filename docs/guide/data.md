@@ -278,8 +278,9 @@ Each dividend's dates, amount, frequency and type (S2, D140).
 - **From:** Massive's free plan, on Massive's terms.
 - **How far back:** what the plan serves, which was more than D140's two
   years: on 2026-12-04, MSFT's dividends from 2004. Every record is
-  kept. The page counts each fetch as covering the two years before it,
-  and the growth rates need their base year inside that.
+  kept. The stored history counts as complete from the earliest record
+  served, or two years back if that's later, and the growth rates need
+  their base year inside that (D162).
 - **Fresh:** by hand.
 
 ### Short interest

@@ -213,3 +213,68 @@ def test_without_a_key_or_with_a_failed_fetch(workstation):
     assert len(failed.dividends) == 9
     assert keyless.dividends("MSFT").dividends == failed.dividends     # stored: no key needed
     store.close()
+
+
+# ---------------------------------------------- what Massive served (B5, D162)
+def since_2004():
+    """Quarterly dividends from 2004, a cent more each year: the shape of
+    what Massive served for MSFT on 2026-12-04."""
+    return [dividend(f"{y}-{m:02d}-15", round(0.10 + 0.01 * (y - 2004), 2))
+            for y in range(2004, 2027) for m in (2, 5, 8, 11) if date(y, m, 15) <= AS_OF]
+
+
+class Served(FakeMassive):
+    """Massive serving the records it's given."""
+
+    def __init__(self, dividends=(), reports=()):
+        super().__init__()
+        self._dividends, self._reports = list(dividends), list(reports)
+
+    def dividend_records(self, ticker):
+        return self._dividends
+
+    def short_interest(self, ticker):
+        return self._reports
+
+
+def test_a_fetch_covers_from_the_earliest_record_it_served(workstation):
+    # Records from 2004: the history covers from the first, not two years
+    # back, so the 3-year growth has its base year.
+    store = CorporateStore(":memory:")
+    svc = CorporateActionsService(store, Served(since_2004()), workstation,
+                                  now=lambda: datetime(2026, 11, 28))
+    data = svc.dividends("MSFT", refresh=True)
+    assert data.covers_from == date(2004, 2, 15)
+    growth = summarize(data.dividends, CLOSES, AS_OF, data.covers_from).growth_3y
+    assert growth.value == pytest.approx((0.32 / 0.29) ** (1 / 3) - 1)
+    assert summarize(data.dividends, CLOSES, AS_OF, COVERS).growth_3y.value is None  # D140's
+    reports = [ShortInterest(date(2017, 12, 29), 5e7, 2e7, 2.5),
+               ShortInterest(date(2026, 11, 14), 6e7, 2e7, 3.0)]
+    svc = CorporateActionsService(store, Served(reports=reports), workstation,
+                                  now=lambda: datetime(2026, 11, 28))
+    assert svc.short_interest("MSFT", refresh=True).covers_from == date(2017, 12, 29)
+    store.close()
+
+
+def test_a_fetch_of_less_than_two_years_still_covers_two_years_back(workstation):
+    # A year of records (history() starts 2025-02-19): it never claims less
+    # than D140 did.
+    store = CorporateStore(":memory:")
+    svc = CorporateActionsService(store, Served(history()), workstation,
+                                  now=lambda: datetime(2026, 11, 28))
+    assert svc.dividends("MSFT", refresh=True).covers_from == COVERS
+    store.close()
+
+
+def test_a_store_fetched_before_reads_from_its_earliest_record(workstation):
+    # Before D162 a fetch recorded two years back, whatever it served. The
+    # records are all there, so the store reads from the earliest: no refetch.
+    store = CorporateStore(":memory:")
+    store.save_dividends("massive", "MSFT", since_2004(), datetime(2026, 11, 28), COVERS)
+    store.save_short_interest("massive", "MSFT", [ShortInterest(date(2017, 12, 29), 5e7, 2e7,
+                                                                2.5)], datetime(2026, 11, 28),
+                              COVERS)
+    keyless = CorporateActionsService(store, None, workstation)
+    assert keyless.dividends("MSFT").covers_from == date(2004, 2, 15)
+    assert keyless.short_interest("MSFT").covers_from == date(2017, 12, 29)
+    store.close()

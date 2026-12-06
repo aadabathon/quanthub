@@ -36,9 +36,12 @@ The figures, at a date :math:`t` with close :math:`P(t)`
   began paying.
 - **The yield chart:** :math:`D(m) / P(m)` at each month's last close.
 
-**History accumulates.** Massive's free plan serves two years. The store
-keeps every record it was given and upserts by Massive's id, so a 3-year
-rate becomes possible once a year of fetches has passed.
+**History, from the first record served** (D162). Massive's free plan
+serves more than the two years D140 assumed: MSFT's dividends from 2004,
+on 2026-12-04. A fetch covers from its earliest record, or two years back
+if that's later (``services/corporate_actions.py``), so the 3-year rate
+has its base year from the first fetch. The store keeps every record it
+was given and upserts by Massive's id.
 """
 
 from __future__ import annotations

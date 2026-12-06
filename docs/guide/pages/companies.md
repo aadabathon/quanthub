@@ -325,9 +325,11 @@ index.
   over the last close. **The indicated yield** is the latest regular
   dividend times its payments a year, over the same close.
 - **Growth,** over 1 and 3 years, compares regular dividends only. A rate
-  needs its base year inside the span the fetches covered. The page
-  counts each fetch as covering the two years before it (D140), though
-  Massive served MSFT's dividends from 2004 on 2026-12-04 (D154).
+  needs its base year inside the span the fetches covered, which starts
+  at the earliest dividend Massive served, or two years back if that's
+  later (D162). Massive served MSFT's from 2004 on 2026-12-04 (D154), so
+  both rates show. A store fetched before D162 reads the same way, with
+  no fetch again. The header says "covering from `<date>`".
 - **The chart:** the 12-month yield and the trailing dividends per share,
   at each month's last close.
 - **The history,** latest first: the ex, declaration, record and pay
@@ -390,6 +392,8 @@ reports, with days to cover.
 - **The chart,** by settlement date: shares short, days to cover, and the
   stored close on or before each date. **The reports,** latest first,
   with each one's change.
+- **The history** starts at the earliest report Massive served: MSFT's
+  from 2017, on 2026-12-04 (D162).
 - How and why: [D140](../../../DECISIONS.md#d140--dividends-and-short-interest-from-massive-kept-the-dvd-and-si-pages-2026-12-02),
   [`data/short_interest.py`](../../../quant_hub/data/short_interest.py).
 

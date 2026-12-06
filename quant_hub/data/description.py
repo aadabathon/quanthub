@@ -199,8 +199,8 @@ One note names what Godel's DES has and no free source gives:
 - **insider and institutional ownership;**
 - **forward P/E,** which needs estimates (D137);
 - **the business overview as text:** it's in the 10-K, linked;
-- **the 5-year average yield:** it needs five years of dividends. Massive's
-  plan serves two, and the stored history grows with each fetch.
+- **the 5-year average yield:** it needs five years of dividends. Massive
+  serves them (MSFT's from 2004, D162), but it isn't computed yet.
 
 10. Where the code goes
 -----------------------
