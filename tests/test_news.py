@@ -237,6 +237,13 @@ def test_a_first_fetch_reaches_90_days_in_pages_then_asks_from_the_newest(store)
     assert store.coverage("MSFT").covers_from == date(2024, 12, 3)
 
 
+def test_an_empty_watchlist_reads_as_on_events(store):
+    # G5b item 11: one wording for News and Events.
+    with pytest.raises(ValueError) as raised:
+        service(store).names([], WATCHLIST)
+    assert str(raised.value) == "the Markets watchlist is empty: add symbols on Markets"
+
+
 def test_the_view_reads_the_store_with_its_filters_and_names_whats_missing(store):
     store.save([article("m1", "2026-12-02T14:30:00Z"),
                 article("m2", "2026-12-01T13:00:00Z", tickers=("AAPL", "MSFT"),

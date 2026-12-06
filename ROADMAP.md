@@ -74,7 +74,11 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
     now has its entry;
   - G5a (D160): a test that opens every page on an empty store and
     finds each message it shows quoted in its entry, and the README's
-    pages as a line and a link each.
+    pages as a line and a link each;
+  - G5b (D161): every empty page names the page and button that would
+    fill it, with the guide quoting each new message, and four small
+    behaviours: Sync off where it can't store anything, Financials'
+    stale subtitle, and the Options Lab's EDITED.
 
   `tests/test_guide.py` keeps every page, code and command in it, and
   `tests/test_guide_empty_states.py` what each page says when empty.
@@ -90,8 +94,8 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
      page paragraphs become links. Its design is approved (D159,
      [docs/guide-g5-design.md](docs/guide-g5-design.md)), as three pull
      requests in order. G5a, the quote test and the README's links, is
-     built (D160); next:
-     - **G5b:** every empty page names its fix;
+     built (D160), and G5b, every empty page naming its fix (D161);
+     next:
      - **G5c:** the prices behind the numbers, such as one default
        source in place of made-up prices.
 2. **Godel, the rest of priority 4** (D144,

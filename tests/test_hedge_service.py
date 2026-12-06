@@ -76,7 +76,8 @@ def test_missing_data_is_named_never_fetched():
                          ChainService([], ChainStore(":memory:")), BarStore(":memory:"))
     with pytest.raises(HedgeDataError, match="Fetch Ken French factors"):
         empty.proxy_book(1.0)
-    with pytest.raises(HedgeDataError, match="sync it on Markets"):
+    with pytest.raises(HedgeDataError, match="^no TLT bars are stored: sync it on the Regression "
+                                             "page$"):
         empty.stream("TLT")
     shape = empty.shape()
     assert (shape.rho, shape.half_spread, shape.atm30) == (1.0, 0.0, None)

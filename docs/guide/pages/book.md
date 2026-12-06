@@ -75,9 +75,8 @@ or not. **Import CSV…** on its Market data card stores
 
 **Shows nothing?**
 - "No stored history yet" / "Import a CSV of daily bars from the Market
-  data card's menu, or connect IBKR and use “Sync 1Y history” on the
-  Markets page.": store some bars. **Sync** on Regression with Massive
-  works too.
+  data card's menu, or sync daily bars on the Regression page (Massive or
+  IBKR).": store some bars, either way.
 - "No forecast yet" / "Pick a stored symbol to fit and simulate.": pick
   one in the explorer.
 - "Couldn't read the local store" and "Couldn't fit a forecast", each
@@ -178,30 +177,32 @@ earns a record, and so do your own decisions. (This was the README's
 
 **Shows nothing?**
 - "No snapshot yet: take one from the side panel." and "No snapshot yet.
-  Take one here, or let the daily run take it (python -m
+  Take one here, or let the daily run take it (py -3.12 -m
   quant_hub.snapshot, once a day).": press **Take a snapshot now**, or run
   `py -3.12 -m quant_hub.snapshot`.
 - **Take a snapshot now** says why it can't:
   - "no positions export imported on Portfolio to start from": **Import…**
     an export on Portfolio. A From IBKR snapshot isn't one.
-  - "no holding could be priced from `<source>`": no holding has bars from
-    that source. Pick another **Prices from**, or store the bars: **Sync**
-    on Regression, or **Import CSV…** on the Dashboard for `file`. With
-    `ibkr`, connect first.
+  - "no holding could be priced from `<source>`: sync their bars on the
+    Regression page, or pick another Prices from": no holding has bars
+    from that source. Do either; for `file`, **Import CSV…** on the
+    Dashboard stores them too. With `ibkr`, connect first.
   - "no holding has enough history to price the book" *(from the code)*:
     fewer than 63 sessions for every holding. Sync more history.
 - "Snapshot #`<n>` stored, written to `<path>`. Silent: tail: French's
   market history isn't stored: french/ff3.mkt_rf hasn't been fetched yet
-  (Ctrl+K: Fetch Ken French factors)": the snapshot is stored without the
-  tail voice. **Fetch Ken French** on Data, then take the next one.
+  (Fetch Ken French on the Data page, or Ctrl+K: Fetch Ken French
+  factors)": the snapshot is stored without the tail voice. Fetch it,
+  then take the next one.
 - "Left out, never guessed: `<SYM>` (an option); …": options, and holdings
   with too little history, aren't priced. The rest of the book is.
 - "Nothing new: this book on these prices is already snapshot #`<n>`.":
   the book and its prices haven't changed since. Not an error.
 - "No claim has reached its day yet. The first resolves on `<date>`.": the
   record fills as claims come due.
-- "… Regimes need French's market history in the store.": calm,
-  middling and stormy stay empty until French's factors are stored.
+- "… Regimes need French's factors: Fetch Ken French on the Data page.":
+  calm, middling and stormy stay empty until French's factors are
+  stored.
 - **Record decision** says "Not recorded: …":
   - "a decision needs at least one claim of what you expect, so it can be
     scored": write a claim.
@@ -340,8 +341,9 @@ IBKR setup"'s "Your accounts".)
     the code)*.
   - "Lookback (calendar days) must be at least 120" *(from the code)*, or
     another field's problem.
-- "IBKR: not connected to IBKR. Press Connect IBKR (top right): TWS being
-  open isn't enough.": **From IBKR** before connecting.
+- "IBKR: not connected to IBKR: press Connect IBKR (top right), or import
+  a positions CSV.": **From IBKR** before connecting. TWS being open
+  isn't enough: the app connects only when asked.
 - **Notes about what was used:**
   - "Some prices are traded, not adjusted, so dividends show as drops.":
     the source had no adjusted bars, such as a CSV with only `close`.
@@ -518,7 +520,7 @@ vector is stored as positions.
   *(from the code)*.
 - "Today's book can't be read: no positions are stored, and the example
   portfolio needs ibkr history (not connected to IBKR). Import positions
-  on the Portfolio page": IBKR is on but not connected, so Portfolio's
+  on the Portfolio page.": IBKR is on but not connected, so Portfolio's
   Prices from is `ibkr`. Import, connect, or pick another source on
   Portfolio.
 - "Today's book can't be read: `<reason>`", with other reasons:
@@ -533,8 +535,8 @@ vector is stored as positions.
 - "Today's book isn't loaded yet.": **Build and add** before it loaded.
 - "A vector needs a name and at least one holding.": type both.
 - "Crash stress needs Ken French's daily market: french/ff3.mkt_rf hasn't
-  been fetched yet (Ctrl+K: Fetch Ken French factors).": **Fetch Ken
-  French** on Data.
+  been fetched yet (Fetch Ken French on the Data page, or Ctrl+K: Fetch
+  Ken French factors).": do either.
 - "No β to replay: the vector has no benchmark history.", "no β for the
   core `<SYM>`: it isn't held today" and "no returns over the lookback for
   the references" *(from the code)*.
@@ -590,18 +592,20 @@ saved in every crash. It doesn't pick a hedge.
   through [`services/hedge.py`](../../../quant_hub/services/hedge.py).
 
 **Shows nothing?**
-- "french/ff3.mkt_rf hasn't been fetched yet (Ctrl+K: Fetch Ken French
-  factors)": the β proxy needs French's. **Fetch Ken French** on Data.
+- "french/ff3.mkt_rf hasn't been fetched yet (Fetch Ken French on the Data
+  page, or Ctrl+K: Fetch Ken French factors)": the β proxy needs
+  French's. Do either.
 - "Not run: `<the option programs>`. FRED's VIX isn't stored for these
-  days (Ctrl+K: Fetch FRED series).": the puts, spreads and collar need
-  the VIX. The rest ran.
+  days (Fetch FRED on the Data page, or Ctrl+K: Fetch FRED series).": the
+  puts, spreads and collar need the VIX. The rest ran.
 - "Option marks: flat smile, ρ = 1, no costs: no stored SPX or SPY
   chain.": no chain is stored, so the puts are priced off the VIX alone.
 - "no positions are stored, and the example portfolio needs ibkr history
-  (not connected to IBKR). Import positions on the Portfolio page", and
+  (not connected to IBKR). Import positions on the Portfolio page.", and
   the other reasons What-if gives: Today's mix can't read the book.
 - "`<n>` windows, each the market down 15% or more; …", with 0: the
   window holds no crash. Use the β proxy.
-- "no `<SYM>` bars are stored: sync it on Markets first" and "`<SYM>`'s
-  history doesn't overlap the book's" *(from the code)*: Also try
-  holding needs that symbol's bars, over the book's days.
+- "no `<SYM>` bars are stored: sync it on the Regression page" and
+  "`<SYM>`'s history doesn't overlap the book's" *(from the code)*: Also
+  try holding needs that symbol's bars, over the book's days. **Sync** it
+  on Regression, with **Back** long enough to cover them.

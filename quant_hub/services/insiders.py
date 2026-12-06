@@ -204,8 +204,8 @@ class InsiderService:
                  lambda batch=batch: self._fetch(index.cik, batch))
             for i, batch in ((i, missing[i:i + STEP_SIZE])
                              for i in range(0, len(missing), STEP_SIZE)))
-        return StepResult(f"{index.profile.name}: {len(missing):,} insider filings to fetch "
-                          f"since {start}", more)
+        return StepResult(f"{index.profile.name}: {len(missing):,} insider filing"
+                          f"{'' if len(missing) == 1 else 's'} to fetch since {start}", more)
 
     def _fetch(self, cik: int, filings: list[Filing]) -> StepResult:
         parsed: list[OwnershipFiling] = []

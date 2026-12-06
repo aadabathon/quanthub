@@ -337,7 +337,8 @@ class DeskService:
                 continue
             closes[symbol] = history.frame["close"].astype(float)
         if not closes:
-            raise ValueError("no holding could be priced from " + source)
+            raise ValueError(f"no holding could be priced from {source}: sync their bars on "
+                             "the Regression page, or pick another Prices from")
         market = closes.get(MARKET)
         if market is None:
             try:

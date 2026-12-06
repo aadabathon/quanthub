@@ -71,6 +71,7 @@ from quant_hub.gui.pages.base import (
     PRICE_BASES,
     ScrollPage,
     basis_field,
+    connect_hint,
     history_note,
     saved_grid,
 )
@@ -158,6 +159,7 @@ class _Run:
     truth: HMMSimulation | None
     true_log_likelihood: float | None   # at the true parameters: the fit must beat it
     label: str
+    by_bic: bool = True          # the count was BIC's (Auto), not picked by hand
 
 
 def _analyse(dates: pd.DatetimeIndex, prices: np.ndarray, returns: np.ndarray,
@@ -175,7 +177,7 @@ def _analyse(dates: pd.DatetimeIndex, prices: np.ndarray, returns: np.ndarray,
                 regime_forecast(fit.model, filtered.filtered[-1], max(_FORECAST_DAYS)),
                 truth,
                 hmm_filter(truth.model, returns).log_likelihood if truth is not None else None,
-                label)
+                label, by_bic=count is None)
 
 
 def _stat_groups(k: int):
@@ -426,7 +428,7 @@ class MarkovLabPage(ScrollPage):
 
     def _on_error(self, exc: Exception) -> None:
         self._fit_button.setEnabled(True)
-        self._header.set_status(str(exc), error=True)
+        self._header.set_status(connect_hint(exc), error=True)
         _logger.error("Markov fit failed: %s", exc)
 
     # -------------------------------------------------------------- chart
@@ -545,7 +547,8 @@ class MarkovLabPage(ScrollPage):
         if run.truth is not None and run.truth.model.n_regimes != k:
             true_k = run.truth.model.n_regimes
             findings.append(
-                f"BIC chose {k} regime{'s' if k != 1 else ''}; this world has {true_k}, so "
+                f"{'BIC' if run.by_bic else 'You'} chose {k} regime{'s' if k != 1 else ''}; "
+                f"this world has {true_k}, so "
                 "there's no TRUE column to line up. Short samples often can't tell regimes "
                 "apart.")
         self._finding.set_text(" ".join(findings))

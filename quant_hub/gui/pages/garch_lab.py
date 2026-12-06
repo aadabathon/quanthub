@@ -42,6 +42,7 @@ from quant_hub.gui.pages.base import (
     PRICE_BASES,
     ScrollPage,
     basis_field,
+    connect_hint,
     history_note,
     saved_grid,
 )
@@ -293,5 +294,5 @@ class GARCHLabPage(ScrollPage):
 
     def _on_error(self, exc: Exception) -> None:
         self._fit_button.setEnabled(True)
-        self._header.set_status(str(exc), error=True)
+        self._header.set_status(connect_hint(exc), error=True)
         _logger.error("GARCH fit failed: %s", exc)

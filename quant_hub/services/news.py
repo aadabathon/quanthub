@@ -107,8 +107,7 @@ class NewsService:
         tickers = symbols(raw)
         skipped = [n for n in dict.fromkeys(raw) if n and n not in tickers]
         if not tickers:
-            raise ValueError({WATCHLIST: "the Markets watchlist has no tickers: add symbols on "
-                                         "Markets",
+            raise ValueError({WATCHLIST: "the Markets watchlist is empty: add symbols on Markets",
                               HELD: "the desk's newest snapshot holds no tickers"}.get(
                 scope, "enter a ticker"))
         return tickers, skipped

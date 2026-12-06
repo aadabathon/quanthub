@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from quant_hub.data.sources import SourceOfflineError
+from quant_hub.data.sources import SourceOfflineError, SyntheticSource
 from quant_hub.data.types import MarketDataMode, PriceBasis, Quote
 from quant_hub.gui.charts import Sparkline
 from quant_hub.gui.components import (
@@ -72,6 +72,8 @@ _logger = logging.getLogger(__name__)
 _STATE_KEY = "markets"             # shared with the Tk page
 _DEFAULT_WATCHLIST = ("SPY", "QQQ", "AAPL", "MSFT", "TLT", "GLD")
 _SYNC_DAYS = 365
+_SYNTHETIC = SyntheticSource.name    # made-up prices, never stored (D23)
+_NO_SYNC = "Synthetic prices are made up and never stored: pick another source to sync."
 _SPARK_WIDTH = 116
 
 # Badge tone per provenance: live is good, delayed is a caution, frozen and
@@ -87,6 +89,11 @@ _MODE_TONE = {
 }
 
 Outcome = Quote | Exception | None   # None = not fetched yet
+
+
+def _quotes(n: int) -> str:
+    """"1 quote", "6 quotes": the header's count."""
+    return f"{n} quote{'' if n == 1 else 's'}"
 
 
 def _fmt_time(ts: datetime, full: bool = False) -> str:
@@ -124,6 +131,7 @@ class MarketsPage(ScrollPage):
         names = market_service.source_names
         source = saved.get("source")
         self._source_name = source if source in names else ("ibkr" if "ibkr" in names else names[0])
+        self._syncing = False
 
         self._header = PageHeader(
             "Markets", "Watchlist quotes with source, freshness and provenance")
@@ -244,7 +252,7 @@ class MarketsPage(ScrollPage):
             return
         source = self._source_name
         self._refresh_button.setEnabled(False)
-        self._header.set_status(f"Refreshing {len(symbols)} quote(s) from {source}…")
+        self._header.set_status(f"Refreshing {_quotes(len(symbols))} from {source}…")
 
         def fetch() -> list[tuple[str, Quote | Exception]]:
             results: list[tuple[str, Quote | Exception]] = []
@@ -271,7 +279,7 @@ class MarketsPage(ScrollPage):
         failed = sum(isinstance(o, Exception) for _, o in results)
         self._header.set_status(
             f"{failed} of {len(results)} unavailable from {source} — select a row for the reason"
-            if failed else f"Updated {len(results)} quote(s) from {source} at {datetime.now():%H:%M:%S}")
+            if failed else f"Updated {_quotes(len(results))} from {source} at {datetime.now():%H:%M:%S}")
         self._render_table()
 
     def _on_refresh_failed(self, exc: Exception) -> None:
@@ -382,10 +390,21 @@ class MarketsPage(ScrollPage):
             self._d_stored.setText(f"{s.n_bars:,} {bars} · {s.first:%Y-%m-%d} → "
                                    f"{s.last:%Y-%m-%d} · {s.source.upper()}\n"
                                    "The sparkline shows the trailing year.")
+        elif self._source_name == _SYNTHETIC:
+            self._d_stored.setText(_NO_SYNC)
         else:
             self._d_stored.setText(f"Nothing stored for {symbol} yet. Sync to fetch a year of "
                                    "daily bars into the local store.")
         self._chart_button.setVisible(stored is not None)
+        self._set_sync_button()
+
+    def _set_sync_button(self) -> None:
+        """Sync is off while one runs, and while the source is synthetic: its
+        prices are made up and never stored, so a sync would store nothing
+        (G5b item 3)."""
+        made_up = self._source_name == _SYNTHETIC
+        self._sync_button.setEnabled(not self._syncing and not made_up)
+        self._sync_button.setToolTip(_NO_SYNC if made_up else "")
 
     def _load_stored(self) -> None:
         self._tasks.submit(self._workstation.overview, on_done=self._on_stored,
@@ -400,11 +419,12 @@ class MarketsPage(ScrollPage):
     # --------------------------------------------------------------- actions
     def _sync_history(self) -> None:
         symbol, source = self._selected, self._source_name
-        if symbol is None:
+        if symbol is None or source == _SYNTHETIC:
             return
         end = datetime.now()
         start = end - timedelta(days=_SYNC_DAYS)
-        self._sync_button.setEnabled(False)
+        self._syncing = True
+        self._set_sync_button()
         self._header.set_status(f"Syncing {symbol} daily history from {source}…")
 
         def work() -> str:
@@ -418,12 +438,14 @@ class MarketsPage(ScrollPage):
                     f"{history.start:%Y-%m-%d} → {history.end:%Y-%m-%d} ({source})")
 
         def done(text: str) -> None:
-            self._sync_button.setEnabled(True)
+            self._syncing = False
+            self._set_sync_button()
             self._header.set_status(text)
             self._load_stored()
 
         def failed(exc: Exception) -> None:
-            self._sync_button.setEnabled(True)
+            self._syncing = False
+            self._set_sync_button()
             self._header.set_status(f"Sync failed: {exc}", error=True)
             _logger.error("history sync failed for %s: %s", symbol, exc)
 

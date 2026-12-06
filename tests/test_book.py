@@ -79,6 +79,16 @@ def test_a_setting_portfolio_would_refuse_is_named(world, field, value, named):
     assert "Portfolio page" in str(error.value)
 
 
+def test_no_book_ends_its_sentence(world):
+    # G5b item 18: "… Import positions on the Portfolio page." with its period.
+    market, _portfolio, state = world
+    state.save(PORTFOLIO_STATE_KEY, SETTINGS)
+    nothing = PortfolioService(market, PositionStore(":memory:"))   # the example's names aren't stored
+    with pytest.raises(BookError) as error:
+        PortfolioBook(nothing, market, state).book()
+    assert str(error.value).endswith(". Import positions on the Portfolio page.")
+
+
 def test_before_any_import_the_book_is_the_example_portfolio(world):
     market, _, state = world
     empty = PortfolioService(market, PositionStore(":memory:"))

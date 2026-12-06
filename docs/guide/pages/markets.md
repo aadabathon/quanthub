@@ -76,7 +76,8 @@ kind of quote it is, and what the store holds for each symbol.
   behind your back ([`gui/pages/markets.py`](../../../quant_hub/gui/pages/markets.py)).
 
 **Shows nothing?**
-- "Updated `<n>` quote(s) from `<source>` at `<time>`", in the header:
+- "Updated `<n>` quotes from `<source>` at `<time>`" (or "1 quote"), in the
+  header:
   every row has its quote. From `synthetic`, where the page opens while
   IBKR is off, the quotes are made up, and each row's Mode says
   SYNTHETIC. For real quotes, turn IBKR on and connect (Needs).
@@ -93,12 +94,12 @@ kind of quote it is, and what the store holds for each symbol.
 - "Nothing stored for `<SYM>` yet. Sync to fetch a year of daily bars into
   the local store.": press **Sync 1Y history** with the source `ibkr` or
   `massive`.
-  - From `synthetic`, Sync says "`<SYM>`: 261 bars available `<date>` →
-    `<date>` (synthetic)" and stores nothing: synthetic prices are never
-    stored.
   - From `file`, it says "Sync failed: no imported `<SYM>` bars from
     `<date>` to `<date>`: import a CSV from the Dashboard's Market data
     card".
+- "Synthetic prices are made up and never stored: pick another source to
+  sync.": the source is `synthetic`, so **Sync 1Y history** is off. Pick
+  another source.
 
 ## Movers
 
@@ -155,10 +156,11 @@ store.
   restart.": the same, after pressing Fetch latest.
 - "No rows pass the filters", with the session's notes under it, or
   "Widen the market-cap range or the universe." when there are none: no
-  stock passes the Universe and market-cap filters. Without
-  `[sec] identity` no row has a cap, so the default minimum, $2B, drops
-  every one. Set **Minimum market cap** to Any, or add the identity and
-  press Fetch latest again.
+  stock passes the Universe and market-cap filters.
+- "No rows pass the filters" / "No row has a market cap: caps need [sec]
+  identity. Set Minimum market cap to Any, or add the identity, restart
+  and press Fetch latest.": without `[sec] identity` no row has a cap,
+  so the default minimum, $2B, drops every one. Do either.
 - "The session before, `<date>`, isn't stored, so there are no changes":
   Change is "—". Press **Backfill two years**, and **Stop** once it has
   that session.
@@ -241,10 +243,14 @@ sized by index weight or market cap, colored by the session's change.
   (backfill on the Movers page)": the tiles are sized as filed. Backfill on
   Movers past that date.
 - "… sized by market cap · `<n>` without a market cap not drawn": those
-  stocks have no market cap. With none, the map is blank. Choose **Size
-  by** Equal, or add `[sec] identity` and press Fetch latest on Movers.
-- "the Markets watchlist is empty" *(from the code)*: add symbols on the
-  Markets page.
+  stocks have no market cap. Choose **Size by** Equal, or add
+  `[sec] identity` and press Fetch latest on Movers.
+- "No stock has a market cap" / "Caps need [sec] identity, then Fetch
+  latest on the Movers page. Or size by Weight or Equal." (the watchlist:
+  "Or size by Equal."): sized by market cap, no stock has one, so
+  nothing would be drawn. Do either.
+- "the Markets watchlist is empty: add symbols on Markets" *(from the
+  code)*: **Add** them on the Markets page.
 - "not in the session: `<SYM>`, …": those watchlist symbols have no row
   in that session. Check the spelling: the session holds US stocks and
   funds, not indexes.
@@ -280,10 +286,9 @@ CSV…** on the Dashboard. It never fetches.
   [`data/trading_calendar.py`](../../../quant_hub/data/trading_calendar.py).
 
 **Shows nothing?**
-- "No stored history yet" / "Import a CSV of daily bars on the Dashboard,
-  or connect IBKR and use “Sync 1Y history” on the Markets page.": no
-  daily bars are stored. Massive works too: **Sync** on Regression, or
-  Sync 1Y history on Markets with the source `massive`.
+- "No stored history yet" / "Sync daily bars on the Regression page
+  (Massive or IBKR), or import a CSV on the Dashboard.": no daily bars
+  are stored. Do either.
 - "No table yet" / "Pick a stored series on the right." *(from the code)*:
   pick one.
 - "`<SYM>` · FILE · traded · … · adjusted prices not stored, so traded":
@@ -321,9 +326,8 @@ fetches.
 - How: D84, [`data/return_distribution.py`](../../../quant_hub/data/return_distribution.py).
 
 **Shows nothing?**
-- "No stored history yet" / "Import a CSV of daily bars on the Dashboard,
-  or connect IBKR and use “Sync 1Y history” on the Markets page.": as for
-  Prices.
+- "No stored history yet" / "Sync daily bars on the Regression page
+  (Massive or IBKR), or import a CSV on the Dashboard.": as for Prices.
 - "No distribution yet" / "Pick a stored series on the right." *(from the
   code)*: pick one.
 - "No Q-Q view" / "Too few returns to plot." *(from the code)*: choose a
@@ -368,8 +372,8 @@ date, as total return or as the prices themselves.
 - How: [D134](../../../DECISIONS.md#d134--the-overlay-page-hms-eight-prices-from-one-base-date-2026-12-01), [`data/overlay.py`](../../../quant_hub/data/overlay.py).
 
 **Shows nothing?**
-- "Nothing stored yet" / "Sync daily bars on the Regression page (IBKR or
-  Massive), or import a CSV on the Dashboard.": do either.
+- "Nothing stored yet" / "Sync daily bars on the Regression page (Massive
+  or IBKR), or import a CSV on the Dashboard.": do either.
 - "No overlay yet" / "Pick stored series on the right." and "No series
   chosen" / "Pick up to eight stored series on the right." *(from the
   code)*: pick one or more.
@@ -428,7 +432,7 @@ move β most.
   [`services/regression.py`](../../../quant_hub/services/regression.py).
 
 **Shows nothing?**
-- "Nothing stored yet" / "Sync daily bars on the right (IBKR or Massive),
+- "Nothing stored yet" / "Sync daily bars on the right (Massive or IBKR),
   or fetch French's factors on the Data page.": do either.
 - "No fit yet" / "Pick a target and a regressor on the right." and "No
   regressor" / "Pick at least one regressor on the right." *(from the
@@ -438,10 +442,11 @@ move β most.
     a higher frequency, or sync more history (IBKR serves years of daily
     bars; Massive's plan two)": do one of those.
   - "`<SYM>` is the target; it can't be a regressor too": pick another.
-- **Sync with neither IBKR nor a Massive key:** the Source field is
-  missing. Pressing Sync says "Synced from" in the header and
-  `<SYM>: "unknown data source ''; available: ['synthetic', 'file']"` in
-  the card: add `[massive] key`, or turn IBKR on, and restart.
+- "Sync needs [massive] key = "…" in settings.toml, or IBKR turned on,
+  then a restart. A CSV goes in from the Dashboard.", in the Sync history
+  card: with neither, there's no source to sync from, so **Sync** is
+  off. Add the key or turn IBKR on, then restart; or import a CSV on the
+  Dashboard.
 - "Name a symbol to sync" *(from the code)*: type one in Symbols.
 - "`<SYM>` isn't stored" *(from the code)*: Ratio's **Open in Regression**
   named a series this page doesn't have. Sync it.
@@ -483,7 +488,7 @@ the other.
 
 **Shows nothing?**
 - "Two stored prices needed" / "Sync daily bars on the Regression page
-  (IBKR or Massive).": sync two symbols there.
+  (Massive or IBKR).": sync two symbols there.
 - "No ratio yet" / "Pick two stored prices on the right." *(from the
   code)*: pick them.
 - "Couldn't compare them", with the reason:

@@ -242,7 +242,7 @@ class HedgeService:
         symbol = symbol.strip().upper()
         stored = [s for s in self._bars.summary() if s.symbol == symbol and s.bar_size == "1 day"]
         if not stored:
-            raise HedgeDataError(f"no {symbol} bars are stored: sync it on Markets first")
+            raise HedgeDataError(f"no {symbol} bars are stored: sync it on the Regression page")
         best = max(stored, key=lambda s: (s.basis is PriceBasis.ADJUSTED, s.n_bars))
         frame = self._bars.query_bars(InstrumentKey(symbol), best.source, "1 day", best.first,
                                       best.last, best.basis)
@@ -343,8 +343,8 @@ class HedgeService:
         if candidate.kind == "option":
             have = book.vix.loc[days].dropna().index
             if len(have) < 2:
-                raise HedgeDataError("FRED's VIX isn't stored for these days (Ctrl+K: Fetch "
-                                     "FRED series)")
+                raise HedgeDataError("FRED's VIX isn't stored for these days (Fetch FRED on the "
+                                     "Data page, or Ctrl+K: Fetch FRED series)")
             days = days[days.isin(have) & (days >= have[0])]
             vix = book.vix.loc[days].ffill()
             window = _Window(returns.loc[days], market.loc[days], rf.loc[days], vix)

@@ -392,7 +392,7 @@ class RatioPage(ScrollPage):
         keys = list(self._choices)
         if len(keys) < 2:
             self._show_empty("Two stored prices needed",
-                             "Sync daily bars on the Regression page (IBKR or Massive).")
+                             "Sync daily bars on the Regression page (Massive or IBKR).")
             return
         sell = (self._saved.get("sell") if first else None) or self._sell.current()
         if sell not in keys:

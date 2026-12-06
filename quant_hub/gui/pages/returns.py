@@ -115,8 +115,8 @@ _LATEST = Series("Latest", (), PALETTE.series_light, 1.8, fmt="{:+.2%}")
 
 def _empty_text() -> tuple[str, str]:
     return ("No stored history yet",
-            "Import a CSV of daily bars on the Dashboard, or connect IBKR and use "
-            "“Sync 1Y history” on the Markets page.")
+            "Sync daily bars on the Regression page (Massive or IBKR), or import a CSV on "
+            "the Dashboard.")
 
 
 def p_text(p: float, bound: bool) -> str:

@@ -87,8 +87,8 @@ _TOOLS = (
 
 def _empty_text() -> tuple[str, str]:
     return ("No stored history yet",
-            "Import a CSV of daily bars from the Market data card's menu, or connect "
-            "IBKR and use “Sync 1Y history” on the Markets page.")
+            "Import a CSV of daily bars from the Market data card's menu, or sync daily "
+            "bars on the Regression page (Massive or IBKR).")
 
 
 class DashboardPage(ScrollPage):

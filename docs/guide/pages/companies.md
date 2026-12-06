@@ -90,13 +90,12 @@ button to each page beside it.
 **Shows nothing?** Each card says why in its subtitle, and hovering a
 "—" says it again.
 - "No company yet" / "Enter a ticker or CIK on the right.": enter one.
-- "`<SYM>` isn't in the stored SEC ticker map: Fetch from SEC updates it,
-  or use the CIK": on Valuation, Size and Insiders. Press **Fetch all**,
-  which stores the map, or type the CIK. Fetch from SEC is on Financials
-  and Filings.
-- "no SEC filings stored for `<SYM>`: press Fetch from SEC" (Valuation)
-  and "No SEC filing index stored for `<SYM>`: press Fetch from SEC"
-  (Profile): **Fetch all** here does both.
+- "`<SYM>` isn't in the stored SEC ticker map: press Fetch all, or use the
+  CIK": on Valuation, Size and Insiders. Press **Fetch all**, which stores
+  the map, or type the CIK.
+- "no SEC filings stored for `<SYM>`: press Fetch all" (Valuation) and
+  "No SEC filing index stored for `<SYM>`: press Fetch all" (Profile):
+  press it; it fetches both.
 - "no stored daily closes for `<SYM>`: sync them on the Regression page",
   with "No stored closes" on the chart: **Sync** the ticker on
   Regression. The multiples say "Missing. No stored close for the date".
@@ -106,9 +105,9 @@ button to each page beside it.
 - "… β needs two years of weekly returns (sync more history on the
   Regression page)" *(from the code)*: fewer than 60 weeks are stored.
   Sync **Back** 2Y.
-- "no dividends stored for `<SYM>`: press Fetch from Massive", and
-  hovering Risk's short interest, "No short interest stored for `<SYM>`:
-  press Fetch from Massive": **Fetch all** here does both.
+- "no dividends stored for `<SYM>`: press Fetch all", and hovering Risk's
+  short interest, "No short interest stored for `<SYM>`: press Fetch
+  all": press it; it fetches both.
 - "Open market, 6 months · none stored", hovering "No insider filings
   stored: press Fetch insiders on INS": press **Fetch insiders** on the
   Insiders page.
@@ -460,12 +459,13 @@ companies.
 **Shows nothing?**
 - "No company yet" / "Enter a ticker or CIK on the right.": enter one.
 - "Couldn't show the insiders", with the reason:
-  - "`<SYM>` isn't in the stored SEC ticker map: Fetch from SEC updates
-    it, or use the CIK" or "no SEC filing index stored for `<SYM>`: press
-    Fetch from SEC": press **Fetch insiders** here, which stores both.
-    Fetch from SEC is on Filings.
+  - "`<SYM>` isn't in the stored SEC ticker map: press Fetch insiders, or
+    use the CIK" or "no SEC filing index stored for `<SYM>`: press Fetch
+    insiders": press it, which stores both, or type the CIK.
 - "`<n>` insider filings since `<date>` aren't stored: press Fetch
-  insiders": the company's index lists filings the store lacks. Press it.
+  insiders", or for one, "1 insider filing since `<date>` isn't stored:
+  press Fetch insiders": the company's index lists filings the store
+  lacks. Press it.
   While none are stored, the chart says "No open-market trades stored
   since `<month>`".
 - "… no stored daily closes for `<SYM>`: sync them on the Regression
@@ -545,8 +545,8 @@ and skips a part whose setting is missing. Or fetch each on its own page.
   - "`<SYM>`: no dividends stored: Fetch (needs [massive] key)", and the
     same for short interest and news;
   - "`<SYM>`: `<n>` insider filing in the window not stored: Fetch";
-  - "no splits stored: Movers' Fetch stores every US stock's splits
-    (Massive)": **Fetch latest** on Movers.
+  - "no splits stored: Fetch latest on the Movers page stores every US
+    stock's splits (Massive)": press it there.
 
   Without the setting in brackets, press **Fetch**; with it, add the
   setting first.
@@ -614,8 +614,8 @@ the headline, publisher and time, with Massive's sentiment label.
     restart, then press **Fetch**. With the key, it ends at "Fetch".
   - "`<SYM>`: stored from `<date>`: Fetch 2 years reaches further"
     *(from the code)*: press **Fetch 2 years**, or narrow the window.
-- "the Markets watchlist has no tickers: add symbols on Markets": **Add**
-  them on the Markets page.
+- "the Markets watchlist is empty: add symbols on Markets": **Add** them
+  on the Markets page.
 - "Fetching news: Couldn't start: fetching news needs [massive] key =
   "…" in settings.toml (a free key from massive.com); restart after
   adding it.": add the key, then restart.

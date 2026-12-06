@@ -313,8 +313,8 @@ class PricesPage(ScrollPage):
         self._series_field.select.set_items(keys, current if current in series else None)
         if not keys:
             self._show_empty("No stored history yet",
-                             "Import a CSV of daily bars on the Dashboard, or connect IBKR and "
-                             "use “Sync 1Y history” on the Markets page.")
+                             "Sync daily bars on the Regression page (Massive or IBKR), or "
+                             "import a CSV on the Dashboard.")
             return
         self._build()
 

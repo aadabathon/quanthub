@@ -272,9 +272,10 @@ def test_each_part_fails_on_its_own(tmp_path):
     assert d.dividends.note.startswith("not fetched: set [massive] key")
     nothing = svc.load("AAPL")
     assert nothing.statements.value is None and nothing.filings.value is None
-    assert nothing.statements.note == ("AAPL isn't in the stored SEC ticker map: Fetch from "
-                                       "SEC updates it, or use the CIK")
-    assert nothing.dividends.note == "no dividends stored for AAPL: press Fetch from Massive"
+    # G5b: the service's fix gives way to this page's own button.
+    assert nothing.statements.note == ("AAPL isn't in the stored SEC ticker map: press Fetch "
+                                       "all, or use the CIK")
+    assert nothing.dividends.note == "no dividends stored for AAPL: press Fetch all"
     assert nothing.beta.note == "no stored daily bars for AAPL: sync them on the Regression page"
     assert nothing.closes is None and nothing.company == "AAPL"
 

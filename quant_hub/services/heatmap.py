@@ -184,7 +184,7 @@ class HeatmapService:
                      if m.ticker and c in sectors}
         symbols = list(dict.fromkeys(s.strip().upper() for s in self._watchlist() if s.strip()))
         if not symbols:
-            notes.append("the Markets watchlist is empty")
+            notes.append("the Markets watchlist is empty: add symbols on Markets")
         tiles = []
         for symbol in symbols:
             mover = movers.get(symbol)

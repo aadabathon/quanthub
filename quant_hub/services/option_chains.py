@@ -54,8 +54,9 @@ class ChainService:
         if source == STORED:
             summaries = self._store.snapshots(symbol)
             if not summaries:
-                raise NoStoredChainError(f"no saved {symbol} chain yet: fetch one from a live "
-                                         f"source first")
+                raise NoStoredChainError(f"no saved {symbol} chain yet: fetch one on the "
+                                         "Volatility Lab's Market chain with the source ibkr "
+                                         "(IBKR on and connected)")
             return self._store.load(summaries[0].id), summaries[0].id
         try:
             provider = self._sources[source]

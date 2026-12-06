@@ -178,7 +178,7 @@ class PortfolioBook:
             except Exception as exc:
                 raise BookError(f"no positions are stored, and the example portfolio needs "
                                 f"{settings.source} history ({exc}). Import positions on the "
-                                "Portfolio page") from exc
+                                "Portfolio page.") from exc
             label = "the example portfolio: import yours on the Portfolio page"
         view = self._portfolio.analyse(snapshot, None, settings.source, settings.benchmark,
                                        settings.lookback, settings.rate,

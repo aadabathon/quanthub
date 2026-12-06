@@ -286,6 +286,8 @@ class FinancialsPage(ScrollPage):
         self._result = None
         self._empty.set_text("Couldn't show the statements", str(exc))
         self._stack.setCurrentWidget(self._empty)
+        self._statement_card.set_subtitle("")       # it named the company shown before
+        self._note.setVisible(False)
         self._ratios.set_rows([])
         self._header.set_status(str(exc), error=True)
         _logger.warning("financials: %s", exc)

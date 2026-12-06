@@ -92,7 +92,7 @@ from quant_hub.gui.components import (
     label,
     metric_row,
 )
-from quant_hub.gui.pages.base import ScrollPage, saved_grid
+from quant_hub.gui.pages.base import ScrollPage, connect_hint, saved_grid
 from quant_hub.gui.surface3d import Surface3D
 from quant_hub.gui.theme import (
     FIELD_L,
@@ -644,7 +644,7 @@ class VolatilityLabPage(ScrollPage):
     def _on_error(self, exc: Exception) -> None:
         for widget in self._run_buttons():
             widget.setEnabled(True)
-        self._header.set_status(f"Fit failed: {exc}", error=True)
+        self._header.set_status(f"Fit failed: {connect_hint(exc)}", error=True)
         _logger.error("volatility lab fit failed: %s", exc)
 
     def _load_history(self) -> None:
@@ -682,7 +682,8 @@ class VolatilityLabPage(ScrollPage):
         else:
             self._reprice()                  # a fit that landed during the load
         if priced.view is None:
-            self._header.set_status(f"History load failed: {priced.problem}", error=True)
+            self._header.set_status(f"History load failed: {connect_hint(priced.problem)}",
+                                    error=True)
         else:
             self._header.set_status(f"Loaded {symbol} history as of {priced.view.as_of:%Y-%m-%d}")
 
@@ -705,7 +706,7 @@ class VolatilityLabPage(ScrollPage):
     def _on_context_error(self, exc: Exception) -> None:
         for widget in (self._load_button, self._premium_load):
             widget.setEnabled(True)
-        self._header.set_status(f"History load failed: {exc}", error=True)
+        self._header.set_status(f"History load failed: {connect_hint(exc)}", error=True)
         if self._premium is not None:
             self._render_premium()          # the fit's earlier pricing still holds
         else:
@@ -739,8 +740,9 @@ class VolatilityLabPage(ScrollPage):
         self._render_premium()
 
     def _on_premium_error(self, exc: Exception) -> None:
-        self._show_premium_state("No comparison", f"Pricing failed: {exc}")
-        self._show_context(None, f"Pricing failed: {exc}")
+        why = f"Pricing failed: {connect_hint(exc)}"
+        self._show_premium_state("No comparison", why)
+        self._show_context(None, why)
         _logger.error("variance premium failed: %s", exc)
 
     # --------------------------------------------------------------- render
@@ -973,7 +975,8 @@ class VolatilityLabPage(ScrollPage):
         if view.days_with_snapshots == 0:
             return next((n for n in view.notes if n.startswith("No stored")),
                         f"No stored {view.symbol} chains.")
-        return (f"{view.days_with_snapshots} stored day(s) of {view.symbol} so far. The chart "
+        days = view.days_with_snapshots
+        return (f"{days} stored day{'' if days == 1 else 's'} of {view.symbol} so far. The chart "
                 "needs two, and each day's window completes "
                 f"{view.tenor_days:g} calendar days later.")
 

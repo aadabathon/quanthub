@@ -49,6 +49,14 @@ def test_a_holding_without_bars_is_named_not_guessed(parts):
     assert any(line.startswith("BBB (no bars") for line in taken.snapshot.book.unpriced)
 
 
+def test_no_holding_priced_says_what_fills_it(parts):
+    # G5b (e): the message names its fix.
+    with pytest.raises(ValueError) as raised:
+        service(parts, {}).take("test", NOW)
+    assert str(raised.value) == ("no holding could be priced from test: sync their bars on the "
+                                 "Regression page, or pick another Prices from")
+
+
 def test_units_newer_than_the_prices_are_dated(parts):
     taken = service(parts, {"AAA": "2026-11-11", "BBB": "2026-11-11"}).take("test", NOW)
     book = taken.snapshot.book

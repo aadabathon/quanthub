@@ -60,6 +60,18 @@ def split_warning(symbol: str, gaps: Sequence[SplitGap]) -> str:
             "split-adjusted, so check before trusting numbers that include it.")
 
 
+def connect_hint(error: BaseException | str, other: str = "pick another source") -> str:
+    """The error's text and, when IBKR isn't connected, what to press (G5b,
+    D161): "not connected to IBKR: press Connect IBKR (top right), or pick
+    another source". Any other error reads as it is. The broker's message
+    itself stays as it is: the snapshot and trades commands show it too,
+    and have no button."""
+    text = str(error)
+    if "not connected to IBKR" not in text:
+        return text
+    return f"{text}: press Connect IBKR (top right)" + (f", or {other}" if other else "")
+
+
 def basis_field(saved: dict, width: int) -> SelectField:
     """The Prices choice on pages that do return math (D38): adjusted unless
     the saved state says otherwise."""

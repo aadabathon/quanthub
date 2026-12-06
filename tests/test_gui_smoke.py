@@ -848,6 +848,20 @@ def test_connecting_starts_the_daily_chains_one_symbol_per_task(qt_app, monkeypa
 
 
 
+def test_the_data_page_says_where_to_start_on_an_empty_store(tmp_path):
+    # G5b (g): a fresh install's header says what to press, not four zeros.
+    app, window = create_app(AppConfig(db_path=tmp_path / "market_data.db"), argv=["test"])
+    window.show()
+    try:
+        page = window.show_page("Data")
+        wait_for(app, lambda: page._header._status.full_text().startswith("Nothing stored"))
+        assert page._header._status.full_text() == (
+            "Nothing stored yet: Fetch Ken French needs no setting; each card says what the "
+            "others need.")
+    finally:
+        _close(app, window)
+
+
 def test_the_data_page_lists_the_store_and_its_buttons_run_the_commands(qt_app, monkeypatch):
     from datetime import datetime
 
@@ -1053,6 +1067,27 @@ def test_markov_lab_synthetic_fit_shows_truth_and_views(qt_app):
     # The chart shows a trailing window; the fit used every return.
     lab._on_window("1Y")
     assert len(lab._chart._x) == 252
+
+
+def test_a_not_connected_error_names_connect_ibkr():
+    # G5b (c): the labs, Research and Portfolio say what to press; any other
+    # error reads as it is.
+    from quant_hub.broker.types import NotConnectedError
+    from quant_hub.gui.pages.base import connect_hint
+    assert connect_hint(NotConnectedError("not connected to IBKR")) == (
+        "not connected to IBKR: press Connect IBKR (top right), or pick another source")
+    offline = ("ibkr is offline (not connected to IBKR) and has no stored adjusted MSFT bars "
+               "for 2026-01-02..2026-12-04")
+    assert connect_hint(offline, "import a positions CSV") == (
+        f"{offline}: press Connect IBKR (top right), or import a positions CSV")
+    assert connect_hint(ValueError("enter a symbol")) == "enter a symbol"
+
+
+def test_markov_lab_names_who_chose_the_count(qt_app):
+    # G5b item 19: a count picked by hand isn't BIC's.
+    app, window = qt_app
+    lab = _markov_lab(app, window, count="3 regimes")
+    assert "You chose 3 regimes; this world has 2, so " in lab._finding._text.text()
 
 
 def test_markov_lab_auto_on_market_history(qt_app):
@@ -1389,7 +1424,8 @@ def test_portfolio_from_ibkr_while_disconnected_says_how_to_connect(qt_app):
     wait_for(app, lambda: page._broker_button.isEnabled()
              and "IBKR" in page._header._status.full_text(), timeout_s=30)
     status = page._header._status.full_text()
-    assert "not connected" in status and "Press Connect IBKR" in status
+    assert status == ("IBKR: not connected to IBKR: press Connect IBKR (top right), or import a "
+                      "positions CSV.")                        # G5b (c)
 
 
 def test_portfolio_from_ibkr_keeps_and_analyses_the_read(qt_app):
@@ -1428,11 +1464,22 @@ def test_markets_synthetic_quotes_add_and_remove(qt_app):
     markets._source.set_current("synthetic")
     wait_for(app, lambda: all(o is not None for o in markets._outcomes.values()))
     assert markets._table.rowCount() == len(markets._symbols)
+    wait_for(app, lambda: markets._header._status.full_text().startswith("Updated "))
+    assert markets._header._status.full_text().startswith(   # G5b (b): not "quote(s)"
+        f"Updated {len(markets._symbols)} quotes from synthetic at ")
     markets._add_edit.setText("ZZZ")
     markets._add_symbol()
     wait_for(app, lambda: markets._outcomes.get("ZZZ") is not None)
     assert markets._selected == "ZZZ"
     assert markets._d_symbol.text() == "ZZZ" and markets._d_price.text() != "—"
+    # G5b item 3: synthetic prices are never stored, so Sync is off and says so.
+    assert not markets._sync_button.isEnabled()
+    assert markets._d_stored.text() == ("Synthetic prices are made up and never stored: pick "
+                                        "another source to sync.")
+    markets._source.set_current("ibkr")
+    assert markets._sync_button.isEnabled()
+    assert markets._d_stored.text().startswith("Nothing stored for ZZZ yet.")
+    markets._source.set_current("synthetic")
     markets._remove_selected()
     assert "ZZZ" not in markets._symbols
     assert markets._table.rowCount() == len(markets._symbols)
@@ -1632,6 +1679,22 @@ def test_regression_syncs_only_when_asked(regression_app):
     wait_for(app, lambda: calls and page._sync_button.isEnabled())
     assert calls == [(["MSFT", "SPY"], page._sync_source.current(), 5)]
     assert "MSFT: 5 adjusted bars" in page._sync_note._text.text()
+    assert not page._no_source.isVisibleTo(page)                # IBKR is on: a source
+
+
+def test_regression_without_a_source_turns_sync_off(tmp_path):
+    # G5b item 2: neither IBKR nor a Massive key; Sync is off and says why.
+    app, window = create_app(AppConfig(db_path=tmp_path / "market_data.db",
+                                       ibkr_enabled=False), argv=["test"])
+    window.show()
+    try:
+        page = window.show_page("Regression")
+        assert page._sync_source.current() in (None, "")
+        assert not page._sync_button.isEnabled()
+        assert page._no_source.isVisibleTo(page)
+        assert page._no_source._text.text().startswith('Sync needs [massive] key = "…"')
+    finally:
+        _close(app, window)
 
 
 def test_regression_offsets_parse_and_refuse():
@@ -2027,10 +2090,42 @@ def test_options_load_recentres_and_flags_edits(qt_app):
     spot = u._snapshot.spot
     assert u._badge.text() == "LOADED"
     assert abs(float(lab._pricer._strike.text()) - spot) <= spot * 0.05   # re-centred
+    # G5b item 23: EDITED means typed. A value the page sets isn't.
     u._spot.set_text(f"{spot + 1:.2f}")
     u._edited()
+    assert u._badge.text() == "LOADED"
+    from PySide6.QtTest import QTest
+    QTest.keyClicks(u._spot.edit, "5")
+    u._edited()
     assert u._badge.text() == "EDITED"
+    u._on_loaded(u._snapshot)                          # Load clears it
+    assert u._badge.text() == "LOADED"
 
+
+
+def test_options_lab_flat_after_surface_keeps_the_chains_spot(qt_app):
+    # G5b item 23: Flat σ after Surface moves no number, and nothing reads as
+    # typed: the subtitle names the chain's spot.
+    from quant_hub.models.svi import SSVISurface
+    from quant_hub.models.vol_surface import SyntheticChainSpec, synthetic_chain
+    app, window = qt_app
+    truth = SSVISurface(v0=0.25**2, v_inf=0.20**2, kappa=2.0, rho=-0.6, eta=1.2)
+    window._core.chain_store.save(synthetic_chain(truth, SyntheticChainSpec(
+        rate=0.045, dividend_yield=0.015, noise=0.0, parity_pairs=5)))
+    u = window.show_page("Options Lab")._underlying
+    u._source.select.set_current("synthetic")
+    u._symbol.set_text("SYNTH")
+    u._load()
+    wait_for(app, lambda: u._snapshot is not None and u._snapshot.symbol == "SYNTH")
+    u._vol_modes.set_current("Surface")
+    u._on_vol_mode("Surface")
+    wait_for(app, lambda: u.surface() is not None)
+    assert u._badge.text() == "SURFACE"
+    u._vol_modes.set_current("Flat σ")
+    u._on_vol_mode("Flat σ")
+    assert u._spot.text() == "100.00"                          # the chain's, kept
+    assert u._badge.text() == "LOADED"
+    assert "spot: the chain's" in u.subtitle.full_text()
 
 def test_options_state_round_trip_keeps_saved_shape(qt_app):
     """The saved shape predates the Qt UI; keeping it keeps users' inputs."""
@@ -2787,7 +2882,8 @@ def test_the_desk_page_shows_each_voices_record(qt_app):
     garch = next(r for r in rows if r[0] == "garch" and r[1] == "bands")
     assert garch[5].endswith("%") and garch[6] == "too few: 1 of 5 independent windows"
     assert page._calibration.rowCount() == 8
-    assert "Regimes need French's market history" in page._record_note._text.text()
+    assert page._record_note._text.text().endswith(          # G5b (e): names its fix
+        " Regimes need French's factors: Fetch Ken French on the Data page.")
     page._record_target.set_current("book.fall")
     app.processEvents()
     assert {page._record_table.item(r, 1).text() for r in range(page._record_table.rowCount())} \
@@ -2854,6 +2950,12 @@ def test_the_desk_page_records_a_decision(qt_app):
     assert page._decisions_table.item(0, 3).text() == "2"
     assert page._decisions_table.item(0, 4).text() == "AAA -2"
     assert page._claims_text.toPlainText() == ""
+    assert ": 2 claims; the first resolves" in page._decide_note._text.text()
+    page._claims_text.setPlainText("book.fall@21 >= 10% p 20%")         # G5b item 18
+    page._why_text.setPlainText("one claim")
+    page.record_decision()
+    wait_for(app, lambda: page._decisions_table.rowCount() == 2)
+    assert ": 1 claim; the first resolves" in page._decide_note._text.text()
 
 
 # ------------------------------------------------------------------ Prices
@@ -3172,9 +3274,15 @@ def test_financials_exports_the_statement_shown(financials_app, tmp_path):
 
 def test_financials_names_an_unknown_ticker_and_fa_opens_it(financials_app):
     app, window = financials_app
-    page = _financials(app, window, "NOPE")
+    page = _financials(app, window)
+    assert page._statement_card.subtitle.full_text().startswith("MICROSOFT")
+    page._identifier.set_text("NOPE")
+    page.show(False)
+    wait_for(app, lambda: "isn't" in page._header._status.full_text())
     assert "isn't in the stored SEC ticker map" in page._header._status.full_text()
     assert page._stack.currentWidget() is page._empty
+    # G5b item 10: the card no longer names the company shown before.
+    assert page._statement_card.subtitle.full_text() == ""
     window.show_page("Dashboard")
     window._top.search._commands["FA: go to Financials"]()
     assert window._active == "Financials"
@@ -3606,9 +3714,9 @@ def test_des_names_what_isnt_stored_and_what_a_fetch_skipped(des_app):
     app, window = des_app
     page = _description(app, window, "AAPL")
     assert page._valuation_card.subtitle.full_text() == (
-        "AAPL isn't in the stored SEC ticker map: Fetch from SEC updates it, or use the CIK")
+        "AAPL isn't in the stored SEC ticker map: press Fetch all, or use the CIK")
     assert page._dividends_card.subtitle.full_text() == ("no dividends stored for AAPL: press "
-                                                         "Fetch from Massive")
+                                                         "Fetch all")
     assert _figures(page._risk)["β on SPY"].toolTip() == ("No stored daily bars for AAPL: sync "
                                                           "them on the Regression page")
     assert page._stack.currentWidget() is page._empty
@@ -3698,6 +3806,24 @@ def test_most_shows_the_lists_and_filters(movers_app):
     page._session.select.set_current("2026-11-25")
     wait_for(app, lambda: page.view.day.isoformat() == "2026-11-25")
     assert page._stack.currentWidget() is page._empty              # no session before it
+
+
+def test_most_says_when_no_row_has_a_cap(movers_app):
+    # G5b item 4: without [sec] identity no row has a cap, and a minimum
+    # drops every row; the table says so, not only "no rows pass".
+    from dataclasses import replace
+    app, window, _db = movers_app
+    page = _movers(app, window)
+    capless = tuple(replace(m, cap=replace(m.cap, value=None)) for m in page.view.movers)
+    page._view = replace(page.view, movers=capless)
+    page._min_cap.select.set_current("$2B")
+    page._render()
+    assert page._stack.currentWidget() is page._empty
+    assert page._empty._body.text().startswith("No row has a market cap: caps need [sec] "
+                                               "identity.")
+    page._min_cap.select.set_current("Any")
+    page._render()
+    assert page._stack.currentWidget() is page._table
 
 
 def test_most_opens_des_on_a_row(movers_app):
@@ -3798,6 +3924,23 @@ def test_hmap_draws_the_index_by_sector_and_zooms(heatmap_app):
     assert {t.key for t in page._treemap.tiles} == {"AAA", "BBB"} and page._back.isVisibleTo(page)
     page.zoom("Technology")
     assert len(page._treemap.tiles) == 3 and not page._back.isVisibleTo(page)
+
+
+def test_hmap_says_when_no_stock_has_a_cap(heatmap_app):
+    # G5b item 5: sized by market cap with no caps, the map was blank; it
+    # says why, and the table still shows the stocks.
+    from dataclasses import replace
+    app, window = heatmap_app
+    page = _heatmap(app, window)
+    page._view = replace(page.view, tiles=tuple(replace(t, cap=None) for t in page.view.tiles))
+    page._size.select.set_current("Market cap")
+    page._render()
+    assert page._stack.currentWidget() is page._empty
+    assert page._empty._title.text() == "No stock has a market cap"
+    assert page._empty._body.text().endswith("Or size by Weight or Equal.")
+    page._size.select.set_current("Equal")
+    page._render()
+    assert page._stack.currentWidget() is page._map_holder
 
 
 def test_hmap_table_clicks_and_ctrl_k(heatmap_app):

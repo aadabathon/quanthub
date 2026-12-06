@@ -403,9 +403,17 @@ class RegressionPage(ScrollPage):
         self._sync_span = SelectField("Back", list(SYNC_YEARS), saved.get("sync_span", "2Y"),
                                       _HALF)
         self._sync_button = button("Sync", "primary", "ph.download-simple", on_click=self._sync)
+        # Neither IBKR nor a Massive key: nothing to sync from (G5b item 2).
+        self._can_sync = bool(sources)
+        self._sync_button.setEnabled(self._can_sync)
         card.body.addWidget(self._sync_symbols)
         card.body.addLayout(form_grid([self._sync_source, self._sync_span], 2))
         card.body.addWidget(self._sync_button)
+        self._no_source = Note("ph.info", "info", width=SIDE_PANEL_WIDTH - 2 * SPACE_L)
+        self._no_source.set_text('Sync needs [massive] key = "…" in settings.toml, or IBKR '
+                                 "turned on, then a restart. A CSV goes in from the Dashboard.")
+        card.body.addWidget(self._no_source)       # parented first, or it shows as a window
+        self._no_source.setVisible(not self._can_sync)
         self._sync_note = Note("ph.info", "info", width=SIDE_PANEL_WIDTH - 2 * SPACE_L,
                                reading=True)
         self._sync_note.set_text("IBKR (through TWS) serves years of daily bars; Massive's "
@@ -451,7 +459,7 @@ class RegressionPage(ScrollPage):
         keys = list(self._choices)
         if not keys:
             self._show_empty("Nothing stored yet",
-                             "Sync daily bars on the right (IBKR or Massive), or fetch French's "
+                             "Sync daily bars on the right (Massive or IBKR), or fetch French's "
                              "factors on the Data page.")
             return
         saved_rows = list(self._saved.get("regressors") or []) if first else []
@@ -770,6 +778,8 @@ class RegressionPage(ScrollPage):
         self._sync_symbols.set_text(", ".join(symbols))
 
     def _sync(self) -> None:
+        if not self._can_sync:
+            return
         symbols = [s for s in re.split(r"[,\s]+", self._sync_symbols.text()) if s]
         if not symbols:
             self._header.set_status("Name a symbol to sync", error=True)

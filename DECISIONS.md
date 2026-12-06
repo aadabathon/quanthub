@@ -2452,3 +2452,74 @@ page shows has changed.
   passed once they were restored. The README check failed on a link
   taken out and on an anchor that doesn't resolve.
 - **The full suite** passes, and `ruff check .` is clean.
+
+## D161 — The user guide's G5b: every empty page names its fix (2026-12-05)
+
+**Built:** G5b, the second of G5's three pull requests (D159,
+[docs/guide-g5-design.md](docs/guide-g5-design.md) section 9): items 1 to
+8, 10, 11, 16 to 19 and 22 to 24 of section 2, and (b) to (e) and (g) of
+section 3. One commit each, with the page's text, the guide's quote and
+a test together. No number a page shows has changed.
+- **Wording:** each empty page, and each message the design listed,
+  names the page and button that fill it. Prices, Return histogram, the
+  Dashboard and the Hedge Lab send you to Regression's Sync; Movers and
+  the Heatmap say when no stock has a market cap; Events names Movers'
+  Fetch latest; a missing chain names the Volatility Lab's Market chain
+  with `ibkr`; the Desk says `py -3.12 -m quant_hub.snapshot`, and its
+  two messages with no fix now have one; the Data page's empty header
+  says where to start; counts say one or many.
+- **Messages a service shares (section 7):**
+  - `services/not_stored.py`'s `NotStoredError(ValueError)` keeps what
+    isn't stored apart from its fix. `str()` reads as before, so
+    Financials, Filings, Dividends and Short interest don't change.
+    Description says "press Fetch all", and Insiders "press Fetch
+    insiders".
+  - `connect_hint` in `gui/pages/base.py` adds "press Connect IBKR (top
+    right), or pick another source" to a not-connected error, on the
+    GARCH, Kalman, Markov, Volatility and Options Labs and Research. The
+    broker's message stays as it is, for the commands.
+  - French's and FRED's hints name the Data page's button beside Ctrl+K.
+- **The four behaviours (section 6):**
+  - Regression's Sync is off with no source, and a note says what turns
+    it on;
+  - Markets' Sync 1Y history is off while the source is `synthetic`;
+  - a failed lookup on Financials clears the card's subtitle;
+  - the Options Lab's EDITED means typed.
+
+**Decided, where the design left room or was wrong:**
+- **The Dashboard keeps "the Market data card's menu".** The design said
+  "this card's menu", but the message sits in the Market explorer card.
+- **Massive first, five times:** item 1 gave "(Massive or IBKR)" as
+  Overlay's text, which said "(IBKR or Massive)". Overlay, Ratio and
+  Regression now put Massive first too, so all five read the same.
+- **The ticker map's other way round** ("or use the CIK") is kept by
+  `NotStoredError`'s `alternative`, so Insiders says "press Fetch
+  insiders, or use the CIK".
+- **Description's fix is set in `services/description.py`,** whose only
+  caller is that page: its parts reach the page as text.
+- **Portfolio's From IBKR** says "or import a positions CSV", its own
+  other way round, not "pick another source". "TWS being open isn't
+  enough" moved to the guide.
+- **The Heatmap on the watchlist** says "Or size by Equal.": the
+  watchlist has no weights. Its "the Markets watchlist is empty" gains
+  the fix too, with News', in Events' words.
+- **(d) covers French and FRED,** as the design says. Shiller's import and
+  the economy data keep their Ctrl+K hints.
+- **The Options Lab records where Spot came from:** loaded, the chain's,
+  or typed. The design had Flat σ clear EDITED too; it doesn't, since
+  Flat σ replaces no value, and a Spot typed before it is still typed.
+- **(f), Trades' "No closes for: SPY.", stays for G5c,** with B2, as
+  section 3 says; section 9's "(b) to (h)" took it in by range. (h) was
+  G5a's, and needed nothing here.
+
+**Checks:**
+- **Each message after a button** has a unit or smoke test of its new
+  text, but three plurals: the Volatility Lab's stored days, Research's
+  "fits did not converge" and its PDF import. They need stored chains or
+  a Research run, so review checks them, as D160 left such messages.
+- **The quote test** passes with both settings, IBKR off now meeting
+  Regression's new note.
+- **The full suite** passes (2,779 tests), and `ruff check .` is clean.
+  It caught the one slip: Regression's new note was shown before it had
+  a parent, so for a moment it was a window of its own.
+- **Also seen, not changed:** Movers' table subtitle says "1 rows".
