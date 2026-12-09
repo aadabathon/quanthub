@@ -1,13 +1,14 @@
 # Godel's ER (Earnings): each release, the reaction, and the priced move — the design
 
-**Status: for review.** Planning only: no code has changed. ER is item 5
-of [godel-priority-4-plan.md](godel-priority-4-plan.md) (D144), the next
+**Status: approved 2026-12-09 (D164), every decision as recommended**
+(section 10). Planning only: no code has changed. ER is item 5 of
+[godel-priority-4-plan.md](godel-priority-4-plan.md) (D144), the next
 milestone on [ROADMAP.md](../ROADMAP.md). D144 asked for its derivation
 to be reviewed before any code (decision 8). This is that derivation, with
-the data, the page and the tests. Its decision will be D164, added when
-the maintainer approves (D163 is the in-app guide's plan). Nothing is
-built until then (**do not build ahead**, AGENTS.md hard rule 5). The
-examples use MSFT and AAPL; SPY stands for the market.
+the data, the page and the tests. It's built as two pull requests, ERa
+and ERb (section 9), each on the maintainer's go (**do not build
+ahead**, AGENTS.md hard rule 5). The examples use MSFT and AAPL; SPY
+stands for the market.
 
 **What ER is, from D144:**
 - each results release for a company (a results 8-K, item 2.02);
@@ -29,7 +30,7 @@ Contents:
 7. Where it shows
 8. The tests
 9. The split
-10. The questions for the maintainer
+10. The answers (approved)
 11. What stays out, and possible later
 12. Fit with the hard rules
 
@@ -795,7 +796,10 @@ maintainer's go:
 - **ERb:** the service, the page, the command, the collector's expiries,
   the guide and the roadmap, tests 13–18.
 
-## 10. The questions for the maintainer
+## 10. The answers (approved)
+
+Approved 2026-12-09, all nine as recommended (D164). The questions as
+they were asked:
 
 1. **Each expiry's variance.**
    - **Recommended:** model-free (the VIX-style quote sum, VARIANCE I1)

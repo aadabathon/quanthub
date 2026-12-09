@@ -292,8 +292,9 @@ Each is end of day: the store and the desk are daily.
 - **The derivation is reviewed first** (decision 8). The paper enters the
   canon with its DOI checked.
 - **Size:** medium.
-- **Designed, for review:** [godel-er-design.md](godel-er-design.md),
-  the derivation, the data, the page and the tests.
+- **Designed and approved (D164):**
+  [godel-er-design.md](godel-er-design.md), the derivation, the data,
+  the page and the tests.
 
 **S6 + HDS, "Holders":**
 - **The data:** the SEC's 13F data sets, joined to tickers through
