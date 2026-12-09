@@ -1,9 +1,9 @@
 # The user guide inside the app: F1 opens the page's entry — the plan
 
-**Status: proposed 2026-12-05, for the maintainer's review. Planning
-only: nothing is built.** Each milestone needs the maintainer's go (**do
-not build ahead**, AGENTS.md hard rule 5). The examples use MSFT and
-AAPL.
+**Status: approved 2026-12-09 (D163), every decision as recommended.
+Planning only: nothing is built.** Each milestone needs the maintainer's
+go (**do not build ahead**, AGENTS.md hard rule 5). The examples use
+MSFT and AAPL.
 
 **Why.** The user guide is done (D150 to D162,
 [docs/guide/](guide/README.md)): every page has an entry in five parts,
@@ -317,7 +317,8 @@ One pull request each, with its own decision:
 
 ## 10. The questions
 
-Each has a recommendation; the maintainer decides.
+Each has a recommendation; the maintainer decides. All seven were
+approved as recommended (D163).
 1. **Where it lives.** Recommended: a dock beside the active page, owned
    by the window, opened by F1, Ctrl+K and a "?" button in the top bar.
    The alternatives are a 33rd page in the sidebar, or a dialog.

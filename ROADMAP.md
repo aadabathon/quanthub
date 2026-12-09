@@ -108,12 +108,12 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
    [plan](docs/godel-priority-3-plan.md)): World (WEI, GLCO, FX), EQS
    (Screener), SECF (Find), then G (Chart). Each is planned in full when
    it's next.
-3. **The user guide inside the app** ([plan](docs/in-app-guide-plan.md),
-   for review). The guide opens in a dock beside the page it describes.
-   F1 opens the active page's entry, at "Shows nothing?" when the page is
-   empty, and Ctrl+K finds each entry. Qt renders the Markdown, so
-   nothing new is needed. Three pull requests: H1, the dock; H2, F1; H3,
-   an extension's own entry.
+3. **The user guide inside the app** (D163,
+   [plan](docs/in-app-guide-plan.md)). The guide opens in a dock beside
+   the page it describes. F1 opens the active page's entry, at "Shows
+   nothing?" when the page is empty, and Ctrl+K finds each entry. Qt
+   renders the Markdown, so nothing new is needed. Three pull requests:
+   H1, the dock; H2, F1; H3, an extension's own entry.
 
 ## Waiting on something
 
