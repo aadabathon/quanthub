@@ -91,6 +91,8 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
 
   `tests/test_guide.py` keeps every page, code and command in it, and
   `tests/test_guide_empty_states.py` what each page says when empty.
+  In the app (H1, D165), Ctrl+K's "Guide" and the "?" beside the search
+  open it in a dock beside the page.
 
 ## Next, in order
 
@@ -113,7 +115,10 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
    the page it describes. F1 opens the active page's entry, at "Shows
    nothing?" when the page is empty, and Ctrl+K finds each entry. Qt
    renders the Markdown, so nothing new is needed. Three pull requests:
-   H1, the dock; H2, F1; H3, an extension's own entry.
+   - **H1, the dock:** built (D165), moved ahead of this order on
+     2026-12-09 to run beside ER;
+   - **H2,** F1 and each page's entry;
+   - **H3,** an extension's own entry.
 
 ## Waiting on something
 

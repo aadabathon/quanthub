@@ -5,6 +5,11 @@ fetches it, and how to read what it shows (D150,
 [the plan](../guide-plan.md)). It starts where the main
 [README](../../README.md)'s "Getting started" ends.
 
+**In the app,** Ctrl+K's **Guide**, or the **?** beside the search, opens
+this guide in a dock beside the page you're on. A link to another of its
+files opens there, and a link to the code or the decisions opens on
+GitHub. **Back**, or Alt+Left, returns.
+
 ## What's where
 
 - **This page:** the pages by area, and every Ctrl+K code.
@@ -144,6 +149,7 @@ Ctrl+K also runs the fetches that have no page of their own
 - **Sync index history from IBKR:** SPX and the VIX, as deep as IBKR
   serves them;
 - **Export everything…**;
+- **Guide:** this guide, beside the page;
 - **Reset layout** and **Reset this page's cards**.
 
 What each fetch stores, and which pages read it, is in
