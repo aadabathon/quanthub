@@ -15,7 +15,9 @@ data it shows.
 
 The test can tell that a page is named, not that what's said is still
 true: AGENTS.md's rule and review cover that. What each page says on an
-empty store is checked apart, in ``test_guide_empty_states.py``.
+empty store is checked apart, in ``test_guide_empty_states.py``. A
+heading's anchor is ``quant_hub.guide.slug``, which the in-app guide uses
+too; its cases are in ``test_guide_routes.py`` (D165).
 """
 
 import importlib
@@ -29,6 +31,7 @@ import pytest
 from quant_hub.app import PAGE_ALIASES, _sections
 from quant_hub.config import AppConfig
 from quant_hub.core import build_core
+from quant_hub.guide import slug
 
 REPO = Path(__file__).resolve().parent.parent
 GUIDE = REPO / "docs" / "guide"
@@ -154,12 +157,6 @@ def code_words(text: str) -> set[str]:
     return {word for span in spans for word in re.findall(r"--[a-z][a-z-]*|[a-z][a-z-]*", span)}
 
 
-def slug(heading: str) -> str:
-    """A heading's anchor, as GitHub makes it: lower case, punctuation
-    dropped, spaces to hyphens."""
-    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
-
-
 def anchors(path: Path) -> set[str]:
     return {slug(NAMED_LINK.sub(r"\1", h).replace("`", ""))
             for h in HEADING.findall(path.read_text(encoding="utf-8"))}
@@ -185,12 +182,6 @@ def test_read_by_takes_the_column_and_drops_notes_and_links():
             "| Bars | a key | Prices, Description (β on SPY), [Ratio](pages/markets.md#ratio) |\n"
             "| News | a key | **News**, Events |\n\n| Other | Read by |\n|---|---|\n| x | Desk |\n")
     assert read_by(text) == ["Prices", "Description", "Ratio", "News", "Events"]
-
-
-def test_slug_matches_githubs_anchors():
-    assert slug("French's factors") == "frenchs-factors"
-    assert slug("Every US stock's day") == "every-us-stocks-day"
-    assert slug("Companies' profiles and filings") == "companies-profiles-and-filings"
 
 
 def test_broken_links_finds_a_missing_file_and_a_missing_heading(tmp_path):

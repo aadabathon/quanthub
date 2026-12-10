@@ -21,6 +21,10 @@ Color provenance:
   5.7:1 (all ≥ 4.5:1 for small text). Status colors mean *state* only and
   always ship with a sign, label or icon, never color alone.
 * White on the accent button is 4.6:1.
+* Links in the user guide (D165) are ``accent_hover``, 5.5:1 on the
+  surface the guide is read on. ``apply_theme`` sets them as the palette's
+  link colors, visited or not, which Qt's Markdown reads as it loads a
+  file; its own default, ``#0000ff``, is about 2:1 there.
 * ``diverging`` is the day's change on the Heatmap (D143): four red steps
   (down), a gray midpoint (the data-viz reference's dark neutral), four
   blue steps (up, the sequential ramp's first four). Each red step matches
@@ -38,7 +42,18 @@ from dataclasses import dataclass
 
 import pyqtgraph as pg
 import qtawesome as qta
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPalette
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontDatabase,
+    QIcon,
+    QPalette,
+    QTextCursor,
+    QTextDocument,
+    QTextFormat,
+    QTextFrameFormat,
+)
 from PySide6.QtWidgets import QApplication
 
 
@@ -121,6 +136,12 @@ DOCK_TITLE_HEIGHT = 30   # a docked page's title bar (D55)
 DOCK_BUTTON = 24         # its float and close buttons, square
 GRID_COLUMNS = 12        # a page's card grid (D56): columns across the page
 GRID_ROW = 24            # and the height of one row; cards snap to both
+GUIDE_WIDTH = 480        # the user guide's dock (D165): its narrowest, and its width on opening
+# The guide's headings, # to ######, in px: the hero symbol's size, the card
+# title's, the page subtitle's, then the body's, bold. Its code is 12 px,
+# as mono_font's default.
+GUIDE_HEADINGS = (22, 17, 15, 13, 13, 13)
+GUIDE_CODE = 12
 
 
 def font_family(preferred: str) -> str:
@@ -133,6 +154,96 @@ def mono_font(px: int = 12) -> QFont:
     font = QFont(font_family(FONT_MONO))
     font.setPixelSize(px)
     return font
+
+
+def style_document(document: QTextDocument, p: Palette = PALETTE) -> None:
+    """Style a Markdown document Qt has just loaded: the user guide in its
+    dock (D163, D165). The viewer calls it after each load and carries no
+    color or size of its own.
+
+    What Qt's importer leaves, and what this sets instead:
+    - **headings** are bold, a relative step larger, with no space above,
+      so sections run together: they take ``GUIDE_HEADINGS`` in the
+      display font, ``SPACE_XL`` above a ``#`` or ``##`` and ``SPACE_L``
+      above the rest, ``SPACE_S`` below;
+    - **code**, a span or a block, is only a change of font, to the generic
+      "monospace": it takes the theme's mono font on ``raised``;
+    - **tables** have 1-px gray outset borders, 4 px of padding and no
+      header fill: borders in ``border``, solid and collapsed, ``SPACE_S``
+      of padding, and the header row on ``raised``;
+    - **paragraphs** have no space between them, so a bold lead such as
+      "Needs:" runs on from the list above it: each takes ``SPACE_S``
+      above (not a list's items, nor a table's cells);
+    - the document's margin is ``SPACE_L``.
+
+    Links need nothing here: the importer gives them the palette's link
+    color, which ``apply_theme`` sets. Every change is gathered in one pass
+    over the blocks and made after it, so the pass never walks fragments
+    it has just split."""
+    document.setDocumentMargin(SPACE_L)
+    display, mono = font_family(FONT_DISPLAY), font_family(FONT_MONO)
+    raised = QBrush(QColor(p.raised))
+    blocks, chars, tables = [], [], {}
+    block = document.begin()
+    while block.isValid():
+        shape = block.blockFormat()
+        level = shape.headingLevel()
+        table = QTextCursor(block).currentTable()
+        if table is not None:
+            tables[table.firstPosition()] = table
+        if level:
+            shape.setTopMargin(SPACE_XL if level <= 2 else SPACE_L)
+            shape.setBottomMargin(SPACE_S)
+            blocks.append((block.position(), shape))
+        elif shape.hasProperty(QTextFormat.BlockCodeFence):
+            shape.setBackground(raised)
+            blocks.append((block.position(), shape))
+        elif block.textList() is None and table is None:
+            shape.setTopMargin(SPACE_S)
+            blocks.append((block.position(), shape))
+        fragments = block.begin()
+        while not fragments.atEnd():
+            fragment = fragments.fragment()
+            ink = fragment.charFormat()
+            if level:
+                ink.clearProperty(QTextFormat.FontSizeAdjustment)
+                ink.setFontFamilies([display])
+                ink.setProperty(QTextFormat.FontPixelSize, GUIDE_HEADINGS[level - 1])
+                ink.setFontWeight(QFont.DemiBold)
+            if ink.fontFixedPitch():
+                ink.setFontFamilies([mono])
+                ink.setProperty(QTextFormat.FontPixelSize, GUIDE_CODE)
+                ink.setBackground(raised)
+            if level or ink.fontFixedPitch():
+                chars.append((fragment.position(), fragment.length(), ink))
+            fragments += 1
+        block = block.next()
+
+    cursor = QTextCursor(document)
+    cursor.beginEditBlock()
+    for position, shape in blocks:
+        cursor.setPosition(position)
+        cursor.setBlockFormat(shape)
+    for position, length, ink in chars:
+        cursor.setPosition(position)
+        cursor.setPosition(position + length, QTextCursor.KeepAnchor)
+        cursor.setCharFormat(ink)
+    for table in tables.values():
+        frame = table.format()
+        frame.setBorder(1)
+        frame.setBorderBrush(QBrush(QColor(p.border)))
+        frame.setBorderStyle(QTextFrameFormat.BorderStyle_Solid)
+        frame.setBorderCollapse(True)
+        frame.setCellPadding(SPACE_S)
+        frame.setCellSpacing(0)
+        frame.setHeaderRowCount(1)          # a Markdown table's first row is its header
+        table.setFormat(frame)
+        for column in range(table.columns()):
+            cell = table.cellAt(0, column)
+            fill = cell.format().toTableCellFormat()
+            fill.setBackground(raised)
+            cell.setFormat(fill)
+    cursor.endEditBlock()
 
 
 def icon(name: str, color: str | None = None, on: str | None = None) -> QIcon:
@@ -332,6 +443,10 @@ QLabel[role="metricHint"] {{ color: {p.muted}; font-size: 11px; }}
 
 QPlainTextEdit#log {{ background: transparent; border: none; color: {p.text_secondary};
     selection-background-color: {p.accent}; }}
+
+/* ---- the user guide (D165): style_document styles what it shows ------- */
+QTextBrowser[role="guide"] {{ background: {p.surface}; border: none; border-top: 1px solid {p.border};
+    selection-background-color: {p.accent}; }}
 """
 
 
@@ -355,6 +470,8 @@ def apply_theme(app: QApplication) -> None:
         (QPalette.ButtonText, p.text), (QPalette.Highlight, p.accent),
         (QPalette.HighlightedText, "#ffffff"), (QPalette.ToolTipBase, p.raised),
         (QPalette.ToolTipText, p.text), (QPalette.PlaceholderText, p.muted),
+        # The guide's links, read by Qt's Markdown as it loads (module docstring).
+        (QPalette.Link, p.accent_hover), (QPalette.LinkVisited, p.accent_hover),
     ):
         palette.setColor(role, QColor(color))
     app.setPalette(palette)
