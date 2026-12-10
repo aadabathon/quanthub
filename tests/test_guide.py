@@ -17,7 +17,7 @@ The test can tell that a page is named, not that what's said is still
 true: AGENTS.md's rule and review cover that. What each page says on an
 empty store is checked apart, in ``test_guide_empty_states.py``. A
 heading's anchor is ``quant_hub.guide.slug``, which the in-app guide uses
-too; its cases are in ``test_guide_routes.py`` (D165).
+too; its cases are in ``test_guide_routes.py`` (D166).
 """
 
 import importlib

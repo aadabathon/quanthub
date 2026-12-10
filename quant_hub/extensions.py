@@ -83,7 +83,7 @@ Where a page goes:
   the end, and is reported.
 * **Titles are unique.** A title keys the sidebar, the workspace's docks
   and the saved layout, so one that's already taken is refused. The
-  window takes "Guide" for its own dock, the user guide (D165), so no
+  window takes "Guide" for its own dock, the user guide (D166), so no
   page may use it.
 
 What an extension gets is the whole ``Core``: every service, store and the
@@ -276,7 +276,7 @@ def merge_pages(sections: Sections,
     """The app's sections with every extension's pages placed in them.
 
     The input is left as it is. A page whose title is taken is skipped and
-    reported, and so is one titled "Guide", the window's own dock (D165).
+    reported, and so is one titled "Guide", the window's own dock (D166).
     One whose ``after`` isn't in its section goes at the end, and that's
     reported too.
     """

@@ -12,7 +12,7 @@ at launch; Ctrl+K's "Reset layout" goes back to the default, docks and
 cards, and "Reset this page's cards" does the active page's cards only.
 
 The user guide is the window's own dock, "Guide" (``guide_viewer.py``,
-D165): a panel of the workspace, beside the active page. Ctrl+K's "Guide"
+D166): a panel of the workspace, beside the active page. Ctrl+K's "Guide"
 and the top bar's "?" open it; without the clone's ``docs/guide/`` they
 open the guide on GitHub instead.
 """
@@ -190,7 +190,7 @@ class MainWindow(QMainWindow):
 
     def open_guide(self, file: str = guide.START, anchor: str = "") -> None:
         """The user guide's ``file`` (from its folder) at the heading
-        ``anchor``, docked beside the active page (D165). Without the
+        ``anchor``, docked beside the active page (D166). Without the
         clone's ``docs/guide/``, the same file and heading on GitHub, in the
         browser.
 

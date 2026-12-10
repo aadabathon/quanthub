@@ -39,7 +39,7 @@ screen's width, the page dropped last joins the active page's tabs. If no
 page was dropped (a layout restored onto a smaller screen), every docked
 page joins one group.
 
-**Panels** (D165). A panel is a dock the window owns rather than a page:
+**Panels** (D166). A panel is a dock the window owns rather than a page:
 the user guide. It differs from a page in three ways, and in nothing else
 (it tabs, floats and is saved like any page):
 - **it opens beside the active page,** not tabbed with it: in the dock

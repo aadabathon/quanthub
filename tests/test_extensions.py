@@ -118,7 +118,7 @@ class TestPlacement:
         assert "already exists" in problems[0]
 
     def test_the_guides_title_is_the_windows(self):
-        # The window's own dock is "Guide" (D165): it keys the workspace and
+        # The window's own dock is "Guide" (D166): it keys the workspace and
         # the saved layout as a page's title does.
         merged, problems = merge_pages(SECTIONS, [Extension("e", (page("Guide"),))])
         assert names(merged) == names(SECTIONS)

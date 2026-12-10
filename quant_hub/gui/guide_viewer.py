@@ -1,4 +1,4 @@
-"""The user guide, in a dock beside the page (H1, D163, D165).
+"""The user guide, in a dock beside the page (H1, D163, D166).
 
 The window owns the dock, titled "Guide" (``guide.TITLE``). It isn't one
 of the app's pages: the workspace opens it as a panel, beside the active

@@ -92,7 +92,7 @@ class CommandSearch(QLineEdit):
 
 
 class TopBar(QFrame):
-    """``guide_requested``: the "?" beside the search was pressed (D165)."""
+    """``guide_requested``: the "?" beside the search was pressed (D166)."""
 
     guide_requested = Signal()
 
@@ -119,7 +119,7 @@ class TopBar(QFrame):
 
         self.search = CommandSearch()
         layout.addWidget(self.search)
-        # The guide, findable without knowing a key (D165).
+        # The guide, findable without knowing a key (D166).
         self.guide_button = button("", "ghost", "ph.question", on_click=self.guide_requested.emit)
         self.guide_button.setToolTip("Guide (F1)")
         self.guide_button.setAccessibleName("Guide")

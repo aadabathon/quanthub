@@ -1,5 +1,5 @@
 """The user guide's place, its anchors and where each of its links goes
-(D163, D165).
+(D163, D166).
 
 The window shows the guide in a dock (``gui/guide_viewer.py``). This
 module is what that dock needs to know without Qt, so the app and the

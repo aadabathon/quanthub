@@ -1,4 +1,4 @@
-"""The guide's place, anchors and links, without a display (H1, D165).
+"""The guide's place, anchors and links, without a display (H1, D166).
 
 ``quant_hub/guide.py`` is what the in-app guide knows without Qt: where
 the guide is, and GitHub's address when it isn't there; the anchor GitHub

@@ -2787,7 +2787,7 @@ code changes. ER is item 5 of the priority-4 plan (D144), whose decision
 - any forecast of the move. The priced move is what the options price,
   shown beside what happened, never a voice's claim.
 
-## D165 — The user guide inside the app's H1: the guide in a dock beside the page (2026-12-10)
+## D166 — The user guide inside the app's H1: the guide in a dock beside the page (2026-12-10)
 
 **Built:** H1, the first of D163's three pull requests
 ([docs/in-app-guide-plan.md](docs/in-app-guide-plan.md), section 8, item

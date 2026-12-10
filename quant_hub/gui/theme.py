@@ -21,7 +21,7 @@ Color provenance:
   5.7:1 (all ≥ 4.5:1 for small text). Status colors mean *state* only and
   always ship with a sign, label or icon, never color alone.
 * White on the accent button is 4.6:1.
-* Links in the user guide (D165) are ``accent_hover``, 5.5:1 on the
+* Links in the user guide (D166) are ``accent_hover``, 5.5:1 on the
   surface the guide is read on. ``apply_theme`` sets them as the palette's
   link colors, visited or not, which Qt's Markdown reads as it loads a
   file; its own default, ``#0000ff``, is about 2:1 there.
@@ -136,7 +136,7 @@ DOCK_TITLE_HEIGHT = 30   # a docked page's title bar (D55)
 DOCK_BUTTON = 24         # its float and close buttons, square
 GRID_COLUMNS = 12        # a page's card grid (D56): columns across the page
 GRID_ROW = 24            # and the height of one row; cards snap to both
-GUIDE_WIDTH = 480        # the user guide's dock (D165): its narrowest, and its width on opening
+GUIDE_WIDTH = 480        # the user guide's dock (D166): its narrowest, and its width on opening
 # The guide's headings, # to ######, in px: the hero symbol's size, the card
 # title's, the page subtitle's, then the body's, bold. Its code is 12 px,
 # as mono_font's default.
@@ -158,7 +158,7 @@ def mono_font(px: int = 12) -> QFont:
 
 def style_document(document: QTextDocument, p: Palette = PALETTE) -> None:
     """Style a Markdown document Qt has just loaded: the user guide in its
-    dock (D163, D165). The viewer calls it after each load and carries no
+    dock (D163, D166). The viewer calls it after each load and carries no
     color or size of its own.
 
     What Qt's importer leaves, and what this sets instead:
@@ -444,7 +444,7 @@ QLabel[role="metricHint"] {{ color: {p.muted}; font-size: 11px; }}
 QPlainTextEdit#log {{ background: transparent; border: none; color: {p.text_secondary};
     selection-background-color: {p.accent}; }}
 
-/* ---- the user guide (D165): style_document styles what it shows ------- */
+/* ---- the user guide (D166): style_document styles what it shows ------- */
 QTextBrowser[role="guide"] {{ background: {p.surface}; border: none; border-top: 1px solid {p.border};
     selection-background-color: {p.accent}; }}
 """

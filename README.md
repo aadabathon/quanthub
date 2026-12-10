@@ -394,7 +394,7 @@ a section and the page it follows), the commands, and a `shutdown`. An
 editable install (`pip install -e`) is all the setup it needs. One that
 fails is logged and skipped, never stopping the app, and a title or
 command name already taken is refused. "Guide" is taken by the window's
-own dock, the user guide (D165). Quant Hub never imports an extension:
+own dock, the user guide (D166). Quant Hub never imports an extension:
 `tests/test_layering.py` fails if it does.
 
 An extension can also supply **today's book**: what What-if and the Hedge

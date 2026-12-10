@@ -1,4 +1,4 @@
-"""The user guide in its dock, offscreen (H1, D165).
+"""The user guide in its dock, offscreen (H1, D166).
 
 Two halves:
 - **the viewer** (``gui/guide_viewer.py``) on its own, over the clone's
