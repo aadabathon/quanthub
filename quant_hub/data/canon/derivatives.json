@@ -401,5 +401,19 @@
     "lives_in": [],
     "links": [{"to": "heston1993", "kind": "challenges"}, {"to": "andersenetal2003", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "dubinskyetal2019",
+    "title": "Option Pricing of Earnings Announcement Risks",
+    "authors": ["Andrew Dubinsky", "Michael Johannes", "Andreas Kaeck", "Norman J. Seeger"],
+    "year": 2019,
+    "venue": "The Review of Financial Studies",
+    "doi": "10.1093/rfs/hhy060",
+    "question": "How large a move do options price for an earnings announcement?",
+    "changed": "A jump on a known date adds its variance once to every maturity after it, so two maturities separate the announcement's variance from the ordinary days'; options price it above the moves that follow.",
+    "assumed": "Constant diffusive volatility over the maturities, one normal jump on each announcement date, European quotes.",
+    "lives_in": ["quant_hub/models/earnings_move.py"],
+    "links": [{"to": "merton1976", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-12-09", "matched": ["title", "first_author", "year"]}
   }
 ]

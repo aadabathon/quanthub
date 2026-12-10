@@ -2787,6 +2787,89 @@ code changes. ER is item 5 of the priority-4 plan (D144), whose decision
 - any forecast of the move. The priced move is what the options price,
   shown beside what happened, never a voice's claim.
 
+## D165 — ER's math and reactions (ERa): the priced move from two expiries, and each release's reaction (2026-12-10)
+
+ERa of ER's design (D164, `docs/godel-er-design.md`, section 9): the
+pure part, with no page. ERb (the service, page, command, collector and
+guide) is next, on the maintainer's go.
+
+**Built:**
+- **`models/earnings_move.py`:**
+  - **The derivation** in its docstring: the model, the estimator, the
+    clock, the two readings, the straddle, and the failures.
+  - **`priced_move(chain, at, reaction)`** chooses the two expiries and
+    reads both of them. It returns the reacting session's priced
+    variance, $`\hat\sigma_R^2 = \hat s^2 + \hat v`$, with:
+    - its band from the quotes;
+    - the other reading's split;
+    - the shape sentence;
+    - the first expiry's straddle;
+    - a status: priced, inside the quotes' spread, calendar, no release,
+      no expiries, or no reading.
+- **`data/earnings.py`:**
+  - the session clock, $`N = f + n`$;
+  - releases (results 8-Ks, one a day) and their reactions by EVT's
+    session rule, against SPY, with missing bars and split-sized moves
+    named;
+  - the history's figures, and the RMS interval (Wilson–Hilferty);
+  - priced against moved;
+  - the quarter a release reports, with the not-yet-filed and Q4 EPS
+    notes;
+  - choosing the expiries.
+- **The canon:** Dubinsky, Johannes, Kaeck and Seeger (2019) in
+  `derivatives.json`, checked through Crossref, building on Merton
+  (1976), `lives_in` `models/earnings_move.py`.
+
+**As built, one refinement of D164's decision 1.** D164 measured the
+wings in at-the-money standard deviations: the model-free reading leads
+when both expiries' quoted strikes reach 3 below the forward and 2 above.
+ERa measures each outermost summed strike in its own
+$`z = k/\sqrt{w(K)} + \sqrt{w(K)}/2`$, VARIANCE I1's variable.
+$`\Phi(-|z|)`$ is roughly the pricing probability left beyond the strike.
+- **The thresholds are unchanged.** For a flat smile, the measure is the
+  approved one shifted by $`\sqrt w/2`$.
+- **Why:**
+  - The at-the-money standard deviation is inflated by the very shape
+    it's meant to judge.
+  - On a ±8% two-way release, the quotes stop where almost no
+    probability is left. On the first expiry that's 2.7 at-the-money
+    standard deviations out, but 6.2 in $`z`$.
+  - The old measure handed the lead to the at-the-money reading, which
+    is 50% high there, while the model-free one was exact.
+- **Still open, for ERb to measure on real chains:** real bids stop
+  where a put is worth less than a tick. On a lower-priced stock that may
+  be short of $`z = -3`$, and then the at-the-money reading leads, and
+  the page says so.
+
+**Checks:**
+- **68 new tests,** all on synthetic data:
+  - `tests/test_earnings_move.py`, the design's tests 1–9:
+    - lognormal worlds at three snapshot times and two rates;
+    - two-way and fat-tailed mixtures: model-free within 0.5% of
+      $`2E[e^J - 1 - J]`$, and at the money off by the design's amounts;
+    - the shape sentence;
+    - the clock, with the design's whole table;
+    - each failure and its note;
+    - the band;
+    - the straddle, against the lognormal identity and Monte Carlo;
+    - the design's worked example (5.24% priced, a 4.87% straddle, 5.45%
+      on calendar days);
+    - the slope table;
+    - simulated paths against the closed form;
+    - forty simulated releases measured by the reaction rules and priced
+      by a chain;
+    - the mean square's coverage.
+  - `tests/test_earnings.py`, tests 3, 4 and 10–12:
+    - the clock's fractions and holidays;
+    - the expiries' rules;
+    - the SEC's recorded acceptance times for MSFT and AAPL, a Friday
+      after the close, Thanksgiving, and during the session;
+    - against SPY, missing bars and a split-sized move;
+    - the quarter, not yet filed, Q4's EPS and the 100-day edge;
+    - the history, the RMS interval against the design's table and
+      simulation, and priced against moved.
+- **The full suite:** 2,866 passed, one skipped. `ruff check .` is clean.
+
 ## D166 — The user guide inside the app's H1: the guide in a dock beside the page (2026-12-10)
 
 **Built:** H1, the first of D163's three pull requests

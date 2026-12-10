@@ -99,10 +99,10 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
 1. **Godel, the rest of priority 4** (D144,
    [plan](docs/godel-priority-4-plan.md)).
    - **ER, Earnings:** each results release, the stock's reaction to it,
-     and the move the options price for the next one. Its derivation is
-     reviewed first: [the design](docs/godel-er-design.md), approved
-     (D164). Two pull requests: ERa, the math and the reactions; ERb, the
-     page, the command and the collector.
+     and the move the options price for the next one:
+     [the design](docs/godel-er-design.md), approved (D164). ERa, the
+     math and the reactions, is built (D165); ERb, the page, the command
+     and the collector, is next.
    - **S6 + HDS, Holders:** the SEC's 13F data sets, quarter by quarter.
    - **X, Massive's extras:** daily short volume, float and peers, and
      IPOs.
