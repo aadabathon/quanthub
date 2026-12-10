@@ -2646,3 +2646,78 @@ the example need it, and picking it is now warned.
   a stored market chain, and the Hedge Lab's a century's run. Both show
   text tested elsewhere (`made_up_warning`, `Book.made_up`).
 - **The holdings scan** over the added lines: no hits.
+
+## D164 — ER (Earnings), designed: the priced move from two expiries after the release, and the reactions (2026-12-09)
+
+**Approved, every decision as recommended:**
+[docs/godel-er-design.md](docs/godel-er-design.md). Planning only: no
+code changes. ER is item 5 of the priority-4 plan (D144), whose decision
+8 asked for the derivation to be reviewed before any code.
+
+**Found** (the design's sections 2 and 3):
+- **The paper** (Dubinsky, Johannes, Kaeck and Seeger, 2019, *Review of
+  Financial Studies* 32(2), 646–687, DOI 10.1093/rfs/hhy060, checked
+  through Crossref):
+  - Its model is a normal log jump on the announcement day over constant
+    diffusive volatility, so prices stay lognormal.
+  - Its term-structure estimator (eq. 4) uses two maturities after the
+    announcement. In total variance it reads
+    $`\hat s^2 = (N_2 w_1 - N_1 w_2)/(N_2 - N_1)`$.
+  - It compares the jump plus one day's diffusion with realized moves:
+    8.22% priced against 7.42% realized.
+- **The at-the-money reading depends on the move's shape.** On synthetic
+  chains with closed-form prices it is exact only for a bell-shaped move.
+  It overstates a two-way move's variance by 30–50%, and understates a
+  fat-tailed one's by about 25%. The model-free quote sum (VARIANCE I1)
+  is within 0.3% in every case.
+- **The clock moves the split, not the total.** Calendar days overstate
+  the release's variance by up to 14% on ordinary calendars. On the
+  paper's own worked example, the day count moves the answer by a point.
+- **The straddle at the forward is exactly the expected absolute move to
+  the first expiry.** It is one-to-one with that expiry's at-the-money
+  variance. So against the paper's estimator it checks only that the
+  later expiry carries more variance.
+- **The expiries must sit right after the release.** With a month to the
+  first expiry, a 2-point slope in ordinary vol moves the estimate by
+  about a third; with 3 to 5 sessions, by 5–8%.
+- **Massive's free options plan** (Options Basic, on the account) has
+  end-of-day trade bars only, 2 years back: no quotes, implied vols or
+  snapshots. So the priced move needs IBKR's stored chains (D33, D63).
+
+**Decided** (the design's section 10):
+1. **Each expiry's variance:** the model-free quote sum leads, with the
+   paper's at-the-money reading beside it and a sentence on what their
+   gap says about the move's shape. The at-the-money reading leads when
+   the quoted wings are too short (under 3 standard deviations below the
+   forward or 2 above), and the page says so.
+2. **The clock:** NYSE sessions, counting the rest of the snapshot's
+   session.
+3. **The priced move:** one standard deviation of the reaction session,
+   $`\sqrt{\hat s^2 + \hat v}`$. It is compared with past reactions' root
+   mean square, which needs no assumption about the move's shape. The
+   mean absolute move and the largest are shown too.
+4. **Collection:** in ERb, the daily collector adds the expiries right
+   after a release within 21 days, for its `[collect] chains` names. ER
+   also gets a button that fetches the release's chain when TWS is
+   connected.
+5. **The next release's date:** EVT's estimate, with the first expiry a
+   week past it, so 96% of releases fall before it. A field takes the
+   date the company announced. It is kept with the page's saved state,
+   not in the store.
+6. **Against SPY:** the stock's log return less SPY's over the same
+   session ($`\beta = 1`$).
+7. **Where:** a page (Ctrl+K ER, with ERN as an alias) and
+   `python -m quant_hub.earnings`.
+8. **Past priced moves from Massive's options trade bars:** later, as
+   their own milestone, if at all. Trade closes aren't quotes, and the
+   estimator amplifies price errors.
+9. **Two pull requests:**
+   - **ERa:** the math and the reactions, with their tests;
+   - **ERb:** the service, page, command, collector and guide.
+
+**Ruled out** (the design's section 11):
+- estimates, beat or miss, and guidance, for which there is no free source;
+- transcripts;
+- the 8-K exhibit's text;
+- any forecast of the move. The priced move is what the options price,
+  shown beside what happened, never a voice's claim.
