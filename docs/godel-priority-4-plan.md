@@ -294,7 +294,8 @@ Each is end of day: the store and the desk are daily.
 - **Size:** medium.
 - **Designed and approved (D164):**
   [godel-er-design.md](godel-er-design.md), the derivation, the data,
-  the page and the tests.
+  the page and the tests. **ERa built (D165):** the priced move and the
+  reactions.
 
 **S6 + HDS, "Holders":**
 - **The data:** the SEC's 13F data sets, joined to tickers through
