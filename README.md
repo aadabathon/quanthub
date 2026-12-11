@@ -10,7 +10,8 @@ closed forms.
 
 **Its 32 pages,** a line each. Each name links the page's entry in the
 [user guide](docs/guide/README.md): what the page needs, which button on
-which page fetches it, and how to read what it shows.
+which page fetches it, and how to read what it shows. In the app, Ctrl+K's
+**Guide** or the **?** beside the search opens the guide beside the page.
 
 **Your book**
 - **[Desk](docs/guide/pages/book.md#desk):** every model's view of your
@@ -392,8 +393,9 @@ gets back an `Extension`: the pages (each with a sidebar title, an icon,
 a section and the page it follows), the commands, and a `shutdown`. An
 editable install (`pip install -e`) is all the setup it needs. One that
 fails is logged and skipped, never stopping the app, and a title or
-command name already taken is refused. Quant Hub never imports an
-extension: `tests/test_layering.py` fails if it does.
+command name already taken is refused. "Guide" is taken by the window's
+own dock, the user guide (D166). Quant Hub never imports an extension:
+`tests/test_layering.py` fails if it does.
 
 An extension can also supply **today's book**: what What-if and the Hedge
 Lab analyse, with its own history source, benchmark, lookback, rate,

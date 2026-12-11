@@ -718,6 +718,10 @@ def test_startup_and_first_visits_do_not_show_temporary_windows(tmp_path, monkey
             window.show_page(name)
             app.processEvents()
             assert window.winId() == native_id
+        # The guide's dock (D166): its viewer joins the workspace before it shows.
+        window.open_guide()
+        app.processEvents()
+        assert window.winId() == native_id
         assert shown == ["MainWindow"]
     finally:
         app.removeEventFilter(observer)

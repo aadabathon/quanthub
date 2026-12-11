@@ -106,7 +106,9 @@ quant_hub/
 │   │                          desktop shortcut), taskbar AppUserModelID
 │   ├── main_window.py         shell + THE PUMP (QTimer, 16 ms)
 │   ├── workspace.py           pages as docks: tabs, splits, floating; the
-│   │                          saved layout (D55)
+│   │                          saved layout (D55); panels beside them (D166)
+│   ├── guide_viewer.py        the user guide in its dock: Back, Start, On
+│   │                          GitHub, every link routed (D166)
 │   ├── sidebar.py / top_bar.py / status_bar.py   shell pieces (nav, Ctrl+K
 │   │                          search + IBKR control, status + log drawer)
 │   └── pages/                 base.py (Page, ScrollPage, Shell, debounce),
@@ -452,6 +454,15 @@ run holds no secret, and the cloud only ever holds ciphertext.
 - `services/desk_report.py` — `status`'s off-machine line: the newest archive and its age in sessions; a problem when none, or older than five sessions; a note when none is set up
 - `config.py` — `[backup] offsite`, `recipient` (a fingerprint, spaces allowed), `offsite_keep`, `offsite_months`, `gpg`
 
+The user guide inside the app (H1, D163, D166): the guide's Markdown,
+read from the clone and rendered by Qt, in a dock beside the page.
+
+- `guide.py` — toolkit-free: the guide's folder (`docs/guide/` in the clone, else `None`), its GitHub address at `main`, GitHub's anchors (`slug`, `anchors`), and where each link goes (`route`: a guide file, GitHub or the web, or nowhere); the window's title `"Guide"`, which `extensions.merge_pages` refuses to a page
+- `gui/guide_viewer.py` — `GuideViewer`: a file at a time on the GUI thread, its headings named, `theme.style_document` applied; `setOpenLinks(False)`, so each click goes through `route`; Back (Alt+Left), Start, On GitHub; the file and heading saved on hide
+- `gui/theme.py` — `style_document` (headings, code, tables from the palette and the spacing scale), `GUIDE_WIDTH`, and the palette's link colors, `accent_hover`
+- `gui/workspace.py` — panels: a dock opened in the right area, beside every docked page, at its narrowest; never the active page; always closable
+- `gui/main_window.py`, `gui/top_bar.py` — `open_guide` (GitHub when the clone's folder is missing), Ctrl+K's "Guide", the "?" beside the search
+
 ## Concurrency model
 
 Threads that exist: **GUI/main** (the Qt event loop), **task-worker** (one,
@@ -671,7 +682,9 @@ Key properties (decisions D17–D21):
   Navigation opens a closed page as a tab of the active one. At shutdown
   every shown page gets `on_hide`, and the layout plus the window's
   geometry are saved under the view-state key `workspace`. Ctrl+K's "Reset
-  layout" goes back to the first page alone.
+  layout" goes back to the first page alone. The user guide is a *panel*
+  (D166): the window's own dock, opened beside the pages rather than
+  tabbed, never the active page, and always closable.
 - **Async results carry a token** when the user can supersede a request
   (e.g. switching symbols); stale results are dropped, not painted.
 - **Consistent sizing.** Every control is `CONTROL_HEIGHT` tall; fields use

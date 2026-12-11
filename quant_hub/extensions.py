@@ -82,7 +82,9 @@ Where a page goes:
   the section's end. An ``after`` that names no page there also puts it at
   the end, and is reported.
 * **Titles are unique.** A title keys the sidebar, the workspace's docks
-  and the saved layout, so one that's already taken is refused.
+  and the saved layout, so one that's already taken is refused. The
+  window takes "Guide" for its own dock, the user guide (D166), so no
+  page may use it.
 
 What an extension gets is the whole ``Core``: every service, store and the
 ``TaskRunner``. Its pages follow the GUI rules (AGENTS.md hard rule 3):
@@ -111,6 +113,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib import metadata
 from typing import TYPE_CHECKING, Any, Protocol
+
+from quant_hub.guide import TITLE as GUIDE_TITLE
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -272,14 +276,19 @@ def merge_pages(sections: Sections,
     """The app's sections with every extension's pages placed in them.
 
     The input is left as it is. A page whose title is taken is skipped and
-    reported; one whose ``after`` isn't in its section goes at the end, and
-    that's reported too.
+    reported, and so is one titled "Guide", the window's own dock (D166).
+    One whose ``after`` isn't in its section goes at the end, and that's
+    reported too.
     """
     merged: Sections = [(title, list(items)) for title, items in sections]
     taken = {name for _, items in merged for name, _, _ in items}
     problems: list[str] = []
     for extension in extensions:
         for page in extension.pages:
+            if page.title == GUIDE_TITLE:
+                problems.append(f"{extension.name}: the title {page.title!r} is the window's"
+                                " own, the user guide's, so this page is skipped")
+                continue
             if page.title in taken:
                 problems.append(f"{extension.name}: a page named {page.title!r} already"
                                 " exists, so this one is skipped")

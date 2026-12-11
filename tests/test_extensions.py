@@ -117,6 +117,14 @@ class TestPlacement:
         assert names(merged) == names(SECTIONS)
         assert "already exists" in problems[0]
 
+    def test_the_guides_title_is_the_windows(self):
+        # The window's own dock is "Guide" (D166): it keys the workspace and
+        # the saved layout as a page's title does.
+        merged, problems = merge_pages(SECTIONS, [Extension("e", (page("Guide"),))])
+        assert names(merged) == names(SECTIONS)
+        assert problems == ["e: the title 'Guide' is the window's own, the user guide's,"
+                            " so this page is skipped"]
+
     def test_a_missing_after_goes_at_the_end_and_is_reported(self):
         merged, problems = merge_pages(SECTIONS, [Extension("e", (page("Mine", after="Gone"),))])
         assert names(merged)[0] == (None, ["Dashboard", "Markets", "Mine"])

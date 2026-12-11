@@ -1,4 +1,5 @@
-"""Top bar: breadcrumb, Ctrl+K command search, IBKR connection control.
+"""Top bar: breadcrumb, Ctrl+K command search, the guide's "?", IBKR
+connection control.
 
 Connection state arrives as ``ConnectionEvent``s, dispatched on the GUI
 thread by the main window's pump; connect/disconnect are blocking broker
@@ -11,13 +12,21 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import QSize, QStringListModel, Qt, QTimer
+from PySide6.QtCore import QSize, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtWidgets import QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit
 
 from quant_hub.broker.base import Broker, ConnectionEvent, ConnectionState
 from quant_hub.events import EventBus
 from quant_hub.gui.components import StatusDot, button, label
-from quant_hub.gui.theme import PALETTE, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, icon
+from quant_hub.gui.theme import (
+    CONTROL_HEIGHT,
+    PALETTE,
+    SPACE_L,
+    SPACE_M,
+    SPACE_S,
+    SPACE_XL,
+    icon,
+)
 from quant_hub.tasks import TaskRunner
 
 _logger = logging.getLogger(__name__)
@@ -83,6 +92,10 @@ class CommandSearch(QLineEdit):
 
 
 class TopBar(QFrame):
+    """``guide_requested``: the "?" beside the search was pressed (D166)."""
+
+    guide_requested = Signal()
+
     def __init__(self, broker: Broker, tasks: TaskRunner, bus: EventBus,
                  ibkr_enabled: bool = True) -> None:
         super().__init__()
@@ -106,6 +119,12 @@ class TopBar(QFrame):
 
         self.search = CommandSearch()
         layout.addWidget(self.search)
+        # The guide, findable without knowing a key (D166).
+        self.guide_button = button("", "ghost", "ph.question", on_click=self.guide_requested.emit)
+        self.guide_button.setToolTip("Guide (F1)")
+        self.guide_button.setAccessibleName("Guide")
+        self.guide_button.setFixedWidth(CONTROL_HEIGHT)
+        layout.addWidget(self.guide_button)
         layout.addSpacing(SPACE_L)
 
         self._status = StatusDot()

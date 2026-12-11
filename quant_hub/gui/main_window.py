@@ -10,6 +10,11 @@ Pages live in docks (``workspace.py``, D55). The layout and the window's
 size and place are saved in the view-state store at shutdown and restored
 at launch; Ctrl+K's "Reset layout" goes back to the default, docks and
 cards, and "Reset this page's cards" does the active page's cards only.
+
+The user guide is the window's own dock, "Guide" (``guide_viewer.py``,
+D166): a panel of the workspace, beside the active page. Ctrl+K's "Guide"
+and the top bar's "?" open it; without the clone's ``docs/guide/`` they
+open the guide on GitHub instead.
 """
 
 from __future__ import annotations
@@ -19,8 +24,8 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QTimer
-from PySide6.QtGui import QKeySequence, QScreen, QShortcut
+from PySide6.QtCore import QByteArray, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence, QScreen, QShortcut
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -30,12 +35,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from quant_hub import guide
 from quant_hub.broker.base import ConnectionEvent, ConnectionState
 from quant_hub.config import default_settings_path
 from quant_hub.core import Core
 from quant_hub.data.archive import archive_name
 from quant_hub.data.types import PriceBasis
 from quant_hub.gui.components import CardGrid
+from quant_hub.gui.guide_viewer import GuideViewer
 from quant_hub.gui.pages.base import Commands, Page, Shell
 from quant_hub.gui.sidebar import Sidebar
 from quant_hub.gui.status_bar import LogDrawer, StatusBar
@@ -55,6 +62,7 @@ LAYOUT_KEY = "workspace"
 # it back keeps its 3D surface drawing and doesn't recreate the main window
 # (tests/test_gui_smoke.py checks it in a fresh process).
 FIXED_PAGES: frozenset[str] = frozenset()
+GUIDE_ICON = "ph.book-open"                    # the guide dock's title bar
 
 PageFactory = Callable[[Shell], Page]
 PageSections = list[tuple[str | None, list[tuple[str, str, PageFactory]]]]
@@ -75,7 +83,11 @@ class MainWindow(QMainWindow):
         self._factories = {name: factory for _, items in sections for name, _, factory in items}
         self._first = next(iter(self._factories))
         self._pages: dict[str, Page] = {}
+        self._guide: GuideViewer | None = None   # built when its dock is first shown
         self._commands: dict[str, Commands] = {}
+        # The browser, for the guide on GitHub when the clone's isn't here;
+        # a test replaces it.
+        self._open_url: Callable[[str], object] = lambda url: QDesktopServices.openUrl(QUrl(url))
         self._shell = Shell(navigate=self.show_page, publish_commands=self._publish_commands,
                             run=self._run_command)
 
@@ -97,9 +109,12 @@ class MainWindow(QMainWindow):
         column.setSpacing(0)
         main.addLayout(column, 1)
         self._top = TopBar(core.broker, core.tasks, core.bus, core.config.ibkr_enabled)
+        self._top.guide_requested.connect(lambda: self.open_guide())
         column.addWidget(self._top)
         icons = {name: icon_name for _, items in sections for name, icon_name, _ in items}
-        self._workspace = Workspace(icons, self._build_page, FIXED_PAGES)
+        icons[guide.TITLE] = GUIDE_ICON
+        self._workspace = Workspace(icons, self._build_page, FIXED_PAGES,
+                                    panels=frozenset({guide.TITLE}))
         self._workspace.active_changed.connect(self._on_active)
         column.addWidget(self._workspace, 1)
         self._drawer = LogDrawer(core.bus)
@@ -116,6 +131,7 @@ class MainWindow(QMainWindow):
             **{f"Go to {name}": (lambda n=name: self.show_page(n)) for name in self._factories},
             **{f"{alias}: go to {name}": (lambda n=name: self.show_page(n))
                for alias, name in (aliases or {}).items() if name in self._factories},
+            "Guide": self.open_guide,
             "Reset layout": self.reset_layout,
             "Reset this page's cards": self.reset_cards,
             "Fetch Ken French factors": self.fetch_french,
@@ -171,6 +187,22 @@ class MainWindow(QMainWindow):
         page opens as a tab of the active one); returns it."""
         self._workspace.open_page(name)
         return self._pages[name]
+
+    def open_guide(self, file: str = guide.START, anchor: str = "") -> None:
+        """The user guide's ``file`` (from its folder) at the heading
+        ``anchor``, docked beside the active page (D166). Without the
+        clone's ``docs/guide/``, the same file and heading on GitHub, in the
+        browser.
+
+        The viewer loads before its dock is shown, so the dock's first
+        paint is the file, and its scroll to the heading waits for the
+        dock's width."""
+        if guide.folder() is None:
+            self._open_url(guide.guide_url(file, anchor))
+            return
+        self._workspace.prepare(guide.TITLE)            # builds the viewer, still closed
+        self._guide.open(file, anchor)
+        self._workspace.open_page(guide.TITLE)
 
     def reset_layout(self) -> None:
         """The first page alone, the cards of every page opened so far back
@@ -302,6 +334,9 @@ class MainWindow(QMainWindow):
             grid.reset()
 
     def _build_page(self, name: str) -> Page:
+        if name == guide.TITLE:
+            self._guide = GuideViewer(guide.folder(), self._core.state_store)
+            return self._guide
         page = self._factories[name](self._shell)
         self._pages[name] = page
         return page

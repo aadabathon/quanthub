@@ -2869,3 +2869,127 @@ $`\Phi(-|z|)`$ is roughly the pricing probability left beyond the strike.
     - the history, the RMS interval against the design's table and
       simulation, and priced against moved.
 - **The full suite:** 2,866 passed, one skipped. `ruff check .` is clean.
+
+## D166 — The user guide inside the app's H1: the guide in a dock beside the page (2026-12-10)
+
+**Built:** H1, the first of D163's three pull requests
+([docs/in-app-guide-plan.md](docs/in-app-guide-plan.md), section 8, item
+1). **Moved ahead of D163's order:** D163 put the in-app guide third in
+the roadmap's "Next", after the rest of Godel's priority 4 and priority
+3's market tranche. On 2026-12-09 the maintainer moved H1 ahead, to be
+built in parallel with ER (D164). H2 and H3 keep D163's order.
+- **`quant_hub/guide.py`, toolkit-free:**
+  - the guide's folder, the clone's `docs/guide/`, or `None` without the
+    clone;
+  - a file's and a heading's GitHub address, at `main`;
+  - GitHub's anchors: `slug`, moved from `tests/test_guide.py`, and
+    `anchors`, which numbers a repeated heading as GitHub does;
+  - `route`, where each link goes (the plan's section 3).
+
+  `AREAS` and `DATA_PAGE` stay in the test until H2 needs them.
+- **The viewer,** `gui/guide_viewer.py`:
+  - one file at a time, read and rendered on the GUI thread, each heading
+    named with its GitHub anchor;
+  - `setOpenLinks(False)`, so every click goes through `route`;
+  - Back (also Alt+Left), Start, and On GitHub, which opens the file at
+    the heading nearest the top of the view;
+  - its file and heading saved on hide, so a restored dock opens there.
+- **The theme:**
+  - `style_document` styles a loaded document from the palette and the
+    spacing scale: headings, code, tables, paragraphs and the margin;
+  - `apply_theme` sets the palette's link colors, visited or not, to
+    `accent_hover`: 5.5:1 on the surface, 5.1:1 on a table's header row;
+  - `GUIDE_WIDTH`, 480 px, is the dock's narrowest and its width on
+    opening.
+- **The workspace's panels:** the guide is the window's own dock, not a
+  page.
+  - It opens in the dock area on the right, beside every docked page, at
+    its narrowest. It takes that width from the active page.
+  - When the screen has no room for it there, it opens as a tab in front
+    of the active page.
+  - It's never the active page, and it can always be closed.
+- **The window:** `open_guide`, Ctrl+K's "Guide", and a "?" beside the
+  search with the tooltip "Guide (F1)". Without the clone's `docs/guide/`,
+  the same file and heading open on GitHub.
+- **The guide's start page** says how to open it, and so does the
+  README's list of pages.
+
+**Decided, where the plan left room or was wrong:**
+- **The right dock area, not a split beside the page.** The plan said
+  "docked to the right of the active page". Qt can't split a dock beside
+  a tab group: `splitDockWidget` on a page that's a tab nests the new
+  dock inside that tab. AGENTS.md names that trap for back tabs, and it
+  holds for the front tab too. The right area is beside every docked page:
+  - beside the active page when it's alone or in a tab group;
+  - to the right of the pages when they're side by side.
+- **Its width comes from the active page.** The workspace's central
+  widget is hidden. So Qt shares the width the docks don't ask for equally
+  between the left and right areas, and the guide opened at half the
+  workspace. The workspace now sizes both: the page it opens beside gives
+  up the guide's width and a separator's.
+- **Room is decided before the guide is placed,** from the window's
+  narrowest plus the guide's and a separator. Left to the fit check, a
+  guide with no room grew the window past the screen one event-loop turn
+  after the check had made it a tab, and the window stayed that wide: 1,399
+  px on a 1,280 px screen.
+- **The guide is never the active page.** Focusing it or picking its tab
+  leaves the active page as it was. The sidebar and the top bar keep
+  naming the page the guide sits beside, pages opened later tab with that
+  page, and H2's F1 will have a page to look up.
+- **The last page can't be closed; the guide always can.** The rule was
+  "the last open dock". The guide would otherwise make a lone page
+  closable and then be left alone.
+- **Scrolling to a heading lays the whole file out first.** Qt lays a
+  long document out lazily, and `scrollToAnchor` stopped short of a
+  heading far down: the plan's trial was a heading near the top. The
+  viewer asks for the last block's place, which lays the file out, then
+  scrolls. It does that one event-loop turn after the open, once the dock
+  has its width.
+- **Paragraphs get `SPACE_S` above them.** Qt leaves none, so a bold lead
+  such as "Needs:" ran on from the list above it. The plan's fixes named
+  only the headings.
+- **The tooltip names F1 already,** as asked, though F1 is H2's. Until H2
+  merges, the key does nothing.
+
+**For an extension (AGENTS.md hard rule 6):** the hook's surface changes.
+- **A page titled "Guide" is refused** and reported: "the title 'Guide'
+  is the window's own, the user guide's, so this page is skipped". A
+  title keys the workspace's docks and the saved layout.
+- **A Ctrl+K command named "Guide" is skipped,** as any of the window's
+  own names is.
+
+Nothing else changes for an extension.
+
+**Checks:**
+- **The full suite** passes (2,829 tests), and `ruff check .` is clean.
+- **Without a display** (`tests/test_guide_routes.py`): the slug's cases,
+  moved, and a decision's heading as the guide links it; a repeated
+  heading's numbers; the folder, and GitHub without it; each kind of link.
+- **Offscreen** (`tests/test_guide_viewer.py`):
+  - each of the eight files has GitHub's anchor on every heading;
+  - every link in them comes through with its target as written, and
+    opens a guide file at a heading that's there, or a GitHub address of a
+    file that's there; none goes nowhere;
+  - real clicks: a guide link changes the file, and a code link hands the
+    faked opener its GitHub address and leaves the file;
+  - Back, by its button and by Alt+Left, to the same place;
+  - a heading far down is scrolled to its top;
+  - the link ink is `accent_hover` and 4.5:1 or more, on the surface's
+    own pixel;
+  - `style_document`'s sizes, fonts, fills, borders and spacing;
+  - the window: beside the page, a tab in front without room, never the
+    active page, always closable, the "?", saved with the layout, and
+    GitHub without the clone.
+- **The startup test** opens the guide too: no window flashes, and the
+  native window isn't recreated.
+- **Rendered offscreen with Windows' fonts,** from a fresh store, read
+  back as geometry and images:
+  - at 1,920 px the guide sits beside Markets at 480 px, the page at 973,
+    and lands on its Heatmap heading;
+  - beside the Options Lab, the widest page (1,024 px), the window grows
+    to 1,744;
+  - at 1,280 px it's a tab in front of the page, and the window stays
+    1,126 wide.
+
+  No sideways scroll at either width.
+- **The holdings scan** over the added lines: no hits.

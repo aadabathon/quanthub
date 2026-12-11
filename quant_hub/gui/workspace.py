@@ -39,6 +39,21 @@ screen's width, the page dropped last joins the active page's tabs. If no
 page was dropped (a layout restored onto a smaller screen), every docked
 page joins one group.
 
+**Panels** (D166). A panel is a dock the window owns rather than a page:
+the user guide. It differs from a page in three ways, and in nothing else
+(it tabs, floats and is saved like any page):
+- **it opens beside the active page,** not tabbed with it: in the dock
+  area on the right, beside every docked page, at its own narrowest
+  width, so the pages keep the rest. When the screen has no room for
+  both, it opens as a tab of the active page, in front, where the fit
+  check puts a page dropped beside another;
+- **it's never the active page.** Focusing it or picking its tab changes
+  nothing, so the sidebar and the top bar keep naming the page it sits
+  beside, and pages opened later tab with that page, never with it;
+- **it can always be closed.** The last page open can't be, so a panel
+  never leaves the workspace without a page; a layout whose only open dock
+  is a panel restores as the default.
+
 **Saved layout.** ``layout_state``/``restore_layout`` carry the pages that
 have docks, Qt's ``saveState`` (base64), the active page and a version. A
 page that no longer exists is dropped. A state Qt rejects, another
@@ -65,7 +80,7 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication, QDockWidget, QMainWindow, QWidget
+from PySide6.QtWidgets import QApplication, QDockWidget, QMainWindow, QStyle, QWidget
 
 from quant_hub.gui.components import DockTitleBar, set_state
 from quant_hub.gui.pages.base import Page
@@ -76,6 +91,10 @@ LAYOUT_VERSION = 1
 # Docks start in one area. Nesting lets a page split any other, so the area
 # only orders them; the hidden central widget leaves the docks all the room.
 _AREA = Qt.LeftDockWidgetArea
+# A panel opens in the area on the right, so it sits beside every docked
+# page. Qt can't split a dock beside a tab group: it nests the new dock
+# inside the group's front tab, leaving it neither a tab nor beside.
+_PANEL_AREA = Qt.RightDockWidgetArea
 _SETTLE_EVENTS = (QEvent.Show, QEvent.Hide, QEvent.Move, QEvent.Resize)
 _HELD_RETRY_MS = 50       # how often a settle checks whether the mouse is released
 _FLOAT_OFFSET = 48        # px down and right of the docked place: a floated page lands here
@@ -90,9 +109,12 @@ class Workspace(QMainWindow):
     active_changed = Signal(str)
 
     def __init__(self, icons: dict[str, str], build: Callable[[str], Page],
-                 fixed: frozenset[str] = frozenset()) -> None:
-        """``icons`` names every page, in sidebar order, with its icon.
-        ``build(name)`` makes a page. Pages in ``fixed`` can't float."""
+                 fixed: frozenset[str] = frozenset(),
+                 panels: frozenset[str] = frozenset()) -> None:
+        """``icons`` names every page, in sidebar order, with its icon, and
+        then every panel. ``build(name)`` makes either. Pages in ``fixed``
+        can't float. The names in ``panels`` are panels (the module
+        docstring)."""
         super().__init__()
         self.setWindowFlags(Qt.Widget)          # a child of the shell, not a window
         self.setObjectName("workspace")
@@ -105,6 +127,7 @@ class Workspace(QMainWindow):
         self._icons = icons
         self._build = build
         self._fixed = fixed
+        self._panels = panels
         self._docks: dict[str, QDockWidget] = {}
         self._shown: set[str] = set()
         self._active: str | None = None
@@ -139,13 +162,19 @@ class Workspace(QMainWindow):
         self._ensure_page(name)
 
     def open_page(self, name: str) -> None:
-        """Bring a page to the front. A closed page opens tabbed with the
-        active page. Settles, so the page's on_show has run."""
+        """Bring a page or a panel to the front. A closed page opens tabbed
+        with the active page, and a closed panel beside the pages (a tab of
+        the active page when the screen has no room). Settles, so its
+        on_show has run."""
         dock = self._dock(name)
         self._ensure_page(name)
         if dock.isHidden():
-            self._place(dock)
+            page = self._anchor(exclude=dock)
+            before = page.width() if page is not None else 0
+            beside = self._place(dock)
             dock.show()
+            if beside and page is not None:
+                self._narrow(page, before, dock)
         dock.raise_()
         self._set_active(name)
         self._settle(force=True)
@@ -214,7 +243,8 @@ class Workspace(QMainWindow):
         restored = self.restoreState(QByteArray.fromBase64(state.encode("ascii")),
                                      LAYOUT_VERSION)
         open_names = [name for name in names if not self._docks[name].isHidden()]
-        if not restored or not open_names:
+        open_pages = [name for name in open_names if name not in self._panels]
+        if not restored or not open_pages:
             for name in names:
                 dock = self._docks.pop(name)
                 self.removeDockWidget(dock)
@@ -226,7 +256,7 @@ class Workspace(QMainWindow):
                     dock.geometry().center()) is None):
                 dock.setFloating(False)          # a missing monitor, or no longer floatable
         active = saved.get("active")
-        self._set_active(active if active in open_names else open_names[0])
+        self._set_active(active if active in open_pages else open_pages[0])
         self._dropped = None
         return True
 
@@ -257,20 +287,62 @@ class Workspace(QMainWindow):
         if dock.widget() is None:
             dock.setWidget(self._build(name))
 
-    def _place(self, dock: QDockWidget) -> None:
-        """A closed dock opens as a tab of the active page, or alone when no
-        page is docked."""
+    def _place(self, dock: QDockWidget) -> bool:
+        """A closed page opens as a tab of the active page, or alone when no
+        page is docked. A closed panel opens on the right, beside the pages,
+        when the screen has room for it there (True then), and otherwise as
+        a tab of the active page."""
         anchor = self._anchor(exclude=dock)
+        if dock.objectName() in self._panels and (anchor is None or self._room_beside(dock)):
+            self.addDockWidget(_PANEL_AREA, dock)
+            self._dropped = dock.objectName()   # if the estimate was short, the fit check tabs it
+            return True
         if anchor is None:
             self.addDockWidget(_AREA, dock)
         else:
             self.tabifyDockWidget(anchor, dock)
+        return False
+
+    def _narrow(self, page: QDockWidget, before: int, panel: QDockWidget) -> None:
+        """A panel just opened beside the pages takes its narrowest width,
+        and takes it from ``page``, ``before`` wide until then.
+
+        With the workspace's central widget hidden, Qt shares any width the
+        docks don't ask for equally between the left and right areas, so on
+        its own the panel would get half. The areas ask for what their docks
+        were last sized to, so both are sized here: the page to ``before``
+        less the panel and the separator, the panel to its narrowest. The
+        two then add up to the width there was, and nothing is left to
+        share. A page that can't be that narrow stays at its minimum, and
+        the window grows, within the screen (``_room_beside``). Qt sizes
+        only docks it has placed, hence the layout's ``activate`` first."""
+        self.layout().activate()
+        width = panel.minimumSizeHint().width()
+        self.resizeDocks([page, panel], [max(before - width - self._gap(), 0), width],
+                         Qt.Horizontal)
+
+    def _room_beside(self, panel: QDockWidget) -> bool:
+        """Whether the screen has room for ``panel`` beside the pages: the
+        window's narrowest now, plus the panel's and a separator.
+
+        Asked before the panel is placed, not left to the fit check: placed
+        beside, the panel would grow the window past the screen one
+        event-loop turn later, after the settle's fit check had run, and the
+        window would stay that wide."""
+        needed = (self.window().minimumSizeHint().width() + self._gap()
+                  + panel.minimumSizeHint().width())
+        return needed <= self._room()
+
+    def _gap(self) -> int:
+        """The width of the separator between two docks side by side."""
+        return self.style().pixelMetric(QStyle.PM_DockWidgetSeparatorExtent, None, self)
 
     def _anchor(self, exclude: QDockWidget | None = None) -> QDockWidget | None:
-        """The docked, open page most recently active."""
+        """The docked, open page most recently active (never a panel)."""
         for name in self._recent + [n for n in self._docks if n not in self._recent]:
             dock = self._docks.get(name)
-            if (dock is not None and dock is not exclude and not dock.isHidden()
+            if (dock is not None and dock is not exclude and name not in self._panels
+                    and not dock.isHidden()
                     and not dock.isFloating()
                     and self.dockWidgetArea(dock) != Qt.NoDockWidgetArea):
                 return dock
@@ -326,16 +398,22 @@ class Workspace(QMainWindow):
                     dock.widget().on_hide()
             self._fit_screen()
             if self._active not in self._shown:
-                fallback = next((n for n in self._recent + self.shown() if n in self._shown), None)
+                fallback = next((n for n in self._recent + self.shown()
+                                 if n in self._shown and n not in self._panels), None)
                 if fallback is not None:
                     self._set_active(fallback)
-            only_one = sum(not dock.isHidden() for dock in self._docks.values()) <= 1
-            for dock in self._docks.values():
-                dock.titleBarWidget().close_button.setVisible(not only_one)
+            # The last page open can't be closed; a panel always can.
+            pages_open = sum(not dock.isHidden() for name, dock in self._docks.items()
+                             if name not in self._panels)
+            for name, dock in self._docks.items():
+                dock.titleBarWidget().close_button.setVisible(name in self._panels
+                                                              or pages_open > 1)
         finally:
             self._settling = False
 
     def _set_active(self, name: str) -> None:
+        if name in self._panels:
+            return                               # a panel is never the active page
         if name in self._recent:
             self._recent.remove(name)
         self._recent.insert(0, name)
