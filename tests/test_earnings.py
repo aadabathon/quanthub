@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from earnings_fixtures import calendar_filer
 from quant_hub.data.company_events import AFTER_CLOSE, BEFORE_OPEN, CLOSED, DURING
 from quant_hub.data.earnings import (
     FILING_LAG_DAYS,
@@ -35,8 +36,7 @@ from quant_hub.data.earnings import (
     sessions,
 )
 from quant_hub.data.filings import Filing
-from quant_hub.data.fundamentals import Fact
-from quant_hub.data.statements import Status, quarterly
+from quant_hub.data.statements import Status
 
 NY = ZoneInfo("America/New_York")
 
@@ -273,33 +273,6 @@ def test_priced_against_moved_averages_priced_moves_in_variance():
 
 
 # ---------------------------------------------------------- 11. the quarter
-
-FILED = {2025: ("2025-04-30", "2025-07-30", "2025-10-29", "2026-02-10"),
-         2026: ("2026-04-29", "2026-07-29", "2026-10-28", "2027-02-10")}
-
-
-def fact(concept, start, end, value, filed, form="10-Q", unit="USD"):
-    return Fact("us-gaap", concept, unit, start, end, float(value), None, None, form, filed,
-                f"{form}-{filed}-{concept}")
-
-
-def calendar_filer():
-    """Revenue 100 a quarter in 2025 and 120 in 2026, year to date as filed;
-    diluted EPS 1.00 then 1.50 a quarter, and the year's in the 10-K."""
-    facts = []
-    for fy, revenue, eps in ((2025, 100, 1.0), (2026, 120, 1.5)):
-        starts = (f"{fy}-01-01", f"{fy}-04-01", f"{fy}-07-01", f"{fy}-10-01")
-        ends = (f"{fy}-03-31", f"{fy}-06-30", f"{fy}-09-30", f"{fy}-12-31")
-        forms = ("10-Q", "10-Q", "10-Q", "10-K")
-        for n, (start, end, filed, form) in enumerate(zip(starts, ends, FILED[fy], forms)):
-            facts.append(fact("Revenues", f"{fy}-01-01", end, revenue * (n + 1), filed, form))
-            if n < 3:
-                facts.append(fact("EarningsPerShareDiluted", start, end, eps, filed, form,
-                                  "USD/shares"))
-        facts.append(fact("EarningsPerShareDiluted", f"{fy}-01-01", f"{fy}-12-31", 4 * eps,
-                          FILED[fy][3], "10-K", "USD/shares"))
-    return quarterly(facts, 12)
-
 
 def test_a_release_reports_the_latest_quarter_before_it_with_its_change():
     figures = quarter_for(date(2026, 10, 28), calendar_filer(), today=date(2026, 12, 10))

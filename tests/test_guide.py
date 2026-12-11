@@ -47,8 +47,9 @@ AREAS = {
                    ("Markets", "Movers", "Heatmap", "Prices", "Return histogram", "Overlay",
                     "Regression", "Ratio")),
     "companies.md": ("Companies",
-                     ("Description", "Financials", "Earnings matrix", "Filings", "Dividends",
-                      "Short interest", "Insiders", "Events", "News", "Valuation")),
+                     ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",
+                      "Dividends", "Short interest", "Insiders", "Events", "News",
+                      "Valuation")),
     "book.md": ("The book",
                 ("Dashboard", "Desk", "Portfolio", "Trades", "What-if", "Hedge Lab")),
     "labs.md": ("The labs",
@@ -215,7 +216,7 @@ def test_command_words_reads_subcommands_and_flags(capsys):
 
 # -- the guide -----------------------------------------------------------
 def test_the_app_registers_quant_hubs_own_pages(pages):
-    assert len(pages) == len(set(pages)) == 32
+    assert len(pages) == len(set(pages)) == 33
 
 
 def test_every_page_is_read_by_a_row_of_data_md(pages):
@@ -274,7 +275,7 @@ def test_every_page_in_a_written_area_has_an_entry_in_five_parts():
 
 
 def test_the_commands_page_has_every_command_subcommand_and_flag(capsys):
-    assert len(COMMAND_LINES) == 9 and "desk" in COMMAND_LINES
+    assert len(COMMAND_LINES) == 10 and "desk" in COMMAND_LINES
     entries = sections(COMMANDS.read_text(encoding="utf-8"))
     for name in COMMAND_LINES:
         assert name in entries, f"docs/guide/commands.md has no section for quant_hub.{name}"

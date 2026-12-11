@@ -92,9 +92,10 @@ to expiry is lognormal. On the design's synthetic chains it overstates a
 two-way move's variance by 30–50%, and understates a fat-tailed one's by
 about 25%. The model-free reading is within 0.3% in each case.
 
-Their gap names the shape: at the money above the model-free band, the
-options price a move either way more than a bell curve would; below it,
-small moves are likelier, with a fat tail.
+Their gap names the shape, when the two readings' bands from the quotes
+don't overlap: at the money above, the options price a move either way
+more than a bell curve would; below, small moves are likelier, with a fat
+tail. Overlapping bands say nothing either way.
 
 SVI's fitted smiles aren't used. Raw SVI is convex in :math:`k`, and a
 smile before a release can be concave near the money.
@@ -444,6 +445,8 @@ class PricedMove:
     release_band: tuple[float, float] | None = None
     other: Split | None = None
     """The other reading's split, when both expiries have it."""
+    other_band: tuple[float, float] | None = None
+    """The other reading's :math:`\\hat s^2` band from the quotes."""
 
     @property
     def shown(self) -> bool:
@@ -482,13 +485,14 @@ class PricedMove:
     def shape(self) -> str:
         """What the readings' gap says (module docstring, 3), when the
         model-free reading leads and both exist."""
-        if self.method != MODEL_FREE or self.other is None or self.release_band is None:
+        if self.method != MODEL_FREE or self.other is None or self.estimate is None:
             return ""
-        low, high = self.release_band
-        if self.other.release > high:
+        low, high = self.release_band or (self.estimate.release,) * 2
+        other_low, other_high = self.other_band or (self.other.release,) * 2
+        if other_low > high:
             return ("At the money reads higher: the options price a move either way more "
                     "than a bell curve would.")
-        if self.other.release < low:
+        if other_high < low:
             return ("At the money reads lower: small moves are likelier than a bell curve "
                     "has them, with a fat tail.")
         return "The two readings agree within the quotes' spread: a bell-shaped move."
@@ -538,7 +542,12 @@ def priced_move(chain: OptionChain, at: datetime, reaction: date,
         release_band = (min(c.release for c in corners), max(c.release for c in corners))
     other_method = AT_THE_MONEY if method == MODEL_FREE else MODEL_FREE
     o1, o2 = first.reading(other_method), second.reading(other_method)
-    other = split(o1.mid, o2.mid, n1, n2) if o1 is not None and o2 is not None else None
+    other = other_band = None
+    if o1 is not None and o2 is not None:
+        other = split(o1.mid, o2.mid, n1, n2)
+        o_corners = _corners(o1.low, o1.high, o2.low, o2.high, n1, n2)
+        if o_corners is not None:
+            other_band = (min(c.release for c in o_corners), max(c.release for c in o_corners))
     if estimate.ordinary < 0:
         reachable = corners is not None and max(c.ordinary for c in corners) >= 0
         status, why = (SPREAD, SPREAD_NOTE) if reachable else (CALENDAR, CALENDAR_NOTE)
@@ -548,4 +557,4 @@ def priced_move(chain: OptionChain, at: datetime, reaction: date,
     else:
         status, why = PRICED, ""
     return PricedMove(status, " ".join(t for t in (why, note) if t), method, first, second,
-                      estimate, day_band, release_band, other)
+                      estimate, day_band, release_band, other, other_band)

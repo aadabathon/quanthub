@@ -27,6 +27,8 @@ from quant_hub.services.cached_source import CachedSource
 from quant_hub.services.chain_collector import ChainCollector
 from quant_hub.services.corporate_actions import CorporateActionsService
 from quant_hub.services.desk import VOICES, DeskService, tail_voice
+from quant_hub.services.earnings import STATE_KEY as EARNINGS_STATE
+from quant_hub.services.earnings import EarningsService
 from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.file_import import FileImportService, FileSource
 from quant_hub.services.fund_holdings import FundHoldingsService
@@ -113,6 +115,8 @@ class Core:
     # Massive's news per ticker (S5, D149).
     news_store: NewsStore
     news: NewsService
+    # Results releases, their reactions and the priced moves (ER, D167).
+    earnings: EarningsService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -256,15 +260,24 @@ def build_core(config: AppConfig | None = None) -> Core:
     insider_store = InsiderStore(config.db_path)
     # Massive's news, same database (S5, D149).
     news_store = NewsStore(config.db_path)
+    # Results releases from the store; the page keeps typed dates (ER, D167).
+    workstation = WorkstationService(store)
+    corporate = CorporateActionsService(corporate_store, massive_client,
+                                        WorkstationService(store))
+    earnings = EarningsService(
+        fundamentals, workstation, chains, corporate,
+        announced=lambda: state_store.load(EARNINGS_STATE).get("announced") or {})
     desk = DeskService(desk_store, market_service, activity,
                        Path(config.db_path).parent / "desk",
                        voices=(*VOICES, tail_voice(external_data)), external=external_data)
     return Core(
         config=config, bus=bus, broker=broker, store=store, state_store=state_store,
         market_service=market_service, chain_store=chain_store, chains=chains,
-        # The watchlist's chains, once a trading day after the open (D63).
-        chain_collector=ChainCollector(chains, chain_store, config.collect_chains),
-        workstation=WorkstationService(store), file_import=FileImportService(store),
+        # The watchlist's chains, once a trading day after the open (D63),
+        # with the expiries after a release ahead (ER, D167).
+        chain_collector=ChainCollector(chains, chain_store, config.collect_chains,
+                                       targets=earnings.collection_dtes),
+        workstation=workstation, file_import=FileImportService(store),
         position_store=position_store, portfolio=portfolio, tasks=TaskRunner(),
         research_store=research_store, research=research,
         fundamentals_store=fundamentals_store, fundamentals=fundamentals,
@@ -279,13 +292,13 @@ def build_core(config: AppConfig | None = None) -> Core:
         market_store=market_store,
         market_summary=MarketSummaryService(market_store, massive_client, config.sec_identity,
                                             fundamentals_store),
-        corporate=CorporateActionsService(corporate_store, massive_client,
-                                          WorkstationService(store)),
+        corporate=corporate,
         insider_store=insider_store,
         insiders=InsiderService(insider_store, fundamentals, config.sec_identity),
         news_store=news_store,
         news=NewsService(news_store, massive_client,
                          watchlist=lambda: state_store.load("markets").get("symbols") or [],
                          held=lambda: held_symbols(desk.snapshot)),
+        earnings=earnings,
         accounts=AccountService(broker) if ibkr else None,
     )

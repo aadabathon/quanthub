@@ -34,6 +34,7 @@ from quant_hub.gui.pages.data import DataPage
 from quant_hub.gui.pages.description import DescriptionPage
 from quant_hub.gui.pages.desk import DeskPage
 from quant_hub.gui.pages.dividends import DividendsPage
+from quant_hub.gui.pages.earnings import EarningsPage
 from quant_hub.gui.pages.earnings_matrix import EarningsMatrixPage
 from quant_hub.gui.pages.filings import FilingsPage
 from quant_hub.gui.pages.financials import FinancialsPage
@@ -153,6 +154,8 @@ def _sections(core: Core, book: BookSource | None = None,
     earnings = ("Earnings matrix", "ph.grid-four", lambda _shell: EarningsMatrixPage(
         EarningsMatrixService(core.fundamentals, core.workstation), core.tasks,
         core.state_store))
+    releases = ("Earnings", "ph.chart-bar", lambda _shell: EarningsPage(
+        core.earnings, core.tasks, core.state_store))
     data = ("Data", "ph.database", lambda shell: DataPage(
         shell, core.external_data, core.fund_holdings, core.chains, core.chain_collector,
         core.workstation, core.tasks, core.state_store))
@@ -165,7 +168,7 @@ def _sections(core: Core, book: BookSource | None = None,
         core.research, core.market_service, core.tasks, core.state_store))
     return [
         (None, [dashboard, desk, markets, movers, heatmap, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
-                valuation, description, financials, earnings, filings, dividends,
+                valuation, description, financials, earnings, releases, filings, dividends,
                 short_interest, insiders, events, news,
                 simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
@@ -179,7 +182,8 @@ PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
                 "DES": "Description", "MOST": "Movers", "HMAP": "Heatmap",
                 "IMAP": "Heatmap", "INS": "Insiders", "EVT": "Events",
-                "N": "News", "CN": "News", "NH": "News"}
+                "N": "News", "CN": "News", "NH": "News", "ER": "Earnings",
+                "ERN": "Earnings"}
 
 
 def create_app(config: AppConfig | None = None,

@@ -1,0 +1,371 @@
+"""ERb (D167): the next release, the collector's expiries, the service, the
+command and the Earnings page (Ctrl+K ER).
+
+The data are staged: synthetic chains from ``earnings_fixtures`` (a known
+5% release over 25% ordinary vol), synthetic closes, FA1's quarterly
+statements from synthetic facts, and filings shaped like MSFT's recorded
+results 8-Ks (after the close).
+"""
+
+import json
+from datetime import date, datetime, time, timedelta
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from earnings_fixtures import MONDAY_CLOSE, NY, S, V, calendar_filer, world_chain
+from quant_hub.data.company_events import AFTER_CLOSE, BEFORE_OPEN, CLOSED, DURING
+from quant_hub.data.dividends import DividendRecord
+from quant_hub.data.earnings import (
+    collection_days,
+    filing_link,
+    next_release,
+    reacting_session,
+    releases,
+)
+from quant_hub.data.filings import Filing
+from quant_hub.data.options import ChainRequest, select_expiries
+from quant_hub.data.types import PriceBasis
+from quant_hub.services.chain_collector import VARIANCE_REQUEST, ChainCollector
+from quant_hub.services.earnings import (
+    NO_CHAIN,
+    NO_INDEX,
+    NO_STATEMENTS,
+    PAST_CHAIN,
+    EarningsService,
+    parse_announced,
+)
+from quant_hub.services.option_chains import ChainService
+from quant_hub.storage.bar_store import StoredSeriesSummary
+from quant_hub.storage.chain_store import ChainStore
+
+TODAY = date(2027, 1, 14)
+NOW = datetime(2027, 1, 14, 16, 0, tzinfo=NY)
+UTC = ZoneInfo("UTC")
+
+
+def results(day: date, accession: str, clock: time = time(16, 5)) -> Filing:
+    accepted = datetime.combine(day, clock, NY).astimezone(UTC)
+    return Filing(accession=accession, form="8-K", filed=day.isoformat(),
+                  accepted=accepted.isoformat().replace("+00:00", "Z"), items="2.02,9.01")
+
+
+# Wednesday releases after the close, as MSFT's are: the year-ago one sets
+# the estimate (2027-01-27), and November's is priced from Monday's chain.
+FILINGS = (results(date(2026, 1, 28), "0000789019-26-000001"),
+           results(date(2026, 4, 29), "0000789019-26-000002"),
+           results(date(2026, 7, 29), "0000789019-26-000003"),
+           results(date(2026, 11, 18), "0000789019-26-000004"))
+NEXT = (date(2027, 2, 5), date(2027, 2, 12))        # today's chain's expiries
+
+
+# ------------------------------------------------------- the next release
+
+def test_the_reacting_session_by_label():
+    wednesday, saturday = date(2026, 12, 16), date(2026, 12, 19)
+    assert reacting_session(wednesday, AFTER_CLOSE) == date(2026, 12, 17)
+    assert reacting_session(wednesday, BEFORE_OPEN) == wednesday
+    assert reacting_session(wednesday, DURING) == wednesday
+    assert reacting_session(saturday, BEFORE_OPEN) == date(2026, 12, 21)
+    assert reacting_session(saturday, CLOSED) == date(2026, 12, 21)
+    with pytest.raises(ValueError):
+        reacting_session(wednesday, "at lunch")
+
+
+def test_the_next_release_is_estimated_with_its_session_and_margin():
+    upcoming = next_release(releases(FILINGS), TODAY)
+    assert upcoming.estimated and upcoming.day == date(2027, 1, 27)
+    assert upcoming.label == AFTER_CLOSE and upcoming.reacting == date(2027, 1, 28)
+    assert upcoming.margin and upcoming.earliest == date(2027, 2, 4)
+    # Collected: the first expiry on or after the reaction, a week on, the
+    # margin's session (the same day) and a week past it.
+    assert collection_days(upcoming) == (date(2027, 1, 28), date(2027, 2, 4),
+                                         date(2027, 2, 11))
+    assert next_release(releases(FILINGS[3:]), TODAY) is None     # no release a year back
+
+
+def test_a_typed_date_is_used_as_given():
+    typed = next_release(releases(FILINGS), TODAY, (date(2027, 1, 26), BEFORE_OPEN))
+    assert not typed.estimated and not typed.margin
+    assert typed.reacting == typed.earliest == date(2027, 1, 26)
+    assert parse_announced({"date": "2026-12-15", "session": BEFORE_OPEN}) == (
+        date(2026, 12, 15), BEFORE_OPEN)
+    for bad in ({"date": "15/12/2026", "session": BEFORE_OPEN},
+                {"date": "2026-12-15", "session": "noon"}, "2026-12-15", None):
+        assert parse_announced(bad) is None
+
+
+def test_a_releases_edgar_link():
+    assert filing_link(789019, "0000789019-26-000004") == (
+        "https://www.sec.gov/Archives/edgar/data/789019/000078901926000004/"
+        "0000789019-26-000004-index.htm")
+    assert filing_link(None, "x") == "" and filing_link(1, "") == ""
+
+
+def test_after_dtes_add_the_first_listed_expiry_that_far_out():
+    listed = [3.0, 6.0, 9.0, 14.0, 21.0, 30.0, 63.0]
+    plain = ChainRequest(target_dtes=(30,))
+    assert select_expiries(listed, plain) == [30.0]
+    after = ChainRequest(target_dtes=(30,), after_dtes=(6.5, 13.5, 70.0))
+    assert select_expiries(listed, after) == [9.0, 14.0, 30.0]   # nothing past 63
+    with pytest.raises(ValueError):
+        ChainRequest(after_dtes=(0.0,))
+
+
+# ------------------------------------------------------------- the service
+
+def closes(seed: int, base: float, jump_day: date | None = None) -> pd.Series:
+    days = pd.bdate_range("2025-11-01", "2027-01-14")
+    rng = np.random.default_rng(seed)
+    moves = rng.normal(0, 0.01, len(days))
+    if jump_day is not None:
+        moves[days.get_loc(pd.Timestamp(jump_day))] = 0.06
+    return pd.Series(base * np.exp(np.cumsum(moves)), index=days)
+
+
+class Workstation:
+    """Stored daily closes: the stock adjusted and traded, SPY traded."""
+
+    def __init__(self, series: dict):
+        self._series = series
+
+    def stored_series(self, _bar_size):
+        return [StoredSeriesSummary(symbol, "massive", "1 day", len(s), s.index[0], s.index[-1],
+                                    basis) for (symbol, basis), s in self._series.items()]
+
+    def history(self, summary, _window):
+        return SimpleNamespace(closes=self._series[(summary.symbol, summary.basis)])
+
+
+def fundamentals(identity: str = "me@example.com", filings=FILINGS, statements=True):
+    def index(identifier, refresh=False):
+        if not filings or identifier not in ("MSFT", "789019"):
+            raise ValueError(f"{identifier} isn't in the stored SEC ticker map")
+        return SimpleNamespace(cik=789019, ticker="MSFT", filings=tuple(filings),
+                               profile=SimpleNamespace(name="MICROSOFT CORP"))
+
+    def facts(identifier, refresh=False, quarters=40):
+        if not statements:
+            raise ValueError("no facts stored")
+        return SimpleNamespace(quarterly=calendar_filer())
+    return SimpleNamespace(has_identity=bool(identity), filings=index, statements=facts)
+
+
+@pytest.fixture
+def chains():
+    store = ChainStore(":memory:")
+    # Before the November release: Monday's close, its world reacting Thursday.
+    store.save(world_chain(MONDAY_CLOSE, (date(2026, 11, 20), date(2026, 11, 27)),
+                           date(2026, 11, 19), symbol="MSFT"))
+    # Today: the next release (Jan 27, after the close) reacts Jan 28.
+    store.save(world_chain(NOW, NEXT, date(2027, 1, 28), symbol="MSFT"))
+    yield ChainService([], store)
+    store.close()
+
+
+def service(chains, announced=None, corporate=None, **kw):
+    stock = closes(1, 400.0, jump_day=date(2026, 11, 19))
+    series = {("MSFT", PriceBasis.ADJUSTED): stock, ("MSFT", PriceBasis.TRADED): stock * 1.01,
+              ("SPY", PriceBasis.TRADED): closes(2, 600.0)}
+    return EarningsService(fundamentals(**kw), Workstation(series), chains, corporate,
+                           announced=(announced if callable(announced)
+                                      else lambda: announced or {}), today=lambda: TODAY,
+                           now=lambda: NOW)
+
+
+def test_the_service_reads_releases_reactions_quarters_and_priced_moves(chains):
+    dividends = (DividendRecord("d", date(2027, 2, 11), 0.91, 0.91),)
+    view = service(chains, corporate=SimpleNamespace(stored=lambda _t: (dividends, None))).load(
+        "msft")
+    assert view.company == "MSFT" and view.name == "MICROSOFT CORP" and view.cik == 789019
+    assert [r.release.seen for r in view.rows] == [date(2026, 11, 18), date(2026, 7, 29),
+                                                   date(2026, 4, 29), date(2026, 1, 28)]
+    november = view.rows[0]
+    assert november.reaction.stock == pytest.approx(0.06)                 # adjusted closes
+    assert november.quarter.period.label == "Q3 FY2026"
+    assert november.quarter.revenue_change == pytest.approx(0.2)
+    assert november.priced.move == pytest.approx(np.sqrt(S**2 + V), rel=3e-3)
+    assert november.snapshot.at == MONDAY_CLOSE
+    assert view.rows[1].priced is None and view.rows[1].note == PAST_CHAIN
+    assert view.history.count == 4
+    assert view.priced_against_moved.count == 1
+    assert "closes from MASSIVE, adjusted" in view.closes_note
+    nxt = view.next
+    assert nxt.release.estimated and nxt.release.earliest == date(2027, 2, 4)
+    assert nxt.priced.move == pytest.approx(np.sqrt(S**2 + V), rel=3e-3)
+    assert (nxt.priced.first.expiry, nxt.priced.second.expiry) == NEXT
+    assert nxt.snapshot.at == NOW and nxt.ex_dividend == date(2027, 2, 11)
+    assert view.gaps == ()
+
+
+def test_a_typed_date_moves_the_first_expiry_up(chains):
+    typed = {"MSFT": {"date": "2027-01-27", "session": AFTER_CLOSE}}
+    nxt = service(chains, announced=typed).load("MSFT").next
+    assert not nxt.release.estimated and nxt.release.earliest == date(2027, 1, 28)
+    assert nxt.priced.first.expiry == NEXT[0]
+
+
+def test_whats_missing_is_named_with_its_fetch():
+    empty = ChainService([], ChainStore(":memory:"))
+    no_index = EarningsService(fundamentals(identity="", filings=()), Workstation({}), empty)
+    view = no_index.load("MSFT")
+    assert view.rows == () and view.gaps == (NO_INDEX + " (needs [sec] identity)",)
+    bare = EarningsService(fundamentals(statements=False), Workstation({}), empty,
+                           today=lambda: TODAY, now=lambda: NOW)
+    view = bare.load("MSFT")
+    assert "no stored daily closes for MSFT: sync them on the Regression page" in view.gaps
+    assert NO_STATEMENTS in view.gaps and NO_CHAIN in view.gaps
+    assert all(r.reaction.stock is None for r in view.rows)
+    assert view.next.note == NO_CHAIN and view.next.priced is None
+    with pytest.raises(ValueError, match="ticker or CIK"):
+        bare.load("  ")
+
+
+def test_fetch_plans_the_index_then_the_facts(chains):
+    steps = service(chains).plan("MSFT")
+    assert [s.label for s in steps] == ["MSFT: filing index", "MSFT: statements"]
+    assert steps[0].run().note == "MSFT: 4 filings stored, 4 results releases"
+    assert steps[1].run().note == "MSFT: 8 quarters of statements"
+    with pytest.raises(ValueError, match="identity"):
+        service(chains, identity="").plan("MSFT")
+
+
+def test_the_collectors_expiries_for_a_release_within_three_weeks(chains):
+    earnings = service(chains)
+    # Jan 28, Feb 4 and Feb 11 at 16:00, as days from now less half a day.
+    assert earnings.collection_dtes("MSFT") == (13.5, 20.5, 27.5)
+    assert earnings.collection_dtes("AAPL") == ()                # nothing stored for it
+    far = EarningsService(fundamentals(), Workstation({}), chains,
+                          today=lambda: date(2027, 1, 4), now=lambda: NOW)
+    assert far.collection_dtes("MSFT") == ()                     # 23 days out
+
+
+def test_the_collector_asks_for_them_and_never_fails_on_them():
+    asked = []
+
+    class Chains:
+        source_names = ["ibkr"]
+
+        def get_chain(self, symbol, source, request):
+            asked.append(request)
+            raise RuntimeError("not connected")
+
+    collector = ChainCollector(Chains(), ChainStore(":memory:"), ["MSFT", "SPY"],
+                               targets=lambda s: (6.5, 13.5) if s == "MSFT" else ())
+    collector.collect("MSFT")
+    collector.collect("SPY")
+    assert asked[0].after_dtes == (6.5, 13.5) and asked[0].k_range_sd == (-6.0, 3.0)
+    assert asked[1] == VARIANCE_REQUEST
+
+    def broken(_symbol):
+        raise ValueError("no index")
+    assert ChainCollector(Chains(), ChainStore(":memory:"), ["MSFT"],
+                          targets=broken).request("MSFT") == VARIANCE_REQUEST
+
+
+def test_fetch_the_releases_chain_asks_ibkr_for_the_release_expiries(chains):
+    earnings = service(chains)
+    assert not earnings.can_fetch_chain
+    with pytest.raises(ValueError, match="IBKR is off"):
+        earnings.fetch_chain("MSFT")
+    asked = []
+    chains._sources["ibkr"] = SimpleNamespace(
+        name="ibkr", get_chain=lambda symbol, request: asked.append(request) or world_chain(
+            NOW + timedelta(minutes=5), NEXT, date(2027, 1, 28), symbol="MSFT"))
+    assert earnings.can_fetch_chain
+    message = earnings.fetch_chain("MSFT")
+    assert message.startswith("MSFT: chain saved as snapshot #3") and "2 expiries" in message
+    assert asked[0].after_dtes == (13.5, 20.5, 27.5)
+
+
+# ------------------------------------------------------------- the command
+
+def test_the_command_prints_text_and_json(chains, monkeypatch, capsys):
+    from quant_hub import earnings as cli
+    view = service(chains).load("MSFT")
+    text = cli.text(view)
+    assert text.startswith("MSFT · MICROSOFT CORP\n  Next release: Wed 2027-01-27, after the "
+                           "close (estimated); Thu Jan 28 reacts")
+    assert "  Priced: ±5.2% for the reaction day (model-free reading" in text
+    assert "    2026-11-18  after the close" in text and "priced  ±5.2%" in text
+    doc = json.loads(json.dumps(cli.to_dict(view)))
+    assert doc["next"]["priced"]["reading"] == "model-free"
+    assert doc["releases"][0]["log_move"] == pytest.approx(0.06)
+    assert doc["history"]["releases"] == 4
+    core = SimpleNamespace(earnings=service(chains),
+                           state_store=SimpleNamespace(load=lambda _k: {"symbols": ["MSFT"]}),
+                           shutdown=lambda: None)
+    monkeypatch.setattr(cli, "build_core", lambda: core)
+    assert cli.main(["--watchlist", "--json", "--releases", "1"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed[0]["company"] == "MSFT" and len(printed[0]["releases"]) == 1
+    assert cli.main([]) == 1
+    assert "nothing to show: enter a ticker or CIK" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- the page
+
+@pytest.fixture
+def earnings_app(tmp_path):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from quant_hub.app import create_app
+    from quant_hub.config import AppConfig
+    app, window = create_app(AppConfig(db_path=tmp_path / "market_data.db"), argv=["test"])
+    window.show()
+    yield app, window
+    from test_gui_smoke import _close
+    _close(app, window)
+
+
+def test_er_shows_the_next_release_the_releases_and_the_history(earnings_app, chains):
+    from test_gui_smoke import wait_for
+    app, window = earnings_app
+    page = window.show_page("Earnings")
+    assert "Fetch the release's chain needs IBKR" in page._settings_note._text.text() or \
+        window._core.config.ibkr_enabled
+    # The page's typed dates reach the service through the state store, as core wires them.
+    page._service = service(chains, announced=lambda: window._core.state_store.load(
+        "earnings").get("announced") or {})
+    page._identifier.set_text("MSFT")
+    page.show()
+    wait_for(app, lambda: page.view is not None)
+    rows = page.table_rows()
+    assert rows[0][:3] == ["2026-11-18 Wed", "after close", "Q3 FY2026"]
+    assert rows[0][5] == "+6.2%" and rows[0][7] == "±5.2%"
+    assert rows[1][7] == "—"
+    nxt = dict(page.next_rows())
+    assert nxt["Date"].startswith("Wed Jan 27, 2027, after the close; Thu Jan 28 reacts")
+    assert nxt["Priced"].startswith("±5.2% (quotes' band") or nxt["Priced"].startswith("±5.2%")
+    assert "Straddle" in nxt and "Ex-dividend" not in nxt
+    history = dict(page.history_rows())
+    assert history["Releases measured"] == "4"
+    assert history["Priced against moved (1)"].startswith("±5.2% against")
+    assert page.stored_text().startswith("MSFT closes from MASSIVE, adjusted")
+    opened = []
+    page._open_url = opened.append
+    page.open_row(0)
+    assert opened == [filing_link(789019, "0000789019-26-000004")]
+    # A typed date is kept with the page, for the collector too.
+    page._announced_day.set_text("2027-01-27")
+    page.use_date()
+    wait_for(app, lambda: page.view is not None and not page.view.next.release.estimated)
+    saved = window._core.state_store.load("earnings")
+    assert saved["announced"]["MSFT"] == {"date": "2027-01-27", "session": AFTER_CLOSE}
+    window._top.search._commands["ER: go to Earnings"]()
+    assert window._active == "Earnings"
+    window._top.search._commands["ERN: go to Earnings"]()
+    assert window._active == "Earnings"
+
+
+def test_a_typed_date_that_isnt_one_says_so(earnings_app):
+    app, window = earnings_app
+    page = window.show_page("Earnings")
+    page._identifier.set_text("MSFT")
+    page._announced_day.set_text("Jan 27")
+    page.use_date()
+    assert "Not a date: Jan 27 (YYYY-MM-DD)" in page._header._status.full_text()

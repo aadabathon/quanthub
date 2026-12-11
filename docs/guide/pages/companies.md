@@ -247,6 +247,141 @@ growth, and the trailing multiples at the stored closes.
 - "No fiscal years", with the reason *(from the code)*: the stored facts
   have no fiscal year for the matrix.
 
+## Earnings
+
+**Ctrl+K:** `ER`, `ERN`, or its name.
+
+**For:** a company's results releases (its results 8-Ks), the stock's
+reaction to each, the quarter each reports, and the move the options
+price for the next one. Godel's ERN has estimates and beats; no free
+source has estimates, so this is ERN without them.
+
+**Needs:** for the company, what it reads from the store:
+- its [filing index](../data.md#companies-profiles-and-filings), whose
+  results 8-Ks are the releases, and its
+  [facts](../data.md#companies-facts) for each quarter's revenue and EPS:
+  `[sec] identity`;
+- its and SPY's [daily bars](../data.md#daily-bars), for the moves;
+- its [option-chain snapshots](../data.md#option-chain-snapshots), for the
+  priced moves: `[ibkr]` with TWS;
+- its [dividends](../data.md#dividends), for an ex-date between the
+  expiries (optional).
+
+**Fetch** on this page fetches the filing index and the facts. The bars
+come from **Sync** on Regression, and the chains from the Volatility
+Lab, the daily collection, or this page's **Fetch the release's chain**.
+
+**Using it:**
+- **Ticker or CIK,** then **Show** (the store) or **Fetch.** A fetch runs
+  in steps, with its progress under the buttons; **Stop** stops after the
+  step running now.
+- **Fetch the release's chain** (IBKR on, TWS connected) saves a chain
+  with the expiries right after the next release: the first on or after
+  its reacting session, the next weeklies, and those past the estimate's
+  week of margin.
+- **Announced date** and **Session,** then **Use the date:** the date the
+  company announced replaces the estimate, for this page and for the daily
+  collection. Empty, it goes back to the estimate. Typed dates are kept
+  with the page, not in the store.
+- **Double-click a release** (or **Open on EDGAR**): its 8-K on EDGAR.
+- `py -3.12 -m quant_hub.earnings MSFT` prints the same figures
+  ([commands.md](../commands.md#earnings)).
+
+**Reading it:**
+- **A release** is a results 8-K (item 2.02). Its acceptance time in New
+  York says which session reacts: before 09:30 that day's, after 16:00
+  the next. The table shows the session it was seen in.
+- **The move** is the reacting session's close against the one before:
+  adjusted closes where stored, so an ex-dividend isn't a fall. **Against
+  SPY** subtracts SPY's move that session.
+- **The quarter** is the latest that ended before the release.
+  Revenue and diluted EPS come with their change from the same quarter a
+  year before. A `*` marks a derived figure: the year less three quarters.
+  The fourth quarter's EPS is "—": a 10-K reports the year's.
+- **The priced move** is one standard deviation of the reaction day's
+  move, read from two expiries after the release. Their variance in excess
+  of the ordinary days' is the release's own; one ordinary day is added
+  back, since the move is close to close (Dubinsky, Johannes, Kaeck and
+  Seeger, 2019).
+  - **It's what the options price,** not a forecast. Past studies found
+    it above the moves that followed, on average.
+  - **The model-free reading leads:** each expiry's variance is the
+    VIX-style sum of its quotes.
+    - **At the money** is the paper's own reading. It's exact only when
+      the move is bell-shaped. Higher than model-free means the options
+      price a move either way; lower, a fat tail.
+    - **When the quotes' wings are short,** at the money leads, and the
+      page says so.
+  - **The band** is the same reading at the bids and the asks.
+- **The straddle** is the move to the first expiry that the market quotes
+  ("the implied move"). It includes the ordinary days before that expiry,
+  so it's above the release's own expected move.
+- **Ordinary days** is the vol the options price for the sessions without
+  a release, a year's worth.
+- **Next release:** the date the company announced, if typed, else EVT's
+  estimate: last year's results 8-K plus 52 weeks. For an estimate, the
+  first expiry is the first a week past it, since 96% of releases come
+  within 7 days of the estimate.
+- **A past release** is priced from the newest chain stored before it,
+  within 5 sessions.
+- **History:**
+  - the mean absolute move, the root mean square and the largest;
+  - priced against moved, both as root mean squares;
+  - how wide the sample leaves them. With eight releases (two years), the
+    root mean square is within ×0.58–1.39 of the truth 90% of the time.
+- **Not stored** names what the company lacks, and the fetch that fills
+  it.
+- How and why:
+  - the design, [godel-er-design.md](../../godel-er-design.md);
+  - [D164](../../../DECISIONS.md#d164--er-earnings-designed-the-priced-move-from-two-expiries-after-the-release-and-the-reactions-2026-12-09)
+    to D167;
+  - [`models/earnings_move.py`](../../../quant_hub/models/earnings_move.py)
+    and [`data/earnings.py`](../../../quant_hub/data/earnings.py).
+
+**Shows nothing?**
+- "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+  "Enter a ticker or CIK." says the same after **Show** with none.
+- "No reactions yet" / "They need the releases and the stored closes.":
+  the moves need both. **Not stored** says which is missing.
+- "Fetching needs [sec] identity = "Your Name you@example.com" in
+  settings.toml (then restart). What's stored shows either way.": add the
+  identity to fetch the index and the facts.
+- "Fetch the release's chain needs IBKR on in settings.toml and TWS
+  connected; stored chains show either way.": turn IBKR on to fetch
+  chains here. A stored chain still prices.
+- "No results releases stored" / "Fetch reads the company's SEC filing
+  index." and "`<SYM>`: no results releases stored": press **Fetch.**
+- "No next release" / "It's estimated from a results release a year back:
+  Fetch, or type the announced date.": fewer than a year of releases is
+  stored; fetch, or type the date.
+- **Not stored** names each gap, such as:
+  - "no SEC filing index stored: Fetch (needs [sec] identity)";
+  - "no stored daily closes for `<SYM>`: sync them on the Regression
+    page", and "(for the move against it)" when it's SPY's;
+  - "no statements stored: Fetch (or Fetch from SEC on Financials)";
+  - "no option chain stored: Fetch & fit on the Volatility Lab with TWS
+    connected, or add it to [collect] chains".
+- **Next release** may say:
+  - "The quotes price no release before `<date>`: is the date right?":
+    the first expiry's variance is below its ordinary days'. Either the
+    release comes after it, or the quotes are noisy;
+  - "The two expiries' quotes put less variance in the later one, so they
+    can't separate the release from the ordinary days. Nothing is
+    shown.";
+  - "At the mid prices the later expiry carries less variance; inside the
+    quotes' spread it needn't. Read it loosely.";
+  - "no stored expiry on or after `<date>`" or "no stored expiry 4 sessions
+    after `<date>`": the chain lacks the expiries after the release.
+    **Fetch the release's chain**;
+  - "the newest chain is after the release".
+- A past release's **Priced** is "—" when there was "no chain in the week
+  before" it (in its tooltip).
+- "Not a date: `<text>` (YYYY-MM-DD)": type the date as 2027-01-27.
+- "The chain wasn't fetched: `<reason>`": TWS isn't connected, or
+  "no next release to fetch the chain for: type its date".
+- "Fetching from the SEC: Couldn't start: fetching needs [sec] identity in
+  settings.toml (then restart)": add the identity.
+
 ## Filings
 
 **Ctrl+K:** `CF`, or its name.

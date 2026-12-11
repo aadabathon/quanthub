@@ -2993,3 +2993,127 @@ Nothing else changes for an extension.
 
   No sideways scroll at either width.
 - **The holdings scan** over the added lines: no hits.
+
+## D167 — ER's page, command and collection (ERb): the Earnings page, `python -m quant_hub.earnings`, and the expiries after a release (2026-12-10)
+
+ERb of ER's design (D164, `docs/godel-er-design.md`, section 9), on ERa's
+math (D165). ER, the earnings, is done.
+
+**Built:**
+- **`services/earnings.py`:** the company's view from the store:
+  - its releases, from the SEC index;
+  - their reactions, on adjusted closes where stored, and SPY's;
+  - their quarters, from FA1;
+  - each past release's priced move, from the newest chain stored
+    before it within 5 sessions, implied carry first;
+  - the next release, typed or estimated, priced from the newest chain;
+  - an ex-date before the second expiry.
+
+  What's missing is named with its fetch. It also has:
+  - "Fetch", as `StepChain` steps: the index, then the facts;
+  - "Fetch the release's chain": one IBKR chain, the collector's wide
+    request plus the release's expiries;
+  - `collection_dtes` for the collector.
+- **`EarningsService` is a field of `Core` (`core.earnings`).** It's
+  built before the collector, which takes its hook. A field is added and
+  none removed, so extensions keep working.
+- **`data/earnings.py`, the next release (decision 5):**
+  - **The date:** typed, or EVT's estimate.
+  - **The session:** typed, or the one the release a year back was seen
+    in.
+  - **The first expiry:** the first on or after the reacting session.
+    For an estimate, the first on or after the session reacting 7 days
+    past it.
+  - **For the collector:** the first listed expiry on or after each of the
+    reacting session, a week past it, the margin's session, and a week
+    past that.
+- **`data/options.py`:** `ChainRequest.after_dtes` (each adds the first
+  listed expiry at least that many days out), honoured by
+  `select_expiries`, so the broker needs no change.
+- **`services/chain_collector.py` (decision 4):** `targets(symbol)` adds
+  the release's expiries to the wide request when the release is within
+  21 days. A failed lookup is logged, and the plain request runs.
+- **The page, Ctrl+K ER and ERN** ("Earnings", after the Earnings matrix):
+  - **Next release:** the date, the priced move and its band, the other
+    reading with the shape sentence, the straddle, the ordinary days and
+    the chain.
+  - **Reactions:** a bar per release, with the priced ±move behind.
+  - **Releases:** session, quarter, revenue and EPS with their changes,
+    the move, vs SPY, priced. A double-click opens EDGAR.
+  - **History**, **Not stored** and **How it reads.**
+  - **Company:** Show, Fetch, Stop, "Fetch the release's chain", and the
+    announced date with its session. Typed dates are kept under the
+    page's state key `earnings`, which the collector reads too.
+- **`python -m quant_hub.earnings MSFT AAPL [--watchlist] [--releases 8]
+  [--json]`.**
+- **The guide:**
+  - the page's entry in `docs/guide/pages/companies.md`;
+  - its rows in `data.md` and `first-run.md`;
+  - `commands.md`'s `earnings`;
+  - the start page's list and codes;
+  - the README's link;
+  - 33 pages where it said 32.
+
+**Found: real chains don't reach the wings D164 and D165 ask for.** Cboe's
+delayed quotes for MSFT and AAPL at the close of 2026-12-10, 31 expiries
+in all (read in a browser; the numbers aren't kept):
+- **None reached** $`z \ge 3`$ below the forward and 2 above. Bids stop
+  at the tick: below the forward, at $`z`$ of 1.4 to 2.8.
+- **The weekly right after each company's late-January release** was
+  newly listed, with 29 strikes. Its reach is set by the listing.
+- **So under D165's rule the at-the-money reading leads on real chains,**
+  and the page says so.
+- **What model-free would miss there.** With implied vol held flat past the
+  last quote, the quote sum would miss a median 10% of each expiry's
+  variance on MSFT and 4.5% on AAPL, 2.6% to 37% in all.
+- **The question is the maintainer's:**
+  - **A:** keep the rule;
+  - **B:** model-free always leads, its reach shown;
+  - **C:** model-free leads, with the wings filled at the outermost
+    implied vol (Jiang & Tian 2005);
+  - **D:** lower the bar to $`z \ge 2`$, which 21 of the 31 expiries
+    pass.
+
+  ERb is built to the approved rule. The choice goes in this PR, or one
+  after it.
+- **The one stored real chain** (SPY, 2026-11-30) came from the default
+  request (−2.5 to +1.5 standard deviations), whose strikes stop before
+  any bid does.
+
+**As built:**
+- **The shape sentence** compares the two readings' bands from the
+  quotes, and speaks only when they don't overlap. ERa compared one
+  reading's value to the other's band, so with tight quotes a 0.1%
+  discretization difference read as a fat tail.
+- **The RMS interval** is given from 4 releases on (`MIN_INTERVAL`).
+  Wilson–Hilferty is poor below that: at one release it gives ×0.0001
+  for the exact ×0.063.
+- **The releases table** shows short session words ("after close"), with
+  EVT's in the tooltip, and "vs SPY", so it fits at 1280 px.
+- **The test worlds** moved into `tests/earnings_fixtures.py`, shared by
+  ERa's tests and ERb's.
+
+**Checks:**
+- **15 new tests** (`tests/test_earnings_page.py`):
+  - the reacting session, the estimate and its margin, a typed date, the
+    collection days, EDGAR links and `after_dtes`;
+  - the service on staged worlds: releases, reactions, quarters, past and
+    next priced moves, the ex-date, what's missing, Fetch's steps, the
+    collector's days, the chain fetch;
+  - the collector's request, and its failure;
+  - the command's text and JSON;
+  - the page: rows, next, history, EDGAR, the typed date saved for the
+    collector, Ctrl+K ER and ERN, and a typed date that isn't one.
+- **The guide's tests and the empty-state quote test** pass with the new
+  entry (33 pages, both settings).
+- **The full suite:** 2,912 passed. `ruff check .` is clean.
+- **A real-data run** on a scratch copy of the store: MSFT's SEC index
+  (4,564 filings, 91 results releases), 44 quarters of facts, and two
+  years of MSFT's and SPY's bars from Massive, with synthetic MSFT chains
+  (there's no real one without TWS).
+  - **The command** lists eight measured releases: mean absolute move
+    6.4%, root mean square 7.5%, the largest +15.5%, 38% up.
+  - **The next release** is estimated for Jan 27, 2027, after the close.
+  - **Rendered at 1920 and 1280 px,** no card is short of its minimum
+    and no table is wider than its view. At 1280 the side column flows
+    below Next, as EVT's does.
