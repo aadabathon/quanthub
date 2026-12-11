@@ -8,7 +8,7 @@ closed forms.
 
 ![The Markov Lab: hidden volatility regimes, filtered against the true ones](docs/images/markov-lab.png)
 
-**Its 32 pages,** a line each. Each name links the page's entry in the
+**Its 33 pages,** a line each. Each name links the page's entry in the
 [user guide](docs/guide/README.md): what the page needs, which button on
 which page fetches it, and how to read what it shows. In the app, Ctrl+K's
 **Guide** or the **?** beside the search opens the guide beside the page.
@@ -84,6 +84,9 @@ which page fetches it, and how to read what it shows. In the app, Ctrl+K's
 - **[Earnings matrix](docs/guide/pages/companies.md#earnings-matrix):** one
   line of the statements by quarter and year, its growth, and trailing
   multiples.
+- **[Earnings](docs/guide/pages/companies.md#earnings):** each results
+  release, the stock's reaction to it, and the move the options price for
+  the next one.
 - **[Filings](docs/guide/pages/companies.md#filings):** a company's SEC
   profile and every filing it has made.
 - **[Dividends](docs/guide/pages/companies.md#dividends):** a stock's

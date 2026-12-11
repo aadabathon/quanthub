@@ -40,7 +40,7 @@ repeating them.
 
 ## The pages by area
 
-Quant Hub has 32 pages. An installed extension adds its own, which its
+Quant Hub has 33 pages. An installed extension adds its own, which its
 repository documents.
 
 **Markets and prices** ([pages/markets.md](pages/markets.md))
@@ -67,6 +67,8 @@ repository documents.
   the SEC filings, quarterly or yearly.
 - **Earnings matrix:** one line of the statements by quarter and year,
   its growth, and trailing multiples.
+- **Earnings:** each results release, the stock's reaction, and the move
+  the options price for the next one.
 - **Filings:** a company's SEC profile and every filing it has made.
 - **Dividends:** a stock's dividend history, its yields and its growth.
 - **Short interest:** FINRA's twice-monthly short interest, with days to
@@ -125,6 +127,8 @@ Terminal's command names, `PAGE_ALIASES` in `quant_hub/app.py`):
 | `HMS` | Overlay |
 | `FA` | Financials |
 | `EM` | Earnings matrix |
+| `ER` | Earnings |
+| `ERN` | Earnings |
 | `CF` | Filings |
 | `DVD` | Dividends |
 | `SI` | Short interest |

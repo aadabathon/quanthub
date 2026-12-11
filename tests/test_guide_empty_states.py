@@ -273,7 +273,7 @@ def test_shows_nothing_reads_one_entry_to_the_next_heading():
 # -- the guide -----------------------------------------------------------
 def test_every_page_was_opened_and_has_a_shows_nothing_part(shown):
     setting, found = shown
-    assert len(found) == 32, f"{setting}: {len(found)} pages opened"
+    assert len(found) == 33, f"{setting}: {len(found)} pages opened"
     missing = [page for page, part in guide_parts(list(found)).items() if part is None]
     assert not missing, f"pages with no \"Shows nothing?\" in the guide: {missing}"
 

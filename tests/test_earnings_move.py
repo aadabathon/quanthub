@@ -10,13 +10,26 @@ it (test 8).
 
 import math
 from datetime import date, datetime, time, timedelta
-from statistics import NormalDist
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from earnings_fixtures import (
+    FAT,
+    FRIDAYS,
+    MONDAY_CLOSE,
+    NORMAL,
+    NY,
+    THURSDAY,
+    TWO_WAY,
+    TWO_WAY_WIDE,
+    Jump,
+    S,
+    V,
+    world_chain,
+)
 from quant_hub.data import trading_calendar
 from quant_hub.data.earnings import reactions, releases, sessions
 from quant_hub.data.filings import Filing
@@ -35,93 +48,6 @@ from quant_hub.models.earnings_move import (
     snapshot_time,
     split,
 )
-
-NY = ZoneInfo("America/New_York")
-PHI = NormalDist()
-V = 0.25**2 / 252                       # an ordinary session at 25% a year
-S = 0.05                                # a 5% release
-MONDAY_CLOSE = datetime(2026, 11, 16, 16, 0, tzinfo=NY)
-THURSDAY = date(2026, 11, 19)           # the reacting session
-FRIDAYS = (date(2026, 11, 20), date(2026, 11, 27), date(2026, 12, 4))
-
-
-def black_call(forward: float, strike: float, total: float) -> float:
-    """Undiscounted Black call at total variance ``total``."""
-    if total <= 0:
-        return max(forward - strike, 0.0)
-    sd = math.sqrt(total)
-    d1 = math.log(forward / strike) / sd + sd / 2
-    return forward * PHI.cdf(d1) - strike * PHI.cdf(d1 - sd)
-
-
-class Jump:
-    """A release's log move: a mixture of normals N(a_i, s_i²) with weights
-    p_i, shifted so that E[e^J] = 1 (the compensator)."""
-
-    def __init__(self, *components: tuple[float, float, float]):
-        self.p = np.array([c[0] for c in components])
-        a = np.array([c[1] for c in components], dtype=float)
-        self.s = np.array([c[2] for c in components], dtype=float)
-        self.mu = a - math.log(float(np.sum(self.p * np.exp(a + self.s**2 / 2))))
-
-    @property
-    def log_contract(self) -> float:
-        """2E[e^J - 1 - J] = -2E[J], what the model-free reading reads."""
-        return -2.0 * float(np.sum(self.p * self.mu))
-
-    @property
-    def second_moment(self) -> float:
-        return float(np.sum(self.p * (self.s**2 + self.mu**2)))
-
-    def call(self, forward: float, strike: float, ordinary: float) -> float:
-        return float(sum(p * black_call(forward * math.exp(m + s * s / 2), strike, ordinary + s * s)
-                         for p, m, s in zip(self.p, self.mu, self.s)))
-
-    def sample(self, rng, n: int) -> np.ndarray:
-        which = rng.choice(len(self.p), size=n, p=self.p)
-        return self.mu[which] + self.s[which] * rng.standard_normal(n)
-
-
-NORMAL = Jump((1.0, 0.0, S))
-TWO_WAY = Jump((0.5, 0.05, 0.0), (0.5, -0.05, 0.0))
-TWO_WAY_WIDE = Jump((0.5, 0.08, 0.0), (0.5, -0.08, 0.0))
-FAT = Jump((0.8, 0.0, 0.03), (0.2, 0.0, 0.096))
-NONE = Jump((1.0, 0.0, 0.0))
-
-
-def dte_to(at: datetime, day: date) -> float:
-    return (datetime.combine(day, time(16), NY) - at).total_seconds() / 86400.0
-
-
-def world_chain(at: datetime, expiries, reaction: date, v: float = V, jump: Jump = NORMAL,
-                reach=(-8.0, 6.0), strikes: int = 161, spread: float = 0.0, rate: float = 0.0,
-                spot: float = 100.0, totals: dict | None = None) -> OptionChain:
-    """Calls and puts at every strike, priced in the world (module docstring),
-    at ±``spread`` around the price. ``reach`` is the strikes' range in
-    each expiry's standard deviations, with a strike at the forward.
-    ``totals`` overrides an expiry's total variance with a flat smile."""
-    quotes = []
-    for day in expiries:
-        dte = dte_to(at, day)
-        years = dte / 365.0
-        forward, discount = spot * math.exp(rate * years), math.exp(-rate * years)
-        ordinary = v * sessions(at, day)
-        if totals is not None and day in totals:
-            world, ordinary = NONE, totals[day]
-        else:
-            world = jump if day >= reaction else NONE
-        sd = math.sqrt(ordinary + world.second_moment)
-        grid = forward * np.exp(np.linspace(reach[0] * sd, reach[1] * sd, strikes))
-        for strike in sorted({*np.round(grid, 8), forward}):
-            call = discount * world.call(forward, float(strike), ordinary)
-            put = call - discount * (forward - strike)
-            for kind, price in (("call", call), ("put", put)):
-                if price > 1e-10:
-                    quotes.append(OptionQuote(kind, float(strike), dte, price * (1 - spread),
-                                              price * (1 + spread)))
-    return OptionChain("X", "test", at.astimezone().replace(tzinfo=None), spot, rate, 0.0,
-                       tuple(quotes))
-
 
 # ------------------------------------------------------- 1. the lognormal world
 

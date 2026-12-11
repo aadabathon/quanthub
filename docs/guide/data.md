@@ -23,8 +23,8 @@ in brackets after it says what the page reads.
 
 | Data | Needs | Fetch it with | Read by |
 |---|---|---|---|
-| [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close), Insiders (the price beside each month), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data |
-| [Option-chain snapshots](#option-chain-snapshots) | `[ibkr]` with TWS; `[collect] chains` for the daily ones | **Fetch & fit** on the Volatility Lab, source `ibkr`; **Collect today's chains** on Data | Volatility Lab (Market chain, and the premium history), Options Lab (Surface), Hedge Lab (today's shape), Data |
+| [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close), Insiders (the price beside each month), Earnings (each release's move, and SPY's), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data |
+| [Option-chain snapshots](#option-chain-snapshots) | `[ibkr]` with TWS; `[collect] chains` for the daily ones | **Fetch & fit** on the Volatility Lab, source `ibkr`; **Collect today's chains** on Data; **Fetch the release's chain** on Earnings | Volatility Lab (Market chain, and the premium history), Options Lab (Surface), Hedge Lab (today's shape), Earnings (the priced moves), Data |
 | [French's factors](#frenchs-factors) | nothing | **Fetch Ken French** on Data | Regression, What-if (the crash stress), Hedge Lab (the β proxy), Desk (the tail voice and the regimes), Data |
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
 | [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
@@ -33,11 +33,11 @@ in brackets after it says what the page reads.
 | [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
 | [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap | Heatmap |
-| [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events, **Load** on Valuation | Description, Financials, Earnings matrix, Filings, Insiders (and who's buying across companies), Events, Valuation |
-| [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Load** on Valuation | Financials, Earnings matrix, Description, Valuation |
-| [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events | Filings, Description, Insiders, Events, Movers (the sectors) |
+| [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation | Description, Financials, Earnings matrix, Earnings, Filings, Insiders (and who's buying across companies), Events, Valuation |
+| [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Fetch** on Earnings; **Load** on Valuation | Financials, Earnings matrix, Earnings (each quarter's revenue and EPS), Description, Valuation |
+| [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events or Earnings | Filings, Description, Insiders, Events, Earnings (the releases), Movers (the sectors) |
 | [Insiders' filings](#insiders-filings) | `[sec] identity` | **Fetch insiders** and **Fetch history** on Insiders; **Fetch** on Events | Insiders, Description (six months), Events |
-| [Dividends](#dividends) | `[massive] key` | **Fetch from Massive** on Dividends; **Fetch all** on Description; **Fetch** on Events | Dividends, Description, Events |
+| [Dividends](#dividends) | `[massive] key` | **Fetch from Massive** on Dividends; **Fetch all** on Description; **Fetch** on Events | Dividends, Description, Events, Earnings (an ex-date between the expiries) |
 | [Short interest](#short-interest) | `[massive] key` | **Fetch from Massive** on Short interest; **Fetch all** on Description; **Fetch** on Events | Short interest, Description, Events |
 | [News](#news) | `[massive] key` | **Fetch** and **Fetch 2 years** on News; **Fetch** on Events; the daily run | News, Events |
 | [Positions](#positions) | your broker's positions export, or `[ibkr]` | **Import…** or **From IBKR** on Portfolio | Portfolio, Trades, What-if, Hedge Lab (today's mix), Desk, Valuation (Holdings) |
@@ -117,7 +117,10 @@ Each fetch of an option chain is kept as a dated snapshot, quotes and all
   - **Collect today's chains** on Data, for each symbol in `[collect]
     chains` not yet snapshotted today;
   - the same collection, on its own, the first time TWS connects after
-    09:45 New York on a trading day (D63).
+    09:45 New York on a trading day (D63). For a symbol whose next results
+    release is within three weeks, it also asks for the expiries right
+    after the release (D167);
+  - **Fetch the release's chain** on Earnings, for one company.
 - **How far back:** from your first snapshot. Nothing is backfilled, and
   a day the app didn't connect is missing.
 - **Fresh:** once a trading day, while the app connects to TWS.
