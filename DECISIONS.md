@@ -2647,6 +2647,71 @@ the example need it, and picking it is now warned.
   text tested elsewhere (`made_up_warning`, `Book.made_up`).
 - **The holdings scan** over the added lines: no hits.
 
+## D163 — The user guide inside the app, planned: a dock beside the page, and F1 opening its entry (2026-12-09)
+
+**Approved, every decision as recommended:**
+[docs/in-app-guide-plan.md](docs/in-app-guide-plan.md). Planning only: no
+code changes. D150 put in-app help off until the guide existed, and D162
+finished the guide.
+
+**Found** (the plan's section 2): Qt's own Markdown,
+`QTextBrowser.setMarkdown`, renders all eight of the guide's files with
+no new dependency. Their five tables, every list item at its depth, every
+code span and all 257 links come through, in 0.6 to 2.4 ms a file. Six
+things render badly, each with its fix:
+- headings get no anchors;
+- links are `#0000ff`, about 2:1 on the card surface;
+- code is only a change of font;
+- tables have gray outset borders;
+- headings run together;
+- left to Qt, a link to a `.py` file loads the source into the viewer.
+
+**Decided:**
+- **Where it lives:** a dock in the workspace, owned by the window. It
+  opens beside the active page, not tabbed with it, and is saved with the
+  layout like any page. F1, Ctrl+K ("Guide", and "Guide: <page>" for
+  every page) and a "?" button beside the search open it. Not a sidebar
+  page, which would hide the page it describes, and not a dialog, which
+  the workspace doesn't know.
+- **Packaging:** the app reads the clone's `docs/guide/`. When it's
+  missing, it opens the same file and heading on GitHub. The guide doesn't
+  move into the package; that's the step to take if Quant Hub is ever
+  installed without a clone.
+- **Links:**
+  - to another guide file: it opens in the viewer;
+  - to any other file in the repository: it opens on GitHub, at `main`;
+  - a web address: it opens in the browser.
+
+  Not files on disk: on Windows, opening a `.py` through the system runs
+  it.
+- **F1 on an empty page** opens the entry at "Shows nothing?". A page is
+  empty when it shows an `EmptyState`, or a `Note` not marked `reading`,
+  as the quote test reads them. A page with no entry opens the start page,
+  with a note.
+- **Extensions:** H3 adds an optional `PageSpec.guide`, a path to a
+  Markdown file the extension ships, `None` by default. The hook's surface
+  changes twice, each said in its pull request: H1 takes the title
+  "Guide", and H3 adds the field.
+- **Threading:** the guide is read on the GUI thread. It's one local file
+  of at most 38 KB, parsed in a few milliseconds, with no service and no
+  network, so it's within hard rule 3. The TaskRunner's one worker would
+  make help wait behind a running fetch.
+- **Styling goes through `theme.py`:** one function styles a loaded
+  document from the palette and the spacing scale, and `apply_theme` sets
+  the link colors.
+- **The map from page to entry** (`AREAS`, `DATA_PAGE` and the slug)
+  moves from `tests/test_guide.py` into a new module, `quant_hub/guide.py`.
+  It's toolkit-free, and the app and the tests share it.
+- **The order:** third in the roadmap's "Next", after the rest of Godel's
+  priority 4 and priority 3's market tranche. Three pull requests, each
+  with its own decision: H1, the dock; H2, F1 and the entries; H3, an
+  extension's own entry.
+
+**Ruled out** (the plan's section 9): search inside the guide, a
+documentation site, a Markdown library or WebEngine, help on each
+control, showing code or the plans in the app, editing the guide in the
+app, and images.
+
 ## D164 — ER (Earnings), designed: the priced move from two expiries after the release, and the reactions (2026-12-09)
 
 **Approved, every decision as recommended:**

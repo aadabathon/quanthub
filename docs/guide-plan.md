@@ -283,7 +283,8 @@ before G1. G5 does the same for the rest.
 ## 8. What stays out
 
 - **In-app help,** such as F1 opening the page's entry: a later decision,
-  once the guide exists.
+  once the guide exists. It's now planned in
+  [in-app-guide-plan.md](in-app-guide-plan.md).
 - **A documentation site or generator:** no new dependencies.
 - **Teaching the math:** the docstrings and the papers in the literature
   canon do that.
