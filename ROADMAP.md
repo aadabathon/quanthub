@@ -104,6 +104,7 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
    - **S6 + HDS, Holders:** the SEC's 13F data sets, quarter by quarter.
    - **X, Massive's extras:** daily short volume, float and peers, and
      IPOs.
+     Its design is up for review: [the design](docs/godel-x-design.md).
 2. **Godel, the rest of priority 3's market tranche** (D137,
    [plan](docs/godel-priority-3-plan.md)): World (WEI, GLCO, FX), EQS
    (Screener), SECF (Find), then G (Chart). Each is planned in full when

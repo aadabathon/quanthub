@@ -317,7 +317,8 @@ Each is end of day: the store and the desk are daily.
 - **Storage:** decision 7.
 - **Size:** medium to large.
 
-**X, Massive's extras (one PR):**
+**X, Massive's extras (one PR):** designed in full in
+[godel-x-design.md](godel-x-design.md), for review.
 - **SI gets the daily short volume** beside the twice-monthly short
   interest. It's labelled: short volume counts short-sale trades,
   market makers' included, not positions.
