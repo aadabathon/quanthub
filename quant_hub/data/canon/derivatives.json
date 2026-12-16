@@ -314,7 +314,7 @@
     "question": "Does model-free implied volatility forecast realized volatility, and how is it computed from a finite set of strikes?",
     "changed": "It subsumed the information in at-the-money implied vol and past realized vol, and the errors from truncating and discretizing the strike integral were measured.",
     "assumed": "S&P 500 index options; a smile interpolated between listed strikes.",
-    "lives_in": ["quant_hub/models/implied_variance.py"],
+    "lives_in": ["quant_hub/models/implied_variance.py", "quant_hub/models/earnings_move.py"],
     "links": [{"to": "brittenjonesneuberger2000", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-05", "matched": ["title", "first_author", "year"]}
   },

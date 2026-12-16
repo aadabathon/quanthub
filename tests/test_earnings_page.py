@@ -293,6 +293,8 @@ def test_the_command_prints_text_and_json(chains, monkeypatch, capsys):
     assert "    2026-11-18  after the close" in text and "priced  ±5.2%" in text
     doc = json.loads(json.dumps(cli.to_dict(view)))
     assert doc["next"]["priced"]["reading"] == "model-free"
+    assert "    The fill: " in text and "of the two expiries' variance is past the last" in text
+    assert all(0 <= s < 0.05 for s in doc["next"]["priced"]["fill_shares"])
     assert doc["releases"][0]["log_move"] == pytest.approx(0.06)
     assert doc["history"]["releases"] == 4
     core = SimpleNamespace(earnings=service(chains),
@@ -342,6 +344,8 @@ def test_er_shows_the_next_release_the_releases_and_the_history(earnings_app, ch
     assert nxt["Date"].startswith("Wed Jan 27, 2027, after the close; Thu Jan 28 reacts")
     assert nxt["Priced"].startswith("±5.2% (quotes' band") or nxt["Priced"].startswith("±5.2%")
     assert "Straddle" in nxt and "Ex-dividend" not in nxt
+    assert nxt["Fill"].endswith("of the two expiries' variance is past the last quotes, "
+                                "filled at their implied vol")
     history = dict(page.history_rows())
     assert history["Releases measured"] == "4"
     assert history["Priced against moved (1)"].startswith("±5.2% against")

@@ -52,6 +52,7 @@ def priced_dict(priced: PricedMove | None) -> dict | None:
     first, second = priced.first, priced.second
     return {"status": priced.status, "note": priced.note, "reading": priced.method,
             "move": priced.move, "band": list(priced.band) if priced.band else None,
+            "fill_shares": list(priced.fill_shares) if priced.fill_shares else None,
             "other_reading_move": priced.other_move, "shape": priced.shape,
             "ordinary_vol": priced.ordinary_vol,
             "release_variance": priced.estimate.release if priced.estimate else None,
@@ -119,6 +120,10 @@ def text(view: EarningsView, count: int = DEFAULT_RELEASES) -> str:
                     if p.band else "")
             out.append(f"  Priced: {_pm(p.move)} for the reaction day ({p.method} reading"
                        f"{band})")
+            shares = p.fill_shares
+            if shares is not None and None not in shares:
+                out.append(f"    The fill: {shares[0] * 100:.0f}% and {shares[1] * 100:.0f}% of "
+                           "the two expiries' variance is past the last quotes")
             if p.other_move is not None:
                 out.append(f"    The other reading: {_pm(p.other_move)}"
                            + (f". {p.shape}" if p.shape else ""))

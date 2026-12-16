@@ -101,8 +101,11 @@ ABOUT = (
     "closes where stored; against SPY subtracts SPY's move. The priced move is one standard "
     "deviation of the reaction day, read from two expiries after the release: their "
     "variance in excess of the ordinary days' is the release's (Dubinsky, Johannes, Kaeck "
-    "and Seeger 2019), with the ordinary day added back. It's what the options price, not "
-    "a forecast. The straddle is the move to the first expiry, ordinary days included. "
+    "and Seeger 2019), with the ordinary day added back. Each expiry's variance is the "
+    "model-free sum of its quotes, with the strikes past the last quote filled at its "
+    "implied vol (Jiang and Tian 2005); Fill says how much that adds. It's what the options "
+    "price, not a forecast. The straddle is the move to the first expiry, ordinary days "
+    "included. "
     "Next release dates are estimated as last year's plus 52 weeks: " + ESTIMATE_NOTE + ".")
 
 
@@ -468,6 +471,11 @@ class EarningsPage(ScrollPage):
                          + (f" (quotes' band {band[0] * 100:.1f}–{band[1] * 100:.1f}%)"
                             if band else "")
                          + f" · {priced.method} reading"])
+            shares = priced.fill_shares
+            if shares is not None and None not in shares:
+                rows.append(["Fill", f"{shares[0] * 100:.0f}% and {shares[1] * 100:.0f}% of "
+                                     "the two expiries' variance is past the last quotes, "
+                                     "filled at their implied vol"])
             if priced.other_move is not None:
                 other = "model-free" if priced.method == AT_THE_MONEY else "at the money"
                 rows.append([other.capitalize(),

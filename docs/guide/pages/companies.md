@@ -306,12 +306,16 @@ Lab, the daily collection, or this page's **Fetch the release's chain**.
   - **It's what the options price,** not a forecast. Past studies found
     it above the moves that followed, on average.
   - **The model-free reading leads:** each expiry's variance is the
-    VIX-style sum of its quotes.
+    VIX-style sum of its quotes. Past the last quotes, the strikes
+    without a bid are filled at the outermost strikes' implied vol
+    (Jiang and Tian 2005).
+    - **Fill** says how much of each expiry's variance comes from that
+      fill. A large share means the number leans on it. A fat tail past
+      the quotes makes it read low.
     - **At the money** is the paper's own reading. It's exact only when
       the move is bell-shaped. Higher than model-free means the options
-      price a move either way; lower, a fat tail.
-    - **When the quotes' wings are short,** at the money leads, and the
-      page says so.
+      price a move either way; lower, a fat tail. It leads only when the
+      quotes can't make a sum at both expiries.
   - **The band** is the same reading at the bids and the asks.
 - **The straddle** is the move to the first expiry that the market quotes
   ("the implied move"). It includes the ordinary days before that expiry,
@@ -373,7 +377,10 @@ Lab, the daily collection, or this page's **Fetch the release's chain**.
   - "no stored expiry on or after `<date>`" or "no stored expiry 4 sessions
     after `<date>`": the chain lacks the expiries after the release.
     **Fetch the release's chain**;
-  - "the newest chain is after the release".
+  - "the newest chain is after the release";
+  - "The quotes can't make a model-free sum at both expiries, so the
+    at-the-money reading leads.": one expiry lacks two-sided puts at or
+    below the forward.
 - A past release's **Priced** is "—" when there was "no chain in the week
   before" it (in its tooltip).
 - "Not a date: `<text>` (YYYY-MM-DD)": type the date as 2027-01-27.

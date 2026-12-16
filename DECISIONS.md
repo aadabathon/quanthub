@@ -3066,19 +3066,55 @@ in all (read in a browser; the numbers aren't kept):
 - **What model-free would miss there.** With implied vol held flat past the
   last quote, the quote sum would miss a median 10% of each expiry's
   variance on MSFT and 4.5% on AAPL, 2.6% to 37% in all.
-- **The question is the maintainer's:**
+- **The options put to the maintainer:**
   - **A:** keep the rule;
   - **B:** model-free always leads, its reach shown;
   - **C:** model-free leads, with the wings filled at the outermost
     implied vol (Jiang & Tian 2005);
   - **D:** lower the bar to $`z \ge 2`$, which 21 of the 31 expiries
     pass.
-
-  ERb is built to the approved rule. The choice goes in this PR, or one
-  after it.
 - **The one stored real chain** (SPY, 2026-11-30) came from the default
   request (−2.5 to +1.5 standard deviations), whose strikes stop before
   any bid does.
+
+**Decided (the maintainer, "C: fill the wings"): model-free leads, its
+wings filled.** This replaces D164's and D165's wing rule. 0 of 31 real
+expiries met that rule, so it would have handed the lead to the
+at-the-money reading on every real chain.
+- **The fill.** Past the quote sum's last strips (half a strike spacing
+  beyond the outermost strikes), the smile is held flat at the outermost
+  strikes' implied total variances: Jiang and Tian's (2005) flat
+  extrapolation. Each wing's part of the log contract then has a closed
+  form, under a lognormal $`X = \ln(S_T/F) \sim N(-w/2, w)`$, with
+  $`s = \sqrt w`$ and each edge's $`z`$, $`\alpha = (a + w/2)/s`$ and
+  $`\beta = (b + w/2)/s`$:
+
+  ```math
+  2\left[s\left(\alpha\Phi(\alpha) + \varphi(\alpha)\right) + e^{-a}\Phi(\alpha - s) - \Phi(\alpha)\right]
+  \quad\text{and}\quad
+  2\left[e^{-b}\Phi(s - \beta) - \Phi(-\beta) - s\left(\varphi(\beta) - \beta\Phi(-\beta)\right)\right].
+  ```
+
+  The derivation is in `models/earnings_move.py`, section 3.
+  - **Checks:** both match the integral to $`10^{-6}`$ or better. From the
+    forward, the two sum to $`w`$, the whole log contract.
+- **The fill's share** of each expiry's variance is shown on the page
+  ("Fill") and in the command. A large share means the estimate leans on
+  the extrapolation.
+- **The band** adds the fill at the outermost strikes' bid and ask implied
+  variances to the sums at bids and asks.
+- **At the money** stays beside it. It leads only when the quotes can't
+  make a sum at both expiries.
+- **On synthetic chains cut where real bids stop** ($`z`$ of 1.4 to 2.8
+  below the forward):
+  - **a flat smile:** the fill brings the release's variance back to within
+    0.5% of the truth, from up to 3% short;
+  - **a fat-tailed move:** it halves the miss, −6% instead of −12% at
+    $`z`$ 1.4. It's still short, since the smile curves up past the last
+    quote;
+  - **a two-way move** barely needs it.
+
+  In each case the fill's share is 0 to 5%.
 
 **As built:**
 - **The shape sentence** compares the two readings' bands from the
@@ -3094,6 +3130,16 @@ in all (read in a browser; the numbers aren't kept):
   ERa's tests and ERb's.
 
 **Checks:**
+- **The fill's tests** (`tests/test_earnings_move.py`):
+  - the closed forms against the integral, and the $`w`$ identity;
+  - quotes stopping at $`z`$ of 1.4, 2.0 and 2.8 below, filled back to
+    the truth;
+  - a fat tail filled short but closer;
+  - short wings, and only puts below (the fill carrying the whole call
+    side, its share over 30%);
+  - at the money leading without a sum.
+
+  The two tests of the old rule are replaced.
 - **15 new tests** (`tests/test_earnings_page.py`):
   - the reacting session, the estimate and its margin, a typed date, the
     collection days, EDGAR links and `after_dtes`;
@@ -3106,7 +3152,7 @@ in all (read in a browser; the numbers aren't kept):
     collector, Ctrl+K ER and ERN, and a typed date that isn't one.
 - **The guide's tests and the empty-state quote test** pass with the new
   entry (33 pages, both settings).
-- **The full suite:** 2,912 passed. `ruff check .` is clean.
+- **The full suite:** 2,919 passed, one skipped. `ruff check .` is clean.
 - **A real-data run** on a scratch copy of the store: MSFT's SEC index
   (4,564 filings, 91 results releases), 44 quarters of facts, and two
   years of MSFT's and SPY's bars from Massive, with synthetic MSFT chains

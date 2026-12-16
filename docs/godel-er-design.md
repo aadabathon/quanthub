@@ -5,8 +5,9 @@
 `data/earnings.py`, with tests 1–12. It measures the wings in each
 strike's own standard deviation (D165 says why). **ERb is built (D167):** the
 service, the page (Ctrl+K ER, ERN), the command, the collector's expiries
-and the guide. On real chains the at-the-money reading leads; D167 says why,
-and asks which should. ER is item 5 of
+and the guide. Real chains' quotes stop short of the wings D164 asked for, so
+the model-free sum leads with its wings filled at the outermost implied vol
+(D167, the maintainer's choice). ER is item 5 of
 [godel-priority-4-plan.md](godel-priority-4-plan.md) (D144), the next
 milestone on [ROADMAP.md](../ROADMAP.md). D144 asked for its derivation
 to be reviewed before any code (decision 8). This is that derivation, with

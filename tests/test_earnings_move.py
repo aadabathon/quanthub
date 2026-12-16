@@ -22,6 +22,7 @@ from earnings_fixtures import (
     MONDAY_CLOSE,
     NORMAL,
     NY,
+    PHI,
     THURSDAY,
     TWO_WAY,
     TWO_WAY_WIDE,
@@ -41,10 +42,13 @@ from quant_hub.models.earnings_move import (
     NO_EXPIRIES,
     NO_READING,
     NO_RELEASE,
+    NO_SUM_NOTE,
     PRICED,
     SPREAD,
+    call_wing,
     lognormal_absolute_move,
     priced_move,
+    put_wing,
     snapshot_time,
     split,
 )
@@ -179,16 +183,17 @@ def test_quotes_without_bids_give_no_reading():
     assert priced_move(bidless, MONDAY_CLOSE, THURSDAY).status == NO_READING
 
 
-def test_short_wings_hand_the_lead_to_at_the_money():
+def test_short_wings_are_filled_and_model_free_still_leads():
     chain = world_chain(MONDAY_CLOSE, FRIDAYS, THURSDAY, reach=(-1.5, 1.5), strikes=21)
     move = priced_move(chain, MONDAY_CLOSE, THURSDAY)
-    assert move.method == AT_THE_MONEY and move.status == PRICED
-    assert move.first.wings[0] < 3 and "at-the-money reading leads" in move.note
-    assert move.estimate.release == pytest.approx(S**2, rel=1e-8)
-    assert move.shape == ""                           # only when model-free leads
+    assert move.method == MODEL_FREE and move.status == PRICED and move.note == ""
+    assert move.first.wings[0] < 3
+    assert move.estimate.release == pytest.approx(S**2, rel=0.01)   # a flat smile: filled back
+    assert all(share > 0.01 for share in move.fill_shares)
+    assert move.other.release == pytest.approx(S**2, rel=1e-8)
 
 
-def test_without_at_the_money_short_wings_say_the_model_free_reading_may_be_low():
+def test_with_only_puts_below_the_fill_carries_the_whole_call_side():
     chain = world_chain(MONDAY_CLOSE, FRIDAYS, THURSDAY)
     puts_below = OptionChain(chain.symbol, chain.source, chain.as_of, chain.spot, chain.rate,
                              chain.dividend_yield,
@@ -196,7 +201,79 @@ def test_without_at_the_money_short_wings_say_the_model_free_reading_may_be_low(
                                    if q.option_type == "put" and q.strike < chain.forward(q.dte)))
     move = priced_move(puts_below, MONDAY_CLOSE, THURSDAY)
     assert move.method == MODEL_FREE and move.first.at_the_money is None
-    assert "may be low" in move.note
+    assert move.first.fill_share > 0.3            # the estimate leans on the fill, and says so
+    assert move.estimate.release == pytest.approx(S**2, rel=0.02)
+
+
+def test_without_a_sum_at_both_expiries_at_the_money_leads():
+    chain = world_chain(MONDAY_CLOSE, FRIDAYS, THURSDAY)
+    first = min(chain.expiries)
+    no_puts = OptionChain(chain.symbol, chain.source, chain.as_of, chain.spot, chain.rate,
+                          chain.dividend_yield,
+                          tuple(q for q in chain.quotes
+                                if not (q.dte == first and q.option_type == "put")))
+    move = priced_move(no_puts, MONDAY_CLOSE, THURSDAY)
+    assert move.method == AT_THE_MONEY and move.note == NO_SUM_NOTE
+    assert move.fill_shares is None and move.shape == ""
+    assert move.estimate.release == pytest.approx(S**2, rel=1e-8)
+
+
+# ----------------------------------------------------------- 10. the wings
+
+def wing_integral(low: float, high: float, total: float, call: bool) -> float:
+    """2∫ e^(-k) b(k, w) dk by the trapezoid rule, the closed forms' check."""
+    k = np.linspace(low, high, 200_001)
+    sd = math.sqrt(total)
+    d1 = -k / sd + sd / 2
+    calls = np.array([PHI.cdf(x) for x in d1]) - np.exp(k) * np.array(
+        [PHI.cdf(x - sd) for x in d1])
+    prices = calls if call else calls - (1 - np.exp(k))
+    return float(np.trapezoid(2 * np.exp(-k) * prices, k))
+
+
+@pytest.mark.parametrize("total", [0.0035, 0.012, 0.05])
+def test_the_wings_closed_forms_are_the_integral(total):
+    sd = math.sqrt(total)
+    for z in (-1.4, -2.0, -2.8):
+        assert put_wing(z * sd, total) == pytest.approx(
+            wing_integral(-40 * sd, z * sd, total, call=False), rel=1e-6)
+    for z in (1.8, 2.5):
+        assert call_wing(z * sd, total) == pytest.approx(
+            wing_integral(z * sd, 40 * sd, total, call=True), rel=1e-6)
+    # From the forward, the two wings are the whole log contract.
+    assert put_wing(0.0, total) + call_wing(0.0, total) == pytest.approx(total, rel=1e-12)
+    with pytest.raises(ValueError):
+        put_wing(0.0, 0.0)
+    with pytest.raises(ValueError):
+        call_wing(math.inf, total)
+
+
+@pytest.mark.parametrize("below", [-1.4, -2.0, -2.8])
+def test_quotes_stopping_where_real_ones_do_are_filled_back(below):
+    """The measured case (D167): bids stopping at z of 1.4 to 2.8 below the
+    forward. On a flat smile the fill brings the sum back to the truth."""
+    chain = world_chain(MONDAY_CLOSE, FRIDAYS, THURSDAY, reach=(below, 2.0), strikes=41)
+    move = priced_move(chain, MONDAY_CLOSE, THURSDAY)
+    first, second = move.first, move.second
+    assert first.wings[0] == pytest.approx(-below, abs=0.05)
+    unfilled = split(first.quoted, second.quoted, first.sessions, second.sessions).release
+    assert move.estimate.release == pytest.approx(S**2, rel=5e-3)
+    assert abs(move.estimate.release - S**2) < abs(unfilled - S**2)
+    assert 0 < first.fill_share < 0.05
+
+
+def test_a_fat_tail_past_the_quotes_is_filled_short():
+    """Fat tails curve the smile up past the last quote, so a flat fill is
+    short (module docstring, 3). It still halves the miss."""
+    chain = world_chain(MONDAY_CLOSE, FRIDAYS, THURSDAY, jump=FAT, reach=(-1.4, 2.0),
+                        strikes=41)
+    move = priced_move(chain, MONDAY_CLOSE, THURSDAY)
+    first, second = move.first, move.second
+    truth = FAT.log_contract
+    unfilled = split(first.quoted, second.quoted, first.sessions, second.sessions).release
+    filled = move.estimate.release
+    assert unfilled < filled < truth
+    assert truth - filled < 0.6 * (truth - unfilled)
 
 
 def test_inputs_are_checked():
