@@ -3163,3 +3163,92 @@ at-the-money reading on every real chain.
   - **Rendered at 1920 and 1280 px,** no card is short of its minimum
     and no table is wider than its view. At 1280 the side column flows
     below Next, as EVT's does.
+
+## D168 — The user guide inside the app's H2: F1 opens the page's entry (2026-12-16)
+
+**Built:** H2, the second of D163's three pull requests
+([docs/in-app-guide-plan.md](docs/in-app-guide-plan.md), section 8, item
+2), on the maintainer's go. H3 keeps D163's order.
+- **The map moves into `quant_hub/guide.py`:** `AREAS` and `DATA_PAGE`,
+  from `tests/test_guide.py`, and `entry(page)`, each page's entry as a
+  file and a heading, or `None` for an extension's page. All 33 pages have
+  one, the Earnings page (D167) included. `tests/test_guide.py` and the
+  quote test read them from there.
+- **F1** opens the active page's entry, beside the page:
+  - at its "Shows nothing?" when the page is empty: it shows an
+    `EmptyState`, or a `Note` not marked `reading`
+    (`components.is_empty`, what the quote test reads, less the header's
+    status line, which also carries good news);
+  - at its heading otherwise;
+  - on a page with no entry, an extension's, at the start page, with a
+    note above it: "<page> has no entry in Quant Hub's guide: the
+    extension that added it documents it."
+- **The viewer names each entry's "Shows nothing?" line,** the first
+  paragraph after the entry's heading that starts with it, as
+  `<anchor>:shows-nothing` (`guide.shows_nothing`).
+- **Ctrl+K:** "Guide: <page>" for every page opens its entry at the
+  heading. "Guide: the first run", "Guide: what feeds what" and "Guide:
+  the commands" open those files. "Guide" still opens the start page.
+- **The "?" beside the search does what F1 does.** Its tooltip, "Guide
+  (F1)", is now true.
+- **The guide's start page and `first-run.md` say F1,** and so does the
+  README.
+
+**Decided, where the plan left room:**
+- **F1 is an application shortcut,** so it works from a floating page,
+  which is a window of its own. Qt doesn't fire it behind a modal dialog,
+  so F1 in a file dialog opens nothing.
+- **The line's name has a colon,** `heatmap:shows-nothing`. A slug never
+  has one, so no heading can take the name. GitHub has no such anchor, so
+  without the clone F1 opens the entry's heading there (`guide.heading`).
+  On GitHub and the saved state name only headings.
+- **"Guide: <page>" opens the heading even on an empty page.** The plan
+  says Ctrl+K opens the entry; F1 is the one that reads the page.
+- **The "?" follows F1,** where H1 opened the start page. The tooltip
+  names the key, so the button does the key's work. The start page stays
+  one Ctrl+K away.
+- **`is_empty` is the app's, and the quote test keeps its own reading.**
+  The F1 test works out where each page should land from the page's
+  widgets, as the quote test reads them, rather than calling
+  `is_empty`, so the two are checked against each other on all 33 pages.
+- **The note is for one open.** It names the page but not the extension:
+  the window gets the pages merged, without who added each. Any later open
+  (a link, Start or Back) drops it.
+- **An extension's page has no "Guide: <page>"** until H3 gives it an
+  entry to open.
+
+**For an extension (AGENTS.md hard rule 6):** the window takes more Ctrl+K
+names: "Guide: <page>" for each of Quant Hub's pages, and the three file
+names. An extension's command with one of them is skipped, as any of the
+window's own names is. The hook itself doesn't change. An extension's
+page gets F1, which opens the start page with the note.
+
+**Checks:**
+- **The full suite** passes (2,928 tests, two skipped), and `ruff check .` is clean.
+- **Without a display:**
+  - every registered page's F1 target exists: its file, its heading, and
+    its "Shows nothing?" (`tests/test_guide.py`);
+  - `entry`, `shows_nothing` and `heading` (`tests/test_guide_routes.py`).
+- **Offscreen, on an empty scratch store, sockets blocked**
+  (`tests/test_guide_f1.py`):
+  - F1, pressed on each of the 33 pages, lands where the page's own
+    widgets say: at "Shows nothing?" on the empty ones, at the heading on
+    the rest. Both kinds occur, the Data page opens `data.md`'s entry, and
+    Earnings its own;
+  - every entry's line is named, and nothing in the files' introductions;
+  - F1 scrolls to the line;
+  - F1 works from a floating page;
+  - on a stand-in extension's page, F1 opens the start page with the note,
+    which the next open drops;
+  - Ctrl+K's "Guide: <page>" for every page, and the three files;
+  - without the clone, GitHub at the entry's heading.
+
+  The "?" test now expects the active page's entry.
+- **Rendered offscreen with Windows' fonts,** from a fresh store:
+  - at 1,920 px, F1 on the empty Heatmap opens the guide beside it, at its
+    "Shows nothing?", which quotes the message the page shows;
+  - on the Simulator, which shows a synthetic world, F1 opens at its
+    heading;
+  - at 1,280 px, F1 on the empty Earnings page opens a tab in front of it,
+    at its "Shows nothing?", and the window stays 1,256 px wide.
+- **The holdings scan** over the added lines: no hits.

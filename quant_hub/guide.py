@@ -1,5 +1,5 @@
-"""The user guide's place, its anchors and where each of its links goes
-(D163, D166).
+"""The user guide's place, its anchors, each page's entry and where each
+of its links goes (D163, D166, D168).
 
 The window shows the guide in a dock (``gui/guide_viewer.py``). This
 module is what that dock needs to know without Qt, so the app and the
@@ -45,6 +45,22 @@ default program. GitHub renders ``DECISIONS.md`` and the plans with the
 anchors the guide's links use. The cost: it needs the network, and
 ``main`` can be ahead of the installed code. Quant Hub has no release
 tags, so there's no version to link to instead.
+
+**Each page's entry** (``entry``, D168). A page's entry is the heading
+``## <page>`` in its area's file under ``pages/`` (``AREAS``), so its
+anchor is the slug of its name: the Heatmap's is
+``pages/markets.md#heatmap``. The Data page's is in ``data.md``, beside
+the data it shows: ``data.md#the-data-page`` (``DATA_PAGE``). A page in
+neither, an extension's, has no entry. A new page needs its place in
+``AREAS``, in the same pull request as its entry: ``tests/test_guide.py``
+fails without either.
+
+**"Shows nothing?"** Each entry's last part opens with that bold line,
+which F1 opens at on an empty page. It isn't a heading, so it has no
+anchor on GitHub: the viewer names it itself, ``shows_nothing(anchor)``,
+the entry's anchor with ``:shows-nothing`` after it. A slug never has a
+colon, so no heading can take that name. On GitHub there's no such
+anchor, so the fallback opens the entry's heading instead.
 """
 
 from __future__ import annotations
@@ -65,12 +81,40 @@ FOLDER = "docs/guide"
 START = "README.md"
 #: The window's dock. No page may take this title (``extensions.merge_pages``).
 TITLE = "Guide"
+#: The areas: each file under ``pages/``, the start page's heading for its
+#: area, and its pages in the start page's order. The one page in none of
+#: them is Data, whose entry is data.md's (``DATA_PAGE``).
+AREAS = {
+    "markets.md": ("Markets and prices",
+                   ("Markets", "Movers", "Heatmap", "Prices", "Return histogram", "Overlay",
+                    "Regression", "Ratio")),
+    "companies.md": ("Companies",
+                     ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",
+                      "Dividends", "Short interest", "Insiders", "Events", "News",
+                      "Valuation")),
+    "book.md": ("The book",
+                ("Dashboard", "Desk", "Portfolio", "Trades", "What-if", "Hedge Lab")),
+    "labs.md": ("The labs",
+                ("Simulator", "Options Lab", "GARCH Lab", "Volatility Lab", "Kalman Lab",
+                 "Markov Lab", "Research")),
+}
+#: The Data page, and the heading of its entry in data.md.
+DATA_PAGE = ("Data", "The Data page")
+#: The guide's other files Ctrl+K opens, each under its name there
+#: ("Guide: the first run"); "Guide" alone opens the start page.
+FILES = {"the first run": "first-run.md", "what feeds what": "data.md",
+         "the commands": "commands.md"}
+#: The bold lead of each entry's last part.
+SHOWS_NOTHING = "Shows nothing?"
 
 # The clone's root, when the package is installed from it with pip -e:
 # quant_hub/guide.py -> quant_hub/ -> the root.
 _ROOT = Path(__file__).resolve().parent.parent
 # A heading's anchor drops everything but these (GitHub's rule).
 _NOT_IN_SLUG = re.compile(r"[^\w\- ]")
+# After an entry's anchor, the name of its "Shows nothing?" line: a colon is
+# never in a slug, so no heading has it.
+_LINE = ":shows-nothing"
 
 
 def folder(root: Path = _ROOT) -> Path | None:
@@ -114,6 +158,38 @@ def anchors(headings: Iterable[str]) -> list[str]:
         count[anchor] = 0
         found.append(anchor)
     return found
+
+
+@dataclass(frozen=True)
+class Entry:
+    """A page's entry: the guide's ``file`` (from its folder) and the
+    ``anchor`` of the entry's heading."""
+
+    file: str
+    anchor: str
+
+
+def entry(page: str) -> Entry | None:
+    """The page's entry, or ``None`` for a page the guide has none for (an
+    extension's)."""
+    if page == DATA_PAGE[0]:
+        return Entry("data.md", slug(DATA_PAGE[1]))
+    for file, (_heading, pages) in AREAS.items():
+        if page in pages:
+            return Entry(f"pages/{file}", slug(page))
+    return None
+
+
+def shows_nothing(anchor: str) -> str:
+    """The name the viewer gives the "Shows nothing?" line of the entry
+    whose heading is ``anchor`` (the module docstring)."""
+    return f"{anchor}{_LINE}"
+
+
+def heading(anchor: str) -> str:
+    """The heading ``anchor`` belongs to: itself, or for a "Shows nothing?"
+    line its entry's heading, which GitHub can open."""
+    return anchor.removesuffix(_LINE)
 
 
 @dataclass(frozen=True)

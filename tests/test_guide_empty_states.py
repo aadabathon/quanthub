@@ -59,12 +59,13 @@ from PySide6.QtWidgets import QWidget  # noqa: E402
 from quant_hub.app import _sections, create_app  # noqa: E402
 from quant_hub.config import SETTINGS_ENV, AppConfig  # noqa: E402
 from quant_hub.gui.components import EmptyState, Note, PageHeader  # noqa: E402
+from quant_hub.guide import DATA_PAGE as DATA_ENTRY  # noqa: E402
 from quant_hub.tasks import TaskRunner  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 GUIDE = REPO / "docs" / "guide"
 # The Data page's entry is data.md's, beside the data it shows (D158).
-DATA_PAGE = ("Data", GUIDE / "data.md", "The Data page")
+DATA_PAGE = (DATA_ENTRY[0], GUIDE / "data.md", DATA_ENTRY[1])
 PART = "**Shows nothing?**"
 
 SETTINGS = {"IBKR off": False, "IBKR on, not connected": True}

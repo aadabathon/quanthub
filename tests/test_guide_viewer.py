@@ -452,11 +452,14 @@ def test_the_guide_can_always_be_closed_and_the_last_page_cannot(shell, monkeypa
 
 
 def test_the_question_mark_opens_the_guide(shell):
+    # It does what F1 does (D168, tests/test_guide_f1.py): the active page's
+    # entry, the Dashboard's here.
     app, window = shell
     button = window._top.guide_button
     assert button.toolTip() == "Guide (F1)"
     button.click()
-    assert guide.TITLE in window._workspace.shown() and window._guide.file == guide.START
+    assert guide.TITLE in window._workspace.shown() and window._guide.file == "pages/book.md"
+    assert guide.heading(window._guide._pending) == "dashboard"
 
 
 def test_the_guide_is_saved_with_the_layout(tmp_path, monkeypatch):

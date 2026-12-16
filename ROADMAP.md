@@ -92,8 +92,9 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
 
   `tests/test_guide.py` keeps every page, code and command in it, and
   `tests/test_guide_empty_states.py` what each page says when empty.
-  In the app (H1, D166), Ctrl+K's "Guide" and the "?" beside the search
-  open it in a dock beside the page.
+  In the app, F1 and the "?" beside the search open the page's entry in a
+  dock beside it, at "Shows nothing?" when the page is empty, and Ctrl+K
+  finds each entry (H1 and H2, D166 and D168).
 
 ## Next, in order
 
@@ -113,8 +114,8 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
    renders the Markdown, so nothing new is needed. Three pull requests:
    - **H1, the dock:** built (D166), moved ahead of this order on
      2026-12-09 to run beside ER;
-   - **H2,** F1 and each page's entry;
-   - **H3,** an extension's own entry.
+   - **H2,** F1 and each page's entry: built (D168);
+   - **H3,** an extension's own entry: next.
 
 ## Waiting on something
 

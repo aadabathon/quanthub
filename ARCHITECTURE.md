@@ -459,14 +459,19 @@ run holds no secret, and the cloud only ever holds ciphertext.
 - `services/desk_report.py` — `status`'s off-machine line: the newest archive and its age in sessions; a problem when none, or older than five sessions; a note when none is set up
 - `config.py` — `[backup] offsite`, `recipient` (a fingerprint, spaces allowed), `offsite_keep`, `offsite_months`, `gpg`
 
-The user guide inside the app (H1, D163, D166): the guide's Markdown,
-read from the clone and rendered by Qt, in a dock beside the page.
+The user guide inside the app (H1 and H2; D163, D166, D168): the guide's
+Markdown, read from the clone and rendered by Qt, in a dock beside the
+page, and F1 opening the page's entry.
 
 - `guide.py` — toolkit-free: the guide's folder (`docs/guide/` in the clone, else `None`), its GitHub address at `main`, GitHub's anchors (`slug`, `anchors`), and where each link goes (`route`: a guide file, GitHub or the web, or nowhere); the window's title `"Guide"`, which `extensions.merge_pages` refuses to a page
 - `gui/guide_viewer.py` — `GuideViewer`: a file at a time on the GUI thread, its headings named, `theme.style_document` applied; `setOpenLinks(False)`, so each click goes through `route`; Back (Alt+Left), Start, On GitHub; the file and heading saved on hide
 - `gui/theme.py` — `style_document` (headings, code, tables from the palette and the spacing scale), `GUIDE_WIDTH`, and the palette's link colors, `accent_hover`
 - `gui/workspace.py` — panels: a dock opened in the right area, beside every docked page, at its narrowest; never the active page; always closable
 - `gui/main_window.py`, `gui/top_bar.py` — `open_guide` (GitHub when the clone's folder is missing), Ctrl+K's "Guide", the "?" beside the search
+- `guide.py` (H2) — `AREAS` and `DATA_PAGE`, moved from `tests/test_guide.py`, and `entry(page)`: each page's entry as a file and a heading, or `None` for an extension's; `FILES`, the three Ctrl+K opens; `shows_nothing(anchor)`, the name of an entry's "Shows nothing?" line, and `heading()`, the heading GitHub can open instead
+- `gui/guide_viewer.py` (H2) — each entry's "Shows nothing?" line named after its heading; a note above the file for one open (`open(..., note=)`)
+- `gui/components.py` — `is_empty(page)`: a visible `EmptyState`, or a visible `Note` not marked `reading`, as the quote test reads a page's messages less its header's status
+- `gui/main_window.py` (H2) — F1, an application shortcut, so it works from a floating page, and the "?": `guide_to_page`, the active page's entry at its "Shows nothing?" when it `is_empty`, else at its heading, or the start page with a note for a page with no entry; Ctrl+K's "Guide: <page>" and the three files
 
 ## Concurrency model
 
