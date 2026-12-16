@@ -94,7 +94,8 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
   `tests/test_guide_empty_states.py` what each page says when empty.
   In the app, F1 and the "?" beside the search open the page's entry in a
   dock beside it, at "Shows nothing?" when the page is empty, and Ctrl+K
-  finds each entry (H1 and H2, D166 and D168).
+  finds each entry (H1 and H2, D166 and D168). An extension's page can
+  name its own entry (H3, D169).
 
 ## Next, in order
 
@@ -115,7 +116,8 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
    - **H1, the dock:** built (D166), moved ahead of this order on
      2026-12-09 to run beside ER;
    - **H2,** F1 and each page's entry: built (D168);
-   - **H3,** an extension's own entry: next.
+   - **H3,** an extension's own entry: built (D169). The in-app guide is
+     done.
 
 ## Waiting on something
 

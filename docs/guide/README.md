@@ -45,7 +45,8 @@ repeating them.
 ## The pages by area
 
 Quant Hub has 33 pages. An installed extension adds its own, which its
-repository documents.
+repository documents. F1 on one opens its entry when the extension names
+a file for it.
 
 **Markets and prices** ([pages/markets.md](pages/markets.md))
 - **Markets:** your watchlist's quotes, each with its source and time,
