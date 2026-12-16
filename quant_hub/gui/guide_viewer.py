@@ -1,4 +1,5 @@
-"""The user guide, in a dock beside the page (H1, H2; D163, D166, D168).
+"""The user guide, in a dock beside the page (H1 to H3; D163, D166, D168,
+D169).
 
 The window owns the dock, titled "Guide" (``guide.TITLE``). It isn't one
 of the app's pages: the workspace opens it as a panel, beside the active
@@ -46,8 +47,21 @@ resized after it's shown, and text laid out at the old width would put the
 heading elsewhere. While the dock is hidden, the scroll waits for its show.
 
 **A note.** An open may carry a note, shown above the file until the next
-open: F1 on a page with no entry, an extension's, opens the start page
-with one saying so.
+open: F1 on a page with no entry opens the start page with one saying so.
+
+**An extension's file** (H3, D169). An extension's page may name its own
+entry, a Markdown file it ships (``PageSpec.guide``). The viewer names it
+by its absolute path, where Quant Hub's files are named from the guide's
+folder, and reads it the same way, but:
+- its links go by ``guide.route_beside``: only a Markdown file beside it,
+  or a web address, goes anywhere;
+- On GitHub is off: the file isn't in Quant Hub's repository;
+- a heading it lacks isn't a fault: F1 asks for the page's title as a
+  heading, which the file may not have, and it opens at its top.
+
+When a place isn't in the file, the viewer opens the next best: a "Shows
+nothing?" line it lacks falls back to its heading, and a heading it lacks
+to the file's top.
 
 **Its state.** On hide, the file and the heading in view are saved under
 the view-state key ``guide``. A dock restored with the layout opens there.
@@ -163,8 +177,12 @@ class GuideViewer(Page):
         self._scroll_later(scroll)
 
     def follow(self, link: str) -> None:
-        """A click on ``link``, as the shown file wrote it (``guide.route``)."""
-        target = guide.route(link, self._file or guide.START)
+        """A click on ``link``, as the shown file wrote it (``guide.route``,
+        or ``guide.route_beside`` in an extension's file)."""
+        if self._extension_file():
+            target = guide.route_beside(link, Path(self._file))
+        else:
+            target = guide.route(link, self._file or guide.START)
         if target.kind == "browser":
             self._open_url(target.url)
         elif target.kind == "guide" and target.file == self._file:
@@ -176,8 +194,10 @@ class GuideViewer(Page):
             _logger.warning("the guide: %s links to %r, which goes nowhere", self._file, link)
 
     def open_on_github(self) -> None:
-        """This file on GitHub, at the heading nearest the top of the view."""
-        self._open_url(guide.guide_url(self._file or guide.START, self.heading_in_view()))
+        """This file on GitHub, at the heading nearest the top of the view
+        (not for an extension's file, which isn't there)."""
+        if not self._extension_file():
+            self._open_url(guide.guide_url(self._file or guide.START, self.heading_in_view()))
 
     def heading_in_view(self) -> str:
         """The anchor of the last heading at or above the top of the view,
@@ -201,8 +221,8 @@ class GuideViewer(Page):
         if not self._file:
             saved = self._store.load(STATE_KEY)
             file = saved.get("file")
-            known = isinstance(file, str) and self._folder is not None and (
-                self._folder / file).is_file()
+            path = self._path(file) if isinstance(file, str) else None
+            known = path is not None and path.is_file()
             self._load(file if known else guide.START)
             anchor = saved.get("anchor")
             self._pending = anchor if known and isinstance(anchor, str) else ""
@@ -222,23 +242,36 @@ class GuideViewer(Page):
     def _show_history(self) -> None:
         self.back_button.setEnabled(bool(self._history))
 
+    def _extension_file(self) -> bool:
+        """Whether the file shown is an extension's (named by its absolute
+        path, module docstring)."""
+        return Path(self._file).is_absolute()
+
+    def _path(self, file: str) -> Path | None:
+        """Where ``file`` is: an extension's by its absolute path, Quant
+        Hub's in the guide's folder; ``None`` without that folder."""
+        if Path(file).is_absolute():
+            return Path(file)
+        return self._folder / file if self._folder is not None else None
+
     def _load(self, file: str, note: str = "") -> None:
-        """Read ``file`` from the guide's folder (again, every time), render
-        it, name its headings and "Shows nothing?" lines and style it."""
+        """Read ``file`` (again, every time), render it, name its headings
+        and "Shows nothing?" lines and style it."""
         self._file = file
         self._where.set_full_text(file)
         self.note.set_text(note)
         self._note_box.setVisible(bool(note))
-        if self._folder is None:
+        self.github_button.setEnabled(not self._extension_file())
+        path = self._path(file)
+        if path is None:
             text = ("The guide's files aren't beside this install: Quant Hub finds them in "
                     f"its clone's `{guide.FOLDER}/`. **On GitHub** opens them in the browser.")
         else:
             try:
-                text = (self._folder / file).read_text(encoding="utf-8")
+                text = path.read_text(encoding="utf-8")
             except OSError as exc:
                 _logger.warning("the guide: can't read %s: %s", file, exc)
-                text = (f"`{guide.FOLDER}/{file}` can't be read here ({exc}). "
-                        "**On GitHub** opens it in the browser.")
+                text = f"`{path.as_posix()}` can't be read here ({exc})."
         self.browser.setMarkdown(text)
         document = self.browser.document()
         self._headings, self._parts = _name_places(document)
@@ -258,15 +291,18 @@ class GuideViewer(Page):
         document = self.browser.document()
         layout = document.documentLayout()
         layout.blockBoundingRect(document.lastBlock())   # lays the whole file out
-        position = self._headings.get(where, self._parts.get(where))
         if isinstance(where, int):
             bar.setValue(where)
-        elif position is not None:
+            return
+        # The place, else its heading (for a "Shows nothing?" line), else
+        # the top (module docstring).
+        position = self._parts.get(where, self._headings.get(guide.heading(where)))
+        if position is not None:
             bar.setValue(int(layout.blockBoundingRect(document.findBlock(position)).top()))
-        else:
-            if where:
-                _logger.warning("the guide: %s has no heading #%s", self._file, where)
-            bar.setValue(0)
+            return
+        if where and not self._extension_file():
+            _logger.warning("the guide: %s has no heading #%s", self._file, where)
+        bar.setValue(0)
 
 
 def _blocks(document: QTextDocument) -> Iterator[QTextBlock]:

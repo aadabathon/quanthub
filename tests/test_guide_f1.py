@@ -188,35 +188,149 @@ def test_f1_works_from_a_floating_page(shell):
     assert guide.TITLE in ws.shown()
 
 
-def test_f1_on_a_page_with_no_entry_opens_the_start_page_with_a_note(tmp_path, monkeypatch):
+@pytest.fixture
+def with_extension(tmp_path, monkeypatch):
+    """Build the app with one stand-in extension page, "Stand-in", after
+    the Dashboard: ``with_extension(guide=..., empty=...)``. An empty page
+    is a placeholder, which shows an empty state; else a bare page."""
+    from quant_hub.gui.pages.base import Page
     from quant_hub.gui.pages.placeholder import PlaceholderPage
-    stand_in = Extension("stand-in", (PageSpec(
-        "Stand-in", "ph.clipboard-text",
-        lambda _shell: PlaceholderPage("Stand-in", "ph.clipboard-text", "A page from an extension"),
-        after="Dashboard"),))
-    monkeypatch.delenv(DISABLE_ENV)
-    monkeypatch.setattr(ext, "_discover",
-                        lambda: [_EntryPoint("stand-in", lambda _core: stand_in)])
-    app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=False),
-                             argv=["test"])
-    try:
+    built = []
+
+    def build(guide_file=None, empty=True):
+        factory = ((lambda _shell: PlaceholderPage("Stand-in", "ph.clipboard-text", "From an "
+                                                   "extension")) if empty
+                   else (lambda _shell: Page()))
+        stand_in = Extension("stand-in", (PageSpec("Stand-in", "ph.clipboard-text", factory,
+                                                   after="Dashboard", guide=guide_file),))
+        monkeypatch.delenv(DISABLE_ENV, raising=False)
+        monkeypatch.setattr(ext, "_discover",
+                            lambda: [_EntryPoint("stand-in", lambda _core: stand_in)])
+        app, window = create_app(AppConfig(db_path=tmp_path / "s.db", ibkr_enabled=False),
+                                 argv=["test"])
+        window.opened = []
+        window._open_url = window.opened.append
         window.show()
         page = window.show_page("Stand-in")
         pump(app, SETTLE_S)               # Qt matches a key only once a window is active
-        press_f1(page)
-        viewer = window._guide
-        assert viewer.file == guide.START and viewer.note.isVisibleTo(viewer)
-        assert viewer.note._text.text() == ("Stand-in has no entry in Quant Hub's guide: the "
-                                            "extension that added it documents it.")
-        assert "Guide: Stand-in" not in window._top.search._commands
-        viewer.follow("data.md")          # the note was about that open only
-        assert not viewer.note.isVisibleTo(viewer)
-    finally:
+        built.append((app, window))
+        return app, window, page
+
+    yield build
+    for app, window in built:
         app.aboutToQuit.emit()
         window.close()
         window.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
         app.processEvents()
+
+
+ENTRY = """# A stand-in's guide
+
+## Stand-in
+
+**For:** testing. See [more](more.md#more-here), [a tool](tool.py) and
+[the web](https://example.com/stand-in).
+
+**Shows nothing?**
+- "Planned module": it's a placeholder.
+
+## Something else
+
+Text.
+"""
+
+
+def _files(folder):
+    (folder / "guide.md").write_text(ENTRY, encoding="utf-8")
+    (folder / "more.md").write_text("# More here\n", encoding="utf-8")
+    (folder / "tool.py").write_text("print('never run')\n", encoding="utf-8")
+    return folder / "guide.md"
+
+
+def test_f1_on_a_page_with_no_entry_opens_the_start_page_with_a_note(with_extension):
+    app, window, page = with_extension()
+    press_f1(page)
+    viewer = window._guide
+    assert viewer.file == guide.START and viewer.note.isVisibleTo(viewer)
+    assert viewer.note._text.text() == ("Stand-in has no entry in Quant Hub's guide: the "
+                                        "extension that added it documents it.")
+    assert "Guide: Stand-in" not in window._top.search._commands
+    viewer.follow("data.md")              # the note was about that open only
+    assert not viewer.note.isVisibleTo(viewer)
+
+
+def test_f1_opens_an_extensions_own_file_at_its_shows_nothing(with_extension, tmp_path):
+    folder = tmp_path / "ext"
+    folder.mkdir()
+    file = _files(folder)
+    app, window, page = with_extension(guide_file=file)        # a placeholder: empty
+    press_f1(page)
+    viewer = window._guide
+    assert viewer.file == file.as_posix() and viewer._pending == "stand-in:shows-nothing"
+    assert not viewer.note.isVisibleTo(viewer)
+    wait_for(app, lambda: viewer._pending is None)
+    document = viewer.browser.document()
+    line = document.findBlock(viewer._parts["stand-in:shows-nothing"])
+    bar = viewer.browser.verticalScrollBar()
+    top = int(document.documentLayout().blockBoundingRect(line).top())
+    assert bar.value() == min(top, bar.maximum())
+    assert not viewer.github_button.isEnabled()                 # not Quant Hub's file
+    viewer.github_button.click()
+    assert window.opened == []
+
+
+def test_an_extensions_file_opens_at_its_heading_and_links_beside_it(with_extension, tmp_path,
+                                                                     caplog):
+    file = _files(tmp_path)
+    app, window, page = with_extension(guide_file=file, empty=False)   # a bare page
+    window._top.search._commands["Guide: Stand-in"]()
+    viewer = window._guide
+    viewer._open_url = window.opened.append                     # the viewer's own opener too
+    assert (viewer.file, viewer._pending) == (file.as_posix(), "stand-in")
+    press_f1(page)
+    assert viewer._pending == "stand-in"                        # not empty: the heading
+    viewer.follow("https://example.com/stand-in")
+    assert window.opened == ["https://example.com/stand-in"]
+    viewer.follow("tool.py")                                    # never run, never opened
+    assert viewer.file == file.as_posix() and "goes nowhere" in caplog.text
+    viewer.follow("more.md#more-here")
+    assert viewer.file == (tmp_path / "more.md").resolve().as_posix()
+    viewer.back()
+    assert viewer.file == file.as_posix()
+    viewer.start()                                              # back to Quant Hub's
+    assert viewer.file == guide.START and viewer.github_button.isEnabled()
+
+
+def test_an_extensions_file_without_the_heading_opens_at_its_top(with_extension, tmp_path,
+                                                                 caplog):
+    file = tmp_path / "other.md"
+    file.write_text("# Something\n\n## Not the page\n\nText.\n", encoding="utf-8")
+    app, window, page = with_extension(guide_file=file)
+    press_f1(page)
+    viewer = window._guide
+    wait_for(app, lambda: viewer._pending is None)
+    assert viewer.file == file.as_posix() and viewer.browser.verticalScrollBar().value() == 0
+    assert "has no heading" not in caplog.text                  # not a fault in its file
+
+
+def test_a_missing_extension_file_gives_the_note_and_a_warning(with_extension, tmp_path,
+                                                               caplog):
+    file = tmp_path / "gone.md"
+    app, window, page = with_extension(guide_file=file)
+    press_f1(page)
+    viewer = window._guide
+    assert viewer.file == guide.START and viewer.note.isVisibleTo(viewer)
+    assert f"Stand-in's entry, {file}, isn't there" in caplog.text
+
+
+def test_an_extensions_file_opens_without_quant_hubs_clone(with_extension, tmp_path,
+                                                           monkeypatch):
+    file = _files(tmp_path)
+    app, window, page = with_extension(guide_file=file)
+    monkeypatch.setattr(guide, "folder", lambda *_args: None)
+    press_f1(page)
+    assert window.opened == [] and window._guide.file == file.as_posix()
 
 
 def test_ctrl_k_has_a_guide_entry_for_every_page_and_the_three_files(shell):

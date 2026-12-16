@@ -3252,3 +3252,89 @@ page gets F1, which opens the start page with the note.
   - at 1,280 px, F1 on the empty Earnings page opens a tab in front of it,
     at its "Shows nothing?", and the window stays 1,256 px wide.
 - **The holdings scan** over the added lines: no hits.
+
+## D169 — The user guide inside the app's H3: an extension's page names its own entry (2026-12-16)
+
+**Built:** H3, the last of D163's three pull requests
+([docs/in-app-guide-plan.md](docs/in-app-guide-plan.md), sections 6 and 8,
+item 3). The maintainer asked for the roadmap to go on while they were
+away. The in-app guide is done.
+- **`PageSpec.guide`,** optional and `None` by default: the absolute path
+  of a Markdown file the extension ships, such as
+  `Path(__file__).with_name("guide.md")`. `PageSpec` refuses one that isn't
+  a Markdown file's absolute path. `extensions.py` stays free of Qt: it's a
+  path.
+- **`page_guides`** returns the placed pages' files by title. It follows
+  `merge_pages`' own rule (not "Guide", and the first with its title), so
+  a refused page's file never stands for the page that kept the title.
+  `app.py` hands the result to the window beside the Ctrl+K codes.
+- **F1 on such a page opens its file** in the guide's dock, at the heading
+  named after the page (`## My page`). On an empty page it opens at that
+  heading's "Shows nothing?" when the file has one. Ctrl+K lists it as
+  "Guide: My page".
+- **Links in it:** a Markdown file beside it opens in the dock, and a web
+  address in the browser (`guide.route_beside`). Anything else is logged
+  and left: Quant Hub doesn't know the extension's repository.
+- **A file that's missing** gives the note F1 gives a page with no entry,
+  and a warning in the log.
+- **The README's "Extending Quant Hub",** `extensions.py`'s docstring and
+  the guide's start page say so.
+
+**Decided, where the plan left room:**
+- **The path must be absolute.** A relative one would depend on the
+  folder the app was started in.
+- **`page_guides` restates `merge_pages`' title rule** rather than matching
+  the merged sections by factory. Two pages can share a factory, and the
+  suite's own stand-ins do, so matching by factory could hand a refused
+  page's file to the page that kept the title. A test pins that the two
+  functions place the same pages.
+- **The viewer names an extension's file by its absolute path,** and
+  Quant Hub's from the guide's folder, so the two can't be confused.
+  On GitHub is off for an extension's file, since it isn't in Quant Hub's
+  repository. The file opens without Quant Hub's clone too, since it's on
+  disk.
+- **A place the file lacks falls back:** a "Shows nothing?" line to its
+  heading, and a heading to the file's top. For Quant Hub's own files a
+  missing heading is still logged; for an extension's it isn't, since the
+  plan allows a file with no heading for the page.
+- **Disabled ghost buttons now look disabled.** The theme's ghost rule
+  came after `:disabled` and won, so a disabled Back looked like an enabled
+  one, and so did On GitHub on an extension's file. One rule,
+  `QPushButton[variant="ghost"]:disabled`, gives them `muted`, for every
+  ghost button.
+
+**For an extension (AGENTS.md hard rule 6):** the hook's surface changes:
+`PageSpec` gains `guide`, optional. An extension that doesn't set it
+works as before, and its page's F1 opens the start page with the note
+(D168). One that sets a value that isn't a Markdown file's absolute path
+fails to build its `PageSpec`, so its `contribute` fails, which is
+reported and skips that extension as any other failure would.
+
+**Checks:**
+- **The full suite** passes (2,938 tests), and `ruff check .` is clean.
+- **Without a display:**
+  - `PageSpec` takes a Markdown file's absolute path, as text or a
+    `Path`, and refuses a relative one, another kind of file, a folder or
+    a number (`tests/test_extensions.py`);
+  - only placed pages keep their files, and they're the pages
+    `merge_pages` places;
+  - `route_beside`: a Markdown file beside it, in a subfolder too, and a
+    web address go somewhere; code, a missing file, a scheme or a path
+    not beside it go nowhere (`tests/test_guide_routes.py`).
+- **Offscreen** (`tests/test_guide_f1.py`), with a stand-in extension's
+  page and its file in a scratch folder:
+  - F1 on the empty page opens the file at its "Shows nothing?", with On
+    GitHub off;
+  - on a page that isn't empty, F1 and Ctrl+K's "Guide: Stand-in" open
+    the heading;
+  - a web link opens in the browser, a link to a `.py` file opens nothing,
+    and a Markdown file beside it opens in the dock, with Back and Start
+    working;
+  - a file without the page's heading opens at its top, unlogged;
+  - a missing file gives the note and the warning;
+  - without Quant Hub's clone, the extension's file still opens in the
+    dock.
+- **Rendered offscreen with Windows' fonts:** at 1,920 px the stand-in's
+  file opens beside its page, 480 px wide, styled as the guide is. At
+  1,280 px it's a tab in front, and the window stays 1,126 px wide.
+- **The holdings scan** over the added lines: no hits.

@@ -17,7 +17,9 @@ bar's "?" open the active page's entry, at its "Shows nothing?" when the
 page is empty (D168). Ctrl+K's "Guide" opens the start page, "Guide:
 <page>" each page's entry, and "Guide: the first run", "Guide: what feeds
 what" and "Guide: the commands" those files. Without the clone's
-``docs/guide/`` they open the guide on GitHub instead.
+``docs/guide/`` they open the guide on GitHub instead. An extension's page
+may name its own entry, a Markdown file it ships (``PageSpec.guide``, H3,
+D169): F1 and its "Guide: <page>" open that file.
 
 F1 works across the app: in the main window and in a floating page (an
 application shortcut), but not behind a modal dialog, which Qt keeps it
@@ -27,7 +29,7 @@ from.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 
@@ -79,15 +81,19 @@ PageSections = list[tuple[str | None, list[tuple[str, str, PageFactory]]]]
 class MainWindow(QMainWindow):
     def __init__(self, core: Core, sections: PageSections,
                  aliases: dict[str, str] | None = None,
-                 commands: Commands | None = None) -> None:
+                 commands: Commands | None = None,
+                 guides: Mapping[str, Path] | None = None) -> None:
         """``aliases``: extra Ctrl+K names for pages, alias -> page name
         (a terminal mnemonic such as "HRH"). ``commands``: Ctrl+K
         commands from installed extensions (D86, D87); one whose name the
-        window already uses is skipped and logged."""
+        window already uses is skipped and logged. ``guides``: extensions'
+        pages' own entries, title -> a Markdown file (H3, D169)."""
         super().__init__()
         self._core = core
         self.setWindowTitle("Quant Hub")
         self._factories = {name: factory for _, items in sections for name, _, factory in items}
+        self._guides = {name: Path(file) for name, file in (guides or {}).items()
+                        if name in self._factories}
         self._first = next(iter(self._factories))
         self._pages: dict[str, Page] = {}
         self._guide: GuideViewer | None = None   # built when its dock is first shown
@@ -141,7 +147,8 @@ class MainWindow(QMainWindow):
                for alias, name in (aliases or {}).items() if name in self._factories},
             "Guide": self.open_guide,
             **{f"Guide: {name}": (lambda n=name: self.open_entry(n))
-               for name in self._factories if guide.entry(name) is not None},
+               for name in self._factories
+               if guide.entry(name) is not None or name in self._guides},
             **{f"Guide: {title}": (lambda f=file: self.open_guide(f))
                for title, file in guide.FILES.items()},
             "Reset layout": self.reset_layout,
@@ -210,7 +217,7 @@ class MainWindow(QMainWindow):
         The viewer loads before its dock is shown, so the dock's first
         paint is the file, and its scroll to the heading waits for the
         dock's width."""
-        if guide.folder() is None:
+        if guide.folder() is None and not Path(file).is_absolute():  # an extension's is here
             self._open_url(guide.guide_url(file, guide.heading(anchor)))
             return
         self._workspace.prepare(guide.TITLE)            # builds the viewer, still closed
@@ -219,8 +226,11 @@ class MainWindow(QMainWindow):
 
     def open_entry(self, name: str) -> None:
         """Ctrl+K's "Guide: <page>": the page's entry, at its heading."""
-        found = guide.entry(name)
-        self.open_guide(found.file, found.anchor)
+        found = self._entry(name)
+        if found is None:
+            self._no_entry(name)
+        else:
+            self.open_guide(found.file, found.anchor)
 
     def guide_to_page(self) -> None:
         """F1 and the "?": the active page's entry (D168).
@@ -228,17 +238,35 @@ class MainWindow(QMainWindow):
         At its "Shows nothing?" when the page is empty (``components.
         is_empty``: an empty state, or a note that isn't only about reading
         the page), where each such message is quoted with what to do. Else
-        at its heading. A page with no entry, an extension's, opens the
-        start page with a note saying so."""
+        at its heading. A page with no entry opens the start page with a
+        note saying so."""
         name = self._workspace.active or self._first
-        found = guide.entry(name)
+        found = self._entry(name)
         if found is None:
-            self.open_guide(note=f"{name} has no entry in Quant Hub's guide: the extension "
-                                 "that added it documents it.")
+            self._no_entry(name)
             return
         page = self._pages.get(name)
         empty = page is not None and is_empty(page)
         self.open_guide(found.file, guide.shows_nothing(found.anchor) if empty else found.anchor)
+
+    def _entry(self, name: str) -> guide.Entry | None:
+        """The page's entry: Quant Hub's (``guide.entry``), or the file its
+        extension named, at the heading of the page's title (H3, D169).
+        ``None`` for a page with neither, or whose file is missing, which
+        is logged."""
+        found = guide.entry(name)
+        if found is not None or name not in self._guides:
+            return found
+        file = self._guides[name]
+        if not file.is_file():
+            _logger.warning("the guide: %s's entry, %s, isn't there", name, file)
+            return None
+        return guide.Entry(file.as_posix(), guide.slug(name))
+
+    def _no_entry(self, name: str) -> None:
+        """The start page, with a note: ``name`` has no entry here."""
+        self.open_guide(note=f"{name} has no entry in Quant Hub's guide: the extension that "
+                             "added it documents it.")
 
     def reset_layout(self) -> None:
         """The first page alone, the cards of every page opened so far back

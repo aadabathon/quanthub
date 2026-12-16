@@ -459,9 +459,9 @@ run holds no secret, and the cloud only ever holds ciphertext.
 - `services/desk_report.py` — `status`'s off-machine line: the newest archive and its age in sessions; a problem when none, or older than five sessions; a note when none is set up
 - `config.py` — `[backup] offsite`, `recipient` (a fingerprint, spaces allowed), `offsite_keep`, `offsite_months`, `gpg`
 
-The user guide inside the app (H1 and H2; D163, D166, D168): the guide's
-Markdown, read from the clone and rendered by Qt, in a dock beside the
-page, and F1 opening the page's entry.
+The user guide inside the app (H1 to H3; D163, D166, D168, D169): the
+guide's Markdown, read from the clone and rendered by Qt, in a dock beside
+the page, and F1 opening the page's entry, an extension's page's too.
 
 - `guide.py` — toolkit-free: the guide's folder (`docs/guide/` in the clone, else `None`), its GitHub address at `main`, GitHub's anchors (`slug`, `anchors`), and where each link goes (`route`: a guide file, GitHub or the web, or nowhere); the window's title `"Guide"`, which `extensions.merge_pages` refuses to a page
 - `gui/guide_viewer.py` — `GuideViewer`: a file at a time on the GUI thread, its headings named, `theme.style_document` applied; `setOpenLinks(False)`, so each click goes through `route`; Back (Alt+Left), Start, On GitHub; the file and heading saved on hide
@@ -472,6 +472,9 @@ page, and F1 opening the page's entry.
 - `gui/guide_viewer.py` (H2) — each entry's "Shows nothing?" line named after its heading; a note above the file for one open (`open(..., note=)`)
 - `gui/components.py` — `is_empty(page)`: a visible `EmptyState`, or a visible `Note` not marked `reading`, as the quote test reads a page's messages less its header's status
 - `gui/main_window.py` (H2) — F1, an application shortcut, so it works from a floating page, and the "?": `guide_to_page`, the active page's entry at its "Shows nothing?" when it `is_empty`, else at its heading, or the start page with a note for a page with no entry; Ctrl+K's "Guide: <page>" and the three files
+- `extensions.py` (H3) — `PageSpec.guide`, an extension page's own entry, a Markdown file's absolute path, optional; `page_guides`, the placed pages' files by title, by `merge_pages`' rule, which `app.py` hands the window
+- `guide.py` (H3) — `route_beside`: in an extension's file, a Markdown file beside it opens in the viewer and a web address in the browser; nothing else
+- `gui/guide_viewer.py`, `gui/main_window.py` (H3) — an extension's file named by its absolute path; On GitHub off for it; a missing line falls back to its heading, a missing heading to the top; a missing file gives the no-entry note and a warning
 
 ## Concurrency model
 

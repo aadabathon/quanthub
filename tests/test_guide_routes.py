@@ -17,6 +17,7 @@ from quant_hub.guide import (
     entry,
     heading,
     route,
+    route_beside,
     shows_nothing,
     slug,
 )
@@ -119,3 +120,22 @@ def test_shows_nothing_names_no_heading_and_github_gets_the_entrys():
     assert slug("Heatmap: shows nothing") != shows_nothing("heatmap")   # a slug has no colon
     assert heading(shows_nothing("the-data-page")) == "the-data-page"
     assert heading("heatmap") == "heatmap" and heading("") == ""
+
+
+# -- links in an extension's own file (H3, D169) -----------------------------------
+def test_an_extensions_file_links_only_beside_it_and_to_the_web(tmp_path):
+    (tmp_path / "sub").mkdir()
+    for name in ("guide.md", "more.md", "sub/deeper.md", "tool.py"):
+        (tmp_path / name).write_text("# x\n", encoding="utf-8")
+    current = tmp_path / "guide.md"
+    beside = (tmp_path / "more.md").resolve().as_posix()
+    assert route_beside("more.md#top", current) == Target("guide", beside, "top")
+    assert route_beside("sub/deeper.md", current) == Target(
+        "guide", (tmp_path / "sub" / "deeper.md").resolve().as_posix())
+    assert route_beside("#here", current) == Target("guide", current.as_posix(), "here")
+    assert route_beside("https://example.com/a", current) == Target(
+        "browser", url="https://example.com/a")
+    # Quant Hub doesn't know the extension's repository: the rest goes nowhere.
+    for link in ("tool.py", "missing.md", "mailto:you@example.com", "/etc/x.md", "C:/x.md",
+                 "", "#"):
+        assert route_beside(link, current) == NOWHERE, link

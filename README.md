@@ -400,6 +400,13 @@ command name already taken is refused. "Guide" is taken by the window's
 own dock, the user guide (D166). Quant Hub never imports an extension:
 `tests/test_layering.py` fails if it does.
 
+A page can name its **entry in the guide**, `guide`: the absolute path of
+a Markdown file the extension ships, such as
+`Path(__file__).with_name("guide.md")`. F1 on the page opens it in the
+guide's dock, at the heading named after the page (`## My page`), and
+Ctrl+K lists it as "Guide: My page". Without one, F1 opens the guide's
+start page with a note that the extension documents the page (D169).
+
 An extension can also supply **today's book**: what What-if and the Hedge
 Lab analyse, with its own history source, benchmark, lookback, rate,
 sleeves and core. Without one they read the newest Portfolio snapshot with

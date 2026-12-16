@@ -24,6 +24,7 @@ from quant_hub.extensions import (
     merge_book,
     merge_commands,
     merge_pages,
+    page_guides,
     shut_down,
 )
 from quant_hub.gui.app_icon import APP_USER_MODEL_ID, app_icon
@@ -201,7 +202,8 @@ def create_app(config: AppConfig | None = None,
     # join the desk here, before any take can run on the worker.
     extensions, problems = extend_desk(core)
     book, grader, refused = merge_book(extensions)
-    sections, placement = merge_pages(_sections(core, book, grader), extensions)
+    own = _sections(core, book, grader)
+    sections, placement = merge_pages(own, extensions)
     commands, taken = merge_commands(extensions)
     for problem in [*problems, *refused, *placement, *taken]:
         _logger.warning("extension %s", problem)
@@ -209,7 +211,8 @@ def create_app(config: AppConfig | None = None,
         _logger.info("extension %s: %d page(s), %d command(s), %d voice(s)", extension.name,
                      len(extension.pages), len(extension.commands), len(extension.voices))
 
-    window = MainWindow(core, sections, PAGE_ALIASES, commands)
+    # Extensions' pages' own entries in the guide (H3, D169).
+    window = MainWindow(core, sections, PAGE_ALIASES, commands, page_guides(own, extensions))
     # Qt recreates an already-visible native window when its first
     # WebEngine widget is attached. Prepare that page while still hidden
     # so the window uses the right graphics surface from its first frame.
