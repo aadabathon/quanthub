@@ -4,6 +4,10 @@ From a fresh install to every page showing something: the settings, then
 the fetches in order, then what can wait. [data.md](data.md) says what
 each fetch stores and which pages read it.
 
+**In the app,** F1 on any page opens its entry beside it. On a page with
+nothing to show yet, that's at the entry's "Shows nothing?": each message
+the page can show there, with the button or setting that fills it.
+
 The times were measured on 2026-12-04, on an empty scratch store, with
 Massive's and the SEC's free access. They're there to plan by: yours
 depend on the network, and on how much the market and the companies have

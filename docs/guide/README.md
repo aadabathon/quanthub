@@ -5,10 +5,14 @@ fetches it, and how to read what it shows (D150,
 [the plan](../guide-plan.md)). It starts where the main
 [README](../../README.md)'s "Getting started" ends.
 
-**In the app,** Ctrl+K's **Guide**, or the **?** beside the search, opens
-this guide in a dock beside the page you're on. A link to another of its
-files opens there, and a link to the code or the decisions opens on
-GitHub. **Back**, or Alt+Left, returns.
+**In the app,** F1 opens the entry of the page you're on, in a dock
+beside it, and the **?** beside the search does the same. On a page that
+has nothing to show yet, it opens at the entry's "Shows nothing?", which
+quotes each message the page can show with what to do. Ctrl+K's **Guide**
+opens this page, and **Guide:** with a page's name, such as **Guide:
+Heatmap**, that page's entry. A link to another of the guide's files opens
+in the dock, and a link to the code or the decisions opens on GitHub.
+**Back**, or Alt+Left, returns.
 
 ## What's where
 
@@ -153,7 +157,9 @@ Ctrl+K also runs the fetches that have no page of their own
 - **Sync index history from IBKR:** SPX and the VIX, as deep as IBKR
   serves them;
 - **Export everything…**;
-- **Guide:** this guide, beside the page;
+- **Guide:** this guide, beside the page; **Guide:** with a page's name,
+  that page's entry; and **Guide: the first run**, **Guide: what feeds
+  what** and **Guide: the commands**, those files;
 - **Reset layout** and **Reset this page's cards**.
 
 What each fetch stores, and which pages read it, is in
