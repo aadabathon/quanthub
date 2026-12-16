@@ -299,7 +299,8 @@ Each is end of day: the store and the desk are daily.
   reactions. **ERb built (D167):** the page, the command and the
   collection.
 
-**S6 + HDS, "Holders":**
+**S6 + HDS, "Holders":** designed in full in
+[godel-holders-design.md](godel-holders-design.md), for review.
 - **The data:** the SEC's 13F data sets, joined to tickers through
   D143's CUSIP map.
 - **The page** (Ctrl+K HDS):

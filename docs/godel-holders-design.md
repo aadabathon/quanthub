@@ -1,0 +1,481 @@
+# Godel's HDS (Holders): who owns a company, from the SEC's 13F data sets — the design
+
+**Status: proposed, for review. Nothing is built.** HDS is item 6 of
+[godel-priority-4-plan.md](godel-priority-4-plan.md) (D144), the next
+Godel milestone on [ROADMAP.md](../ROADMAP.md). D144's decision 7 set what
+it stores: only holdings whose CUSIP maps to a ticker Quant Hub knows
+(D143's map), eight quarters back on request. Each milestone is planned
+in full when it's next, so this is that plan, with the rules, the data,
+the page and the tests. It's built as two pull requests (section 10),
+each on the maintainer's go (**do not build ahead**, AGENTS.md hard
+rule 5). The examples use MSFT and AAPL.
+
+**What HDS is, from D144:**
+- **The data:** the SEC's Form 13F data sets, joined to tickers through
+  D143's CUSIP map.
+- **The page** (Ctrl+K HDS):
+  - **the latest quarter's holders:** shares, value, the share of shares
+    outstanding (the cover page's count, as DES uses), and the change from
+    the quarter before (new, added, trimmed, sold out);
+  - **over the quarters:** the number of holders, and the institutional
+    share;
+  - **views:** a table, or HMAP's treemap.
+- **The caveats, named on the page:**
+  - only managers with $100M or more in 13(f) securities file;
+  - shares under shared discretion can be counted twice;
+  - put and call rows are kept apart;
+  - filings come up to 45 days after the quarter.
+
+Contents:
+1. In short
+2. What the SEC gives (checked 2026-12-16)
+3. What's still to measure, with the maintainer's leave
+4. From filings to holders: the rules
+5. Which names: the CUSIP map
+6. What's stored
+7. Fetching
+8. The page, and a read command
+9. The tests
+10. The split
+11. The questions
+12. What stays out
+13. Fit with the hard rules
+
+## 1. In short
+
+- **The source is the SEC's quarterly 13F data sets:** seven
+  tab-separated tables per filing window, flattened from every 13F's XML,
+  free and kept back to 2013. A window is three months of filings: the
+  newest, September to November 2026, is 104 MB zipped.
+- **A window is by filing date, not by quarter.** A quarter's reports
+  mostly arrive in the window after it, and late filings and amendments
+  in later ones. So holders are kept by **report period**, gathered from
+  every window imported, and the page says how complete a quarter is: how
+  many of last quarter's holders have filed for it.
+- **A filer's report for a quarter is its original, replaced by its latest
+  restatement,** with every later "new holdings" amendment added. Notices
+  (13F-NT) carry no holdings: they say another manager reports them.
+- **A holding is a filer's lines for one CUSIP, summed:** shares only
+  (principal amounts are bonds), with put and call rows kept apart.
+- **Value is shares times the quarter-end close,** where the store has
+  it, rather than the filed value, whose unit changed from thousands to
+  dollars in 2023 (section 4.5). The filed value is kept beside it.
+- **Changes are split-adjusted,** and "sold out" needs the filer to have
+  filed for the quarter: one that hasn't filed yet is "not yet filed",
+  not sold out.
+- **The institutional share** is the summed shares over the cover page's
+  count. It can pass 100%: shared discretion counts some shares twice,
+  and lent shares are held by two owners. It's shown as it is, with the
+  sole-discretion share beside it.
+- **The names covered are the map's:** the S&P 500, the Dow and the
+  sector funds' holdings, as HMAP maps them. A name outside it gets a
+  page that says so and names the fix (question 5).
+- **Storage is the open question.** Per-holder rows for eight quarters
+  of the map's names could be hundreds of megabytes: it can't be measured
+  without downloading a window, which needs the maintainer's leave and
+  the SEC identity (section 3). Question 1 proposes keeping per-holder
+  rows for the newest two quarters and small per-name totals for eight.
+- **Two pull requests:** HDSa, the data, the rules and the store, with
+  their tests; HDSb, the page, the read command and the guide.
+
+## 2. What the SEC gives (checked 2026-12-16)
+
+**The listing page** (`sec.gov/data-research/sec-markets-data/
+form-13f-data-sets`, last reviewed by the SEC 2026-11-30):
+- **Windows of three months of filings,** published soon after each
+  quarter's 13F deadline: since March 2024 they run after February, May,
+  August and November. The newest is `01sep2026-30nov2026_form13f.zip`.
+  Before that, one zip a calendar quarter (`2023q4_form13f.zip`), back to
+  2013 Q2.
+- **Sizes:** 78 to 104 MB zipped a window since mid-2024: 104.09 MB for
+  September to November 2026, 96.05 MB for June to August 2026. Eight
+  windows are about 730 MB to download.
+- **The links aren't one pattern,** as S4b found for the insider data
+  sets (D147): the two newest are under
+  `files/datastandardsinnovation/data/…`, the rest under
+  `files/structureddata/data/…`. So they're read from the listing page
+  each time, never built.
+- **A cut-off:** a filing made after 5:30 pm on a quarter's last business
+  day goes in the next window.
+- **Refreshes:** in March 2024 every data set was rebuilt in the 2023
+  format, which also restored some missing holdings lines.
+
+**The readme** (`sec.gov/files/form_13f_readme.pdf`), in short:
+- **Seven tables,** tab-separated, UTF-8, keyed by `ACCESSION_NUMBER`;
+  dates are `DD-MON-YYYY`. Filings are "as filed", amendments included,
+  so they "may contain redundancies, inconsistencies, and discrepancies".
+- **`SUBMISSION`:** accession, `FILING_DATE`, `SUBMISSIONTYPE` (13F-HR,
+  13F-HR/A, 13F-NT, 13F-NT/A), the filer's `CIK`, `PERIODOFREPORT`.
+- **`COVERPAGE`:** the quarter (`REPORTCALENDARORQUARTER`),
+  `ISAMENDMENT`, `AMENDMENTNO`, `AMENDMENTTYPE` (a restatement, or new
+  holdings entries), the confidential-treatment fields,
+  `FILINGMANAGER_NAME` and address, `REPORTTYPE` (holdings report,
+  notice, or combination report).
+- **`SUMMARYPAGE`:** the number of other included managers, the table's
+  line count and value total, and whether confidential lines were left
+  out.
+- **`OTHERMANAGER2`:** the other managers included in the report, each
+  with a sequence number. **`OTHERMANAGER`** lists the managers reporting
+  for this one; **`SIGNATURE`**, who signed.
+- **`INFOTABLE`, one line a holding:** `NAMEOFISSUER`, `TITLEOFCLASS`,
+  `CUSIP` (nine characters), `FIGI` (optional), `VALUE`, `SSHPRNAMT` with
+  `SSHPRNAMTTYPE` (SH for shares, PRN for a principal amount), `PUTCALL`,
+  `INVESTMENTDISCRETION`, `OTHERMANAGER` (the sequence numbers of the
+  managers it shares discretion with), and `VOTING_AUTH_SOLE`, `_SHARED`
+  and `_NONE`.
+- **`VALUE`'s unit changed:** "rounded to the nearest dollar" from
+  2023-01-03; before that, thousands of dollars.
+
+**From Form 13F's own rules** (what the plan's caveats rest on):
+- a manager files once it has $100 million or more in 13(f) securities,
+  within 45 days of each quarter's end;
+- investment discretion is `SOLE`, `DFND` (shared, as defined in the
+  instructions: with a controlled or controlling manager) or `OTR`
+  (shared, other). A holding with shared discretion can be reported by
+  each manager sharing it, or by one for all;
+- a notice (13F-NT) says all the manager's holdings are reported by
+  another manager; a combination report has some reported here and some
+  by others.
+
+## 3. What's still to measure, with the maintainer's leave
+
+S4b's design was checked against one quarter downloaded with the
+maintainer's leave (D147). HDS needs the same before HDSa is built, and
+this design doesn't do it alone: a window is about 100 MB, and the SEC
+asks automated downloads to carry the identity in `settings.toml`'s
+`[sec]`, which is the maintainer's.
+
+**The download asked for:** `01sep2026-30nov2026_form13f.zip`, 104.09 MB,
+from the SEC's listing page, read once and deleted, nothing of it in the
+repository. It measures:
+1. **the counts:** filings by type, filers, lines, and the share of lines
+   whose CUSIP is in the map;
+2. **the size** of the per-holder rows for the map's names, and of the
+   per-name totals (question 1 turns on it);
+3. **the periods** the window's filings report: how much of it is the
+   last quarter, and how much late filings and amendments for earlier
+   ones;
+4. **the value unit:** how many lines' filed value, over shares, is near
+   a thousandth of the quarter-end close: filers still writing thousands
+   after 2023 (section 4.5);
+5. **shared discretion:** how much of the map's names' shares are
+   reported under `DFND` or `OTR`, and how often the same holding appears
+   in two filers' reports;
+6. **the parse:** time and memory, reading the zip's members as streams;
+7. **the exact strings** of `SUBMISSIONTYPE`, `REPORTTYPE`,
+   `AMENDMENTTYPE`, `PUTCALL` and `INVESTMENTDISCRETION`, which the readme
+   describes but doesn't list.
+
+Until then, the sizes in this design are estimates, marked as such.
+
+## 4. From filings to holders: the rules
+
+### 4.1 Which filings count
+
+- **Holdings reports** (13F-HR, a holdings report in `REPORTTYPE`) and
+  **combination reports**, and their amendments (13F-HR/A). The readme
+  names the three report types but not their exact strings; the
+  measurement reads them (section 3).
+- **Notices** (13F-NT and 13F-NT/A) carry no lines. They're counted, so a
+  filer whose holdings another manager reports isn't taken for one that
+  sold out.
+- **Confidential treatment:** a filer may leave lines out while its
+  request is pending (`ISCONFIDENTIALOMITTED`), and file them later as an
+  amendment once it's denied or expires. Those arrive as "new holdings"
+  amendments, and section 4.2 adds them.
+
+### 4.2 A filer's report for a quarter: amendments
+
+For each filer (`CIK`) and report period:
+1. **start from the original** holdings report;
+2. **a restatement** (`AMENDMENTTYPE`'s first kind) replaces it whole;
+   the latest restatement, by filing date then amendment number, wins;
+3. **a "new holdings" amendment** (its second kind) adds its lines to
+   whichever report stands, if it was filed after it;
+4. **an amendment without a type** is read as a restatement when it
+   repeats the line count of the report it amends, else as new holdings.
+   The measurement (section 3) says how often that happens; if it's
+   rare, such amendments are logged and skipped instead.
+
+A filer with two originals for one period (refiled rather than amended)
+keeps the later.
+
+### 4.3 Quarters and the filing windows
+
+- **Holders are kept by report period,** `PERIODOFREPORT`, gathered from
+  every window imported. A window holds whatever was filed in it: mostly
+  the quarter before, plus late filings and amendments for older ones.
+- **A quarter is complete once the window after its deadline is in**,
+  give or take late filers. The page says, for the quarter shown, "<n>
+  of the <m> managers who held it last quarter have filed", so a quarter
+  read in mid-November reads as partial.
+- **Importing an older window after a newer one** changes nothing that's
+  already right: amendments are applied by filing date, whatever order
+  the windows came in (section 4.2).
+
+### 4.4 A holding: the lines summed
+
+A filer often reports one security on several lines: one per discretion
+and per group of other managers. **A holding is a filer's lines for one
+CUSIP and quarter, summed,** kept as three:
+- **shares** (`SH` lines with no put or call);
+- **puts** and **calls** (lines with `PUTCALL`), in shares of the
+  underlying, never added to the shares: an option isn't ownership;
+- with, for each, the shares under **sole** discretion, so the page can
+  show how much of a total is shared.
+
+`PRN` lines are principal amounts, bonds and notes, and are left out:
+HDS is about owners of a stock.
+
+### 4.5 Shares and value
+
+- **Value is shares times the quarter-end close**, from the store: S3's
+  session on or before the period's last day (HMAP's rule), else the
+  ticker's stored daily bars. It's one price for every holder, so values
+  compare.
+- **The filed value is kept beside it.** It's the filer's own number. Its
+  unit changed on 2023-01-03 from thousands to dollars, so a filing made
+  before that date has its value multiplied by 1,000 on import. Eight
+  quarters back from 2026 are all after it.
+- **A filer still writing thousands after 2023** shows up as a filed
+  value near a thousandth of shares times the close. The measurement
+  counts them. Whatever the count, the shown value doesn't depend on it.
+- **Without a stored close** for the quarter's end, the value is the
+  filed one, and the page says so.
+
+### 4.6 The change from the quarter before
+
+For each holder, its shares this quarter against the last:
+- **new:** none last quarter, some now;
+- **added** or **trimmed:** some in both, more or fewer, by how many and
+  what percent;
+- **unchanged;**
+- **sold out:** some last quarter, none now, **and** the filer has filed
+  for this quarter. A filer that hasn't is **not yet filed**: it's listed
+  apart, with last quarter's shares, and not counted as selling;
+- **reported by another:** the filer filed a notice this quarter
+  (section 4.1).
+
+**Splits:** last quarter's shares are multiplied by every split between
+the two period ends, from S3's stored splits (`market_store.splits`), so a
+2-for-1 split isn't read as everyone doubling their stake. Without a
+stored split where the closes say there was one (D57's gap test), the
+page warns.
+
+### 4.7 The quarter's figures: holders and the institutional share
+
+- **Holders:** the filers with shares (not only options) in the quarter.
+- **The institutional share:** the summed shares over the cover page's
+  shares outstanding (`dei:EntityCommonStockSharesOutstanding`, the fact
+  dated nearest before the period's end, as DES reads it). It isn't
+  capped. It can pass 100% because:
+  - a holding under shared discretion can be reported by two managers;
+  - lent shares are held by the lender and by the buyer of the borrowed
+    shares.
+- **The sole-discretion share** is shown beside it, the same sum over
+  sole-discretion shares only. It undercounts, as the other overcounts;
+  the truth lies between.
+- **Without a cover-page count** (the company's facts not fetched), the
+  share isn't shown, and the page names the button: Fetch from SEC on
+  Financials.
+
+## 5. Which names: the CUSIP map
+
+- **A 13F names a security by CUSIP**, and D143's map, `cusip_tickers`,
+  turns CUSIPs into tickers through OpenFIGI. HMAP fills it from the
+  S&P 500's, the Dow's and the eleven sector funds' holdings: about 500
+  names (D153 counted 503 tiles).
+- **A ticker's CUSIPs are the map's rows for it.** A CUSIP changes with
+  some corporate actions (a reverse split, a reorganization), so a ticker
+  can have more than one across eight quarters, and its holdings are
+  summed over them.
+- **The whole 13F universe can't be mapped as it's read:** about 25,000
+  CUSIPs a quarter (an estimate, to be measured), at OpenFIGI's free 250
+  a minute, is over an hour and a half.
+- **A name outside the map** gets a page that says so (question 5).
+  Ctrl+K's "Fetch fund holdings…" stores any fund's N-PORT (D62) but
+  maps nothing today. HDSa can map its CUSIPs as HMAP does, so fetching a
+  broad fund's holdings widens HDS to its names.
+
+## 6. What's stored
+
+A schema step (v22, after a backup, D36), with four tables:
+- **`thirteenf_filings`:** one row a filing, all filings of the windows
+  imported: accession, filer CIK, the manager's name, report period,
+  filing date, type, amendment type and number, line count, and whether
+  confidential lines were left out. Small: about 10,000 filings a window
+  (an estimate).
+- **`thirteenf_holdings`:** one row per holding (section 4.4) of a mapped
+  CUSIP: period, filer CIK, CUSIP, shares, puts, calls, the sole-discretion
+  part of each, the filed value, and the accession it came from. **Its
+  size is question 1.**
+- **`thirteenf_totals`:** one row per CUSIP and period, **every CUSIP**,
+  mapped or not: the issuer's name and class as filed, holders, summed
+  shares, sole-discretion shares, puts and calls. About 25,000 rows a
+  period (an estimate), a few megabytes.
+- **`thirteenf_windows`:** each window imported: its name, link, size,
+  SHA-256 and when.
+
+**Why totals for every CUSIP:** they make the over-the-quarters card work
+for a name mapped later (question 5) without downloading eight windows
+again. Only the newest quarter's per-holder table would need its window
+again.
+
+## 7. Fetching
+
+- **On request only:** the data sets come quarterly, so nothing runs at
+  launch or in the daily run.
+- **"Fetch holders"** imports the newest window not yet stored, and the
+  one before if the last quarter's holders aren't there, so changes have
+  something to compare to: about 200 MB the first time.
+- **"Fetch 8 quarters"** imports the windows back to eight report
+  periods: about 730 MB the first time.
+- **One window a task on the worker,** through `StepChain` (D142): read
+  the listing page, download the zip to a temporary file through
+  `SecClient`'s identity and throttle, read its members as streams, store,
+  delete the file. The zip is never kept.
+- **The CUSIP map isn't refetched** by HDS: it reads what HMAP (and the
+  fund holdings, question 5) mapped. A CUSIP mapped after its window was
+  read has totals but no per-holder rows until its window is read again;
+  the page says so.
+
+## 8. The page, and a read command
+
+**The page, Holders** (Ctrl+K HDS), in the companies area, after Insiders:
+- **The header:** the ticker, the quarter (the latest stored, or picked),
+  "Fetch holders", "Fetch 8 quarters", and its status.
+- **The quarter's figures** (tiles): holders, the institutional share
+  with the sole-discretion share, new and sold-out holders, and how
+  complete the quarter is (section 4.3).
+- **The holders** (a table, or HMAP's treemap by value):
+  - each manager's name, shares, value, % of shares outstanding, the
+    change in shares and in percent, and its kind (new, added, trimmed,
+    unchanged, sold out, not yet filed, reported by another);
+  - puts and calls in their own columns, hidden unless asked for;
+  - a row opens the filing on EDGAR.
+- **Over the quarters:** holders and the institutional share, a chart and
+  a table, from the totals.
+- **The caveats** as a reading note (`Note(reading=True)`, D160): who
+  files, the 45 days, shared discretion, options apart, value at the
+  quarter-end close.
+- **Description gets a Holders button**, as it has for FA, EM and the
+  rest (D141).
+- **What it says when empty,** each message naming its fix, so the guide
+  can quote it (D159):
+  - no window imported: "No 13F data stored: press Fetch holders";
+  - the name not in the map: "<SYM> isn't in the CUSIP map: fetch the
+    S&P 500's holdings on the Heatmap, or a fund that holds it with
+    Ctrl+K's Fetch fund holdings…";
+  - mapped after its window was read: "<SYM> was mapped after this
+    quarter was read: press Fetch holders to read it again".
+
+**A read command, `python -m quant_hub.holders`** (question 7): a
+ticker's holders for a quarter and its quarters' figures, from the store
+only, as text or `--json`, as `timeline` (D148) and `earnings` (D167)
+are. It lets the trading routines (`/consider`) read who owns a name.
+
+## 9. The tests
+
+Built on small synthetic data sets (a zip of the seven tables, a few
+filings each, made in the test), never the SEC's:
+1. **The parse:** every table read, tab-separated UTF-8, dates
+   `DD-MON-YYYY`; a header with a column the readme doesn't name is
+   accepted, a missing one refused.
+2. **Which filings:** holdings and combination reports kept, notices
+   counted but lineless.
+3. **Amendments:** a restatement replaces, a later one replaces it, a
+   "new holdings" amendment adds, one filed before the restatement is
+   dropped, and windows imported out of order give the same result.
+4. **A holding:** lines summed; puts and calls apart; `PRN` left out;
+   the sole part kept.
+5. **Value:** a pre-2023 filing's value times 1,000; shares times the
+   quarter-end close; the filed value without a close, and the page's
+   words for it.
+6. **Changes:** each kind, including not yet filed and reported by
+   another; a 2-for-1 split between the quarters reads as unchanged.
+7. **The figures:** holders counted with shares only; the institutional
+   share over the cover count, past 100% allowed; the sole share.
+8. **The map:** a ticker over two CUSIPs summed; an unmapped CUSIP in
+   the totals and not in the holdings.
+9. **The links** read from a saved copy of the listing page's markup,
+   both folders.
+10. **The store:** the schema step from v21 with its backup; a window
+    imported twice stores once.
+11. **The page,** offscreen on an empty store: each empty message, which
+    the guide quotes (`tests/test_guide_empty_states.py`), and the page
+    within a 1,280 px window.
+12. **The guide:** Holders in `guide.AREAS` (D168) with its entry in
+    `pages/companies.md`, a row in `data.md`, and HDS in the start page's
+    codes; `tests/test_guide.py` fails otherwise.
+
+## 10. The split
+
+- **HDSa, the data:** the provider (listing, download, parse), the rules
+  of section 4 in `data/`, the store and schema step, the service, and
+  tests 1–10. Nothing on screen.
+- **HDSb, the page:** the page, Description's button, the read command,
+  the empty states, the guide entry and tests 11–12.
+
+## 11. The questions
+
+Each has a recommendation; the maintainer decides.
+1. **How much per-holder history to keep.** Recommended: per-holder rows
+   for the newest **two** quarters (enough for the changes), and the
+   per-name totals for all **eight**, with the sizes measured first
+   (section 3). The alternative is decision 7 as written: per-holder rows
+   for eight quarters, possibly hundreds of megabytes.
+2. **Value.** Recommended: shares times the quarter-end close, with the
+   filed value beside it. The alternative is the filed value alone, in
+   dollars after 2023, as each filer wrote it.
+3. **Splits.** Recommended: last quarter's shares split-adjusted from
+   S3's splits. The alternative compares the shares as filed.
+4. **Sold out.** Recommended: only when the filer has filed for the
+   quarter; "not yet filed" otherwise. The alternative calls every
+   missing holder sold out.
+5. **A name outside the map.** Recommended: the page says so and names
+   the fix, and HDSa maps the CUSIPs of every fund Ctrl+K's "Fetch fund
+   holdings…" stores, so a broad fund widens the map. The alternative is
+   HMAP's funds only.
+6. **Shared discretion.** Recommended: the summed share as it is, with
+   the sole-discretion share beside it. The alternative drops `DFND` and
+   `OTR` lines entirely, which undercounts.
+7. **A read command.** Recommended: `python -m quant_hub.holders`, read
+   only. The alternative is the page only.
+8. **The download.** Recommended: the maintainer allows one window,
+   104 MB, downloaded with the SEC identity, to measure section 3 before
+   HDSa. The alternative builds on estimates and measures at the build.
+9. **The split.** Recommended: two pull requests, HDSa and HDSb. The
+   alternative is one.
+
+On approval, the decision is numbered then: the next free one, after
+D168 and D169 (the in-app guide's H2 and H3, open as pull requests).
+
+## 12. What stays out
+
+- **Every holding of every security:** about 100 MB zipped a quarter
+  (decision 7's alternative). The totals cover every CUSIP instead.
+- **Owners below $100 million,** individuals, and short positions: 13F
+  doesn't have them. Insiders (INS) and short interest (SI) are their own
+  pages.
+- **Funds' own holdings,** N-PORT, which HMAP reads for its funds.
+- **13D and 13G** (5% holders' own filings): a later milestone if
+  wanted; their data is in EDGAR's full-text filings, not a data set.
+- **Managers' pages** (all of one manager's holdings): the store keeps
+  only the map's names, so a manager's page would be partial.
+- **Quarters before the eight:** possible later, from the same data sets
+  (values in thousands before 2023, handled by section 4.5).
+
+## 13. Fit with the hard rules
+
+1. **No orders:** HDS reads public filings.
+2. **Layering:** the provider in `providers/` (stdlib only), the rules in
+   `data/`, the tables in `storage/`, the service in `services/`, the page
+   in `gui/`.
+3. **The GUI thread:** every download and parse is a worker task, one
+   window each, through `StepChain`.
+4. **Quant modules:** the rules of section 4 are plain arithmetic, each
+   with a test; there's no model.
+5. **Do not build ahead:** HDSa, then HDSb, each on the maintainer's go,
+   after the download of section 3 if question 8 is approved.
+6. **For anyone:** public data; the examples are MSFT and AAPL; nothing
+   about one person's holdings.
