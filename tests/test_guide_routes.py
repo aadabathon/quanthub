@@ -9,7 +9,17 @@ gives each heading; and where each kind of link goes (the plan's section
 from pathlib import Path
 
 from quant_hub import guide
-from quant_hub.guide import NOWHERE, Target, anchors, route, slug
+from quant_hub.guide import (
+    NOWHERE,
+    Entry,
+    Target,
+    anchors,
+    entry,
+    heading,
+    route,
+    shows_nothing,
+    slug,
+)
 
 REPO = Path(__file__).resolve().parent.parent
 GITHUB = "https://github.com/aadabathon/quanthub/blob/main"
@@ -91,3 +101,21 @@ def test_anything_else_goes_nowhere():
     for link in ("mailto:you@example.com", "file:///C:/x.md", "C:/x.md", "", "#",
                  "../../../../outside.md", "/etc/passwd"):
         assert route(link, "pages/markets.md") == NOWHERE, link
+
+
+# -- each page's entry (H2, D168) ------------------------------------------------
+def test_a_pages_entry_is_its_heading_in_its_areas_file():
+    assert entry("Heatmap") == Entry("pages/markets.md", "heatmap")
+    assert entry("What-if") == Entry("pages/book.md", "what-if")
+    assert entry("Earnings") == Entry("pages/companies.md", "earnings")
+    assert entry("Data") == Entry("data.md", "the-data-page")
+    assert entry("A page from an extension") is None
+    pages = [page for _heading, area in guide.AREAS.values() for page in area]
+    assert len(pages) == len(set(pages)) == 32            # and Data: 33
+
+
+def test_shows_nothing_names_no_heading_and_github_gets_the_entrys():
+    assert shows_nothing("heatmap") == "heatmap:shows-nothing"
+    assert slug("Heatmap: shows nothing") != shows_nothing("heatmap")   # a slug has no colon
+    assert heading(shows_nothing("the-data-page")) == "the-data-page"
+    assert heading("heatmap") == "heatmap" and heading("") == ""

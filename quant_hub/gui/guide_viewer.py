@@ -1,15 +1,20 @@
-"""The user guide, in a dock beside the page (H1, D163, D166).
+"""The user guide, in a dock beside the page (H1, H2; D163, D166, D168).
 
 The window owns the dock, titled "Guide" (``guide.TITLE``). It isn't one
 of the app's pages: the workspace opens it as a panel, beside the active
 page rather than tabbed with it, and saves it with the layout
-(``workspace.py``). Ctrl+K's "Guide" and the "?" beside the search open
-it at the start page.
+(``workspace.py``). F1 and the "?" beside the search open the active
+page's entry; Ctrl+K's "Guide" opens the start page, and "Guide: <page>"
+each entry (``main_window.py``).
 
 **What it shows.** One file of the clone's ``docs/guide/``, rendered by
 Qt's own Markdown (``QTextBrowser.setMarkdown``, GitHub's dialect). Then:
 - each heading gets the anchor GitHub gives it (``guide.anchors``), so a
   link written for GitHub lands on its heading here too;
+- each entry's "Shows nothing?" line, the first paragraph after its
+  heading that starts so, gets ``guide.shows_nothing(anchor)``, where F1
+  opens on an empty page. GitHub has no such anchor; ``On GitHub`` and the
+  saved state only ever name headings;
 - ``theme.style_document`` styles the document from the palette and the
   spacing scale. The viewer has no colors or sizes of its own.
 
@@ -40,6 +45,10 @@ dock has its width: a dock that joins a tab group at the fit check is
 resized after it's shown, and text laid out at the old width would put the
 heading elsewhere. While the dock is hidden, the scroll waits for its show.
 
+**A note.** An open may carry a note, shown above the file until the next
+open: F1 on a page with no entry, an extension's, opens the start page
+with one saying so.
+
 **Its state.** On hide, the file and the heading in view are saved under
 the view-state key ``guide``. A dock restored with the layout opens there.
 """
@@ -60,10 +69,10 @@ from PySide6.QtGui import (
     QTextCursor,
     QTextDocument,
 )
-from PySide6.QtWidgets import QHBoxLayout, QTextBrowser, QVBoxLayout
+from PySide6.QtWidgets import QHBoxLayout, QTextBrowser, QVBoxLayout, QWidget
 
 from quant_hub import guide
-from quant_hub.gui.components import ElidedLabel, button, set_role
+from quant_hub.gui.components import ElidedLabel, Note, button, set_role
 from quant_hub.gui.pages.base import Page
 from quant_hub.gui.theme import GUIDE_WIDTH, SPACE_M, SPACE_S, SPACE_XS, style_document
 
@@ -84,6 +93,7 @@ class GuideViewer(Page):
         self._store = store
         self._file = ""                                  # shown now; "" before the first open
         self._headings: dict[str, int] = {}              # anchor -> its block's position
+        self._parts: dict[str, int] = {}                 # each "Shows nothing?" likewise
         self._history: list[tuple[str, int]] = []        # (file, scroll) for Back
         self._pending: str | int | None = None           # a heading's anchor, or a scroll
         # The browser opens GitHub and the web, as News and Filings do; a
@@ -107,6 +117,13 @@ class GuideViewer(Page):
             bar.addWidget(widget)
         bar.addWidget(self._where, 1)
         layout.addLayout(bar)
+        self._note_box = QWidget()
+        notes = QVBoxLayout(self._note_box)
+        notes.setContentsMargins(SPACE_M, 0, SPACE_M, SPACE_S)
+        self.note = Note("ph.info", "info")
+        notes.addWidget(self.note)
+        self._note_box.hide()
+        layout.addWidget(self._note_box)
 
         self.browser = QTextBrowser()
         set_role(self.browser, "guide")
@@ -124,11 +141,13 @@ class GuideViewer(Page):
         """The file shown, from the guide's folder; "" before the first open."""
         return self._file
 
-    def open(self, file: str = guide.START, anchor: str = "") -> None:
-        """Show the guide's ``file`` (from its folder) at the heading
-        ``anchor``, or at its top. What was shown goes on Back's list."""
+    def open(self, file: str = guide.START, anchor: str = "", note: str = "") -> None:
+        """Show the guide's ``file`` (from its folder) at ``anchor`` (a
+        heading's, or an entry's "Shows nothing?"), or at its top, with
+        ``note`` above it until the next open. What was shown goes on Back's
+        list."""
         self._remember()
-        self._load(file)
+        self._load(file, note)
         self._scroll_later(anchor)
 
     def start(self) -> None:
@@ -203,11 +222,13 @@ class GuideViewer(Page):
     def _show_history(self) -> None:
         self.back_button.setEnabled(bool(self._history))
 
-    def _load(self, file: str) -> None:
+    def _load(self, file: str, note: str = "") -> None:
         """Read ``file`` from the guide's folder (again, every time), render
-        it, name its headings and style it."""
+        it, name its headings and "Shows nothing?" lines and style it."""
         self._file = file
         self._where.set_full_text(file)
+        self.note.set_text(note)
+        self._note_box.setVisible(bool(note))
         if self._folder is None:
             text = ("The guide's files aren't beside this install: Quant Hub finds them in "
                     f"its clone's `{guide.FOLDER}/`. **On GitHub** opens them in the browser.")
@@ -220,7 +241,7 @@ class GuideViewer(Page):
                         "**On GitHub** opens it in the browser.")
         self.browser.setMarkdown(text)
         document = self.browser.document()
-        self._headings = _name_headings(document)
+        self._headings, self._parts = _name_places(document)
         style_document(document)
 
     def _scroll_later(self, where: str | int) -> None:
@@ -237,11 +258,11 @@ class GuideViewer(Page):
         document = self.browser.document()
         layout = document.documentLayout()
         layout.blockBoundingRect(document.lastBlock())   # lays the whole file out
+        position = self._headings.get(where, self._parts.get(where))
         if isinstance(where, int):
             bar.setValue(where)
-        elif where in self._headings:
-            block = document.findBlock(self._headings[where])
-            bar.setValue(int(layout.blockBoundingRect(block).top()))
+        elif position is not None:
+            bar.setValue(int(layout.blockBoundingRect(document.findBlock(position)).top()))
         else:
             if where:
                 _logger.warning("the guide: %s has no heading #%s", self._file, where)
@@ -255,18 +276,40 @@ def _blocks(document: QTextDocument) -> Iterator[QTextBlock]:
         block = block.next()
 
 
-def _name_headings(document: QTextDocument) -> dict[str, int]:
-    """Give each heading the anchor GitHub gives it; returns each anchor's
-    block position, in the file's order. Qt names no heading itself."""
-    headings = [block for block in _blocks(document) if block.blockFormat().headingLevel()]
-    named = {}
-    for block, anchor in zip(headings, guide.anchors(block.text() for block in headings),
-                             strict=True):
-        cursor = QTextCursor(block)
-        cursor.movePosition(QTextCursor.EndOfBlock, QTextCursor.KeepAnchor)
-        name = QTextCharFormat()
-        name.setAnchor(True)
-        name.setAnchorNames([anchor])
-        cursor.mergeCharFormat(name)
-        named[anchor] = block.position()
-    return named
+def _name_places(document: QTextDocument) -> tuple[dict[str, int], dict[str, int]]:
+    """Name each heading with the anchor GitHub gives it, and each entry's
+    "Shows nothing?" line with ``guide.shows_nothing`` of its heading's.
+    Returns each name's block position, headings and lines apart, in the
+    file's order. Qt names no heading itself.
+
+    A "Shows nothing?" line is the first paragraph after a heading, and
+    before the next, whose text starts with it: the Data page's entry has
+    subheadings after its line, and the files' introductions mention the
+    part without starting a paragraph with it."""
+    blocks = list(_blocks(document))
+    headings = [block for block in blocks if block.blockFormat().headingLevel()]
+    names = iter(guide.anchors(block.text() for block in headings))
+    named, parts = {}, {}
+    under = None                                     # the heading whose line is still due
+    for block in blocks:
+        if block.blockFormat().headingLevel():
+            under = next(names)
+            named[under] = block.position()
+            _name(block, block.length() - 1, under)
+        elif under is not None and block.text().startswith(guide.SHOWS_NOTHING):
+            line = guide.shows_nothing(under)
+            parts[line] = block.position()
+            _name(block, len(guide.SHOWS_NOTHING), line)
+            under = None
+    return named, parts
+
+
+def _name(block: QTextBlock, length: int, name: str) -> None:
+    """Give the first ``length`` characters of ``block`` the anchor
+    ``name``."""
+    cursor = QTextCursor(block)
+    cursor.setPosition(block.position() + length, QTextCursor.KeepAnchor)
+    anchor = QTextCharFormat()
+    anchor.setAnchor(True)
+    anchor.setAnchorNames([name])
+    cursor.mergeCharFormat(anchor)

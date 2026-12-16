@@ -11,7 +11,9 @@ sends a reader nowhere. The suite runs with extensions off
 Each area's entries under ``pages/`` are checked (``AREAS``): G2 wrote the
 markets, G3 the companies, G4a the book and G4b the labs. With the labs,
 every page has an entry: the Data page's is in ``data.md``, beside the
-data it shows.
+data it shows. ``AREAS`` and ``DATA_PAGE`` live in ``quant_hub/guide.py``
+since H2 (D168): F1 opens each page's entry from them, so every page's
+entry must be where they say, with its "Shows nothing?".
 
 The test can tell that a page is named, not that what's said is still
 true: AGENTS.md's rule and review cover that. What each page says on an
@@ -31,7 +33,7 @@ import pytest
 from quant_hub.app import PAGE_ALIASES, _sections
 from quant_hub.config import AppConfig
 from quant_hub.core import build_core
-from quant_hub.guide import slug
+from quant_hub.guide import AREAS, DATA_PAGE, SHOWS_NOTHING, entry, slug
 
 REPO = Path(__file__).resolve().parent.parent
 GUIDE = REPO / "docs" / "guide"
@@ -39,24 +41,6 @@ START = GUIDE / "README.md"
 DATA = GUIDE / "data.md"
 COMMANDS = GUIDE / "commands.md"
 
-# The areas: each file under pages/, the start page's heading for its
-# area, and its pages in the start page's order. The one page in none of
-# them is Data, whose entry is data.md's (DATA_PAGE).
-AREAS = {
-    "markets.md": ("Markets and prices",
-                   ("Markets", "Movers", "Heatmap", "Prices", "Return histogram", "Overlay",
-                    "Regression", "Ratio")),
-    "companies.md": ("Companies",
-                     ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",
-                      "Dividends", "Short interest", "Insiders", "Events", "News",
-                      "Valuation")),
-    "book.md": ("The book",
-                ("Dashboard", "Desk", "Portfolio", "Trades", "What-if", "Hedge Lab")),
-    "labs.md": ("The labs",
-                ("Simulator", "Options Lab", "GARCH Lab", "Volatility Lab", "Kalman Lab",
-                 "Markov Lab", "Research")),
-}
-DATA_PAGE = ("Data", "The Data page")
 PARTS = ("**For:**", "**Needs:**", "**Using it:**", "**Reading it:**", "**Shows nothing?**")
 # The command lines a user runs: each top-level module with a main and a
 # __main__ guard, but not the app itself.
@@ -249,6 +233,21 @@ def test_each_written_areas_pages_are_the_start_pages(pages):
     for file, (heading, area) in AREAS.items():
         assert area_pages(text, heading) == list(area), f"{file}: the start page's {heading}"
         assert set(area) <= set(pages), f"{file}: not pages: {sorted(set(area) - set(pages))}"
+
+
+def test_every_pages_f1_target_exists(pages):
+    # F1 opens guide.entry(page) (D168): its file, at its heading, or at its
+    # "Shows nothing?" when the page is empty. Each must be there.
+    for page in pages:
+        found = entry(page)
+        assert found is not None, f"{page}: no entry in quant_hub/guide.py's AREAS"
+        path = GUIDE / found.file
+        assert path.is_file(), f"{page}: {found.file} isn't in docs/guide/"
+        assert found.anchor in anchors(path), f"{page}: no heading #{found.anchor}"
+        headings = {slug(name): text for name, text in sections(
+            path.read_text(encoding="utf-8")).items()}
+        assert f"**{SHOWS_NOTHING}**" in headings[found.anchor], f"{page}: no Shows nothing?"
+    assert entry("A page from an extension") is None
 
 
 def test_every_page_has_an_entry(pages):

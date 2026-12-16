@@ -92,7 +92,8 @@ class CommandSearch(QLineEdit):
 
 
 class TopBar(QFrame):
-    """``guide_requested``: the "?" beside the search was pressed (D166)."""
+    """``guide_requested``: the "?" beside the search was pressed (D166). It
+    does what F1 does: the active page's entry (D168)."""
 
     guide_requested = Signal()
 

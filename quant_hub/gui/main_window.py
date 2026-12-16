@@ -12,9 +12,16 @@ at launch; Ctrl+K's "Reset layout" goes back to the default, docks and
 cards, and "Reset this page's cards" does the active page's cards only.
 
 The user guide is the window's own dock, "Guide" (``guide_viewer.py``,
-D166): a panel of the workspace, beside the active page. Ctrl+K's "Guide"
-and the top bar's "?" open it; without the clone's ``docs/guide/`` they
-open the guide on GitHub instead.
+D166): a panel of the workspace, beside the active page. F1 and the top
+bar's "?" open the active page's entry, at its "Shows nothing?" when the
+page is empty (D168). Ctrl+K's "Guide" opens the start page, "Guide:
+<page>" each page's entry, and "Guide: the first run", "Guide: what feeds
+what" and "Guide: the commands" those files. Without the clone's
+``docs/guide/`` they open the guide on GitHub instead.
+
+F1 works across the app: in the main window and in a floating page (an
+application shortcut), but not behind a modal dialog, which Qt keeps it
+from.
 """
 
 from __future__ import annotations
@@ -24,7 +31,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QTimer, QUrl
+from PySide6.QtCore import QByteArray, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence, QScreen, QShortcut
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -41,7 +48,7 @@ from quant_hub.config import default_settings_path
 from quant_hub.core import Core
 from quant_hub.data.archive import archive_name
 from quant_hub.data.types import PriceBasis
-from quant_hub.gui.components import CardGrid
+from quant_hub.gui.components import CardGrid, is_empty
 from quant_hub.gui.guide_viewer import GuideViewer
 from quant_hub.gui.pages.base import Commands, Page, Shell
 from quant_hub.gui.sidebar import Sidebar
@@ -109,7 +116,7 @@ class MainWindow(QMainWindow):
         column.setSpacing(0)
         main.addLayout(column, 1)
         self._top = TopBar(core.broker, core.tasks, core.bus, core.config.ibkr_enabled)
-        self._top.guide_requested.connect(lambda: self.open_guide())
+        self._top.guide_requested.connect(self.guide_to_page)
         column.addWidget(self._top)
         icons = {name: icon_name for _, items in sections for name, icon_name, _ in items}
         icons[guide.TITLE] = GUIDE_ICON
@@ -127,11 +134,16 @@ class MainWindow(QMainWindow):
 
         shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         shortcut.activated.connect(self._focus_search)
+        QShortcut(QKeySequence("F1"), self, self.guide_to_page, context=Qt.ApplicationShortcut)
         self._publish_commands("pages", {
             **{f"Go to {name}": (lambda n=name: self.show_page(n)) for name in self._factories},
             **{f"{alias}: go to {name}": (lambda n=name: self.show_page(n))
                for alias, name in (aliases or {}).items() if name in self._factories},
             "Guide": self.open_guide,
+            **{f"Guide: {name}": (lambda n=name: self.open_entry(n))
+               for name in self._factories if guide.entry(name) is not None},
+            **{f"Guide: {title}": (lambda f=file: self.open_guide(f))
+               for title, file in guide.FILES.items()},
             "Reset layout": self.reset_layout,
             "Reset this page's cards": self.reset_cards,
             "Fetch Ken French factors": self.fetch_french,
@@ -188,21 +200,45 @@ class MainWindow(QMainWindow):
         self._workspace.open_page(name)
         return self._pages[name]
 
-    def open_guide(self, file: str = guide.START, anchor: str = "") -> None:
-        """The user guide's ``file`` (from its folder) at the heading
-        ``anchor``, docked beside the active page (D166). Without the
-        clone's ``docs/guide/``, the same file and heading on GitHub, in the
-        browser.
+    def open_guide(self, file: str = guide.START, anchor: str = "", note: str = "") -> None:
+        """The user guide's ``file`` (from its folder) at ``anchor``,
+        docked beside the active page (D166), with ``note`` above it.
+        Without the clone's ``docs/guide/``, the same file on GitHub, in the
+        browser, at the heading (a "Shows nothing?" line has no anchor
+        there), and no note.
 
         The viewer loads before its dock is shown, so the dock's first
         paint is the file, and its scroll to the heading waits for the
         dock's width."""
         if guide.folder() is None:
-            self._open_url(guide.guide_url(file, anchor))
+            self._open_url(guide.guide_url(file, guide.heading(anchor)))
             return
         self._workspace.prepare(guide.TITLE)            # builds the viewer, still closed
-        self._guide.open(file, anchor)
+        self._guide.open(file, anchor, note)
         self._workspace.open_page(guide.TITLE)
+
+    def open_entry(self, name: str) -> None:
+        """Ctrl+K's "Guide: <page>": the page's entry, at its heading."""
+        found = guide.entry(name)
+        self.open_guide(found.file, found.anchor)
+
+    def guide_to_page(self) -> None:
+        """F1 and the "?": the active page's entry (D168).
+
+        At its "Shows nothing?" when the page is empty (``components.
+        is_empty``: an empty state, or a note that isn't only about reading
+        the page), where each such message is quoted with what to do. Else
+        at its heading. A page with no entry, an extension's, opens the
+        start page with a note saying so."""
+        name = self._workspace.active or self._first
+        found = guide.entry(name)
+        if found is None:
+            self.open_guide(note=f"{name} has no entry in Quant Hub's guide: the extension "
+                                 "that added it documents it.")
+            return
+        page = self._pages.get(name)
+        empty = page is not None and is_empty(page)
+        self.open_guide(found.file, guide.shows_nothing(found.anchor) if empty else found.anchor)
 
     def reset_layout(self) -> None:
         """The first page alone, the cards of every page opened so far back

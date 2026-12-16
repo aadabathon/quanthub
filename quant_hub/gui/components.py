@@ -841,6 +841,21 @@ class Note(QFrame):
             self._text.setMinimumHeight(self._text.heightForWidth(room))
 
 
+def is_empty(page: QWidget) -> bool:
+    """Whether ``page`` says it has nothing to show: a visible
+    ``EmptyState``, or a visible ``Note`` not marked ``reading``.
+
+    That's what the guide's quote test reads as a page's messages
+    (``tests/test_guide_empty_states.py``, D160), less the header's status
+    line, which also carries good news, such as Markets' "Updated 6
+    quotes". Each such message is quoted in the page's entry, under "Shows
+    nothing?", so F1 opens the entry there (D168)."""
+    return any(widget.isVisibleTo(page)
+               and (isinstance(widget, EmptyState)
+                    or (isinstance(widget, Note) and not widget.reading))
+               for widget in page.findChildren(QWidget))
+
+
 class DockTitleBar(QFrame):
     """A docked page's title bar (D55): the page's icon and name, then float
     and close buttons. Dragging the bar moves the page: Qt's own dock drag,
