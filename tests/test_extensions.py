@@ -20,6 +20,7 @@ from quant_hub.extensions import (
     merge_commands,
     merge_pages,
     merge_voices,
+    page_guides,
     shut_down,
 )
 
@@ -140,6 +141,33 @@ class TestPlacement:
                                                   Extension("second", (page("Mine"),))])
         assert names(merged)[0][1].count("Mine") == 1
         assert problems[0].startswith("second:")
+
+
+class TestGuides:
+    """An extension's page names its own entry (H3, D169)."""
+
+    def test_a_guide_is_a_markdown_files_absolute_path(self, tmp_path):
+        assert PageSpec("Mine", "ph.house", _factory, guide=tmp_path / "guide.md").guide
+        assert PageSpec("Mine", "ph.house", _factory, guide=str(tmp_path / "Guide.MD")).guide
+        assert PageSpec("Mine", "ph.house", _factory).guide is None
+        for bad in ("guide.md", tmp_path / "guide.txt", tmp_path, 42):
+            with pytest.raises(ValueError, match="guide is a Markdown file's absolute path"):
+                PageSpec("Mine", "ph.house", _factory, guide=bad)
+
+    def test_only_a_placed_pages_guide_is_kept(self, tmp_path):
+        mine = tmp_path / "mine.md"
+        first = Extension("first", (
+            PageSpec("Mine", "ph.house", _factory, guide=mine),
+            PageSpec("Markets", "ph.house", _factory, guide=tmp_path / "taken.md"),
+            PageSpec("Guide", "ph.house", _factory, guide=tmp_path / "window.md"),
+            PageSpec("Plain", "ph.house", _factory)))
+        second = Extension("second", (PageSpec("Mine", "ph.house", _factory,
+                                               guide=tmp_path / "second.md"),))
+        assert page_guides(SECTIONS, [first, second]) == {"Mine": mine}
+        # The same pages merge_pages places, by the same rule.
+        merged, _ = merge_pages(SECTIONS, [first, second])
+        own = {name for _, items in SECTIONS for name, _, _ in items}
+        assert {name for _, items in merged for name, _, _ in items} - own == {"Mine", "Plain"}
 
 
 class TestOffSwitch:

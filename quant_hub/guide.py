@@ -1,5 +1,5 @@
 """The user guide's place, its anchors, each page's entry and where each
-of its links goes (D163, D166, D168).
+of its links goes (D163, D166, D168, D169).
 
 The window shows the guide in a dock (``gui/guide_viewer.py``). This
 module is what that dock needs to know without Qt, so the app and the
@@ -61,6 +61,14 @@ anchor on GitHub: the viewer names it itself, ``shows_nothing(anchor)``,
 the entry's anchor with ``:shows-nothing`` after it. A slug never has a
 colon, so no heading can take that name. On GitHub there's no such
 anchor, so the fallback opens the entry's heading instead.
+
+**An extension's entry** (H3, D169). An extension's page may name a
+Markdown file it ships (``PageSpec.guide``). The viewer names that file
+by its absolute path, where Quant Hub's own are named from the guide's
+folder, so the two never mix. Its links go by ``route_beside``: a
+Markdown file beside it that's there opens in the viewer, a web address
+in the browser, and anything else nowhere, since Quant Hub doesn't know
+the extension's repository.
 """
 
 from __future__ import annotations
@@ -162,8 +170,9 @@ def anchors(headings: Iterable[str]) -> list[str]:
 
 @dataclass(frozen=True)
 class Entry:
-    """A page's entry: the guide's ``file`` (from its folder) and the
-    ``anchor`` of the entry's heading."""
+    """A page's entry: the guide's ``file`` (from its folder, or for an
+    extension's page its own file's absolute path) and the ``anchor`` of
+    the entry's heading."""
 
     file: str
     anchor: str
@@ -228,3 +237,21 @@ def route(link: str, current: str) -> Target:
     if path.startswith(f"{FOLDER}/") and path.endswith(".md"):
         return Target("guide", path[len(FOLDER) + 1:], anchor)
     return Target("browser", url=github_url(path, anchor))
+
+
+def route_beside(link: str, current: Path) -> Target:
+    """Where ``link``, written in an extension's guide file ``current`` (an
+    absolute path), goes: a web address to the browser; a relative link to
+    a Markdown file that's there, from ``current``'s folder, to the viewer,
+    named by its absolute path; anything else nowhere."""
+    if link.startswith(("https://", "http://")):
+        return Target("browser", url=link)
+    target, _, anchor = link.partition("#")
+    if ":" in target or target.startswith("/"):
+        return NOWHERE                      # a scheme, or a path not beside the file
+    if not target:
+        return Target("guide", current.as_posix(), anchor) if anchor else NOWHERE
+    path = (current.parent / target).resolve()
+    if path.suffix.lower() == ".md" and path.is_file():
+        return Target("guide", path.as_posix(), anchor)
+    return NOWHERE

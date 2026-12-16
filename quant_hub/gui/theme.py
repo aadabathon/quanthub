@@ -367,6 +367,7 @@ QPushButton[variant="primary"]:disabled {{ background: {p.raised}; border-color:
 QPushButton[variant="ghost"] {{ background: transparent; border: none; padding: 4px 6px;
     color: {p.text_secondary}; }}
 QPushButton[variant="ghost"]:hover {{ background: {p.hover}; color: {p.text}; }}
+QPushButton[variant="ghost"]:disabled {{ color: {p.muted}; }}
 QPushButton[variant="segment"] {{ background: {p.raised}; border: 1px solid {p.border};
     border-radius: 6px; padding: 0px 12px; min-width: 22px; color: {p.text_secondary};
     font-size: 12px; }}

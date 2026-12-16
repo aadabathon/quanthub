@@ -86,6 +86,27 @@ Where a page goes:
   window takes "Guide" for its own dock, the user guide (D166), so no
   page may use it.
 
+Its entry in the guide (H3, D169):
+
+* **An extension documents its own pages** (D150). A page may name its
+  entry, ``guide``: the absolute path of a Markdown file the extension
+  ships, such as ``Path(__file__).with_name("guide.md")``. It's optional,
+  ``None`` by default, and a page without one works as before.
+* **F1 on the page opens that file** in the guide's dock, at the heading
+  whose slug is the page's title (``## My page`` for "My page"), at its
+  "Shows nothing?" when the page is empty and the file has one there, else
+  at its top. Ctrl+K lists it as "Guide: <title>". A link in it to a
+  Markdown file beside it opens in the dock, and a web address in the
+  browser; anything else is logged and left, since Quant Hub doesn't know
+  the extension's repository.
+* **A file that's missing** gives the note F1 gives a page with no entry,
+  and a warning in the log. ``PageSpec`` refuses a ``guide`` that isn't a
+  Markdown file's absolute path: a relative one would depend on the folder
+  the app starts in.
+* **A refused page keeps no guide:** ``page_guides`` returns only the
+  placed pages', by the rule ``merge_pages`` places them by, so a refused
+  page's file never stands for the page that kept the title.
+
 What an extension gets is the whole ``Core``: every service, store and the
 ``TaskRunner``. Its pages follow the GUI rules (AGENTS.md hard rule 3):
 blocking work goes through ``core.tasks``. There's no frozen interface in
@@ -112,6 +133,7 @@ import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib import metadata
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from quant_hub.guide import TITLE as GUIDE_TITLE
@@ -149,6 +171,8 @@ class PageSpec:
     factory: PageFactory          # builds the page, given the shell
     section: str | None = None    # None: the top group
     after: str | None = None      # the page to follow; None: the section's end
+    # Its entry in the guide: a Markdown file's absolute path (module docstring).
+    guide: str | os.PathLike | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.title, str) or not self.title.strip():
@@ -157,6 +181,11 @@ class PageSpec:
             raise ValueError(f"page {self.title!r} needs an icon name")
         if not callable(self.factory):
             raise ValueError(f"page {self.title!r} needs a factory")
+        if self.guide is not None and not (
+                isinstance(self.guide, (str, os.PathLike))
+                and Path(self.guide).suffix.lower() == ".md" and Path(self.guide).is_absolute()):
+            raise ValueError(f"page {self.title!r}: guide is a Markdown file's absolute path, "
+                             f"such as Path(__file__).with_name('guide.md'), not {self.guide!r}")
 
 
 @dataclass(frozen=True)
@@ -269,6 +298,25 @@ def load_extensions(core: Core,
             continue
         extensions.append(extension)
     return extensions, problems
+
+
+def page_guides(sections: Sections, extensions: Iterable[Extension]) -> dict[str, Path]:
+    """Each placed extension page's guide file, by title (H3, D169).
+
+    ``sections`` are Quant Hub's own, before ``merge_pages``. A page is
+    placed by ``merge_pages``' rule: not titled "Guide", and the first with
+    its title, after Quant Hub's pages and earlier extensions'. A refused
+    page's file never stands for the page that kept the title."""
+    taken = {name for _, items in sections for name, _, _ in items} | {GUIDE_TITLE}
+    guides = {}
+    for extension in extensions:
+        for page in extension.pages:
+            if page.title in taken:
+                continue                         # refused by merge_pages
+            taken.add(page.title)
+            if page.guide is not None:
+                guides[page.title] = Path(page.guide)
+    return guides
 
 
 def merge_pages(sections: Sections,
