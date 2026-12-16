@@ -2,7 +2,8 @@
 
 **Status: approved 2026-12-02 (D144), every decision as recommended. F1,
 the rates, is built (D145); S4a and S4b, the insiders, are built (D146,
-D147); EVT, the events, is built (D148); S5 + N, the news, is built (D149).**
+D147); EVT, the events, is built (D148); S5 + N, the news, is built (D149);
+ER, the earnings, is built (D164, D165, D167).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -295,7 +296,8 @@ Each is end of day: the store and the desk are daily.
 - **Designed and approved (D164):**
   [godel-er-design.md](godel-er-design.md), the derivation, the data,
   the page and the tests. **ERa built (D165):** the priced move and the
-  reactions.
+  reactions. **ERb built (D167):** the page, the command and the
+  collection.
 
 **S6 + HDS, "Holders":**
 - **The data:** the SEC's 13F data sets, joined to tickers through

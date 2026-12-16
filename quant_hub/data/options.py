@@ -163,6 +163,10 @@ class ChainRequest:
     using the expiry's ATM vol, or ``vol_guess`` when none is known.
     ``rate``/``dividend_yield`` are the chain's flat carry until per-expiry
     carry replaces them.
+
+    ``after_dtes`` adds, for each, the first listed expiry at least that many
+    days out: the expiries right after a results release (ER, D167), which
+    the nearest-to-target rule can miss.
     """
 
     target_dtes: tuple[float, ...] = (7, 30, 60, 91, 182, 365)
@@ -173,10 +177,13 @@ class ChainRequest:
     vol_guess: float = 0.25
     rate: float = 0.04
     dividend_yield: float = 0.0
+    after_dtes: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.target_dtes or any(not math.isfinite(d) or d <= 0 for d in self.target_dtes):
             raise ValueError("target expiries must be positive day counts")
+        if any(not math.isfinite(d) or d <= 0 for d in self.after_dtes):
+            raise ValueError("'after' expiries must be positive day counts")
         if not (math.isfinite(self.min_dte) and self.min_dte > 0):
             raise ValueError("min_dte must be positive")
         if self.strikes_per_expiry < 2 or self.parity_pairs < 0:
@@ -192,12 +199,18 @@ class ChainRequest:
 
 def select_expiries(listed_dtes: Iterable[float], request: ChainRequest) -> list[float]:
     """For each target, the listed expiry nearest it (ties to the earlier),
-    at least ``min_dte`` out. Ascending, without repeats."""
+    and for each of ``after_dtes`` the first listed at least that far out;
+    all at least ``min_dte`` out. Ascending, without repeats."""
     candidates = sorted(d for d in listed_dtes if d >= request.min_dte)
     if not candidates:
         return []
-    return sorted({min(candidates, key=lambda d: (abs(d - target), d))
-                   for target in request.target_dtes})
+    chosen = {min(candidates, key=lambda d: (abs(d - target), d))
+              for target in request.target_dtes}
+    for after in request.after_dtes:
+        later = [d for d in candidates if d >= after]
+        if later:
+            chosen.add(later[0])
+    return sorted(chosen)
 
 
 def nearest_strikes(listed: Iterable[float], center: float, count: int) -> list[float]:

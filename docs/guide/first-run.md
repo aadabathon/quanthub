@@ -91,6 +91,10 @@ series. After all thirteen steps the store was 39 MB.
 - **6** to **12** together fill Description and Events for MSFT. Events'
   own **Fetch** takes what it reads (steps 8 to 12) for each company you
   enter, or for the watchlist.
+- **6**, **7** and **8** fill Earnings for MSFT: its releases, their moves
+  and quarters. Its priced moves need option chains from IBKR (section
+  4's chains, or the page's **Fetch the release's chain**), and its next
+  release needs a release a year back in the index.
 - **13** is the quick way for one company: one button for its SEC and
   Massive parts. Its insiders come from the Insiders page's own fetch.
 - **Valuation:** **Load** a ticker. It fetches the facts when they're a

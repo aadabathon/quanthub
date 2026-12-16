@@ -54,8 +54,9 @@ at 25% vol on ordinary calendars (decision 2).
 
 3. Each expiry's total variance: two readings
 ---------------------------------------------
-**Model-free** (it leads, decision 1). ``quote_sum``'s sum of
-out-of-the-money quotes (VARIANCE I1, section 3) reads
+**Model-free** (it leads, D164's decision 1 and D167). ``quote_sum``'s
+sum of out-of-the-money quotes (VARIANCE I1, section 3), with its wings
+filled (below), reads
 
 .. math::  w^{MF} = -2E\!\left[\ln\frac{S_T}{F}\right]
            = E\!\left[\textstyle\int\sigma^2\right] + 2E\left[e^J - 1 - J\right],
@@ -63,25 +64,50 @@ out-of-the-money quotes (VARIANCE I1, section 3) reads
 and :math:`2(e^J - 1 - J) = J^2 + J^3/3 + \dots`. It adds over time for
 any jump distribution, which is all the estimator assumes, so
 :math:`\hat s^2_{MF}` estimates :math:`2E[e^J - 1 - J]` whatever the
-jump's shape. It needs the wings: it leads when both expiries' summed
-strikes reach ``WING_BELOW`` standard deviations below the forward and
-``WING_ABOVE`` above, where a flat smile misses under 2.5% of its variance
-(:math:`\Phi(-3) + \Phi(-2)`). Its bid and ask sums bound it.
+jump's shape.
 
-**How far is measured** at the outermost summed strike on each side, in
-its own
+**The wings, filled** (D167). The sum covers only the strikes quoted with a
+bid, and real bids stop at the tick: on MSFT's and AAPL's chains, at
+:math:`z` of 1.4 to 2.8 below the forward (D167). Past the sum's last
+strips the smile is held flat at the outermost strikes' implied total
+variances, :math:`w_{lo}` (the lowest strike's put) and :math:`w_{hi}`
+(the highest's call). That is Jiang and Tian's (2005) flat extrapolation.
+Each wing's part of the log contract then has a closed form. In the
+smile's units (VARIANCE I1, section 2), with the edges where the sum's end
+strips stop,
 
-.. math::  z = -d_2 = \frac{k}{\sqrt{w(K)}} + \frac{\sqrt{w(K)}}{2},
+.. math::  a = \ln\frac{K_{min} - \Delta K_{min}/2}{F}, \qquad
+           b = \ln\frac{K_{max} + \Delta K_{max}/2}{F},
 
-VARIANCE I1's variable (its section 2), with :math:`w(K)` that option's
-implied total variance. :math:`\Phi(-|z|)` is roughly the pricing
-probability left beyond the strike. For a flat smile it's the
-at-the-money measure shifted by :math:`\sqrt w/2`. The at-the-money standard deviation alone
-would misjudge a two-way move: it's inflated by the very shape at issue,
-while the probability past a ±8% two-way move's quotes is negligible.
+and :math:`X = \ln(S_T/F) \sim N(-w/2, w)` under each wing's lognormal,
 
-**At the money** (the paper's; shown beside it, and leading when the
-wings are short). At each strike the call's and put's implied total
+.. math::  2\int_{-\infty}^{a} e^{-k} p(k, w_{lo})\,dk
+           = 2E\left[\mathbf 1\{X < a\}\left(a - X + e^{X - a} - 1\right)\right]
+           = 2\left[s\left(\alpha\Phi(\alpha) + \varphi(\alpha)\right)
+             + e^{-a}\Phi(\alpha - s) - \Phi(\alpha)\right],
+
+.. math::  2\int_{b}^{\infty} e^{-k} c(k, w_{hi})\,dk
+           = 2E\left[\mathbf 1\{X > b\}\left(e^{X - b} - 1 - (X - b)\right)\right]
+           = 2\left[e^{-b}\Phi(s - \beta) - \Phi(-\beta)
+             - s\left(\varphi(\beta) - \beta\Phi(-\beta)\right)\right],
+
+with :math:`s = \sqrt w`, :math:`\alpha = (a + w/2)/s` and
+:math:`\beta = (b + w/2)/s` (each edge's :math:`z`). The steps:
+:math:`(K - S)^+/K^2` integrates over :math:`K` to the bracket, and
+:math:`E[e^X\mathbf 1\{X < a\}] = \Phi(\alpha - s)` since :math:`E[e^X] = 1`.
+**Checks:** from :math:`a = b = 0` the two sum to :math:`w`, the whole log
+contract; each matches the integral numerically.
+
+**What it costs:** a flat smile is filled exactly. A skew that keeps
+steepening past the last quote is filled short, and one that flattens is
+filled long. So the **fill's share** of each expiry's variance is shown
+beside the number: a large share means the estimate leans on the
+extrapolation. The band adds the fill at the outermost strikes' bid and ask
+implied variances to the sums at bids and asks. ``wings`` reports how far
+the summed strikes reach, each in its own :math:`z = -d_2`.
+
+**At the money** (the paper's; shown beside it, and leading only when the
+quotes can't make a sum at both expiries). At each strike the call's and put's implied total
 variances at their mids are averaged (either alone if only one is
 quoted). Then the total variance is interpolated linearly in
 :math:`k = \ln(K/F)` to :math:`k = 0` between the strikes that bracket
@@ -92,9 +118,10 @@ to expiry is lognormal. On the design's synthetic chains it overstates a
 two-way move's variance by 30–50%, and understates a fat-tailed one's by
 about 25%. The model-free reading is within 0.3% in each case.
 
-Their gap names the shape: at the money above the model-free band, the
-options price a move either way more than a bell curve would; below it,
-small moves are likelier, with a fat tail.
+Their gap names the shape, when the two readings' bands from the quotes
+don't overlap: at the money above, the options price a move either way
+more than a bell curve would; below, small moves are likelier, with a fat
+tail. Overlapping bands say nothing either way.
 
 SVI's fitted smiles aren't used. Raw SVI is convex in :math:`k`, and a
 smile before a release can be concave near the money.
@@ -156,6 +183,9 @@ Validation (``tests/test_earnings_move.py``)
 7. The slope's cost.
 8–9. Simulated releases: Monte Carlo prices match, and the reactions'
    mean square covers :math:`\hat\sigma_R^2`.
+10. The wings: the closed forms against the integral and the :math:`w`
+    identity; quotes stopping at :math:`z` of 1.4 to 2.8 below, filled
+    back to the truth on a flat smile and close to it on the others.
 """
 
 from __future__ import annotations
@@ -185,10 +215,6 @@ DAYS_PER_YEAR = 365.0
 SESSIONS_PER_YEAR = 252
 """Sessions per year, to show an ordinary session's variance as a vol."""
 
-WING_BELOW, WING_ABOVE = 3.0, 2.0
-"""How far the model-free sum's strikes must reach, in standard deviations
-(:math:`|z|`), for it to lead (module docstring, 3)."""
-
 MODEL_FREE, AT_THE_MONEY = "model-free", "at the money"
 PRICED, SPREAD, CALENDAR, NO_RELEASE, NO_EXPIRIES, NO_READING = (
     "priced", "inside the quotes' spread", "calendar", "no release", "no expiries", "no reading")
@@ -198,11 +224,8 @@ CALENDAR_NOTE = ("The two expiries' quotes put less variance in the later one, s
                  "separate the release from the ordinary days. Nothing is shown.")
 SPREAD_NOTE = ("At the mid prices the later expiry carries less variance; inside the quotes' "
                "spread it needn't. Read it loosely.")
-SHORT_WINGS_NOTE = ("The quoted strikes don't reach {below:g} standard deviations below the "
-                    "forward and {above:g} above, so the at-the-money reading leads.")
-SHORT_WINGS_ONLY_NOTE = ("The quoted strikes don't reach {below:g} standard deviations below the "
-                         "forward and {above:g} above, and there's no at-the-money reading, so "
-                         "the model-free one may be low.")
+NO_SUM_NOTE = ("The quotes can't make a model-free sum at both expiries, so the at-the-money "
+               "reading leads.")
 
 _PHI = NormalDist()
 
@@ -212,6 +235,28 @@ def snapshot_time(as_of: datetime) -> datetime:
     time without a zone (``storage/chain_store.py``), as the collector reads
     it."""
     return (as_of if as_of.tzinfo else as_of.astimezone()).astimezone(NEW_YORK)
+
+
+def put_wing(edge: float, total: float) -> float:
+    r""":math:`2\int_{-\infty}^{a} e^{-k} p(k, w)\,dk`: a flat smile's part of
+    the log contract below log-strike ``edge`` (module docstring, 3)."""
+    if not (math.isfinite(edge) and math.isfinite(total) and total > 0):
+        raise ValueError("the edge must be finite and the total variance positive")
+    s = math.sqrt(total)
+    alpha = (edge + total / 2.0) / s
+    return 2.0 * (s * (alpha * _PHI.cdf(alpha) + _PHI.pdf(alpha))
+                  + math.exp(-edge) * _PHI.cdf(alpha - s) - _PHI.cdf(alpha))
+
+
+def call_wing(edge: float, total: float) -> float:
+    r""":math:`2\int_{b}^{\infty} e^{-k} c(k, w)\,dk`: a flat smile's part of
+    the log contract above log-strike ``edge`` (module docstring, 3)."""
+    if not (math.isfinite(edge) and math.isfinite(total) and total > 0):
+        raise ValueError("the edge must be finite and the total variance positive")
+    s = math.sqrt(total)
+    beta = (edge + total / 2.0) / s
+    return 2.0 * (math.exp(-edge) * _PHI.cdf(s - beta) - _PHI.cdf(-beta)
+                  - s * (_PHI.pdf(beta) - beta * _PHI.cdf(-beta)))
 
 
 def lognormal_absolute_move(total: float) -> float:
@@ -255,11 +300,17 @@ class ExpiryReading:
     """How far the model-free sum's outermost strikes reach: (below, above),
     each as :math:`|z|` in that strike's own standard deviations (module
     docstring, 3). None if either can't be inverted."""
+    quoted: float | None = None
+    """The quote sum's mid alone, before the wings are filled."""
+    fill: float | None = None
+    """The wings' fill at the mids (module docstring, 3)."""
 
     @property
-    def wide(self) -> bool:
-        return (self.wings is not None and self.wings[0] >= WING_BELOW
-                and self.wings[1] >= WING_ABOVE)
+    def fill_share(self) -> float | None:
+        """The fill's share of the model-free total variance."""
+        if self.fill is None or self.model_free is None or not self.model_free.mid > 0:
+            return None
+        return self.fill / self.model_free.mid
 
     def reading(self, method: str) -> Reading | None:
         return self.model_free if method == MODEL_FREE else self.at_the_money
@@ -338,6 +389,43 @@ def _bracket(strikes: Sequence[float], forward: float) -> tuple[float, float] | 
     return max(below), min(above)
 
 
+def _edge_totals(chain: OptionChain, quotes: dict, strike: float,
+                 kinds: Sequence[str]) -> tuple[float, float, float] | None:
+    """An outermost strike's implied total variance at its bid, mid and ask,
+    from the first of ``kinds`` quoted with a bid; a bid or ask that won't
+    invert takes the mid's."""
+    for kind in kinds:
+        q = quotes.get((kind, strike))
+        if q is None or not q.bid > 0:
+            continue
+        mid = _total(chain, q, q.mid)
+        if mid is None or not mid > 0:
+            continue
+        bid, ask = _total(chain, q, q.bid), _total(chain, q, q.ask)
+        return (bid if bid and bid > 0 else mid, mid, ask if ask and ask > 0 else mid)
+    return None
+
+
+def _fill(chain: OptionChain, dte: float, summed: QuoteSum, forward: float
+          ) -> tuple[float, float, float] | None:
+    """The wings' fill at bids, mids and asks (module docstring, 3), or None
+    if an outermost strike's price won't invert."""
+    strikes = summed.strikes
+    quotes = _quotes(chain, dte)
+    low = _edge_totals(chain, quotes, float(strikes[0]), ("put", "call"))
+    high = _edge_totals(chain, quotes, float(strikes[-1]), ("call", "put"))
+    if low is None or high is None:
+        return None
+    low_edge = float(strikes[0] - (strikes[1] - strikes[0]) / 2.0)
+    high_edge = float(strikes[-1] + (strikes[-1] - strikes[-2]) / 2.0)
+    b = math.log(high_edge / forward)
+    out = []
+    for w_low, w_high in zip(low, high):
+        below = put_wing(math.log(low_edge / forward), w_low) if low_edge > 0 else 0.0
+        out.append(below + call_wing(b, w_high))
+    return out[0], out[1], out[2]
+
+
 def _reach(chain: OptionChain, quotes: dict, strike: float, kind: str,
            forward: float) -> float | None:
     """:math:`z = k/\\sqrt{w(K)} + \\sqrt{w(K)}/2` at an outermost summed strike
@@ -380,7 +468,15 @@ def read_expiry(chain: OptionChain, dte: float, at: datetime) -> ExpiryReading:
         raise ValueError(f"no quotes at {dte} days")
     forward, discount = chain.forward(dte), chain.discount(dte)
     summed: QuoteSum | None = quote_sum(chain, dte)
-    model_free = None if summed is None else Reading(summed.mid, summed.bid, summed.ask)
+    model_free = fill = None
+    if summed is not None:
+        filled = _fill(chain, dte, summed, forward)
+        if filled is not None:
+            fill = filled[1]
+            model_free = Reading(summed.mid + filled[1], summed.bid + filled[0],
+                                 summed.ask + filled[2])
+        else:                                   # an edge that won't invert: unfilled
+            model_free = Reading(summed.mid, summed.bid, summed.ask)
     atm = _at_the_money(chain, dte, forward)
     wings = None
     if summed is not None:
@@ -392,7 +488,8 @@ def read_expiry(chain: OptionChain, dte: float, at: datetime) -> ExpiryReading:
     day = expiry_day(at, dte)
     return ExpiryReading(dte=dte, expiry=day, sessions=sessions(at, day), forward=forward,
                          discount=discount, model_free=model_free, at_the_money=atm,
-                         straddle=_straddle(chain, dte, forward, discount), wings=wings)
+                         straddle=_straddle(chain, dte, forward, discount), wings=wings,
+                         quoted=summed.mid if summed is not None else None, fill=fill)
 
 
 # ------------------------------------------------------- 2. the estimator
@@ -444,6 +541,8 @@ class PricedMove:
     release_band: tuple[float, float] | None = None
     other: Split | None = None
     """The other reading's split, when both expiries have it."""
+    other_band: tuple[float, float] | None = None
+    """The other reading's :math:`\\hat s^2` band from the quotes."""
 
     @property
     def shown(self) -> bool:
@@ -479,31 +578,35 @@ class PricedMove:
         return math.sqrt(self.other.day)
 
     @property
+    def fill_shares(self) -> tuple[float | None, float | None] | None:
+        """Each expiry's fill share, when the model-free reading leads."""
+        if self.method != MODEL_FREE or self.first is None or self.second is None:
+            return None
+        return self.first.fill_share, self.second.fill_share
+
+    @property
     def shape(self) -> str:
         """What the readings' gap says (module docstring, 3), when the
         model-free reading leads and both exist."""
-        if self.method != MODEL_FREE or self.other is None or self.release_band is None:
+        if self.method != MODEL_FREE or self.other is None or self.estimate is None:
             return ""
-        low, high = self.release_band
-        if self.other.release > high:
+        low, high = self.release_band or (self.estimate.release,) * 2
+        other_low, other_high = self.other_band or (self.other.release,) * 2
+        if other_low > high:
             return ("At the money reads higher: the options price a move either way more "
                     "than a bell curve would.")
-        if self.other.release < low:
+        if other_high < low:
             return ("At the money reads lower: small moves are likelier than a bell curve "
                     "has them, with a fat tail.")
         return "The two readings agree within the quotes' spread: a bell-shaped move."
 
 
 def _method(first: ExpiryReading, second: ExpiryReading) -> tuple[str | None, str]:
-    both_mf = first.model_free is not None and second.model_free is not None
-    both_atm = first.at_the_money is not None and second.at_the_money is not None
-    short = dict(below=WING_BELOW, above=WING_ABOVE)
-    if both_mf and first.wide and second.wide:
+    """Model-free whenever both expiries have a sum (D167); else at the money."""
+    if first.model_free is not None and second.model_free is not None:
         return MODEL_FREE, ""
-    if both_atm:
-        return AT_THE_MONEY, SHORT_WINGS_NOTE.format(**short) if both_mf else ""
-    if both_mf:
-        return MODEL_FREE, SHORT_WINGS_ONLY_NOTE.format(**short)
+    if first.at_the_money is not None and second.at_the_money is not None:
+        return AT_THE_MONEY, NO_SUM_NOTE
     return None, ""
 
 
@@ -538,7 +641,12 @@ def priced_move(chain: OptionChain, at: datetime, reaction: date,
         release_band = (min(c.release for c in corners), max(c.release for c in corners))
     other_method = AT_THE_MONEY if method == MODEL_FREE else MODEL_FREE
     o1, o2 = first.reading(other_method), second.reading(other_method)
-    other = split(o1.mid, o2.mid, n1, n2) if o1 is not None and o2 is not None else None
+    other = other_band = None
+    if o1 is not None and o2 is not None:
+        other = split(o1.mid, o2.mid, n1, n2)
+        o_corners = _corners(o1.low, o1.high, o2.low, o2.high, n1, n2)
+        if o_corners is not None:
+            other_band = (min(c.release for c in o_corners), max(c.release for c in o_corners))
     if estimate.ordinary < 0:
         reachable = corners is not None and max(c.ordinary for c in corners) >= 0
         status, why = (SPREAD, SPREAD_NOTE) if reachable else (CALENDAR, CALENDAR_NOTE)
@@ -548,4 +656,4 @@ def priced_move(chain: OptionChain, at: datetime, reaction: date,
     else:
         status, why = PRICED, ""
     return PricedMove(status, " ".join(t for t in (why, note) if t), method, first, second,
-                      estimate, day_band, release_band, other)
+                      estimate, day_band, release_band, other, other_band)

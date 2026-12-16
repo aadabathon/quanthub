@@ -138,6 +138,25 @@ fills it.
 py -3.12 -m quant_hub.timeline MSFT AAPL --back 30
 ```
 
+## earnings
+
+The Earnings page's figures, from the store only: each company's next
+release (estimated, or as typed on the page) and the move the newest
+stored chain prices for it, the history of reactions with priced against
+moved, and the last releases with their quarter, move, move against SPY
+and priced move. What a company lacks is listed last, with the fetch that
+fills it. The priced move is what the options price, not a forecast.
+
+**Flags:**
+- the companies, as tickers or CIKs; or `--watchlist` for the Markets
+  page's symbols;
+- `--releases`: how many past releases to list, 8 by default;
+- `--json`.
+
+```
+py -3.12 -m quant_hub.earnings MSFT AAPL --releases 4
+```
+
 ## news
 
 The News page's rows, from the store only: Massive's articles about each

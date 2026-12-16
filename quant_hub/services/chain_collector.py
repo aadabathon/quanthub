@@ -23,6 +23,13 @@ strikes per expiry, so most of the variance is measured rather than
 extrapolated. The fetch time is logged, so the first real runs measure
 it.
 
+**A results release ahead** (ER, D167, decision 4): ``targets(symbol)``
+gives the expiries right after the symbol's next release, as days out,
+when it's within three weeks (``EarningsService.collection_dtes``). They
+join the request as ``after_dtes``, so the snapshot holds the expiries
+the priced move needs (``models/earnings_move.py``). A failure there is
+logged and the plain request runs.
+
 A failed symbol is logged and the rest still run. Runs on the task-worker
 thread; ``run`` blocks for each fetch.
 """
@@ -32,7 +39,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from datetime import time as clock_time
 from zoneinfo import ZoneInfo
@@ -69,11 +76,13 @@ class ChainCollector:
     def __init__(self, chains: ChainService, store: ChainStore, watchlist: Sequence[str],
                  source: str = "ibkr",
                  now: Callable[[], datetime] = lambda: datetime.now(NEW_YORK),
-                 timer: Callable[[], float] = time.monotonic) -> None:
+                 timer: Callable[[], float] = time.monotonic,
+                 targets: Callable[[str], Sequence[float]] = lambda _symbol: ()) -> None:
         self._chains, self._store = chains, store
         self._watchlist = tuple(dict.fromkeys(s.strip().upper() for s in watchlist if s.strip()))
         self._source = source
         self._now, self._timer = now, timer
+        self._targets = targets
 
     @property
     def watchlist(self) -> tuple[str, ...]:
@@ -93,7 +102,7 @@ class ChainCollector:
         GUI queues one symbol per worker task, so other work runs in between."""
         start = self._timer()
         try:
-            chain, snapshot = self._chains.get_chain(symbol, self._source, VARIANCE_REQUEST)
+            chain, snapshot = self._chains.get_chain(symbol, self._source, self.request(symbol))
             outcome = CollectOutcome(symbol, True, snapshot, len(chain.quotes),
                                      self._timer() - start)
         except Exception as exc:                  # one symbol's failure never stops the rest
@@ -101,6 +110,16 @@ class ChainCollector:
                                      message=str(exc))
         (_logger.info if outcome.ok else _logger.warning)("daily chains: %s", outcome)
         return outcome
+
+    def request(self, symbol: str) -> ChainRequest:
+        """The wide request, plus the expiries after a release ahead (module
+        docstring)."""
+        try:
+            after = tuple(float(d) for d in self._targets(symbol))
+        except Exception as exc:                  # a lookup's failure never stops a fetch
+            _logger.warning("daily chains: %s: no release expiries: %s", symbol, exc)
+            after = ()
+        return replace(VARIANCE_REQUEST, after_dtes=after) if after else VARIANCE_REQUEST
 
     def run(self) -> list[CollectOutcome]:
         """Every due symbol in turn (scripts and tests; the GUI queues them)."""

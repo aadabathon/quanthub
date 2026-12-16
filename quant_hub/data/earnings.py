@@ -90,6 +90,30 @@ the reacting session (an expiry that day includes the whole session); and
 :math:`T_1`. Quote errors in the release's variance are amplified by
 :math:`N_2/(N_2 - N_1)` and :math:`N_1/(N_2 - N_1)`, so expiries one or
 two sessions apart are skipped.
+
+6. The next release (ERb, D167; design 7, decisions 4 and 5)
+------------------------------------------------------------
+**Its date** is the one the company announced, typed on the page, or else
+EVT's estimate: last year's results 8-K plus 52 weeks (D148), within 7
+days of the truth in 96% of past releases.
+
+**Its session** is the one typed with the date, or else the session of
+the release the estimate comes from (a company keeps its hour: MSFT's
+come after the close, JPMorgan's before the open).
+
+**The first expiry** has to be after the release. For a typed date it's
+the first on or after its reacting session. For an estimate it's the
+first on or after the session that would react to a release
+``ESTIMATE_MARGIN_DAYS`` past the estimate, so 96% of releases fall before
+it.
+
+**Collection** (decision 4): for a name the daily collector snapshots,
+with its next release within ``COLLECT_DAYS``, the request also asks for
+the first listed expiry on or after each of: the reacting session, a week
+past it, the estimate's margin session, and a week past that. Each "a
+week past" stands for the next weekly, at least 4 sessions on (except
+over a holiday, when it may be one fewer). Usually that's three expiries,
+the margin's coinciding with the second.
 """
 
 from __future__ import annotations
@@ -105,8 +129,17 @@ import numpy as np
 import pandas as pd
 
 from quant_hub.data import trading_calendar
-from quant_hub.data.company_events import Session, session
-from quant_hub.data.filings import Filing
+from quant_hub.data.company_events import (
+    AFTER_CLOSE,
+    BEFORE_OPEN,
+    CLOSED,
+    DURING,
+    Session,
+    next_results,
+    next_trading_day,
+    session,
+)
+from quant_hub.data.filings import ARCHIVES, Filing
 from quant_hub.data.splits import split_gaps
 from quant_hub.data.statements import Cell, Period, Statements, Status
 
@@ -128,8 +161,24 @@ FILING_LAG_DAYS = 45
 large filer's 10-Q is due 40 days after the quarter, and the release comes
 first."""
 
+ESTIMATE_MARGIN_DAYS = 7
+"""The estimate's band: within 7 days in 96% of past releases (D148)."""
+
+ESTIMATE_AHEAD_DAYS = 120
+"""How far ahead to look for the next estimated release: over a quarter."""
+
+COLLECT_DAYS = 21
+"""A release this close gets its expiries collected (decision 4): weeklies
+are listed about five weeks out, and three weeks leaves room for the
+estimate's margin."""
+
 INTERVAL_LEVEL = 0.90
 """The RMS interval's coverage: its 5th to 95th percentiles."""
+
+MIN_INTERVAL = 4
+"""Fewest releases the interval is given for. Below it Wilson–Hilferty is
+poor (at one release it gives ×0.0001 for the exact ×0.063), and so few
+releases say little anyway."""
 
 NOT_FILED = "in the 10-Q or 10-K, not yet filed or fetched: Fetch from SEC on Financials"
 NOT_STORED = "the quarter isn't in the stored statements: Fetch from SEC on Financials"
@@ -427,3 +476,73 @@ def quarter_for(release: date, statements: Statements, today: date) -> QuarterFi
     note = Q4_EPS if (period.quarter == 4 and (eps is None or eps.status is Status.MISSING)) else ""
     return QuarterFigures(period, revenue, _change(revenue, revenue_before), eps,
                           _change(eps, eps_before), note)
+
+
+# ------------------------------------------------------ 6. the next release
+
+SESSIONS = (BEFORE_OPEN, AFTER_CLOSE, DURING)
+"""The sessions a typed date can name, in the page's order."""
+
+
+def reacting_session(day: date, label: str) -> date:
+    """The session that reacts to a release on ``day`` seen ``label``
+    (EVT's rule): before the open or during it, that day's session, or the
+    next if ``day`` has none; after the close or with the market closed,
+    the next session."""
+    if label not in (BEFORE_OPEN, DURING, AFTER_CLOSE, CLOSED):
+        raise ValueError(f"unknown session {label!r}")
+    if label in (BEFORE_OPEN, DURING) and trading_calendar.is_trading_day(day):
+        return day
+    return next_trading_day(day)
+
+
+@dataclass(frozen=True)
+class NextRelease:
+    """The next release: its day, whether it's estimated, the session it's
+    seen in, the session that reacts, and the session the first expiry must
+    be on or after (module docstring, 6)."""
+
+    day: date
+    estimated: bool
+    label: str
+    reacting: date
+    earliest: date
+
+    @property
+    def margin(self) -> bool:
+        """Whether the first expiry waits out the estimate's band."""
+        return self.earliest != self.reacting
+
+
+def next_release(found: Sequence[Release], today: date,
+                 announced: tuple[date, str] | None = None) -> NextRelease | None:
+    """The typed date and session, or the estimate (module docstring, 6).
+    None without either."""
+    if announced is not None:
+        day, label = announced
+        reacting = reacting_session(day, label)
+        return NextRelease(day, False, label, reacting, reacting)
+    estimates = next_results([r.seen for r in found], today, ESTIMATE_AHEAD_DAYS)
+    if not estimates:
+        return None
+    day = estimates[0]
+    year_before = min(found, key=lambda r: abs((r.seen - (day - timedelta(days=364))).days))
+    label = (year_before.session.label if year_before.session is not None
+             and year_before.session.label in SESSIONS else AFTER_CLOSE)
+    return NextRelease(day, True, label, reacting_session(day, label),
+                       reacting_session(day + timedelta(days=ESTIMATE_MARGIN_DAYS), label))
+
+
+def collection_days(release: NextRelease) -> tuple[date, ...]:
+    """The days whose first listed expiry on or after the collector asks
+    for (module docstring, 6), ascending."""
+    week = timedelta(days=7)
+    return tuple(sorted({release.reacting, release.reacting + week,
+                         release.earliest, release.earliest + week}))
+
+
+def filing_link(cik: int | None, accession: str) -> str:
+    """A release's 8-K on EDGAR (its index page), or "" without a CIK."""
+    if cik is None or not accession:
+        return ""
+    return f"{ARCHIVES}/{int(cik)}/{accession.replace('-', '')}/{accession}-index.htm"

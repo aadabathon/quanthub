@@ -26,7 +26,7 @@ It covers:
 
 ## Where it stands (2026-12-05)
 
-Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
+Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
 [README](README.md) says what each page does.
 - **The labs and Research.** The Simulator, GARCH, Options, Volatility,
   Kalman and Markov labs each fit a model to a world whose truth is known,
@@ -46,8 +46,9 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
     [priority 3](docs/godel-priority-3-plan.md)): Regression, Ratio,
     Prices, Overlay, Financials, the Earnings matrix, Filings, Dividends,
     Short interest, Description, Movers and the Heatmap;
-  - priority 4 through the news ([plan](docs/godel-priority-4-plan.md)):
-    the rates as outside series, Insiders, Events and News (D145–D149).
+  - priority 4 through the earnings ([plan](docs/godel-priority-4-plan.md)):
+    the rates as outside series, Insiders, Events, News and Earnings
+    (D145–D149, D164–D167).
 - **Data, kept locally:**
   - daily bars from CSV files, Massive or IBKR;
   - companies' SEC filings and facts, and funds' holdings;
@@ -98,11 +99,6 @@ Version 1.1 has 32 pages and runs on Windows with Python 3.12. The
 
 1. **Godel, the rest of priority 4** (D144,
    [plan](docs/godel-priority-4-plan.md)).
-   - **ER, Earnings:** each results release, the stock's reaction to it,
-     and the move the options price for the next one:
-     [the design](docs/godel-er-design.md), approved (D164). ERa, the
-     math and the reactions, is built (D165); ERb, the page, the command
-     and the collector, is next.
    - **S6 + HDS, Holders:** the SEC's 13F data sets, quarter by quarter.
    - **X, Massive's extras:** daily short volume, float and peers, and
      IPOs.
