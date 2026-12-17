@@ -102,8 +102,8 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
 1. **Godel, the rest of priority 4** (D144,
    [plan](docs/godel-priority-4-plan.md)).
    - **S6 + HDS, Holders:** the SEC's 13F data sets, quarter by quarter.
-     Its design is up for review: [the design](docs/godel-holders-design.md),
-     with nine questions, the first of them how much to keep.
+     Designed and approved (D170, [the design](docs/godel-holders-design.md)):
+     HDSa (the data), then HDSb (the page), each on the maintainer's go.
    - **X, Massive's extras:** daily short volume, float and peers, and
      IPOs.
 2. **Godel, the rest of priority 3's market tranche** (D137,

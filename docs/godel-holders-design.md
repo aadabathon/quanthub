@@ -1,10 +1,14 @@
 # Godel's HDS (Holders): who owns a company, from the SEC's 13F data sets — the design
 
-**Status: proposed, for review. Nothing is built.** HDS is item 6 of
+**Status: approved 2026-12-16 (D170), all as recommended** (section 11),
+with the full layout for per-holder rows and the median filer's price,
+marked as filled in, where no close is stored. **Nothing is built:** HDSa
+waits for the maintainer's go. HDS is item 6 of
 [godel-priority-4-plan.md](godel-priority-4-plan.md) (D144), the next
 Godel milestone on [ROADMAP.md](../ROADMAP.md). D144's decision 7 set what
 it stores: only holdings whose CUSIP maps to a ticker Quant Hub knows
-(D143's map), eight quarters back on request. Each milestone is planned
+(D143's map), eight quarters back on request; D170 keeps per-holder
+rows for the newest two of them, and totals for all eight. Each milestone is planned
 in full when it's next, so this is that plan, with the rules, the data,
 the page and the tests. It's built as two pull requests (section 10),
 each on the maintainer's go (**do not build ahead**, AGENTS.md hard
@@ -41,7 +45,7 @@ Contents:
 8. The page, and a read command
 9. The tests
 10. The split
-11. The questions
+11. The answers (approved)
 12. What stays out
 13. Fit with the hard rules
 
@@ -63,7 +67,8 @@ Contents:
 - **A holding is a filer's lines for one CUSIP, summed:** shares only
   (principal amounts are bonds), with put and call rows kept apart.
 - **Value is shares times the quarter-end close,** where the store has
-  it, rather than the filed value, whose unit changed from thousands to
+  it, else the median filer's price, marked as filled in (D170), rather
+  than the filed value alone, whose unit changed from thousands to
   dollars in 2023 (section 4.5). The filed value is kept beside it.
 - **Changes are split-adjusted,** and "sold out" needs the filer to have
   filed for the quarter: one that hasn't filed yet is "not yet filed",
@@ -79,8 +84,9 @@ Contents:
   per-holder rows a quarter, 52 MiB in section 6's layout or 26 MiB in a
   compact one. Eight quarters are about 420 MiB (205 MiB compact), two
   about 105 MiB (52 MiB); the totals for every CUSIP are 2 MiB a quarter.
-  Question 1 proposes per-holder rows for the newest two quarters and
-  the totals for eight.
+  D170 keeps per-holder rows for the newest two quarters, in the full
+  layout (about 105 MiB), and the totals for eight; older quarters can be
+  imported again from the SEC.
 - **Two pull requests:** HDSa, the data, the rules and the store, with
   their tests; HDSb, the page, the read command and the guide.
 
@@ -294,11 +300,10 @@ bonds and notes, and are left out: HDS is about owners of a stock.
   about 4% of the map's lines in the measured window (section 3). The
   shown value doesn't depend on them.
 - **Without a stored close** for the quarter's end, the value is the
-  filed one, and the page says so. The measurement found a third way:
-  the median filer's value over shares equals the close to the cent
-  wherever it could be checked, so it could stand in for a missing one.
-  The store measured had no close near the quarter's end for most
-  names. Question 2 asks.
+  median filer's value over shares for the CUSIP, **marked as filled
+  in** (D170, question 2). It equals the close to the cent wherever it
+  could be checked, and the store measured had no close near the
+  quarter's end for most names (section 3).
 
 ### 4.6 The change from the quarter before
 
@@ -333,7 +338,7 @@ page warns.
   sole-discretion shares only. It undercounts, as the other overcounts,
   but not by as much: for the map's names, 36% of shares are under sole
   discretion, and the double counting that can be traced is 0.7% of
-  shares, a floor (section 3). Question 6 asks.
+  shares, a floor (section 3). Both are shown (D170, question 6).
 - **Without a cover-page count** (the company's facts not fetched), the
   share isn't shown, and the page names the button: Fetch from SEC on
   Financials.
@@ -353,7 +358,7 @@ page warns.
   is nearly two hours.
 - **A name outside the map** gets a page that says so (question 5).
   Ctrl+K's "Fetch fund holdings…" stores any fund's N-PORT (D62) but
-  maps nothing today. HDSa can map its CUSIPs as HMAP does, so fetching a
+  maps nothing today. HDSa maps its CUSIPs as HMAP does (D170), so fetching a
   broad fund's holdings widens HDS to its names.
 
 ## 6. What's stored
@@ -368,7 +373,9 @@ A schema step (v22, after a backup, D36), with four tables:
   CUSIP: period, filer CIK, CUSIP, shares, puts, calls, the sole-discretion
   part of each, the filed value, and the accession it came from: 52.5
   MiB a quarter as listed, 25.8 MiB in section 3's compact layout.
-  **How many quarters it keeps, and in which layout, is question 1.**
+  **It keeps the newest two quarters, in this full layout** (D170,
+  question 1): the accession lets a holder's row open its 13F. A new
+  quarter's rows replace the oldest's.
 - **`thirteenf_totals`:** one row per CUSIP and period, **every CUSIP**,
   mapped or not: the issuer's name and class as filed, holders, summed
   shares, sole-discretion shares, puts and calls: 27,565 rows in the
@@ -389,7 +396,8 @@ again.
   one before if the last quarter's holders aren't there, so changes have
   something to compare to: about 200 MiB the first time.
 - **"Fetch 8 quarters"** imports the windows back to eight report
-  periods: about 730 MiB the first time.
+  periods, for the totals; per-holder rows stay the newest two quarters'
+  (D170): about 730 MiB the first time.
 - **One window a task on the worker,** through `StepChain` (D142): read
   the listing page, download the zip to a temporary file through
   `SecClient`'s identity and throttle, read its members as streams, store,
@@ -415,8 +423,8 @@ again.
   - puts and calls in their own columns, hidden unless asked for;
   - a row opens the filing on EDGAR;
   - a name has a median of 1,235 holders and up to 6,365 (section 3), so
-    the table is sorted by value, and the treemap needs a cut
-    (question 10).
+    the table is sorted by value, and the treemap shows the 100 largest
+    and the rest as one "Others" tile (D170, question 10).
 - **Over the quarters:** holders and the institutional share, a chart and
   a table, from the totals.
 - **The caveats** as a reading note (`Note(reading=True)`, D160): who
@@ -453,8 +461,8 @@ filings each, made in the test), never the SEC's:
 4. **A holding:** lines summed; puts and calls apart; `PRN` left out;
    the sole part kept.
 5. **Value:** a pre-2023 filing's value times 1,000; shares times the
-   quarter-end close; the filed value without a close, and the page's
-   words for it.
+   quarter-end close; without a close, the median filer's price, marked
+   as filled in, with the page's words for it.
 6. **Changes:** each kind, including not yet filed and reported by
    another; a 2-for-1 split between the quarters reads as unchanged.
 7. **The figures:** holders counted with shares only; the institutional
@@ -480,49 +488,63 @@ filings each, made in the test), never the SEC's:
 - **HDSb, the page:** the page, Description's button, the read command,
   the empty states, the guide entry and tests 11–12.
 
-## 11. The questions
+## 11. The answers (approved)
 
-Each has a recommendation; the maintainer decides.
-1. **How much per-holder history to keep.** Recommended: per-holder rows
-   for the newest **two** quarters (enough for the changes), and the
-   per-name totals for all **eight**: measured, about 105 MiB of rows
-   (52 MiB in the compact layout) and 16 MiB of totals (section 3). The
-   alternative is decision 7 as written: per-holder rows for eight
-   quarters, about 420 MiB (205 MiB compact). Which layout is part of
-   this question: the compact one halves the rows, and drops the puts'
-   and calls' sole parts and the accession.
-2. **Value.** Recommended: shares times the quarter-end close, with the
-   filed value beside it. The alternative is the filed value alone, in
-   dollars after 2023, as each filer wrote it. Measured: 273 filers
-   still write thousands (about 4% of the map's lines), and where no
-   close is stored, the median filer's value over shares equals the
-   close to the cent where checked, so it could fill in (section 3).
-3. **Splits.** Recommended: last quarter's shares split-adjusted from
-   S3's splits. The alternative compares the shares as filed.
-4. **Sold out.** Recommended: only when the filer has filed for the
-   quarter; "not yet filed" otherwise. The alternative calls every
-   missing holder sold out.
-5. **A name outside the map.** Recommended: the page says so and names
-   the fix, and HDSa maps the CUSIPs of every fund Ctrl+K's "Fetch fund
-   holdings…" stores, so a broad fund widens the map. The alternative is
-   HMAP's funds only.
-6. **Shared discretion.** Recommended: the summed share as it is, with
-   the sole-discretion share beside it. The alternative drops `DFND` and
-   `OTR` lines entirely, which undercounts: they're 64% of the map's
-   names' shares. Measured, the double counting that can be traced is
-   0.7% of shares, a floor (section 3).
-7. **A read command.** Recommended: `python -m quant_hub.holders`, read
-   only. The alternative is the page only.
-8. **The download.** Settled: the maintainer allowed it, and section 3
-   holds what one window measured (2026-12-16).
-9. **The split.** Recommended: two pull requests, HDSa and HDSb. The
-   alternative is one.
-10. **The treemap with thousands of holders.** Recommended: the 100
-    largest holders by value as tiles, and the rest as one "Others"
-    tile. The alternative is the table alone.
+Approved 2026-12-16, all as recommended (D170). Question 8 was settled
+before, when the maintainer allowed the download. For the two parts the
+recommendations left open, the maintainer took the full layout
+(question 1) and the median filer's price, marked as filled in
+(question 2).
 
-On approval, the decision is numbered then: the next free one after
-D169, checking main and the open pull requests first.
+1. **How much per-holder history to keep.**
+   - **Approved:** per-holder rows for the newest **two** quarters
+     (enough for the changes), in section 6's full layout, about
+     105 MiB; and the per-name totals for all **eight**, 16 MiB. The
+     full layout keeps the accession, so a holder's row opens its 13F.
+     Quarters before the two can be imported again from the SEC.
+   - **The alternatives:** decision 7 as written, per-holder rows for
+     eight quarters, about 420 MiB (205 MiB compact); and the compact
+     layout, which halves the rows but drops the puts' and calls' sole
+     parts and the accession (section 3).
+2. **Value.**
+   - **Approved:** shares times the quarter-end close, with the filed
+     value beside it. Where no close is stored, the median filer's value
+     over shares, **marked as filled in**: it equals the close to the
+     cent wherever it could be checked (section 3).
+   - **The alternative:** the filed value alone, in dollars after 2023,
+     as each filer wrote it. 273 filers still write thousands, about 4%
+     of the map's lines.
+3. **Splits.**
+   - **Approved:** last quarter's shares split-adjusted from S3's
+     splits.
+   - **The alternative:** the shares compared as filed.
+4. **Sold out.**
+   - **Approved:** only when the filer has filed for the quarter; "not
+     yet filed" otherwise.
+   - **The alternative:** every missing holder called sold out.
+5. **A name outside the map.**
+   - **Approved:** the page says so and names the fix, and HDSa maps the
+     CUSIPs of every fund Ctrl+K's "Fetch fund holdings…" stores, so a
+     broad fund widens the map.
+   - **The alternative:** HMAP's funds only.
+6. **Shared discretion.**
+   - **Approved:** the summed share as it is, with the sole-discretion
+     share beside it.
+   - **The alternative:** `DFND` and `OTR` lines dropped entirely, which
+     undercounts: they're 64% of the map's names' shares. The double
+     counting that can be traced is 0.7% of shares, a floor (section 3).
+7. **A read command.**
+   - **Approved:** `python -m quant_hub.holders`, read only.
+   - **The alternative:** the page only.
+8. **The download.** Settled before the approval: the maintainer allowed
+   it, and section 3 holds what one window measured (2026-12-16).
+9. **The split.**
+   - **Approved:** two pull requests, HDSa and HDSb.
+   - **The alternative:** one.
+10. **The treemap with thousands of holders.**
+    - **Approved:** the 100 largest holders by value as tiles, and the
+      rest as one "Others" tile.
+    - **The alternative:** the table alone.
 
 ## 12. What stays out
 
