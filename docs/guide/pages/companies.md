@@ -36,8 +36,8 @@ Reading it, Shows nothing?
 **Ctrl+K:** `DES`, or its name.
 
 **For:** a company at a glance: its price, valuation, dividends, risk and
-six months of insiders' trades, with its SEC profile and size, and a
-button to each page beside it.
+six months of insiders' trades, with its SEC profile and size, Massive's
+free float and peers, and a button to each page beside it.
 
 **Needs:** each card reads its own data, and shows without the rest.
 - **Valuation, Size, Profile and the payout ratio:** [companies'
@@ -55,6 +55,12 @@ button to each page beside it.
   on Regression, **Back** 2Y.
 - **Insiders:** [insiders' filings](../data.md#insiders-filings): **Fetch
   insiders** on the Insiders page. Fetch all doesn't fetch them.
+- **The free float and peers:** [free floats](../data.md#free-floats) and
+  [peers](../data.md#peers): `[massive] key`, then **Fetch all**, which
+  fetches them again when the free float is a week old and the peers 30
+  days old.
+- **A peer's Ratio, and Overlay all:** each ticker's
+  [daily bars](../data.md#daily-bars): **Sync** on Regression.
 
 **Using it:**
 - **Ticker or CIK,** then **Show** (the store) or **Fetch all** (the SEC
@@ -63,6 +69,8 @@ button to each page beside it.
   Short interest, Filings, Insiders, Prices or Regression (the ticker on
   SPY). **Latest 10-K** opens it on EDGAR: its Item 1 is the business
   overview.
+- **Peers:** a peer opens Ratio with this company over it. **Overlay
+  all** opens Overlay with the company and its peers, up to eight.
 - Hover a figure for its source, or why it's missing.
 
 **Reading it:**
@@ -81,7 +89,17 @@ button to each page beside it.
   as on Insiders.
 - **Size:** the cover page's shares outstanding and public float, as
   filed. Float shares are the float over the close on its date, so
-  approximate.
+  approximate. Then Massive's **free float**: the shares that trade
+  freely, leaving out insiders, strategic and long-term holders, and
+  anyone holding 5% or more, with its percent of shares outstanding and
+  its date. The public float is the dollar value of shares held by
+  non-affiliates, so a 5% holder that isn't an affiliate is in it and not
+  in the free float. Neither is derived from the other, and a gap between
+  them is information. MSFT's free float was 99.97% of its filed count,
+  which Massive served as 100.0%.
+- **Peers:** Massive's related tickers, "identified through an analysis
+  of news coverage and returns data", unranked. They can name two share
+  classes of one company.
 - **Not shown:** what no free source gives, and why.
 - How and why: [D141](../../../DECISIONS.md#d141--the-description-page-des-a-company-at-a-glance-2026-12-02),
   [`data/description.py`](../../../quant_hub/data/description.py) and
@@ -114,8 +132,16 @@ button to each page beside it.
 - "No public float in the stored facts: Fetch all adds it, if the filer
   tags it" *(from the code)*: Fetch all; some filers don't tag it.
 - "no ticker for this company: look it up by ticker" *(from the code)*: a
-  CIK whose ticker isn't known. Dividends, short interest, the closes and
-  β are kept by ticker, so type the ticker.
+  CIK whose ticker isn't known. Dividends, short interest, the free float,
+  peers, the closes and β are kept by ticker, so type the ticker.
+- Hovering Free float "No free float stored for `<SYM>`: press Fetch
+  all", and on Peers "No peers stored for `<SYM>`: press Fetch all": press
+  it. "Massive has no free float for `<SYM>`" or "Massive lists no related
+  tickers for `<SYM>`" *(from the code)*: Massive has none for it.
+- After a peer or Overlay all: Ratio says "`<SYM>` isn't stored: sync its
+  daily bars on the Regression page", and Overlay ends its status with
+  "not stored, so left out: `<SYM>` (sync their daily bars on the
+  Regression page)" *(from the code)*: **Sync** them on Regression.
 - "Fetching: the SEC part needs [sec] identity = "Your Name
   you@example.com"; the Massive part needs [massive] key = "…" (free at
   massive.com), in settings.toml, then a restart. What's stored shows
@@ -508,7 +534,7 @@ index.
 **Ctrl+K:** `SI`, or its name.
 
 **For:** a stock's short interest over time, from FINRA's twice-monthly
-reports, with days to cover.
+reports, with days to cover; and its daily short volume off exchange.
 
 **Needs:**
 - [Short interest](../data.md#short-interest): `[massive] key`, then
@@ -518,11 +544,17 @@ reports, with days to cover.
 - **For each report's close,** the ticker's
   [daily bars](../data.md#daily-bars), as quoted: **Sync** on
   Regression.
+- **The daily short volume:** [short volume](../data.md#short-volume):
+  the same **Fetch from Massive**, one more request for the two years. For
+  its off-exchange share, the day's volume from [every US stock's
+  day](../data.md#every-us-stocks-day) (Movers), else the ticker's daily
+  bars.
 
 **Using it:**
 - **Ticker,** then **Show** (the store) or **Fetch from Massive** (Massive
   first).
-- Hover the chart for each date's values.
+- **The short volume's window:** 3M, 6M, 1Y or 2Y.
+- Hover the charts for each date's values.
 
 **Reading it:**
 - **Short interest** is the shares sold short and not yet covered, as of
@@ -536,6 +568,17 @@ reports, with days to cover.
   with each one's change.
 - **The history** starts at the earliest report Massive served: MSFT's
   from 2017, on 2026-12-04 (D162).
+- **Daily short volume** is FINRA's daily file of short sales reported
+  off exchange, market makers' included. It isn't short interest: a short
+  sale can be covered the same day, and a market maker's often is, so it
+  counts trades, not positions.
+- **The ratio** is short volume over the volume reported off exchange
+  (the table's **FINRA total**), as served, not over the day's. **The off-exchange share** is that
+  volume over the day's: MSFT's was 35% and 40% on two December days.
+  Their product, **short, of the day,** is short sales as a share of the
+  whole day. The chart's dotted lines are the reports' settlement dates.
+- How: [D173](../../../DECISIONS.md#d173--x-massives-extras-built-daily-short-volume-on-si-the-free-float-and-peers-on-des-and-the-ipo-page-2026-12-16),
+  [`data/short_volume.py`](../../../quant_hub/data/short_volume.py).
 - How and why: [D140](../../../DECISIONS.md#d140--dividends-and-short-interest-from-massive-kept-the-dvd-and-si-pages-2026-12-02),
   [`data/short_interest.py`](../../../quant_hub/data/short_interest.py).
 
@@ -553,6 +596,15 @@ reports, with days to cover.
   Regression.
 - "No short interest for `<SYM>`" / "None in the stored reports." *(from
   the code)*: Massive has none for it.
+- The short volume: "Couldn't show the short volume", with "no short
+  volume stored for `<SYM>`: press Fetch from Massive": press it. "No
+  short volume for `<SYM>`" / "Massive served no days for it." *(from the
+  code)*: Massive has none for it.
+- "The day's volume from S3's stored sessions for `<n>` days; `<SYM>`'s
+  volume from `<source>`'s daily bars for `<n>`; none stored for `<n>`, so
+  their off-exchange share is blank." *(from the code)*: where the day's
+  volume came from. For the blank ones, press **Backfill two years** on
+  Movers, or **Sync** the ticker on Regression.
 
 ## Insiders
 

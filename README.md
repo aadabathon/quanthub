@@ -8,7 +8,7 @@ closed forms.
 
 ![The Markov Lab: hidden volatility regimes, filtered against the true ones](docs/images/markov-lab.png)
 
-**Its 33 pages,** a line each. Each name links the page's entry in the
+**Its 34 pages,** a line each. Each name links the page's entry in the
 [user guide](docs/guide/README.md): what the page needs, which button on
 which page fetches it, and how to read what it shows. In the app, F1 or
 the **?** beside the search opens the page's entry beside it.
@@ -58,6 +58,8 @@ the **?** beside the search opens the page's entry beside it.
 - **[Movers](docs/guide/pages/markets.md#movers):** a session's most
   active stocks, gainers, losers and dollar volume, from every US stock's
   day.
+- **[IPO](docs/guide/pages/markets.md#ipo):** the offers, upcoming and two
+  years back, and how each traded over its first day, week and month.
 - **[Heatmap](docs/guide/pages/markets.md#heatmap):** the S&P 500, the
   Dow or your watchlist as tiles by sector, colored by the session's
   change.
@@ -77,7 +79,8 @@ the **?** beside the search opens the page's entry beside it.
 
 **Companies,** from their SEC filings and Massive
 - **[Description](docs/guide/pages/companies.md#description):** a company
-  at a glance, with a button to each page beside it.
+  at a glance, with its free float and peers, and a button to each page
+  beside it.
 - **[Financials](docs/guide/pages/companies.md#financials):** the income
   statement, balance sheet and cash flow, quarterly or yearly, each number
   traced to its filing.
@@ -92,7 +95,8 @@ the **?** beside the search opens the page's entry beside it.
 - **[Dividends](docs/guide/pages/companies.md#dividends):** a stock's
   dividend history, its yields and its growth.
 - **[Short interest](docs/guide/pages/companies.md#short-interest):**
-  FINRA's twice-monthly short interest, with days to cover.
+  FINRA's twice-monthly short interest, with days to cover, and the daily
+  short volume off exchange.
 - **[Insiders](docs/guide/pages/companies.md#insiders):** directors',
   officers' and 10% owners' buying and selling, and who's buying across
   companies.

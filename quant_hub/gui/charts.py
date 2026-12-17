@@ -559,6 +559,10 @@ class Panel:
     the readout still shows each series' own value. ``shades`` tint the
     background behind everything.
 
+    ``marks`` are dates drawn as faint dotted vertical lines, under the
+    lines and outside the readout: events on another calendar, such as short
+    interest's settlement dates beside daily short volume (X, D171).
+
     ``log_scale`` draws the panel's series, bands, references and range as
     their natural logs, so equal percentage moves look equal (a ratio), and
     labels the axis with the values themselves; the readout shows them too.
@@ -577,6 +581,7 @@ class Panel:
     shades: Sequence[Shade] = ()
     log_scale: bool = False
     bars: Sequence[Bars] = ()
+    marks: Sequence[pd.Timestamp] = ()
 
 
 def _days(dte: float) -> str:
@@ -647,6 +652,11 @@ class StackedTimeSeries(QWidget):
                 plot.addItem(pg.InfiniteLine(pos=0.0, angle=0, pen=pg.mkPen(PALETTE.border_strong)),
                              ignoreBounds=True)
             self._add_shades(plot, panel)
+            for mark in epoch_seconds(pd.DatetimeIndex(panel.marks)) if panel.marks else ():
+                plot.addItem(pg.InfiniteLine(
+                    pos=float(mark), angle=90, movable=False,
+                    pen=pg.mkPen(_color(PALETTE.text_secondary, 0.45), width=1, style=Qt.DotLine)),
+                    ignoreBounds=True)
             for band in panel.bands:
                 lower = pg.PlotCurveItem(self._x, draw(band.lower), pen=pg.mkPen(None))
                 upper = pg.PlotCurveItem(self._x, draw(band.upper), pen=pg.mkPen(None))

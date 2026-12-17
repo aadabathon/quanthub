@@ -13,8 +13,14 @@ by ``DescriptionService``.
   - **Dividends:** DVD's yields, the payout ratio, the dates;
   - **Risk:** β on SPY (two years, weekly) and the latest short interest.
 - **The side column:** the ticker, the SEC's profile, the cover page's
-  size, shortcuts to the pages beside this one, and what no free source
-  gives.
+  size beside Massive's free float, shortcuts to the pages beside this one,
+  the peers, and what no free source gives.
+- **The free float and peers** (X, D171): Massive's free float sits in the
+  size card beside the filed public float, each with its definition in
+  its tooltip, neither derived from the other (``data/free_float.py``).
+  The peers are Massive's related tickers: each opens Ratio with this
+  company over it, and "Overlay all" opens Overlay with the company and
+  its peers, up to eight.
 
 Every section shows what's stored. A part that's missing says why in its
 card's subtitle and its cells' tooltips, and the rest still shows.
@@ -42,6 +48,8 @@ from quant_hub.data.description import (
 )
 from quant_hub.data.dividends import Figure, summarize
 from quant_hub.data.earnings_matrix import MultipleColumn, is_nm, multiples
+from quant_hub.data.free_float import FREE_FLOAT_MEANS, PUBLIC_FLOAT_MEANS
+from quant_hub.data.overlay import MAX_SERIES
 from quant_hub.data.statements import Cell, Status
 from quant_hub.gui.charts import Panel, Series, StackedTimeSeries
 from quant_hub.gui.components import (
@@ -88,6 +96,8 @@ NOT_SHOWN = (
     "overview is the 10-K's Item 1: “Latest 10-K” opens it. The 5-year average yield isn't "
     "computed yet, though Massive serves the dividends it needs.")
 _MISSING = "—"
+PEERS_PER_ROW = 3
+PEERS_SOURCE = "From Massive: related through news coverage and returns"
 
 
 def money_text(value: float | None, currency: str = "USD") -> str:
@@ -164,6 +174,7 @@ class DescriptionPage(ScrollPage):
         grid.add("size", self._build_size(), x=6, y=40, w=3)
         grid.add_column([("ticker", self._build_ticker(saved), None),
                          ("open", self._build_open(), None),
+                         ("peers", self._build_peers(), None),
                          ("not_shown", self._build_not_shown(), None)],
                         x=9, w=3, min_width=SIDE_PANEL_WIDTH)
         self._grid = saved_grid(grid, state_store, f"{_STATE_KEY}.cards")
@@ -251,8 +262,8 @@ class DescriptionPage(ScrollPage):
         return self._company_card
 
     def _build_size(self) -> Card:
-        self._size_card, self._size = self._figures("Size", 4)
-        self._size_card.set_subtitle("The cover page, as filed")
+        self._size_card, self._size = self._figures("Size", 6)
+        self._size_card.set_subtitle("The cover page, as filed, and Massive's free float")
         return self._size_card
 
     def _build_open(self) -> Card:
@@ -273,6 +284,23 @@ class DescriptionPage(ScrollPage):
         layout.addWidget(self._ten_k_button, len(SHORTCUTS) // 2, len(SHORTCUTS) % 2)
         card.body.addLayout(layout)
         return card
+
+    def _build_peers(self) -> Card:
+        self._peers_card = Card("Peers", PEERS_SOURCE)
+        self._overlay_all = button("Overlay all", "ghost", "mdi6.chart-multiline",
+                                   on_click=self.overlay_all)
+        self._overlay_all.setEnabled(False)
+        self._overlay_all.setToolTip(f"Overlay this company and its peers, up to {MAX_SERIES}")
+        self._peers_card.add_action(self._overlay_all)
+        self._peers_grid = QGridLayout()
+        self._peers_grid.setHorizontalSpacing(SPACE_M)
+        self._peers_grid.setVerticalSpacing(SPACE_S)
+        self._peers_card.body.addLayout(self._peers_grid)
+        self._peer_buttons: list[QPushButton] = []
+        self._peers_note = Note("ph.info", "info", width=_NOTE_WIDTH)
+        self._peers_card.body.addWidget(self._peers_note)
+        self._peers_note.setVisible(False)
+        return self._peers_card
 
     def _build_not_shown(self) -> Card:
         card = Card("Not shown")
@@ -353,6 +381,7 @@ class DescriptionPage(ScrollPage):
         self._render_insiders(data)
         self._render_profile(data)
         self._render_size(data)
+        self._render_peers(data)
         for page, shortcut in self._shortcuts.items():
             shortcut.setEnabled(data.ticker is not None or page in ("Financials",
                                                                     "Earnings matrix",
@@ -562,12 +591,13 @@ class DescriptionPage(ScrollPage):
                                [[value] * 2 for _name, value in shown])
 
     def _render_size(self, data: Description) -> None:
+        free_rows, free_tips = self._free_float_rows(data)
         statements = data.statements.value
         if statements is None:
             why = _tip(data.statements.note)
             self._size.set_rows([[label, (_MISSING, PALETTE.muted)] for label in (
-                "Shares outstanding", "Public float", "Float as of", "Float shares")],
-                [[why] * 2] * 4)
+                "Shares outstanding", "Public float", "Float as of", "Float shares")]
+                + free_rows, [[why] * 2] * 4 + free_tips)
             return
         counts = sorted((f for f in statements.cover_shares if f.unit == "shares"),
                         key=lambda f: (f.end, f.filed))
@@ -593,10 +623,75 @@ class DescriptionPage(ScrollPage):
                      ["Float as of", found.as_of.isoformat()],
                      ["Float shares", _MISSING if found.shares.value is None
                       else f"≈ {count_text(found.shares.value)}"]]
-            tips += [[f"${found.value:,.0f}, held by non-affiliates, as filed · {source}"] * 2,
+            tips += [[f"${found.value:,.0f}, held by non-affiliates, as filed · {source}. "
+                      f"{PUBLIC_FLOAT_MEANS}"] * 2,
                      ["The last business day of the second fiscal quarter · " + source] * 2,
                      [_tip(found.shares.note)] * 2]
-        self._size.set_rows(rows, tips)
+        self._size.set_rows(rows + free_rows, tips + free_tips)
+
+    def _free_float_rows(self, data: Description) -> tuple[list, list]:
+        """Massive's free float and its date (X), with its definition in the
+        tooltip; the filed float's rows are separate, and neither is derived
+        from the other."""
+        part = data.free_float
+        if part.value is None:
+            why = _tip(part.note) if part.note else "No free float stored"
+            return ([[label, (_MISSING, PALETTE.muted)]
+                     for label in ("Free float (Massive)", "Free float as of")], [[why] * 2] * 2)
+        found = part.value.latest
+        value = count_text(found.shares) + ("" if found.percent is None
+                                            else f" · {found.percent:.2f}%")
+        tip = (f"{found.shares:,.0f} shares" + ("" if found.percent is None else
+                                                f", {found.percent:.2f}% of shares outstanding")
+               + f", effective {found.effective}, fetched {part.value.fetched_at:%Y-%m-%d}. "
+               + FREE_FLOAT_MEANS + (f". {_tip(part.note)}" if part.note else ""))
+        return ([["Free float (Massive)", value], ["Free float as of", found.effective.isoformat()]],
+                [[tip] * 2, [f"Massive's effective date · {len(part.value.history)} stored"] * 2])
+
+    def _render_peers(self, data: Description) -> None:
+        for old in self._peer_buttons:
+            self._peers_grid.removeWidget(old)
+            old.deleteLater()
+        self._peer_buttons = []
+        part = data.peers
+        peers = part.value.tickers if part.value is not None else ()
+        company = data.ticker or data.identifier
+        for i, peer in enumerate(peers):
+            peer_button = button(peer, "ghost", "mdi6.scale-balance",
+                                 on_click=lambda p=peer: self.open_peer(p))
+            peer_button.setToolTip(f"Ratio: {company} over {peer}")
+            self._peer_buttons.append(peer_button)
+            self._peers_grid.addWidget(peer_button, i // PEERS_PER_ROW, i % PEERS_PER_ROW)
+        self._overlay_all.setEnabled(bool(peers))
+        if part.value is not None:
+            self._peers_card.set_subtitle(
+                f"{PEERS_SOURCE} · fetched {part.value.fetched_at:%Y-%m-%d}")
+        else:
+            self._peers_card.set_subtitle(PEERS_SOURCE)
+        note = part.note if part.value is None else part.value.note
+        self._peers_note.set_text(_tip(note) if note else "")
+        self._peers_note.setVisible(bool(note))
+
+    @property
+    def peers(self) -> list[str]:
+        """The peers shown, in order."""
+        return [b.text() for b in self._peer_buttons]
+
+    def open_peer(self, peer: str) -> None:
+        """Public: Ratio with this company over ``peer`` (X)."""
+        data = self._data
+        if data is None:
+            return
+        self._shell.navigate("Ratio").select_pair(data.ticker or data.identifier, peer)
+
+    def overlay_all(self) -> None:
+        """Public: Overlay with this company and its peers, up to eight (X)."""
+        data = self._data
+        if data is None or data.peers.value is None:
+            return
+        company = data.ticker or data.identifier
+        self._shell.navigate("Overlay").select_tickers(
+            [company, *data.peers.value.tickers][:MAX_SERIES])
 
     # ------------------------------------------------------------ shortcuts
     def open_page(self, name: str) -> None:

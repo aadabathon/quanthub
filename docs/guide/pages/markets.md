@@ -176,6 +176,80 @@ store.
 - Sector "—": no SEC profile is stored for the company. Hovering says "No
   SEC profile stored: open it on the Description page" *(from the code)*.
 
+## IPO
+
+**Ctrl+K:** its name.
+
+**For:** the offers, upcoming and two years back, with their terms, and
+how each traded on its first day and over its first week and month.
+
+**Needs:**
+- [IPOs](../data.md#ipos): `[massive] key`, then **Fetch IPOs** on this
+  page: four requests, about 40 s.
+- **For how each traded,** [every US stock's
+  day](../data.md#every-us-stocks-day): **Backfill two years** on Movers.
+  Until the listing's sessions are stored, it reads "not stored".
+- **For the prospectus link,** [the SEC's ticker
+  map](../data.md#the-secs-ticker-map), and for the document itself the
+  filer's [filing index](../data.md#companies-profiles-and-filings):
+  **Fetch from SEC** on Filings.
+
+**Using it:**
+- **Status:** upcoming and listed (the default), upcoming, listed, direct
+  listings, postponed or withdrawn, or everything.
+- **Window:** the last month, quarter or year, or two years. An upcoming
+  offer counts by its newest date, announced or last updated: Massive's
+  pending list holds offers that never priced, some untouched since 2024.
+- **Exchange, Offer size** and **Kind** (common stock, SPAC, ADR, unit).
+  SPACs show unless Kind sets them apart.
+- **Double-click a row** for its Description. **Prospectus on EDGAR**
+  opens the selected row's filer: its 424B4, the final prospectus, else its
+  S-1 or F-1, from the stored filing index; with no index, EDGAR's list of
+  its 424B4s; with no CIK, EDGAR's search on its name.
+- **Fetch IPOs** takes two years of listings, then the rumored, pending
+  and postponed offers, one request each, 12.5 s apart.
+
+**Reading it:**
+- **Status** is Massive's: rumored and pending before pricing, listing
+  today, listed, postponed, withdrawn, or a direct listing. Upcoming rows
+  are in the accent color. Hover a ticker for its exchange.
+- **Final** is the final issue price; hover it for the price range.
+  **Offer size** is the offer in dollars; hover it for the shares offered.
+- **First close** is the listing day's close; hover it for its open and
+  volume.
+- **1 day, 1 week, 1 month:** the close 1, 5 and 21 sessions from the
+  listing day (counted as the first) over the final price. After one
+  session it's the first day's pop. Closes are as traded, so a split in
+  the first month would show as a move.
+- **A SPAC** lists at $10 by custom and holds its cash in trust, so it
+  reads differently from an operating company.
+- How and why: [D171](../../../DECISIONS.md#d171--x-massives-extras-designed-daily-short-volume-the-free-float-peers-and-ipos-2026-12-16),
+  [D173](../../../DECISIONS.md#d173--x-massives-extras-built-daily-short-volume-on-si-the-free-float-and-peers-on-des-and-the-ipo-page-2026-12-16),
+  [`data/ipos.py`](../../../quant_hub/data/ipos.py).
+
+**Shows nothing?**
+- "No IPOs to show" / "no IPOs stored: press Fetch IPOs", or before the
+  store is read, "No IPOs stored" / "Press Fetch IPOs on the right (it
+  needs a Massive key).": press **Fetch IPOs**. It needs the Massive key.
+- "Fetching needs a Massive key: add [massive] key = "…" to settings.toml
+  (free at massive.com) and restart. Stored offers show without it.": add
+  the key, then restart.
+- Pressing Fetch IPOs without the key: "set [massive] key = "…" in
+  settings.toml (a free key from massive.com) and restart to fetch".
+- "No offers pass the filters" / "Widen the window, or set the other
+  filters to Any.": no offer passes the filters.
+- "not stored" in First close and the changes, and in the
+  subtitle "`<n>` of `<n>` listings have no stored first session": S3
+  hasn't stored the listing's sessions. "S3 holds `<n>` sessions. How a
+  listing traded needs its first day and the 21 sessions after: Backfill
+  two years on Movers fills them." Press **Backfill two years** on Movers.
+- A change of "—" with a first day shown: no final price, or the
+  session isn't due yet. Hovering says "No final price, so no change"
+  *(from the code)*.
+- "fetching the pending offers failed (`<reason>`); serving what's
+  stored" *(from the code)*: a later request failed; what came before it
+  is stored. Press Fetch IPOs again.
+
 ## Heatmap
 
 **Ctrl+K:** `HMAP`, `IMAP`, or its name.

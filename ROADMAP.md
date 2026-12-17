@@ -48,7 +48,8 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
     Short interest, Description, Movers and the Heatmap;
   - priority 4 through the earnings ([plan](docs/godel-priority-4-plan.md)):
     the rates as outside series, Insiders, Events, News and Earnings
-    (D145–D149, D164–D167).
+    (D145–D149, D164–D167), then Massive's extras: daily short volume on
+    SI, the free float and peers on DES, and IPO (D173).
 - **Data, kept locally:**
   - daily bars from CSV files, Massive or IBKR;
   - companies' SEC filings and facts, and funds' holdings;
@@ -108,8 +109,8 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
      maps a fund's names. HDSb (the page, the command and the guide) is
      next, on the maintainer's go.
    - **X, Massive's extras:** daily short volume, float and peers, and
-     IPOs. Designed and approved (D171, [the design](docs/godel-x-design.md)):
-     one pull request, on the maintainer's go.
+     IPOs. Designed (D171, [the design](docs/godel-x-design.md)) and built
+     (D173): SI's short volume, DES's free float and peers, the IPO page.
 2. **Godel, the rest of priority 3's market tranche** (D137,
    [plan](docs/godel-priority-3-plan.md)): World (WEI, GLCO, FX), EQS
    (Screener), SECF (Find), then G (Chart). Each is planned in full when

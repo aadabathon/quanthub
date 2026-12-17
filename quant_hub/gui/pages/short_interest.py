@@ -10,8 +10,15 @@ Godel's SI, on FINRA's twice-monthly reports from Massive
 - **The chart,** by settlement date: shares short, days to cover, and the
   stored close on or before each date.
 - **The reports,** latest first, with each one's change.
+- **Daily short volume (off exchange)** (X, D171): FINRA's daily file
+  (``data/short_volume.py``) through ``ExtrasService``, fetched by the same
+  "Fetch from Massive". The ratio by day, with the reports' settlement
+  dates marked; beside it the off-exchange share, FINRA's volume over the
+  day's; and the days, latest first. Its label is a reading note: short
+  volume counts trades, not positions.
 
-Threading: each lookup is a TaskRunner job with a token.
+Threading: each lookup is a TaskRunner job with a token; the short volume
+is its own job, so one failing leaves the other shown.
 """
 
 from __future__ import annotations
@@ -23,6 +30,7 @@ import pandas as pd
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget
 
 from quant_hub.data.short_interest import rows as report_rows
+from quant_hub.data.short_volume import ShortVolumeRow
 from quant_hub.gui.charts import Panel, Series, StackedTimeSeries
 from quant_hub.gui.components import (
     Card,
@@ -33,12 +41,14 @@ from quant_hub.gui.components import (
     MetricTile,
     Note,
     PageHeader,
+    SegmentedControl,
     button,
     metric_row,
 )
 from quant_hub.gui.pages.base import ScrollPage, saved_grid
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
 from quant_hub.services.corporate_actions import CorporateActionsService, CorporateData
+from quant_hub.services.massive_extras import ExtrasService, ShortVolumeData
 from quant_hub.storage.state_store import ViewStateStore
 from quant_hub.tasks import TaskRunner
 
@@ -50,6 +60,18 @@ _ROW = 28
 COLUMNS = [("Settled", "left"), ("Short interest", "right"), ("Change", "right"),
            ("Change %", "right"), ("Avg daily volume", "right"), ("Days to cover", "right"),
            ("Close", "right")]
+#: "FINRA total" is the volume reported off exchange, the ratio's denominator.
+VOLUME_COLUMNS = [("Date", "left"), ("Short", "right"), ("Exempt", "right"),
+                  ("FINRA total", "right"), ("Ratio", "right"), ("Off-exchange share", "right")]
+#: The short-volume chart's windows, in calendar days back from the last day.
+VOLUME_WINDOWS = {"3M": 92, "6M": 183, "1Y": 366, "2Y": 731}
+#: D144's label for short volume, word for word from the design (section 4).
+VOLUME_LABEL = (
+    "Short volume counts short-sale trades reported to FINRA off exchange, market makers' "
+    "included. It isn't short interest: a short sale can be covered the same day, and a market "
+    "maker's often is. The ratio is short volume over the volume reported off exchange, not "
+    "over the day's; the off-exchange share says how much of the day that is, so their product "
+    "is short sales as a share of the whole day.")
 _READING = (
     "FINRA collects short positions from broker-dealers twice a month, as of a settlement "
     "date. Short interest is the shares sold short and not yet covered. Days to cover is "
@@ -76,9 +98,11 @@ def _signed(value: float | None) -> str:
 
 class ShortInterestPage(ScrollPage):
     def __init__(self, service: CorporateActionsService, tasks: TaskRunner,
-                 state_store: ViewStateStore) -> None:
+                 state_store: ViewStateStore, extras: ExtrasService | None = None) -> None:
         super().__init__()
         self._service = service
+        self._extras = extras
+        self._short_volume: ShortVolumeData | None = None
         self._tasks = tasks
         self._state_store = state_store
         saved = state_store.load(_STATE_KEY)
@@ -91,9 +115,12 @@ class ShortInterestPage(ScrollPage):
                               "cover")
         self.body.addWidget(self._header)
         grid = CardGrid()
-        grid.add_column([("summary", self._build_summary(), None),
-                         ("chart", self._build_chart(), 14),
-                         ("reports", self._build_reports(), 12)], x=0, w=9)
+        main = [("summary", self._build_summary(), None),
+                ("chart", self._build_chart(), 14),
+                ("reports", self._build_reports(), 12)]
+        if extras is not None:
+            main.append(("short_volume", self._build_volume(saved), 22))
+        grid.add_column(main, x=0, w=9)
         grid.add_column([("ticker", self._build_ticker(saved), None),
                          ("reading", self._build_reading(), None)],
                         x=9, w=3, min_width=SIDE_PANEL_WIDTH)
@@ -130,6 +157,39 @@ class ShortInterestPage(ScrollPage):
         self._table.setMinimumHeight(8 * _ROW + 40)
         self._reports_card.body.addWidget(self._table, 1)
         return self._reports_card
+
+    def _build_volume(self, saved: dict) -> Card:
+        card = Card("Daily short volume (off exchange)", "FINRA's daily file, from Massive")
+        self._volume_card = card
+        window = saved.get("volume_window", "1Y")
+        self._window_choice = window if window in VOLUME_WINDOWS else "1Y"
+        self._volume_window = SegmentedControl(list(VOLUME_WINDOWS), self._window_choice)
+        self._volume_window.changed.connect(self._on_window)
+        card.add_action(self._volume_window)
+        self._ratio_tile = MetricTile("Ratio")
+        self._share_tile = MetricTile("Off-exchange share")
+        self._of_day_tile = MetricTile("Short, of the day")
+        card.body.addLayout(metric_row([self._ratio_tile, self._share_tile, self._of_day_tile]))
+        self._volume_stack = QStackedWidget()
+        self._volume_chart = StackedTimeSeries()
+        self._volume_empty = EmptyState("ph.trend-down", "No ticker yet",
+                                        "Enter a ticker on the right.")
+        self._volume_stack.addWidget(self._volume_chart)
+        self._volume_stack.addWidget(self._volume_empty)
+        self._volume_stack.setCurrentWidget(self._volume_empty)
+        self._volume_stack.setMinimumHeight(240)
+        card.body.addWidget(self._volume_stack, 1)
+        self._volume_table = DataTable(VOLUME_COLUMNS, row_height=_ROW)
+        self._volume_table.balance_columns()
+        self._volume_table.setMinimumHeight(8 * _ROW + 40)
+        card.body.addWidget(self._volume_table, 1)
+        label = Note("ph.info", "info", reading=True)
+        label.set_text(VOLUME_LABEL)
+        card.body.addWidget(label)
+        self._volume_note = Note("ph.info", "info")
+        card.body.addWidget(self._volume_note)
+        self._volume_note.setVisible(False)
+        return card
 
     def _build_ticker(self, saved: dict) -> Card:
         card = Card("Ticker", "Its short interest, as stored")
@@ -170,11 +230,19 @@ class ShortInterestPage(ScrollPage):
                 self.show(False)
 
     def on_hide(self) -> None:
-        self._state_store.save(_STATE_KEY, {"ticker": self._ticker.text()})
+        state = {"ticker": self._ticker.text()}
+        if self._extras is not None:
+            state["volume_window"] = self._window_choice
+        self._state_store.save(_STATE_KEY, state)
 
     @property
     def data(self) -> CorporateData | None:
         return self._data
+
+    @property
+    def volume(self) -> ShortVolumeData | None:
+        """The short volume shown, or None."""
+        return self._short_volume
 
     # --------------------------------------------------------------- show
     def show_ticker(self, ticker: str) -> None:
@@ -197,6 +265,11 @@ class ShortInterestPage(ScrollPage):
         self._tasks.submit(lambda: self._service.short_interest(ticker, refresh),
                            on_done=lambda data: self._on_done(token, data),
                            on_error=lambda exc: self._on_failed(token, exc))
+        if self._extras is not None:
+            extras = self._extras
+            self._tasks.submit(lambda: extras.short_volume(ticker, refresh),
+                               on_done=lambda data: self._on_volume(token, data),
+                               on_error=lambda exc: self._on_volume_failed(token, exc))
 
     def _on_done(self, token: int, data: CorporateData) -> None:
         if token != self._token:
@@ -209,6 +282,29 @@ class ShortInterestPage(ScrollPage):
         self._note.set_text(". ".join(n[0].upper() + n[1:] for n in notes) + ".")
         self._note.setVisible(bool(notes))
         self._render()
+        if self._short_volume is not None:
+            self._render_volume()             # the settlement dates mark its chart
+
+    def _on_volume(self, token: int, data: ShortVolumeData) -> None:
+        if token != self._token:
+            return
+        self._short_volume = data
+        notes = [n for n in (data.note, data.volume_note) if n]
+        self._volume_note.set_text(". ".join(n[0].upper() + n[1:] for n in notes) + ".")
+        self._volume_note.setVisible(bool(notes))
+        self._render_volume()
+
+    def _on_volume_failed(self, token: int, exc: Exception) -> None:
+        if token != self._token:
+            return
+        self._short_volume = None
+        self._volume_empty.set_text("Couldn't show the short volume", str(exc))
+        self._volume_stack.setCurrentWidget(self._volume_empty)
+        self._volume_table.set_rows([])
+        self._volume_note.setVisible(False)
+        for tile in (self._ratio_tile, self._share_tile, self._of_day_tile):
+            tile.set_value("—", hint="")
+        _logger.info("short volume: %s", exc)
 
     def _on_failed(self, token: int, exc: Exception) -> None:
         if token != self._token:
@@ -274,3 +370,72 @@ class ShortInterestPage(ScrollPage):
                 "Close", column([r.close for r in ordered]), PALETTE.series_3, 1.4)]))
         self._chart.set_panels(dates, panels)
         self._stack.setCurrentWidget(self._chart)
+
+    def _on_window(self, window: str) -> None:
+        self._window_choice = window
+        self._render_volume()
+
+    def _render_volume(self) -> None:
+        data = self._short_volume
+        if data is None:
+            return
+        if not data.rows:
+            self._volume_empty.set_text(f"No short volume for {data.ticker}",
+                                        "Massive served no days for it.")
+            self._volume_stack.setCurrentWidget(self._volume_empty)
+            self._volume_table.set_rows([])
+            return
+        last_day = data.rows[-1].volume.day
+        since = pd.Timestamp(last_day) - pd.Timedelta(
+            days=VOLUME_WINDOWS[self._window_choice])
+        shown = [r for r in data.rows if pd.Timestamp(r.volume.day) >= since]
+        last = data.rows[-1]
+        self._volume_card.set_subtitle(
+            f"{len(shown)} of {len(data.rows)} days stored · latest {last_day} · fetched "
+            f"{data.fetched_at:%Y-%m-%d}")
+        self._ratio_tile.set_value(_percent(last.volume.ratio, 1),
+                                   hint=f"short ÷ off-exchange volume, {last_day}")
+        # The day's volume is often stored for fewer days than the file has:
+        # the shares show the latest day that has it, and say which.
+        known = next((r for r in reversed(data.rows) if r.off_exchange is not None), None)
+        when = "none stored" if known is None else (
+            f"{known.volume.day}" if known is last else f"{known.volume.day}, the latest stored")
+        self._share_tile.set_value(_share(known.off_exchange if known else None),
+                                   hint=f"off-exchange ÷ the day's volume, {when}")
+        self._of_day_tile.set_value(_share(known.of_day if known else None),
+                                    hint=f"short ÷ the day's volume, {when}")
+        self._volume_table.set_rows([_volume_cells(r) for r in reversed(shown)])
+        dates = pd.DatetimeIndex([pd.Timestamp(r.volume.day) for r in shown])
+        settled = ([pd.Timestamp(r.settled) for r in self._data.short_interest
+                    if pd.Timestamp(r.settled) >= since]
+                   if self._data is not None and self._data.ticker == data.ticker else [])
+        ratio = np.array([np.nan if r.volume.ratio is None else r.volume.ratio for r in shown],
+                         dtype=float)
+        share = np.array([np.nan if r.off_exchange is None else 100 * r.off_exchange
+                          for r in shown], dtype=float)
+        panels = [Panel("Short volume ratio, % of off-exchange volume (dotted: short interest's "
+                        "settlement dates)", [Series("Ratio", ratio, PALETTE.series, 1.4,
+                                                     fmt="{:,.1f}%")],
+                        stretch=2, marks=settled)]
+        if np.isfinite(share).any():
+            panels.append(Panel("Off-exchange share, % of the day's volume", [Series(
+                "Off-exchange share", share, PALETTE.series_2, 1.4, fmt="{:,.1f}%",
+                bridge=True)]))
+        self._volume_chart.set_panels(dates, panels)
+        self._volume_stack.setCurrentWidget(self._volume_chart)
+
+
+def _percent(value: float | None, digits: int) -> str:
+    """A value already in percent, such as the served ratio: "41.2%"."""
+    return "—" if value is None else f"{value:,.{digits}f}%"
+
+
+def _share(value: float | None) -> str:
+    """A fraction as a percent: 0.412 → "41.2%"."""
+    return "—" if value is None else f"{value:.1%}"
+
+
+def _volume_cells(row: ShortVolumeRow) -> list[str]:
+    v = row.volume
+    return [v.day.isoformat(), shares_text(v.short), shares_text(v.exempt), shares_text(v.total),
+            _percent(v.ratio, 2), _share(row.off_exchange)]

@@ -145,6 +145,22 @@ class MarketStore:
                           (source, day.isoformat()))
         return [DayRow(*r) for r in rows]
 
+    def ticker_rows(self, source: str, ticker: str, days: Iterable[date]) -> dict[date, DayRow]:
+        """The ticker's rows in the stored sessions among ``days``, by day:
+        a point read per day (the key leads with the day), so it's quick for
+        a few hundred days (X: SI's volumes, IPO's first sessions)."""
+        wanted = sorted({d.isoformat() for d in days})
+        found: dict[date, DayRow] = {}
+        for start in range(0, len(wanted), 500):
+            chunk = wanted[start:start + 500]
+            marks = ",".join("?" * len(chunk))
+            for day, *values in self._read(
+                    "SELECT day, ticker, open, high, low, close, volume, vwap, trades FROM "
+                    f"market_days WHERE source=? AND day IN ({marks}) AND ticker=?",
+                    (source, *chunk, ticker.upper())):
+                found[date.fromisoformat(day)] = DayRow(*values)
+        return found
+
     def closes(self, source: str, day: date) -> dict[str, float]:
         """Each ticker's close in the session."""
         return dict(self._read("SELECT ticker, close FROM market_days WHERE source=? AND day=?",

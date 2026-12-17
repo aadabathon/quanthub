@@ -72,6 +72,9 @@ Versions:
 * **22** (HDSa, D172): the SEC's 13F filings, the mapped names' holdings and
   every CUSIP's totals (``thirteenf_windows``, ``thirteenf_filings``,
   ``thirteenf_holdings``, ``thirteenf_totals``).
+* **23** (X, D173): Massive's extras, short volume, free floats, related
+  tickers and IPOs (``short_volume``, ``free_floats``, ``related_tickers``,
+  ``ipos``).
 
 Steps are frozen: each one spells out its own SQL, never the stores'
 current schema, which keeps moving. A test holds a migrated file and a new
@@ -94,7 +97,7 @@ from quant_hub.storage.bar_store import StorageError
 
 _logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 BACKUP_DIR = "backups"
 
 _TABLE = """
@@ -296,11 +299,18 @@ def _holders(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _extras(conn: sqlite3.Connection) -> None:
+    """22 -> 23: Massive's extras (X, D173)."""
+    from quant_hub.storage.extras_store import V23_TABLES
+    for statement in V23_TABLES:
+        conn.execute(statement)
+
+
 _STEPS: dict[int, Callable[[sqlite3.Connection], None]] = {
     0: _adopt, 1: _price_basis, 2: _research, 3: _fundamentals, 4: _valuations, 5: _reserved,
     6: _series, 7: _holdings, 8: _security_ids, 9: _snapshot_hashes, 10: _activity,
     11: _desk, 12: _outcomes, 13: _runs, 14: _submissions, 15: _corporate, 16: _market,
-    17: _cusips, 18: _insiders, 19: _insider_datasets, 20: _news, 21: _holders,
+    17: _cusips, 18: _insiders, 19: _insider_datasets, 20: _news, 21: _holders, 22: _extras,
 }
 
 

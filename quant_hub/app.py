@@ -43,6 +43,7 @@ from quant_hub.gui.pages.garch_lab import GARCHLabPage
 from quant_hub.gui.pages.heatmap import HeatmapPage
 from quant_hub.gui.pages.hedge_lab import HedgeLabPage
 from quant_hub.gui.pages.insiders import InsidersPage
+from quant_hub.gui.pages.ipos import IposPage
 from quant_hub.gui.pages.kalman_lab import KalmanLabPage
 from quant_hub.gui.pages.markets import MarketsPage
 from quant_hub.gui.pages.markov_lab import MarkovLabPage
@@ -90,6 +91,8 @@ def _sections(core: Core, book: BookSource | None = None,
         shell, core.market_service, core.workstation, core.tasks, core.state_store))
     movers = ("Movers", "ph.chart-line-up", lambda shell: MoversPage(
         shell, core.market_summary, core.tasks, core.state_store))
+    ipo = ("IPO", "ph.rocket-launch", lambda shell: IposPage(
+        shell, core.extras, core.tasks, core.state_store))
     heatmap = ("Heatmap", "ph.squares-four", lambda shell: HeatmapPage(
         shell, HeatmapService(core.fund_holdings, core.market_summary, core.market_store,
                               watchlist=lambda: core.state_store.load("markets").get("symbols")
@@ -133,7 +136,8 @@ def _sections(core: Core, book: BookSource | None = None,
     description = ("Description", "ph.identification-card", lambda shell: DescriptionPage(
         shell, DescriptionService(core.fundamentals, core.corporate, core.workstation,
                                   RegressionService(core.workstation, core.external_data,
-                                                    core.market_service), core.insiders),
+                                                    core.market_service), core.insiders,
+                                  core.extras),
         core.tasks, core.state_store))
     financials = ("Financials", "ph.files", lambda _shell: FinancialsPage(
         core.fundamentals, core.tasks, core.state_store))
@@ -142,7 +146,7 @@ def _sections(core: Core, book: BookSource | None = None,
     dividends = ("Dividends", "ph.money", lambda _shell: DividendsPage(
         core.corporate, core.tasks, core.state_store))
     short_interest = ("Short interest", "ph.trend-down", lambda _shell: ShortInterestPage(
-        core.corporate, core.tasks, core.state_store))
+        core.corporate, core.tasks, core.state_store, core.extras))
     insiders = ("Insiders", "ph.users-three", lambda _shell: InsidersPage(
         core.insiders, core.workstation, core.tasks, core.state_store))
     events = ("Events", "ph.calendar", lambda shell: EventsPage(
@@ -168,7 +172,7 @@ def _sections(core: Core, book: BookSource | None = None,
     research = ("Research", "ph.file-text", lambda _shell: ResearchPage(
         core.research, core.market_service, core.tasks, core.state_store))
     return [
-        (None, [dashboard, desk, markets, movers, heatmap, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
+        (None, [dashboard, desk, markets, movers, ipo, heatmap, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, releases, filings, dividends,
                 short_interest, insiders, events, news,
                 simulator, options]),

@@ -5,7 +5,9 @@ description gathers, each read on its own (``data/description.py``).
   and cover page (``statements``), then the profile and filing index
   (``filings``).
 - **Massive's parts** come through ``CorporateActionsService``: the
-  dividends, then the short interest.
+  dividends, then the short interest; and through ``ExtrasService`` (X,
+  D171): the free float (refetched when a week old) and the peers
+  (refetched when 30 days old).
 - **The closes** are the ticker's stored closes as quoted
   (``WorkstationService.quoted_closes``).
 - **β** is the Regression service's fit of the ticker on SPY: two years
@@ -46,6 +48,7 @@ from quant_hub.services.fundamentals import (
     FundamentalsService,
 )
 from quant_hub.services.insiders import CompanyInsiders, InsiderService
+from quant_hub.services.massive_extras import ExtrasService, FloatData, PeersData
 from quant_hub.services.not_stored import NotStoredError
 from quant_hub.services.regression import (
     BARS,
@@ -110,6 +113,8 @@ class Description:
     closes: pd.Series | None = field(repr=False)
     closes_note: str
     insiders: Part[CompanyInsiders] = Part(None, "")      # S4a, D146: the store only
+    free_float: Part[FloatData] = Part(None, "")          # X, D171
+    peers: Part[PeersData] = Part(None, "")               # X, D171
 
     @property
     def company(self) -> str:
@@ -124,8 +129,10 @@ class Description:
 class DescriptionService:
     def __init__(self, fundamentals: FundamentalsService, corporate: CorporateActionsService,
                  workstation: WorkstationService, regression: RegressionService,
-                 insiders: InsiderService | None = None) -> None:
+                 insiders: InsiderService | None = None,
+                 extras: ExtrasService | None = None) -> None:
         self._fundamentals = fundamentals
+        self._extras = extras
         self._insiders = insiders
         self._corporate = corporate
         self._workstation = workstation
@@ -156,7 +163,7 @@ class DescriptionService:
         ticker = _ticker(ident, statements.value, filings.value)
         if ticker is None:
             why = "no ticker for this company: look it up by ticker"
-            dividends = short_interest = beta = Part(None, why)
+            dividends = short_interest = beta = free_float = peers = Part(None, why)
             closes, closes_note = None, why
         else:
             fetch = refresh and self._corporate.has_key
@@ -166,11 +173,25 @@ class DescriptionService:
                                         skipped)
             closes, closes_note = self._workstation.quoted_closes(ticker)
             beta = _part(lambda: self.beta(ticker))
+            free_float, peers = self._extras_parts(ticker, fetch, skipped)
         # Insiders come from the store only: fetching them is INS's chain (D146).
         insiders = (_part(lambda: self._insiders.load(ident)) if self._insiders is not None
                     else Part(None, "insiders aren't available here"))
         return Description(ident, ticker, statements, filings, dividends, short_interest, beta,
-                           closes, closes_note, insiders)
+                           closes, closes_note, insiders, free_float, peers)
+
+    def _extras_parts(self, ticker: str, fetch: bool,
+                      skipped: str) -> tuple[Part[FloatData], Part[PeersData]]:
+        """The free float and the peers (X), each fetched first when
+        ``fetch`` and stale (``ExtrasService``)."""
+        extras = self._extras
+        if extras is None:
+            why = "Massive's extras aren't available here"
+            return Part(None, why), Part(None, why)
+        found = (_part(lambda: extras.free_float(ticker, fetch)),
+                 _part(lambda: extras.peers(ticker, fetch)))
+        return tuple(Part(p.value, "; ".join(n for n in (p.value.note, skipped) if n))
+                     if p.value is not None else p for p in found)
 
     def beta(self, ticker: str) -> Beta:
         """The ticker's β on SPY at section 2's setting. Raises
