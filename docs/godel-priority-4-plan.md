@@ -3,7 +3,8 @@
 **Status: approved 2026-12-02 (D144), every decision as recommended. F1,
 the rates, is built (D145); S4a and S4b, the insiders, are built (D146,
 D147); EVT, the events, is built (D148); S5 + N, the news, is built (D149);
-ER, the earnings, is built (D164, D165, D167).**
+ER, the earnings, is built (D164, D165, D167); HDS, the holders, is
+designed and approved (D170).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -299,7 +300,8 @@ Each is end of day: the store and the desk are daily.
   reactions. **ERb built (D167):** the page, the command and the
   collection.
 
-**S6 + HDS, "Holders":**
+**S6 + HDS, "Holders":** designed in full in
+[godel-holders-design.md](godel-holders-design.md), approved as D170.
 - **The data:** the SEC's 13F data sets, joined to tickers through
   D143's CUSIP map.
 - **The page** (Ctrl+K HDS):
@@ -406,7 +408,9 @@ Each is one PR here with its own decision, and each is planned in full
    - **The alternative:** no forward results dates.
 7. **What HDS stores.**
    - **Approved:** only holdings whose CUSIP maps to a ticker Quant
-     Hub knows (D143's map), eight quarters back on request.
+     Hub knows (D143's map), eight quarters back on request. D170
+     narrowed it: per-holder rows for the newest two quarters, and
+     per-name totals for all eight.
    - **The alternative:** every holding in every file (about 90 MB zipped
      a quarter).
 8. **ER's priced move.**
