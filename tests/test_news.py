@@ -165,7 +165,7 @@ def test_version_20_gains_the_news_tables_shaped_like_a_new_files(tmp_path):
     old, new = tmp_path / "old.db", tmp_path / "new.db"
     seeded_store(old, version=20)
     result = prepare_store(old, clock)
-    assert (result.migrated_from, result.version) == (20, SCHEMA_VERSION) == (20, 21)
+    assert (result.migrated_from, result.version) == (20, SCHEMA_VERSION)
     assert result.backup.is_file()
     prepare_store(new, clock)
     NewsStore(new).close()

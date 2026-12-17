@@ -55,8 +55,10 @@ from quant_hub.gui.guide_viewer import GuideViewer
 from quant_hub.gui.pages.base import Commands, Page, Shell
 from quant_hub.gui.sidebar import Sidebar
 from quant_hub.gui.status_bar import LogDrawer, StatusBar
+from quant_hub.gui.step_chain import StepChain
 from quant_hub.gui.top_bar import TopBar
 from quant_hub.gui.workspace import Workspace
+from quant_hub.services.cusip_map import fatal as cusip_map_fatal
 from quant_hub.services.export import Exported
 from quant_hub.services.export import export_everything as export_archive
 
@@ -174,6 +176,11 @@ class MainWindow(QMainWindow):
             _logger.warning("an extension's command %r is already taken, so it's skipped", name)
         self._publish_commands("extensions", {name: run for name, run in (commands or {}).items()
                                               if name not in own})
+
+        # "Fetch fund holdings…": the N-PORT, then its CUSIPs mapped (D170).
+        self._fund_chain = StepChain(core.tasks, cusip_map_fatal, self)
+        self._fund_chain.finished.connect(
+            lambda message, error: (_logger.warning if error else _logger.info)("%s", message))
 
         # The daily chain snapshots start when TWS connects (D63).
         core.bus.subscribe(ConnectionEvent, self._on_connection)
@@ -331,15 +338,19 @@ class MainWindow(QMainWindow):
                 on_error=lambda exc: _logger.warning("Shiller import failed: %s", exc))
 
     def fetch_fund_holdings(self, fund: str | None = None) -> None:
-        """A fund's latest N-PORT holdings from the SEC (D62), on the worker.
-        Asks for the ticker unless ``fund`` is given; the service logs the result."""
+        """A fund's latest N-PORT holdings from the SEC (D62), then its
+        holdings' CUSIPs mapped to tickers, so Holders covers its names
+        (D170). Asks for the ticker unless ``fund`` is given. A chain of
+        steps on the worker (``services/cusip_map.py``): OpenFIGI's batches
+        wait 2.4 s apart on a GUI timer, so other pages' work goes ahead in
+        between. The log says how it went."""
         if fund is None:
             fund, ok = QInputDialog.getText(self, "Fund holdings (SEC N-PORT)", "Fund ticker:")
             fund = fund if ok else ""
-        if fund.strip():
-            self._core.tasks.submit(
-                lambda: self._core.fund_holdings.holdings(fund, refresh=True),
-                on_error=lambda exc: _logger.warning("fund holdings: %s", exc))
+        fund = fund.strip().upper()
+        if fund:
+            self._fund_chain.start(lambda: self._core.cusip_map.fund_steps(fund),
+                                   f"{fund}'s holdings")
 
     def export_everything(self, path: str | None = None) -> None:
         """Everything git doesn't hold, in one archive (D121), on the worker:

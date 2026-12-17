@@ -25,9 +25,11 @@ runs one per task (``gui/step_chain.py``):
    then OpenFIGI batches of ten, 2.4 s apart.
 
 An identifier is mapped again when its mapping is 90 days old, or when its
-ticker has no row in the latest stored session (a ticker change). Without
-an SEC identity, the stored reports show, and fetching says how to add
-one. Runs on the task-worker thread.
+ticker has no row in the latest stored session (a ticker change). The
+mapping is ``services/cusip_map.py``'s, which Ctrl+K's "Fetch fund
+holdings…" shares since HDSa (D170). Without an SEC identity, the stored
+reports show, and fetching says how to add one. Runs on the task-worker
+thread.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from quant_hub.data.heatmap import (
     INDEXES,
@@ -51,22 +53,17 @@ from quant_hub.data.heatmap import (
 )
 from quant_hub.data.holdings import FundHoldings
 from quant_hub.providers.massive import SOURCE
-from quant_hub.providers.openfigi import (
-    JOBS_PER_REQUEST,
-    MIN_INTERVAL_S,
-    OpenFigiClient,
-)
+from quant_hub.providers.openfigi import OpenFigiClient
 from quant_hub.providers.sec_edgar import SecError
+from quant_hub.services.cusip_map import CusipMapService
 from quant_hub.services.fund_holdings import FundHoldingsService
 from quant_hub.services.fundamentals import NO_IDENTITY
 from quant_hub.services.market_summary import MarketSummaryService, Step, StepResult
-from quant_hub.storage.market_store import CusipTicker, MarketStore
+from quant_hub.storage.market_store import MarketStore
 
 _logger = logging.getLogger(__name__)
 
 UNIVERSES = (*INDEXES, WATCHLIST)
-MAP_STALE = timedelta(days=90)
-FIGI_SPACING_S = MIN_INTERVAL_S
 NO_SESSION = ("no market session stored, so there are no prices or colors: press Fetch latest "
               "on the Movers page")
 
@@ -93,13 +90,15 @@ class HeatmapService:
     def __init__(self, holdings: FundHoldingsService, market: MarketSummaryService,
                  store: MarketStore, figi: OpenFigiClient | None = None,
                  watchlist: Callable[[], list[str]] = list,
-                 now: Callable[[], datetime] = datetime.now) -> None:
+                 now: Callable[[], datetime] = datetime.now,
+                 mapper: CusipMapService | None = None) -> None:
         self._holdings = holdings
         self._market = market
         self._store = store
-        self._figi = figi if figi is not None else OpenFigiClient()
+        # The app passes Core's mapper, so the Heatmap and "Fetch fund
+        # holdings…" share one OpenFIGI client and its pace (D172).
+        self._mapper = mapper or CusipMapService(store, holdings, figi, now)
         self._watchlist = watchlist
-        self._now = now
 
     @property
     def has_identity(self) -> bool:
@@ -221,34 +220,11 @@ class HeatmapService:
     def plan_mapping(self) -> StepResult:
         """The stored reports' identifiers (CUSIPs, or ISINs for lines filed
         without one) with no mapping, one 90 days old, or a ticker missing
-        from the latest stored session, as OpenFIGI steps."""
-        wanted = []
-        for fund in (*INDEXES.values(), *SECTOR_FUNDS):
-            report = self._holdings.stored(fund)
-            if report is not None:
-                wanted += [c.ident for c in constituents(report)]
-        wanted = list(dict.fromkeys(wanted))
-        held = self._store.cusips()
-        sessions = self._market.coverage()
-        listed = set(self._store.closes(SOURCE, sessions.last)) if sessions.last else None
-        stamp = self._now()
-        due = [c for c in wanted if c not in held
-               or stamp - held[c].fetched_at > MAP_STALE
-               or (listed is not None and held[c].ticker and held[c].ticker not in listed)]
-        batches = [due[i:i + JOBS_PER_REQUEST] for i in range(0, len(due), JOBS_PER_REQUEST)]
-        more = tuple(Step(f"OpenFIGI, identifiers {i * JOBS_PER_REQUEST + 1}–"
-                          f"{i * JOBS_PER_REQUEST + len(b)} of {len(due)}", FIGI_SPACING_S,
-                          lambda b=b: self._map(b)) for i, b in enumerate(batches))
-        return StepResult(f"{len(due)} of {len(wanted)} identifiers to map", more)
-
-    def _map(self, batch: list[str]) -> StepResult:
-        matches = self._figi.map_ids(batch)
-        stamp = self._now()
-        rows = [CusipTicker(c, m.ticker if m else "", m.name if m else "", m.figi if m else "",
-                            stamp) for c, m in matches.items()]
-        self._store.save_cusips(rows)
-        found = sum(1 for m in matches.values() if m is not None)
-        return StepResult(f"OpenFIGI: {found} of {len(batch)} mapped")
+        from the latest stored session, as OpenFIGI steps
+        (``services/cusip_map.py``)."""
+        wanted = [i for fund in (*INDEXES.values(), *SECTOR_FUNDS)
+                  for i in self._mapper.identifiers(fund)]
+        return self._mapper.plan(wanted)
 
 
 def _on_or_before(sessions, day: date) -> date | None:

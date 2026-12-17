@@ -66,6 +66,7 @@ one or two.
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import math
 import re
@@ -75,6 +76,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable
 from datetime import date
+from typing import BinaryIO
 
 from quant_hub.data.fundamentals import Fact, FinancialHistory, YearData
 from quant_hub.data.statements import (
@@ -98,6 +100,7 @@ SUBMISSIONS_FILE_URL = "https://data.sec.gov/submissions/{name}"
 FRAME_URL = "https://data.sec.gov/api/xbrl/frames/{taxonomy}/{concept}/{unit}/{period}.json"
 MIN_INTERVAL_S = 0.1                     # the SEC's fair-access limit: ten requests a second
 TIMEOUT_S = 30.0
+DOWNLOAD_CHUNK = 1 << 20                 # a download is written a mebibyte at a time
 ANNUAL_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"})
 ANNUAL_DAYS = (350, 380)                 # a fiscal year's span, 52- and 53-week years included
 
@@ -215,31 +218,67 @@ class SecClient:
         ``providers/sec_nport.py`` fetches through it (D62)."""
         return self._get(url)
 
-    def _get(self, url: str) -> bytes:
+    def download(self, url: str, target: BinaryIO, chunk: int = DOWNLOAD_CHUNK) -> tuple[int, str]:
+        """Any SEC URL written to ``target`` as it arrives, under the same
+        policy, for files too large to hold: a 13F window is about 105 MiB
+        (HDSa, D170). No gzip is asked for, since the file is a zip already.
+        Returns the bytes written and their SHA-256. A failed write (a full
+        disk) raises as itself, not as the SEC's failure."""
+        self._wait()
+        request = urllib.request.Request(url, headers={"User-Agent": self._identity})
+        digest = hashlib.sha256()
+        size = 0
+        missing = f"the SEC has no file at {url} (HTTP 404)"
+        try:
+            response = self._opener(request, timeout=self._timeout)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise _failure(exc, missing) from exc
+        with response:
+            while True:
+                try:
+                    block = response.read(chunk)
+                except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                    raise _failure(exc, missing) from exc
+                if not block:
+                    break
+                target.write(block)
+                digest.update(block)
+                size += len(block)
+        return size, digest.hexdigest()
+
+    def _wait(self) -> None:
         with self._lock:                                 # one request at a time, spaced
             wait = self._last + MIN_INTERVAL_S - self._clock()
             if wait > 0:
                 self._sleep(wait)
             self._last = self._clock()
+
+    def _get(self, url: str) -> bytes:
+        self._wait()
         request = urllib.request.Request(url, headers={"User-Agent": self._identity,
                                                        "Accept-Encoding": "gzip"})
         try:
             with self._opener(request, timeout=self._timeout) as response:
                 data = response.read()
                 encoding = response.headers.get("Content-Encoding", "")
-        except urllib.error.HTTPError as exc:
-            if exc.code == 403:
-                raise SecError("the SEC refused the request (HTTP 403). Its fair-access policy "
-                               'needs [sec] identity = "Your Name you@example.com" in '
-                               "settings.toml") from exc
-            if exc.code == 404:
-                raise SecError("the SEC has no XBRL facts for that company (HTTP 404): it may "
-                               "not file 10-Ks, or the CIK is wrong") from exc
-            raise SecError(f"the SEC returned HTTP {exc.code}") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            reason = getattr(exc, "reason", exc)
-            raise SecError(f"couldn't reach the SEC: {reason}") from exc
+            raise _failure(exc, "the SEC has no XBRL facts for that company (HTTP 404): it may "
+                                "not file 10-Ks, or the CIK is wrong") from exc
         return gzip.decompress(data) if encoding == "gzip" else data
+
+
+def _failure(exc: Exception, not_found: str) -> SecError:
+    """A failed request as the error that says what to do."""
+    if isinstance(exc, urllib.error.HTTPError):
+        if exc.code == 403:
+            return SecError("the SEC refused the request (HTTP 403). Its fair-access policy "
+                            'needs [sec] identity = "Your Name you@example.com" in '
+                            "settings.toml")
+        if exc.code == 404:
+            return SecError(not_found)
+        return SecError(f"the SEC returned HTTP {exc.code}")
+    reason = getattr(exc, "reason", exc)
+    return SecError(f"couldn't reach the SEC: {reason}")
 
 
 def facts_from_companyfacts(doc: dict, wanted: frozenset = WANTED) -> list[Fact]:

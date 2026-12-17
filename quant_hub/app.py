@@ -93,7 +93,7 @@ def _sections(core: Core, book: BookSource | None = None,
     heatmap = ("Heatmap", "ph.squares-four", lambda shell: HeatmapPage(
         shell, HeatmapService(core.fund_holdings, core.market_summary, core.market_store,
                               watchlist=lambda: core.state_store.load("markets").get("symbols")
-                              or []),
+                              or [], mapper=core.cusip_map),
         core.tasks, core.state_store))
     prices = ("Prices", "ph.table", lambda _shell: PricesPage(
         core.workstation, core.tasks, core.state_store))

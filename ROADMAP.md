@@ -102,8 +102,11 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
 1. **Godel, the rest of priority 4** (D144,
    [plan](docs/godel-priority-4-plan.md)).
    - **S6 + HDS, Holders:** the SEC's 13F data sets, quarter by quarter.
-     Designed and approved (D170, [the design](docs/godel-holders-design.md)):
-     HDSa (the data), then HDSb (the page), each on the maintainer's go.
+     Designed and approved (D170, [the design](docs/godel-holders-design.md)).
+     **HDSa, the data, is built (D172):** the 13F windows read, the rules,
+     the store (schema v22) and the service, and "Fetch fund holdings…"
+     maps a fund's names. HDSb (the page, the command and the guide) is
+     next, on the maintainer's go.
    - **X, Massive's extras:** daily short volume, float and peers, and
      IPOs. Designed and approved (D171, [the design](docs/godel-x-design.md)):
      one pull request, on the maintainer's go.

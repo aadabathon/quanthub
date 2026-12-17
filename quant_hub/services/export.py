@@ -156,6 +156,14 @@ TABLE_NOTES = {
                      "keywords, tickers (D149)",
     "news_tickers": "each news article's tickers, with Massive's label and reasoning (D149)",
     "news_fetches": "what each ticker's news fetches covered, and when (D149)",
+    "thirteenf_windows": "each SEC 13F filing window read: address, period, size, hash, "
+                         "counts (D172)",
+    "thirteenf_filings": "every 13F filing in the windows read: filer, manager, period, kind, "
+                         "and whether it stands and is in the totals (D172)",
+    "thirteenf_holdings": "each standing 13F filing's holding of a mapped CUSIP: shares, puts, "
+                          "calls, their sole parts, the filed value (D172)",
+    "thirteenf_totals": "each CUSIP's 13F totals for a quarter: holders, shares, sole shares, "
+                        "puts, calls (D172)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",

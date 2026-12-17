@@ -26,6 +26,7 @@ from quant_hub.services.book import PortfolioBook
 from quant_hub.services.cached_source import CachedSource
 from quant_hub.services.chain_collector import ChainCollector
 from quant_hub.services.corporate_actions import CorporateActionsService
+from quant_hub.services.cusip_map import CusipMapService
 from quant_hub.services.desk import VOICES, DeskService, tail_voice
 from quant_hub.services.earnings import STATE_KEY as EARNINGS_STATE
 from quant_hub.services.earnings import EarningsService
@@ -34,6 +35,7 @@ from quant_hub.services.file_import import FileImportService, FileSource
 from quant_hub.services.fund_holdings import FundHoldingsService
 from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.hedge import HedgeService
+from quant_hub.services.holders import HoldersService
 from quant_hub.services.insiders import InsiderService
 from quant_hub.services.market_service import MarketService
 from quant_hub.services.market_summary import MarketSummaryService
@@ -51,6 +53,7 @@ from quant_hub.storage.chain_store import ChainStore
 from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.desk_store import DeskStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
+from quant_hub.storage.holders_store import HoldersStore
 from quant_hub.storage.holdings_store import HoldingsStore
 from quant_hub.storage.insider_store import InsiderStore
 from quant_hub.storage.market_store import MarketStore
@@ -117,6 +120,12 @@ class Core:
     news: NewsService
     # Results releases, their reactions and the priced moves (ER, D167).
     earnings: EarningsService
+    # The CUSIP map's OpenFIGI steps, shared by the Heatmap and "Fetch fund
+    # holdings…" (D143, D170).
+    cusip_map: CusipMapService
+    # Managers' 13F holdings from the SEC's data sets (HDSa, D172).
+    holders_store: HoldersStore
+    holders: HoldersService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -141,6 +150,7 @@ class Core:
             ("closing market store", self.market_store.close),
             ("closing insider store", self.insider_store.close),
             ("closing news store", self.news_store.close),
+            ("closing 13F store", self.holders_store.close),
         ):
             try:
                 step()
@@ -260,6 +270,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     insider_store = InsiderStore(config.db_path)
     # Massive's news, same database (S5, D149).
     news_store = NewsStore(config.db_path)
+    # Managers' 13F filings, holdings and totals, same database (HDSa, D172).
+    holders_store = HoldersStore(config.db_path)
     # Results releases from the store; the page keeps typed dates (ER, D167).
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
@@ -300,5 +312,9 @@ def build_core(config: AppConfig | None = None) -> Core:
                          watchlist=lambda: state_store.load("markets").get("symbols") or [],
                          held=lambda: held_symbols(desk.snapshot)),
         earnings=earnings,
+        cusip_map=CusipMapService(market_store, fund_holdings),
+        holders_store=holders_store,
+        holders=HoldersService(holders_store, market_store, fundamentals, workstation,
+                               config.sec_identity),
         accounts=AccountService(broker) if ibkr else None,
     )
