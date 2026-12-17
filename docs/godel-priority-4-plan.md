@@ -3,7 +3,8 @@
 **Status: approved 2026-12-02 (D144), every decision as recommended. F1,
 the rates, is built (D145); S4a and S4b, the insiders, are built (D146,
 D147); EVT, the events, is built (D148); S5 + N, the news, is built (D149);
-ER, the earnings, is built (D164, D165, D167).**
+ER, the earnings, is built (D164, D165, D167); X, Massive's extras, is
+designed and approved (D171).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -318,7 +319,7 @@ Each is end of day: the store and the desk are daily.
 - **Size:** medium to large.
 
 **X, Massive's extras (one PR):** designed in full in
-[godel-x-design.md](godel-x-design.md), for review.
+[godel-x-design.md](godel-x-design.md), approved as D171.
 - **SI gets the daily short volume** beside the twice-monthly short
   interest. It's labelled: short volume counts short-sale trades,
   market makers' included, not positions.

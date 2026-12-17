@@ -1,6 +1,7 @@
 # Godel's X (Massive's extras): short volume, the free float, peers and IPOs — the design
 
-**Status: proposed, for review. Nothing is built.** X is item 7 of
+**Status: approved 2026-12-16 (D171), all as recommended** (section 10).
+**Nothing is built:** the build waits for the maintainer's go. X is item 7 of
 [godel-priority-4-plan.md](godel-priority-4-plan.md) (D144), the last of
 priority 4 on [ROADMAP.md](../ROADMAP.md). The plan sized it small, said
 it "can go anywhere in the order", and its decision 9 put IPO in it. Each
@@ -9,10 +10,10 @@ Massive gives, what each page shows, what's stored, the tests and the
 questions. It's one pull request, on the maintainer's go (**do not build
 ahead**, AGENTS.md hard rule 5). The examples use MSFT and AAPL.
 
-**Checked 2026-12-16:** four calls to Massive for MSFT, with the
-maintainer's leave and key, confirmed the fields and sizes (section 3).
-Two things stay open there: MSFT's 100.0% free float, and whether peers
-are stable from day to day.
+**Checked 2026-12-16:** five calls to Massive for MSFT, with the
+maintainer's leave and key, confirmed the fields and sizes, and the
+stored cover page settled MSFT's 100.0% free float (section 3). One
+check is left before the build: the peers list a day or more apart.
 
 **What X is, from D144:**
 - **SI gets the daily short volume** beside the twice-monthly short
@@ -28,7 +29,7 @@ are stable from day to day.
 Contents:
 1. In short
 2. What Massive gives (checked 2026-12-16)
-3. What four calls showed (2026-12-16), and what's open
+3. What the checks showed (2026-12-16)
 4. SI: the daily short volume
 5. DES: the free float and peers
 6. IPO: the page
@@ -123,12 +124,14 @@ plan's terms check (D144, section 3).
 storing allowed; no sharing, and no training an AI model on the data.
 Nothing here changes that.
 
-## 3. What four calls showed (2026-12-16), and what's open
+## 3. What the checks showed (2026-12-16)
 
 With the maintainer's leave, four calls with their `[massive] key`, for
-MSFT, spaced at the free plan's rate. The replies were read and deleted:
-nothing of them is in the repository. The fifth, the second peers call a
-day apart, isn't made yet.
+MSFT, spaced at the free plan's rate, and after the approval (D171,
+question 8) a fifth, the peers list again, hours after the first. The
+float was set against the cover page's share count already in the
+store. The replies were read and deleted: nothing of them is in the
+repository.
 1. **Short volume:**
    - **one call** gave 718 days, 2024-02-06 to 2026-12-15, in date
      order, none repeated;
@@ -141,15 +144,21 @@ day apart, isn't made yet.
      it was 34.7% and 40.1% of the day's consolidated volume, and short
      volume was 11.2% and 13.9% of the whole day.
 2. **The float:** `free_float` 7,423,966,695 shares, `free_float_percent`
-   100.0, `effective_date` 2026-11-04. **Open:** 100.0% for MSFT is
-   doubtful, since insiders and strategic holders are meant to be left
-   out, and it hasn't yet been set against the cover page's shares
-   outstanding (`dei:EntityCommonStockSharesOutstanding`), one SEC fetch
-   of MSFT's facts (question 8).
+   100.0, `effective_date` 2026-11-04. **Against the filed count:**
+   MSFT's cover page dated 2026-10-22
+   (`dei:EntityCommonStockSharesOutstanding`, stored by an SEC fetch on
+   2026-12-03) gives 7,426,194,552 shares, so the free float is 99.97%
+   of it: 2,227,857 shares are left out. MSFT's largest holders are
+   diversified fund managers, which Massive counts as float, and its
+   insiders hold little, so the 100.0 is near that, rounded or against
+   Massive's own count of the date, not an error. It changes no decision
+   (question 3).
 3. **Related tickers:** ten, unranked, with no score; two of them are
-   two share classes of one company. **Open:** whether the list is
-   stable from day to day needs the second call a day apart
-   (question 8).
+   two share classes of one company. **The second call,** about five
+   hours after the first, the same day, returned the same ten in the
+   same order. **Left before the build:** the same check a day or more
+   apart (question 8), since a same-day match says little about a daily
+   update.
 4. **IPOs:** **one call** (`listing_date.gte` two years back, up to
    1,000) gave 681 records, with no next page:
    - **statuses:** `history` 660, `direct_listing_process` 18, `new` 2,
@@ -203,9 +212,9 @@ day apart, isn't made yet.
   is information, not an error.
 - **Each fetched value is kept** with its effective date, so a history
   builds up over time, though Massive serves only the latest.
-- **Open, from the calls:** MSFT's free float came back as 100.0% of
-  shares outstanding, which its definition makes doubtful. It's to be
-  set against the filed share count (section 3, question 8).
+- **From the checks:** MSFT's free float came back as 100.0%, and it's
+  99.97% of the filed share count (section 3): its large holders are
+  diversified funds, which Massive counts as float.
 
 **Peers:**
 - **A "Peers" row** on DES: Massive's related tickers, as links, with
@@ -215,8 +224,8 @@ day apart, isn't made yet.
   its peers, up to Overlay's eight (M1).
 - **Kept** with when they were fetched, and fetched again after 30 days.
 - **From the calls:** the list can name two share classes of one
-  company, as MSFT's did. **Open:** whether it changes from day to day
-  (section 3, question 8).
+  company, as MSFT's did. Two calls hours apart matched; a day apart is
+  still to check before the build (section 3).
 
 **Fetched with DES's "Fetch all",** two more calls (about 25 s more at the
 free spacing), skipped while the stored ones are fresh: a float less
@@ -250,6 +259,11 @@ than a week old, peers less than 30 days old.
 **How it traded needs S3's sessions:** a listing day with no stored
 session reads "not stored: Backfill two years on Movers". The page says
 how many rows lack one.
+
+**Most of the two years will read "not stored" at first:** S3 held two
+days of sessions when checked, and how a listing traded needs its first
+day and the 21 sessions after. Rows fill in as sessions build up or are
+back-filled on Movers.
 
 ## 7. What's stored
 
@@ -305,37 +319,52 @@ On canned responses, as S2's are, never Massive's live API:
 8. **The guide:** IPO in `AREAS` with its entry; F1 on IPO lands
    (`tests/test_guide_f1.py`).
 
-## 10. The questions
+## 10. The answers (approved)
 
-Each has a recommendation; the maintainer decides.
-1. **Short volume, stored.** Recommended: stored, fetched with SI's
-   button, as short interest is. The alternative fetches it live on each
-   show.
-2. **The off-exchange share.** Recommended: shown beside the ratio. The
-   alternative shows the ratio alone, with its label.
-3. **The free float.** Recommended: beside the filed public float, each
-   with its definition, neither derived from the other, each fetched
-   value kept. The alternative replaces the filed float's derived shares
-   with Massive's figure.
-4. **Peers.** Recommended: Massive's list on DES, a peer opening Ratio,
-   and "Overlay all". The alternative lists them without links.
-5. **IPO's place.** Recommended: the markets area, after Movers: it's a
-   market-wide list. The alternative is the companies area.
-6. **How each traded.** Recommended: from S3's stored sessions, as
-   decision 9 approved, with "not stored" where a session is missing. The
-   alternative fetches each listing's bars from Massive, a call per row.
-7. **The prospectus.** Recommended: EDGAR's filings for the filer's CIK,
-   424B4 first, else a name search. The alternative opens nothing.
-8. **The checks still open.** Four of section 3's five calls are made
-   (2026-12-16). Open: MSFT's 100.0% free float against its filed
-   shares outstanding (one SEC fetch), and the second peers call a day
-   apart (one Massive call). Recommended: both before the build. The
-   alternative checks them at the build.
-9. **SPACs on IPO.** Recommended: shown, with the kind filter to hide
-   them. The alternative hides them unless the filter asks for them.
+Approved 2026-12-16, all as recommended (D171).
 
-On approval, the decision is numbered then: the next free one after
-D169, checking main and the open pull requests first.
+1. **Short volume, stored.**
+   - **Approved:** stored, fetched with SI's button, as short interest
+     is.
+   - **The alternative:** fetched live on each show.
+2. **The off-exchange share.**
+   - **Approved:** shown beside the ratio. FINRA's volume was 35 to 40%
+     of the day's on the days checked (section 3).
+   - **The alternative:** the ratio alone, with its label.
+3. **The free float.**
+   - **Approved:** beside the filed public float, each with its
+     definition, neither derived from the other, each fetched value
+     kept.
+   - **The alternative:** Massive's figure in place of the filed float's
+     derived shares.
+4. **Peers.**
+   - **Approved:** Massive's list on DES, a peer opening Ratio, and
+     "Overlay all".
+   - **The alternative:** the list without links.
+5. **IPO's place.**
+   - **Approved:** the markets area, after Movers: it's a market-wide
+     list.
+   - **The alternative:** the companies area.
+6. **How each traded.**
+   - **Approved:** from S3's stored sessions, as decision 9 approved,
+     with "not stored" where a session is missing. Most of the two years
+     will read "not stored" until sessions build up or are back-filled
+     (section 6).
+   - **The alternative:** each listing's bars fetched from Massive, a
+     call per row.
+7. **The prospectus.**
+   - **Approved:** EDGAR's filings for the filer's CIK, 424B4 first,
+     else a name search.
+   - **The alternative:** nothing opened.
+8. **The checks still open.**
+   - **Approved:** both before the build. The float is done: it's 99.97%
+     of the filed share count, so its 100.0 isn't an error (section 3).
+     The peers list matched a second call hours later; the same check a
+     day or more apart is still to make before the build.
+   - **The alternative:** both checked at the build.
+9. **SPACs on IPO.**
+   - **Approved:** shown, with the kind filter to hide them.
+   - **The alternative:** hidden unless the filter asks for them.
 
 ## 11. What stays out
 
