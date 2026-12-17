@@ -3410,3 +3410,59 @@ leave, measured in a scratch store and deleted):
 - 13D and 13G filings;
 - managers' pages;
 - quarters before the eight.
+
+## D171 — X (Massive's extras), designed: daily short volume, the free float, peers and IPOs (2026-12-16)
+
+**Approved, all as recommended:**
+[docs/godel-x-design.md](docs/godel-x-design.md). Planning only: no code
+changes. X is item 7 of the priority-4 plan (D144), whose decision 9 put
+IPO in it.
+
+**Found** (the design's sections 2 and 3; five calls to Massive for MSFT
+with the maintainer's leave and key, the replies read and deleted):
+- **Short volume is off exchange only.** FINRA's daily file covers short
+  sales reported to its facilities. MSFT's `total_volume` was 35 to 40%
+  of the day's consolidated volume. Two years come in one call (718
+  days). The ratio is short over total times 100, and the volumes can be
+  fractional.
+- **Massive's float is a free float.** It leaves out insiders, strategic
+  holders and anyone holding 5% or more, and counts diversified funds.
+  MSFT's 7,423,966,695 shares are 99.97% of its filed share count
+  (7,426,194,552 on the 2026-10-22 cover page), so its 100.0% isn't an
+  error. The filed public float is a different measure: the dollar value
+  of shares held by non-affiliates.
+- **Peers are an unranked list** of ten for MSFT, two share classes of
+  one company among them. A second call hours later matched; a check a
+  day or more apart is still to make before the build.
+- **IPOs:** two years of listings were 681 records in one page: 290
+  SPACs, 18 direct listings and 2 with neither an ISIN nor a CUSIP. A
+  listing-date query returned no upcoming offer, so those are fetched by
+  status.
+- **How a listing traded needs S3's sessions,** and S3 held two days
+  when checked, so most of the two years read "not stored" until sessions
+  build up or are back-filled.
+
+**Decided** (the design's section 10):
+1. **Short volume:** stored, fetched with SI's "Fetch from Massive".
+2. **SI shows the off-exchange share** beside the ratio, with D144's
+   label: short volume isn't short interest.
+3. **DES shows the free float** beside the filed public float, each with
+   its definition, neither derived from the other, each fetched value
+   kept.
+4. **Peers on DES:** a peer opens Ratio, and "Overlay all" opens Overlay.
+5. **IPO** (Ctrl+K IPO) is a page in the markets area, after Movers.
+6. **How each traded:** from S3's stored sessions, "not stored" where a
+   session is missing.
+7. **A row opens the filer on EDGAR,** its 424B4 first, else a name
+   search.
+8. **The checks before the build:** the float is done; the peers check a
+   day or more apart is left.
+9. **SPACs are shown,** with a kind filter to hide them.
+- **One pull request,** with a schema step (v22, or the next free).
+
+**Ruled out** (the design's section 11):
+- intraday short sales;
+- a float history before the first fetch;
+- ranking peers;
+- lock-up expiries and S-1 parsing;
+- a short-volume voice on the desk.
