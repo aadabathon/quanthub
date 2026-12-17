@@ -3339,6 +3339,78 @@ reported and skips that extension as any other failure would.
   1,280 px it's a tab in front, and the window stays 1,126 px wide.
 - **The holdings scan** over the added lines: no hits.
 
+## D170 — HDS (Holders), designed: who owns a company, from the SEC's 13F data sets (2026-12-16)
+
+**Approved, all as recommended:**
+[docs/godel-holders-design.md](docs/godel-holders-design.md). Planning
+only: no code changes. HDS is item 6 of the priority-4 plan (D144); this
+narrows that plan's decision 7 (what HDS stores). For the two parts the
+recommendations left open, the maintainer took the full layout and the
+median filer's price, marked as filled in.
+
+**Found** (the design's sections 2 and 3, from one window,
+`01sep2026-30nov2026_form13f.zip`, downloaded once with the maintainer's
+leave, measured in a scratch store and deleted):
+- **The data sets are by filing window, not by quarter.** 92.5% of the
+  window's 11,821 filings report the quarter just ended; the rest are
+  late filings and amendments, back to 2000. So holders are kept by report
+  period, gathered from every window imported.
+- **The size:** 4,234,472 holdings lines over 30,586 CUSIPs, a third of
+  them for the 475 mapped CUSIPs. That's about 765,000 per-holder rows a
+  quarter: 52.5 MiB in the full layout, 25.8 MiB in a compact one that
+  drops the accession and the options' sole parts. Totals for every CUSIP
+  take 2.0 MiB a quarter.
+- **The value's unit changed** from thousands to dollars on 2023-01-03,
+  and 273 filers still write thousands, about 4% of the mapped lines.
+  The median filer's value over shares equals the traded close to the
+  cent, for every mapped name with a stored close at the quarter's end.
+- **Shared discretion is most of it:** 62.5% of the mapped shares are
+  reported under `DFND` and 1.4% under `OTR`, only 36.1% under `SOLE`.
+  The same holding in two filers' reports, where it can be traced, is
+  0.71% of shares, a floor.
+- **The exact strings:** `13F HOLDINGS REPORT`, `13F NOTICE` and `13F
+  COMBINATION REPORT`; `RESTATEMENT` and `NEW HOLDINGS`, and no amendment
+  without one; `Put` and `Call`; `SOLE`, `DFND` and `OTR`.
+- **The parse:** the lines come grouped by filing; one streamed pass over
+  them takes 9 s at 24 MiB.
+- **The SEC's sizes are binary megabytes,** and its links sit in two
+  folders, so they're read from the listing page each time (as D147
+  found for the insider data sets).
+
+**Decided** (the design's section 11):
+1. **What's kept:** per-holder rows for the newest two quarters, in the
+   full layout (about 105 MiB), and per-name totals for all eight
+   quarters, every CUSIP (16 MiB). The accession stays, so a holder's
+   row opens its 13F. Older quarters can be imported again from the SEC.
+2. **Value:** shares times the quarter-end close, with the filed value
+   beside it. Where no close is stored, the median filer's value over
+   shares stands in, marked as filled in.
+3. **Splits:** last quarter's shares are split-adjusted from S3's
+   splits, so a split isn't read as everyone doubling their stake.
+4. **Sold out** only when the filer has filed for the quarter, else "not
+   yet filed".
+5. **A name outside the map:** the page says so and names the fix, and
+   HDSa maps the CUSIPs of every fund that "Fetch fund holdings…"
+   stores, so a broad fund widens the map.
+6. **Shared discretion:** the summed institutional share as it is, with
+   the sole-discretion share beside it.
+7. **A read command:** `python -m quant_hub.holders`, read only.
+8. **The download** was allowed before the approval, and measured
+   (above).
+9. **Two pull requests:**
+   - **HDSa:** the data, the rules, the store (a schema step: v22, or
+     the next free) and the service;
+   - **HDSb:** the page, Description's button, the command and the
+     guide.
+10. **The treemap:** the 100 largest holders by value, and the rest as
+    one "Others" tile.
+
+**Ruled out** (the design's section 12):
+- every holding of every security;
+- 13D and 13G filings;
+- managers' pages;
+- quarters before the eight.
+
 ## D171 — X (Massive's extras), designed: daily short volume, the free float, peers and IPOs (2026-12-16)
 
 **Approved, all as recommended:**
