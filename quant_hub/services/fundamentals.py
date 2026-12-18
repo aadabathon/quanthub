@@ -170,6 +170,16 @@ class FundamentalsService:
                                  quarterly(facts, quarters + 4), yearly(facts, years + 1), note,
                                  cover, floats)
 
+    def cover_shares(self, ticker: str) -> tuple[Fact, ...]:
+        """The cover page's shares outstanding as filed, from the store only
+        (Holders, HDSa): none when the ticker isn't in the stored map or
+        its facts aren't stored."""
+        found = self._store.ticker(ticker.strip().upper())
+        if found is None:
+            return ()
+        return tuple(f for f in self._store.facts(found[0])
+                     if (f.taxonomy, f.concept) == COVER_SHARES and f.start is None)
+
     def filings(self, identifier: str, refresh: bool = False) -> CompanyFilings:
         """The filer's profile and filing index (module docstring), fetched
         first only on ``refresh``. Raises ``SecError`` (a fetch with nothing

@@ -4,8 +4,8 @@
 the rates, is built (D145); S4a and S4b, the insiders, are built (D146,
 D147); EVT, the events, is built (D148); S5 + N, the news, is built (D149);
 ER, the earnings, is built (D164, D165, D167); HDS, the holders, is
-designed and approved (D170); X, Massive's extras, is designed and
-approved (D171).**
+designed and approved (D170), and HDSa, its data, is built (D172); X,
+Massive's extras, is designed and approved (D171).**
 Planning only: no code has changed. Each milestone needs the maintainer's
 go (**do not build ahead**, AGENTS.md hard rule 5). The examples use MSFT
 and AAPL; SPY stands for the market.
@@ -303,6 +303,7 @@ Each is end of day: the store and the desk are daily.
 
 **S6 + HDS, "Holders":** designed in full in
 [godel-holders-design.md](godel-holders-design.md), approved as D170.
+**HDSa built (D172):** the data, the rules, the store and the service.
 - **The data:** the SEC's 13F data sets, joined to tickers through
   D143's CUSIP map.
 - **The page** (Ctrl+K HDS):

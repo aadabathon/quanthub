@@ -3466,3 +3466,132 @@ with the maintainer's leave and key, the replies read and deleted):
 - ranking peers;
 - lock-up expiries and S-1 parsing;
 - a short-volume voice on the desk.
+
+## D172 — HDS's data (HDSa): the SEC's 13F windows read, the rules, the store and the service (2026-12-16)
+
+HDSa of the Holders design (D170, `docs/godel-holders-design.md`,
+section 10): the data, with nothing on screen. HDSb (the page,
+Description's button, `python -m quant_hub.holders` and the guide) is
+next, on the maintainer's go.
+
+**Built:**
+- **`data/holders.py`:** section 4's rules, with the math in its
+  docstring:
+  - which filings count;
+  - a filer's report for a quarter: the latest restatement, else the
+    latest original, with every new-holdings amendment filed after it.
+    The docstring proves the order of import doesn't matter;
+  - a holding: shares, puts and calls, each with its sole part, and the
+    value in dollars (times 1,000 before 2023-01-03);
+  - the quarter's price, the change split-adjusted, the figures, how
+    complete a quarter is, and each window's main period.
+- **`providers/sec_13f.py`:**
+  - the listing page's windows: two folders, two name shapes, the sizes
+    in binary megabytes;
+  - a window's filings;
+  - its holdings lines, streamed one filing at a time.
+- **`SecClient.download`:** a file written as it arrives, with its SHA-256.
+  A window is 105 MiB, too large to hold.
+- **`storage/holders_store.py`:** schema v22, after a backup (D36):
+  `thirteenf_windows`, `thirteenf_filings`, `thirteenf_holdings` and
+  `thirteenf_totals`.
+- **`services/holders.py`:**
+  - "Fetch holders" and "Fetch 8 quarters" as `StepChain` steps, each
+    window downloaded to a temporary file, imported and deleted;
+  - `import_window`;
+  - `view`, a ticker's holders from the store.
+- **`services/cusip_map.py`:** the Heatmap's OpenFIGI mapping, moved out
+  and shared. Ctrl+K's "Fetch fund holdings…" now runs as a chain: the
+  fund's N-PORT, then its equity CUSIPs mapped (D170, answer 5). Its
+  batches wait 2.4 s apart on a GUI timer, so the worker is free in
+  between.
+- **`FundamentalsService.cover_shares`:** the cover page's counts, from the
+  store only.
+- **`Core` gains** `cusip_map`, `holders_store` and `holders`. These are
+  additions only, so no extension breaks.
+
+**As built, what the design left to the build:**
+1. **Rows per filing, not per filer.** The key is (CUSIP, period, filer,
+   accession), and a filer's holding is its rows' sum: its report, plus
+   any additions.
+   - **Why:** a filing that leaves rule 2's standing set never returns.
+     So with a filing's own rows, the per-holder rows follow rule 2
+     exactly, whatever order windows are read in.
+   - **The accession stays** (D170, answer 1), so a row still opens its
+     13F.
+2. **Totals are counted once, and never taken out.** They cover every
+   CUSIP, so a filing's lines for an unmapped CUSIP aren't kept to
+   subtract.
+   - **The rule:** a base is counted unless another base of its filer and
+     quarter already is; an addition is counted when it stands.
+   - **Exact** within a window, and across windows read newest first,
+     which both plans do.
+   - **The exception:** a restatement that arrives in a later window than
+     its report. Its rows replace the report's; the totals keep the
+     report.
+   - **The view** reads the two kept quarters from the rows, so their
+     figures are exact.
+3. **The close's reach:** a session at most 7 calendar days before the
+   quarter's end. A quarter that ends on a weekend or holiday has its last
+   session at most four days before. The median filer's price needs 5
+   filers, section 3's threshold.
+4. **A quarter without its own window** is marked (`own_window`). Late
+   filings found in later windows would otherwise draw a quarter of a few
+   percent of its holders.
+5. **Read again:** "Fetch holders" reads a window again when a CUSIP
+   mapped since it was read is held in its quarter and has no rows (the
+   design's section 7).
+
+**The real-data check** (2026-12-16): scratch copies of the store; the two
+newest windows downloaded once with the SEC identity, read through the
+app's own code, and deleted.
+- **The rules reproduce the design's count:**
+  - 11,821 filings, 9,705 standing;
+  - no amendment without a type;
+  - 16,674 principal lines left out.
+- **The cost:**
+  - about 35 s a window, at a peak working set of 179 MiB for the whole
+    process (83 MiB before);
+  - the store grew 118 MiB for two quarters: 1,519,723 rows (761,990 for
+    Q3, 757,733 for Q2) and 97,973 totals.
+- **Either order** gave identical rows. Read oldest first, 64 late
+  restatements were kept "as counted": Q2's summed shares differed by
+  0.09% across 30,204 CUSIPs.
+- **Additions counted as new holdings** put 4 filers twice in MSFT's Q2
+  totals, and 4 in AAPL's, of about 6,290 holders each. The shares agree
+  exactly.
+- **MSFT, Q3 2026:**
+  - 6,361 holders;
+  - the median filer's price, $512.90, filled in (no close stored at the
+    quarter's end);
+  - with the cover page's count fetched, 73.6% institutional and 25.2%
+    under sole discretion;
+  - 6,174 of last quarter's 6,289 holders have filed;
+  - 298 new, 2,829 added, 2,842 trimmed, 392 unchanged, 107 sold out,
+    115 not yet filed, 4 reported by another.
+- **AAPL:** 6,169 holders, 64.9% institutional, 22.3% sole.
+- **Rule 4:** for all 12 mapped names with a stored close on 2026-09-30,
+  the median filer's price equals the close to the cent.
+- **"Fetch 8 quarters"** then plans six more windows, about 510 MiB.
+
+**Left for HDSb:** the page with its empty states, Description's button,
+the command and the guide. Also section 4.6's warning when the closes show
+a split that isn't stored, and the treemap's 100 largest holders.
+
+**Checks:**
+- **20 new tests** in `tests/test_holders.py`, the design's tests 1-10,
+  all on synthetic windows:
+  - the parse;
+  - which filings count, and amendments in any order;
+  - a holding;
+  - the value, with the median's robustness tested statistically;
+  - the changes and a split;
+  - the figures;
+  - the map;
+  - the links;
+  - the store's step and a window read twice;
+  - the view and its empty states;
+  - the fetch plans and reading again;
+  - the download;
+  - "Fetch fund holdings…" mapping a fund.
+- **The schema tests** that pinned v21 now read v22.

@@ -2,8 +2,12 @@
 
 **Status: approved 2026-12-16 (D170), all as recommended** (section 11),
 with the full layout for per-holder rows and the median filer's price,
-marked as filled in, where no close is stored. **Nothing is built:** HDSa
-waits for the maintainer's go. HDS is item 6 of
+marked as filled in, where no close is stored. **HDSa is built (D172):**
+`data/holders.py`, `providers/sec_13f.py`, `storage/holders_store.py`
+(schema v22), `services/holders.py` and `services/cusip_map.py`, with
+tests 1-10. Rows are kept per filing, so amendments resolve in any order
+of import; D172 says what that means for the totals. HDSb (the page, the
+command and the guide) waits for the maintainer's go. HDS is item 6 of
 [godel-priority-4-plan.md](godel-priority-4-plan.md) (D144), the next
 Godel milestone on [ROADMAP.md](../ROADMAP.md). D144's decision 7 set what
 it stores: only holdings whose CUSIP maps to a ticker Quant Hub knows
