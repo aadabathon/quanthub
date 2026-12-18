@@ -44,7 +44,7 @@ repeating them.
 
 ## The pages by area
 
-Quant Hub has 34 pages. An installed extension adds its own, which its
+Quant Hub has 35 pages. An installed extension adds its own, which its
 repository documents. F1 on one opens its entry when the extension names
 a file for it.
 
@@ -82,6 +82,8 @@ a file for it.
   cover, and the daily short volume off exchange.
 - **Insiders:** directors', officers' and 10% owners' buying and
   selling, and who's buying across companies.
+- **Holders:** who owns a company, from managers' 13F filings: each
+  manager's change from the quarter before, and the institutional share.
 - **Events:** filings, insiders' trades, dividends, splits, short
   interest and news on one dated timeline, with what's ahead.
 - **News:** Massive's news about a company or the watchlist.
@@ -144,6 +146,7 @@ Terminal's command names, `PAGE_ALIASES` in `quant_hub/app.py`):
 | `HMAP` | Heatmap |
 | `IMAP` | Heatmap |
 | `INS` | Insiders |
+| `HDS` | Holders |
 | `EVT` | Events |
 | `N` | News |
 | `CN` | News |
@@ -153,7 +156,8 @@ Ctrl+K also runs the fetches that have no page of their own
 (`quant_hub/gui/main_window.py`):
 - **Fetch Ken French factors**, **Fetch FRED series**, **Fetch economy
   data** and **Import Shiller CSV…**, the Data page's buttons;
-- **Fetch fund holdings…**, which asks for a fund's ticker;
+- **Fetch fund holdings…**, which asks for a fund's ticker, then maps
+  its holdings' CUSIPs to tickers for Holders;
 - **Collect today's chains**, with IBKR;
 - **Fetch the market summary** and **Backfill the market summary**, the
   Movers page's buttons;

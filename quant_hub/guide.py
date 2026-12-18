@@ -98,7 +98,7 @@ AREAS = {
                     "Overlay", "Regression", "Ratio")),
     "companies.md": ("Companies",
                      ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",
-                      "Dividends", "Short interest", "Insiders", "Events", "News",
+                      "Dividends", "Short interest", "Insiders", "Holders", "Events", "News",
                       "Valuation")),
     "book.md": ("The book",
                 ("Dashboard", "Desk", "Portfolio", "Trades", "What-if", "Hedge Lab")),

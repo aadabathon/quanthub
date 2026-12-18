@@ -1,8 +1,8 @@
 # Companies
 
-The ten pages about the companies behind the tickers: Description,
-Financials, the Earnings matrix, Filings, Dividends, Short interest,
-Insiders, Events, News and Valuation. Each entry has five parts (the
+The twelve pages about the companies behind the tickers: Description,
+Financials, the Earnings matrix, Earnings, Filings, Dividends, Short
+interest, Insiders, Holders, Events, News and Valuation. Each entry has five parts (the
 [plan](../../guide-plan.md#3-a-pages-entry)): For, Needs, Using it,
 Reading it, Shows nothing?
 
@@ -11,7 +11,7 @@ Reading it, Shows nothing?
   Valuation's **Load** is the exception: it fetches when no facts are
   stored, or they're a day old.
 - **Two sources, two settings.** The SEC, with `[sec] identity`, gives the
-  facts, the profiles and filings, and the insiders. Massive, with
+  facts, the profiles and filings, the insiders and the 13F holders. Massive, with
   `[massive] key`, gives the dividends, the short interest and the news.
   What's stored shows without either.
 - **A ticker needs the SEC's ticker map** to find its company. Every SEC
@@ -683,6 +683,105 @@ companies.
 - "… no SEC ticker map stored, so every company shows (Fetch from SEC on
   Filings stores it)" *(from the code)*: Across companies can't tell
   listed companies yet. Any SEC fetch stores the map.
+
+## Holders
+
+**Ctrl+K:** `HDS`, or its name.
+
+**For:** who owns a company: the managers who report it on their 13F
+filings with the SEC, each one's change from the quarter before, and the
+institutional share over the quarters.
+
+**Needs:**
+- [Managers' holdings (13F)](../data.md#managers-holdings-13f):
+  `[sec] identity`, then **Fetch holders** on this page. It reads the
+  SEC's two newest filing windows, about 200 MiB to download once and
+  some 120 MiB stored, in about 80 s ([first-run.md](../first-run.md)).
+  **Fetch 8 quarters** reads six more windows for the over-the-quarters
+  card.
+- **The company in the CUSIP map:** a 13F names a stock by CUSIP, and
+  [the map](../data.md#tickers-for-the-holdings) turns it into a ticker.
+  **Fetch holdings** on the Heatmap maps the S&P 500, the Dow and the
+  sector funds' names; Ctrl+K's **Fetch fund holdings…** maps any fund's.
+- **For the institutional share,** the company's
+  [facts](../data.md#companies-facts): **Fetch from SEC** on Financials,
+  for the cover page's shares outstanding.
+- **For values at the quarter's close,** a close on or within a week
+  before the quarter's last day: [every US stock's
+  day](../data.md#every-us-stocks-day) (**Backfill two years** on Movers)
+  or the ticker's [daily bars](../data.md#daily-bars). Without one, the
+  median filer's price stands in, marked filled in.
+
+**Using it:**
+- **Ticker,** then **Show** (the store) or **Fetch holders.** A fetch
+  runs one window a step, with its progress under the buttons; **Stop**
+  stops after the window under way. A ticker, not a CIK: the 13F names
+  the stock, not the company.
+- **Quarter:** the newest kept, or the one before. Holders are kept for
+  two quarters; the totals for eight.
+- **Table or Treemap.** The table lists every manager by value; the
+  treemap draws the 100 largest by shares, and the rest as one
+  **Others** tile. **Kind** filters both; **Columns** adds the puts and
+  calls.
+- **Double-click a row,** click a tile, or **Open on EDGAR,** for the
+  manager's 13F.
+
+**Reading it:**
+- **Who files:** managers with $100 million or more in 13(f) securities,
+  within 45 days of each quarter's end. So a quarter fills in over the
+  next one: **Filed** counts last quarter's holders who have filed.
+- **A manager's report** is its latest restatement, else its original,
+  plus every new-holdings amendment filed after it. A holding is its
+  lines for the stock summed, shares apart from puts and calls.
+- **Value** is shares at the quarter's last close. Where none is stored,
+  the median filer's value over shares stands in, marked filled in: it
+  matched the close to the cent wherever it could be checked.
+- **The change** puts last quarter's shares on this quarter's scale with
+  the stored splits. **Sold out** needs the manager to have filed for the
+  quarter; one that hasn't is **not yet filed**, and one that filed a
+  notice is **reported by another.**
+- **The institutional share** is the holders' shares over the cover
+  page's shares outstanding, and it can pass 100%: a holding under shared
+  discretion can be reported by two managers. **Sole discretion** beside
+  it undercounts instead.
+- **The treemap's colors** are the change in shares, in nine steps from
+  down 50% or more (red) to up 50% or more, or new (blue); gray is within
+  ±0.5%.
+- **Over the quarters:** holders and the institutional share. A quarter
+  whose own window isn't read holds only late filings: it's marked "late
+  filings only" and isn't drawn.
+- How and why: [D170](../../../DECISIONS.md#d170--hds-holders-designed-who-owns-a-company-from-the-secs-13f-data-sets-2026-12-16), [D172](../../../DECISIONS.md#d172--hdss-data-hdsa-the-secs-13f-windows-read-the-rules-the-store-and-the-service-2026-12-16) and [D174](../../../DECISIONS.md#d174--hdss-page-hdsb-the-holders-page-descriptions-button-python--m-quant_hubholders-and-the-guide-2026-12-18),
+  [`data/holders.py`](../../../quant_hub/data/holders.py).
+
+**Shows nothing?**
+- "No company yet" / "Enter a ticker on the right.": enter one.
+- "Couldn't show the holders", with the reason:
+  - "No 13F data stored: press Fetch holders": press it.
+  - "`<SYM>` isn't in the CUSIP map: fetch the S&P 500's holdings on the
+    Heatmap, or a fund that holds it with Ctrl+K's Fetch fund holdings…":
+    the stock isn't among the names mapped. Fetch a fund that holds it,
+    then **Fetch holders** to read its holders.
+- "`<SYM>` was mapped after this quarter was read: press Fetch holders to
+  read it again": its holders weren't kept when the window was read.
+  **Fetch holders** reads it again.
+- "No close stored near the quarter's end and too few filers for a median
+  price, so values are left out: the filed values stand": values need a
+  price. Backfill the sessions on Movers, or sync the ticker's bars.
+- "No cover-page share count stored: Fetch from SEC on Financials": the
+  institutional share needs it.
+- "The closes show a `<ratio>` split on `<date>` that isn't stored, so last
+  quarter's shares aren't adjusted for it: press Fetch latest on the
+  Movers page, which stores the splits": the changes read the split as
+  every holder doubling (or halving) until the split is stored.
+- "No quarters stored" / "Fetch holders, then Fetch 8 quarters for the
+  totals." *(from the code)*: nothing to draw over the quarters.
+- "Fetching holders: Couldn't start: fetching 13F holdings needs your SEC
+  identity: add [sec] identity = "Your Name you@example.com" to
+  settings.toml and restart." (Fetch holders) and "Fetching 8 quarters:
+  Couldn't start: …" (Fetch 8 quarters): add the identity, then restart.
+- "Fetching needs your SEC identity: add [sec] identity = "Your Name
+  you@example.com" to settings.toml and restart. What's stored shows
+  without it.": the note while the identity is missing.
 
 ## Events
 

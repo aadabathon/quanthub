@@ -42,6 +42,7 @@ from quant_hub.gui.pages.financials import FinancialsPage
 from quant_hub.gui.pages.garch_lab import GARCHLabPage
 from quant_hub.gui.pages.heatmap import HeatmapPage
 from quant_hub.gui.pages.hedge_lab import HedgeLabPage
+from quant_hub.gui.pages.holders import HoldersPage
 from quant_hub.gui.pages.insiders import InsidersPage
 from quant_hub.gui.pages.ipos import IposPage
 from quant_hub.gui.pages.kalman_lab import KalmanLabPage
@@ -149,6 +150,8 @@ def _sections(core: Core, book: BookSource | None = None,
         core.corporate, core.tasks, core.state_store, core.extras))
     insiders = ("Insiders", "ph.users-three", lambda _shell: InsidersPage(
         core.insiders, core.workstation, core.tasks, core.state_store))
+    holders = ("Holders", "ph.bank", lambda _shell: HoldersPage(
+        core.holders, core.tasks, core.state_store))
     events = ("Events", "ph.calendar", lambda shell: EventsPage(
         shell, CompanyEventsService(core.fundamentals, core.corporate, core.insiders,
                                     core.market_store, watchlist=lambda: core.state_store.load(
@@ -174,7 +177,7 @@ def _sections(core: Core, book: BookSource | None = None,
     return [
         (None, [dashboard, desk, markets, movers, ipo, heatmap, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, releases, filings, dividends,
-                short_interest, insiders, events, news,
+                short_interest, insiders, holders, events, news,
                 simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
     ]
@@ -186,7 +189,7 @@ PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "FA": "Financials", "EM": "Earnings matrix",
                 "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
                 "DES": "Description", "MOST": "Movers", "HMAP": "Heatmap",
-                "IMAP": "Heatmap", "INS": "Insiders", "EVT": "Events",
+                "IMAP": "Heatmap", "INS": "Insiders", "HDS": "Holders", "EVT": "Events",
                 "N": "News", "CN": "News", "NH": "News", "ER": "Earnings",
                 "ERN": "Earnings"}
 

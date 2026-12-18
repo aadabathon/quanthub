@@ -61,6 +61,15 @@ Importing one window (``import_window``)
 
 Reading (``view``)
 ------------------
+**A split that isn't stored** (section 4.6, HDSb). Last quarter's shares
+are split-adjusted from S3's stored splits. Where none is stored between
+the two quarter ends, the view runs D57's gap test (``data/splits.py``)
+over the ticker's closes between them: S3's sessions, which are as
+traded, and any traded daily bars. A split-sized overnight gap there means
+the splits weren't fetched for that stretch, so the view warns, naming the
+day and the ratio. Massive's daily bars are split-adjusted, so they never
+show one; S3's sessions are what can.
+
 From the store only. A ticker's CUSIPs are the map's rows for it (more
 than one across a CUSIP change), summed. For the quarter shown and the one
 before: each filer's rows summed (its report and any additions), last
@@ -103,6 +112,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
+
 from quant_hub.data.holders import (
     CLOSE_REACH_DAYS,
     Change,
@@ -124,6 +135,7 @@ from quant_hub.data.holders import (
     resolve,
     share_factor,
 )
+from quant_hub.data.splits import SplitGap, split_gaps
 from quant_hub.data.types import PriceBasis
 from quant_hub.providers.massive import SOURCE
 from quant_hub.providers.sec_13f import (
@@ -161,6 +173,9 @@ NO_DATA = ("No 13F data stored", "press Fetch holders")
 NOT_MAPPED_FIX = ("fetch the S&P 500's holdings on the Heatmap, or a fund that holds it with "
                   "Ctrl+K's Fetch fund holdings…")
 MAPPED_LATER = "{ticker} was mapped after this quarter was read: press Fetch holders to read it again"
+SPLIT_NOT_STORED = ("the closes show a {ratio} split on {day} that isn't stored, so last "
+                    "quarter's shares aren't adjusted for it: press Fetch latest on the Movers "
+                    "page, which stores the splits")
 ROWS, TOTALS = "holders", "totals"          # where a quarter's figures came from
 
 
@@ -242,6 +257,8 @@ class CompanyHolders:
     quarters: tuple[QuarterFigures, ...] = field(default=(), repr=False)   # newest first
     split_factor: float = 1.0       # last quarter's shares were multiplied by it
     note: str = ""
+    # Split-sized gaps between the quarters with no stored split (HDSb).
+    unstored_splits: tuple[SplitGap, ...] = field(default=(), repr=False)
 
     def count(self, kind: str) -> int:
         return sum(1 for h in self.holders if h.change.kind == kind)
@@ -460,6 +477,9 @@ class HoldersService:
         notes = []
         if self._store.unread(cusips, now_key):
             notes.append(MAPPED_LATER.format(ticker=ticker))
+        gaps = self._unstored_splits(ticker, previous, period, splits)
+        notes += [SPLIT_NOT_STORED.format(ratio=g.ratio, day=g.day.date().isoformat())
+                  for g in gaps]
         if price is None:
             notes.append("no close stored near the quarter's end and too few filers for a median "
                          "price, so values are left out: the filed values stand")
@@ -470,7 +490,7 @@ class HoldersService:
             figures(period, (h for h, _f in this.values()), outstanding), price,
             completeness((cik for cik, (h, _f) in last.items() if h.shares > 0), now_key, reports,
                          notices),
-            self._quarters(cusips, filers, kept[0], counts), factor, "; ".join(notes))
+            self._quarters(cusips, filers, kept[0], counts), factor, "; ".join(notes), gaps)
 
     def _quarters(self, cusips: tuple[str, ...], filers: dict, newest: date,
                   counts: list) -> tuple[QuarterFigures, ...]:
@@ -512,20 +532,43 @@ class HoldersService:
         """Rule 4's close: S3's session on or before the quarter's end, else
         the ticker's stored traded daily bars, within the reach."""
         earliest = period - timedelta(days=CLOSE_REACH_DAYS)
-        sessions = {d: self._market.closes(SOURCE, d).get(ticker, 0.0)
-                    for d in self._market.sessions(SOURCE) if earliest <= d <= period}
+        sessions = {d: c for d, _o, c in self._market.ticker_days(SOURCE, ticker, earliest,
+                                                                     period)}
         found = close_on(sessions, period)
         if found is not None:
             return found
-        for series in sorted((s for s in self._workstation.stored_series("1 day")
-                              if s.symbol.upper() == ticker and s.basis is PriceBasis.TRADED),
-                             key=lambda s: s.last, reverse=True):
-            closes = self._workstation.history(series, "ALL").closes
-            found = close_on({ts.date(): float(c) for ts, c in closes.items()}, period,
+        for frame in self._traded_bars(ticker):
+            found = close_on({ts.date(): float(c) for ts, c in frame["close"].items()}, period,
                              CLOSE_REACH_DAYS)
             if found is not None:
                 return found
         return None
+
+    def _traded_bars(self, ticker: str) -> list[pd.DataFrame]:
+        """The ticker's stored traded daily bars, each source's series, the
+        latest-reaching first."""
+        found = sorted((s for s in self._workstation.stored_series("1 day")
+                        if s.symbol.upper() == ticker and s.basis is PriceBasis.TRADED),
+                       key=lambda s: s.last, reverse=True)
+        return [self._workstation.history(s, "ALL").frame for s in found]
+
+    def _unstored_splits(self, ticker: str, previous: date, period: date,
+                         splits) -> tuple[SplitGap, ...]:
+        """Split-sized gaps between the quarter ends with no stored split
+        there (module docstring); none when a split is stored."""
+        if any(previous < s.executed <= period for s in splits):
+            return ()
+        rows = self._market.ticker_days(SOURCE, ticker, previous, period)
+        frames = [pd.DataFrame({"open": [o for _d, o, _c in rows],
+                                "close": [c for _d, _o, c in rows]},
+                               index=pd.DatetimeIndex([pd.Timestamp(d) for d, _o, _c in rows]))]
+        start, end = pd.Timestamp(previous), pd.Timestamp(period) + pd.Timedelta(days=1)
+        frames += [f[(f.index >= start) & (f.index < end)] for f in self._traded_bars(ticker)]
+        found: dict[date, SplitGap] = {}
+        for frame in frames:
+            for gap in split_gaps(frame) if len(frame) > 1 else ():
+                found.setdefault(gap.day.date(), gap)
+        return tuple(found[d] for d in sorted(found))
 
     def _sec(self) -> SecClient:
         if self._client is None:

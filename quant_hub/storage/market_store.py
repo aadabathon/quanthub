@@ -166,6 +166,14 @@ class MarketStore:
         return dict(self._read("SELECT ticker, close FROM market_days WHERE source=? AND day=?",
                                (source, day.isoformat())))
 
+    def ticker_days(self, source: str, ticker: str, start: date,
+                    end: date) -> list[tuple[date, float, float]]:
+        """One ticker's sessions in ``[start, end]``, oldest first, as
+        ``(day, open, close)``, as traded (Holders' split check, HDSb)."""
+        return [(date.fromisoformat(d), o, c) for d, o, c in self._read(
+            "SELECT day, open, close FROM market_days WHERE source=? AND day BETWEEN ? AND ? "
+            "AND ticker=? ORDER BY day", (source, start.isoformat(), end.isoformat(), ticker))]
+
     # --------------------------------------------------------------- lists
     def save_splits(self, source: str, splits: Iterable[Split], fetched_at: datetime) -> int:
         values = [(source, s.ticker, s.executed.isoformat(), s.split_from, s.split_to, s.kind)

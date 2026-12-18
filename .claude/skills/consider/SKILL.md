@@ -42,6 +42,11 @@ they're weighing is the argument: $ARGUMENTS
    crosses one. It's context to weigh, never a rule.
 5. **The news:** the name's recent news and next earnings date. Search the
    web for the public ticker only.
+   - **Who owns it:** `py -3.12 -m quant_hub.holders SYM --top 10 --json`
+     gives the latest quarter's 13F holders, how many added, trimmed or
+     sold out, and the institutional share. It's quarterly and up to 45
+     days late, so it's context, not a signal. If it says nothing is
+     stored, skip it.
 6. **The strongest case against,** then the case for, briefly. Don't tell
    them to buy or sell: lay it out, and the call is theirs.
 7. **Turn their expectation into claims.**

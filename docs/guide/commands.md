@@ -1,6 +1,6 @@
 # The commands
 
-Nine command lines read or keep what the app does, with no window. Each
+Eleven command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
@@ -155,6 +155,26 @@ fills it. The priced move is what the options price, not a forecast.
 
 ```
 py -3.12 -m quant_hub.earnings MSFT AAPL --releases 4
+```
+
+## holders
+
+The Holders page's figures, from the store only: the quarter's holders,
+institutional share, sole-discretion share, price and how complete the
+quarter is; the largest holders with their change from the quarter
+before; how many of each kind; and the quarters' holders and
+institutional share. What's missing is listed last, with the fetch that
+fills it (the page's **Fetch holders**).
+
+**Flags:**
+- the ticker;
+- `--quarter`: a quarter's last day, the newest kept by default;
+- `--top`: how many holders to list, largest first, 25 by default (0 for
+  all);
+- `--json`.
+
+```
+py -3.12 -m quant_hub.holders MSFT --top 10
 ```
 
 ## news

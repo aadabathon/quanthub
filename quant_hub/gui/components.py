@@ -392,6 +392,7 @@ class DataTable(QTableWidget):
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self._balanced = False
         self._fixed: dict[int, int] = {}
+        self._fill: tuple[int, int] | None = None
         self.cellClicked.connect(lambda row, _col: self.row_activated.emit(row))
         self.itemSelectionChanged.connect(
             lambda: self.selection_changed.emit(self.selected_row()))
@@ -437,6 +438,15 @@ class DataTable(QTableWidget):
         self.setColumnWidth(col, width)
         self._balance()
 
+    def fill_column(self, col: int, minimum: int) -> None:
+        """Give ``col`` the width the other columns leave, never less than
+        ``minimum``: a long text column (a manager's name) elides to fit a
+        narrow window and shows whole in a wide one, while the rest keep
+        their natural widths (Holders, D174). Needs ``balance_columns``."""
+        self._fill = (col, minimum)
+        self.horizontalHeader().setSectionResizeMode(col, QHeaderView.Fixed)
+        self._balance()
+
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
         super().resizeEvent(event)
         self._balance()
@@ -448,6 +458,13 @@ class DataTable(QTableWidget):
         cols = range(self.columnCount())
         natural = [self._fixed.get(c) or max(header.sectionSizeHint(c), self.sizeHintForColumn(c))
                    for c in cols]
+        if self._fill is not None and self._fill[0] < len(natural):
+            col, minimum = self._fill
+            others = sum(w for c, w in enumerate(natural) if c != col)
+            natural[col] = max(minimum, self.viewport().width() - others)
+            for c in cols:
+                header.resizeSection(c, natural[c])
+            return
         flexible = [c for c in cols if c not in self._fixed]
         spare = max(self.viewport().width() - sum(natural), 0)
         share = spare // len(flexible) if flexible else 0

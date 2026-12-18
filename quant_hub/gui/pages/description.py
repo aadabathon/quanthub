@@ -88,7 +88,8 @@ VALUATION = (("market_cap", "Market cap"), ("enterprise_value", "Enterprise valu
 SHORTCUTS = (("Financials", "FA", "ph.files"), ("Earnings matrix", "EM", "ph.grid-four"),
              ("Dividends", "DVD", "ph.money"), ("Short interest", "SI", "ph.trend-down"),
              ("Filings", "CF", "ph.folder-open"), ("Insiders", "INS", "ph.users-three"),
-             ("Prices", "HP", "ph.table"), ("Regression", "HRA", "mdi6.chart-scatter-plot"))
+             ("Holders", "HDS", "ph.bank"), ("Prices", "HP", "ph.table"),
+             ("Regression", "HRA", "mdi6.chart-scatter-plot"))
 NOT_SHOWN = (
     "Not shown, for want of a free source: the employee count (filers rarely tag it), "
     "insider and institutional ownership as shares of the company (the Insiders card shows "

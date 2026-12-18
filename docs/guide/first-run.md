@@ -74,9 +74,11 @@ below runs one at a time, and the no-key fetches go first.
 | 11 | Insiders: **Fetch insiders**, `MSFT` | `[sec] identity` | two years of its insiders' filings (259) | 27 s |
 | 12 | News: **Fetch**, `MSFT` | `[massive] key` | 90 days of the articles naming it (1,211) | 13 s |
 | 13 | Description: **Fetch all**, `AAPL` | both | steps 7 to 10 for one more company | 25 s |
+| 14 | Holders: **Fetch holders** | `[sec] identity` | the SEC's two newest 13F windows: 23,673 filings, 1,519,723 holdings of the mapped names, and every security's totals | 1 min 20 s |
 
 FRED wasn't measured: the machine had no FRED key. It fetches eight
-series. After all thirteen steps the store was 39 MB.
+series. After the first thirteen steps the store was 39 MB; step 14,
+measured on 2026-12-18, adds about 118 MiB.
 
 **What each step makes show:**
 - **1** feeds Regression's factors, the Hedge Lab's β proxy, What-if's
@@ -101,6 +103,9 @@ series. After all thirteen steps the store was 39 MB.
   release needs a release a year back in the index.
 - **13** is the quick way for one company: one button for its SEC and
   Massive parts. Its insiders come from the Insiders page's own fetch.
+- **14** fills Holders for every name **5** mapped: MSFT's 6,361
+  managers, for instance. Its institutional share needs the company's
+  facts (step **7**, or **13**).
 - **Valuation:** **Load** a ticker. It fetches the facts when they're a
   day old, so after step 7 MSFT loads at once.
 - **Markets:** **Add** symbols to the watchlist, then **Refresh**. Quotes
@@ -160,6 +165,9 @@ Each lab's entry, with what it reads on which source, is in
   the **Across companies** view.
 - **Fetch 2 years** on News: the free plan's whole reach, for the
   companies entered.
+- **Fetch 8 quarters** on Holders: six more 13F windows, about 510 MiB to
+  download, for each security's holders and institutional share over
+  eight quarters.
 - **Longer daily bars:** Regression's **Sync** at 5Y or 10Y needs IBKR;
   Massive's free plan stops at two years. Ctrl+K's **Sync index history
   from IBKR** brings SPX and the VIX as deep as IBKR serves them.
