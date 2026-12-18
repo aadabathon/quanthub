@@ -155,6 +155,27 @@ class WorkstationService:
             note += " (no traded prices stored, so adjusted ones)"
         return closes, note
 
+    def quoted_volumes(self, ticker: str) -> tuple[pd.Series | None, str]:
+        """A ticker's stored daily volumes, by date, from the series
+        ``quoted_closes`` reads, and a note naming them; None, with the
+        reason, without a stored series or a volume column. Short interest's
+        daily short volume reads its consolidated volume here when S3 hasn't
+        stored the day (X, D171)."""
+        found = [s for s in self.stored_series("1 day") if s.symbol.upper() == ticker.upper()]
+        if not found:
+            return None, f"no stored daily bars for {ticker}"
+        traded = [s for s in found if s.basis is PriceBasis.TRADED]
+        best = max(traded or found, key=lambda s: s.last)
+        frame = self.history(best, "ALL").frame
+        if "volume" not in frame.columns:
+            return None, f"{ticker}'s stored bars have no volume"
+        volumes = frame["volume"].astype(float).dropna()
+        index = pd.DatetimeIndex(volumes.index)
+        if index.tz is not None:
+            index = index.tz_localize(None)
+        return (pd.Series(volumes.to_numpy(), index=index.normalize()),
+                f"{ticker}'s volume from {best.source.upper()}'s daily bars")
+
     def history(self, summary: StoredSeriesSummary, window: str) -> PriceHistory:
         frame = self._frame(summary, window)
         return PriceHistory(symbol=summary.symbol, source=summary.source, frame=frame,

@@ -43,6 +43,7 @@ from quant_hub.gui.components import (
     form_grid,
 )
 from quant_hub.gui.pages.base import ScrollPage, saved_grid
+from quant_hub.gui.pages.ratio import stored_key
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
 from quant_hub.services.overlay import OverlayRequest, OverlayResult, OverlayService
 from quant_hub.services.regression import SeriesChoice
@@ -109,6 +110,8 @@ class OverlayPage(ScrollPage):
         self._result: OverlayResult | None = None
         self._slots: dict[str, int] = {}     # key -> its picker slot, for its color
         self._token = 0
+        self._pending_tickers: list[str] | None = None
+        self._left_out = ""                  # tickers "Overlay all" couldn't find stored
         self._metric = saved.get("metric") if saved.get("metric") in METRICS else CHANGE
         self._log = bool(saved.get("log", True))
 
@@ -201,6 +204,23 @@ class OverlayPage(ScrollPage):
             picker.select.blockSignals(False)
         self._run()
 
+    def select_tickers(self, tickers: list[str]) -> None:
+        """Public: overlay ``tickers``' stored daily bars, up to eight, in
+        order (Description's "Overlay all", X, D171). A ticker with none
+        stored is left out and named. Applied once the series are listed."""
+        self._pending_tickers = list(tickers)
+        if self._listed:
+            self._apply_tickers()
+
+    def _apply_tickers(self) -> None:
+        tickers, self._pending_tickers = self._pending_tickers or [], None
+        found = {t: stored_key(self._choices, t) for t in tickers}
+        keys = [k for k in found.values() if k is not None][:MAX_SERIES]
+        missing = [t for t, k in found.items() if k is None]
+        self._left_out = (" · not stored, so left out: " + ", ".join(missing)
+                          + " (sync their daily bars on the Regression page)" if missing else "")
+        self.select_series(keys)
+
     @property
     def result(self) -> OverlayResult | None:
         return self._result
@@ -223,6 +243,9 @@ class OverlayPage(ScrollPage):
         for i, picker in enumerate(self._pickers):
             key = current[i] if i < len(current) else _NONE
             picker.select.set_items([_NONE, *keys], key if key in self._choices else _NONE)
+        if self._pending_tickers is not None:
+            self._apply_tickers()
+            return
         self._run()
 
     def _defaults(self, keys: list[str]) -> list[str]:
@@ -261,7 +284,9 @@ class OverlayPage(ScrollPage):
         self._result, self._slots = result, slots
         ov = result.overlay
         self._header.set_status(
-            f"{len(ov.lines)} series · {ov.base:%b %d, %Y} – {ov.end:%b %d, %Y}")
+            f"{len(ov.lines)} series · {ov.base:%b %d, %Y} – {ov.end:%b %d, %Y}"
+            + self._left_out)
+        self._left_out = ""
         self._render_chart()
         self._render_table()
         self._stack.setCurrentWidget(self._chart)

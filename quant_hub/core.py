@@ -39,6 +39,7 @@ from quant_hub.services.holders import HoldersService
 from quant_hub.services.insiders import InsiderService
 from quant_hub.services.market_service import MarketService
 from quant_hub.services.market_summary import MarketSummaryService
+from quant_hub.services.massive_extras import ExtrasService
 from quant_hub.services.massive_source import MassiveSource
 from quant_hub.services.news import NewsService, held_symbols
 from quant_hub.services.option_chains import ChainService
@@ -52,6 +53,7 @@ from quant_hub.storage.bar_store import BarStore
 from quant_hub.storage.chain_store import ChainStore
 from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.desk_store import DeskStore
+from quant_hub.storage.extras_store import ExtrasStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.holders_store import HoldersStore
 from quant_hub.storage.holdings_store import HoldingsStore
@@ -126,6 +128,9 @@ class Core:
     # Managers' 13F holdings from the SEC's data sets (HDSa, D172).
     holders_store: HoldersStore
     holders: HoldersService
+    # Massive's extras: short volume, free floats, peers and IPOs (X, D171).
+    extras_store: ExtrasStore
+    extras: ExtrasService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -151,6 +156,7 @@ class Core:
             ("closing insider store", self.insider_store.close),
             ("closing news store", self.news_store.close),
             ("closing 13F store", self.holders_store.close),
+            ("closing extras store", self.extras_store.close),
         ):
             try:
                 step()
@@ -272,6 +278,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     news_store = NewsStore(config.db_path)
     # Managers' 13F filings, holdings and totals, same database (HDSa, D172).
     holders_store = HoldersStore(config.db_path)
+    # Massive's extras, same database (X, D171).
+    extras_store = ExtrasStore(config.db_path)
     # Results releases from the store; the page keeps typed dates (ER, D167).
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
@@ -316,5 +324,8 @@ def build_core(config: AppConfig | None = None) -> Core:
         holders_store=holders_store,
         holders=HoldersService(holders_store, market_store, fundamentals, workstation,
                                config.sec_identity),
+        extras_store=extras_store,
+        extras=ExtrasService(extras_store, massive_client, market_store, fundamentals_store,
+                             WorkstationService(store)),
         accounts=AccountService(broker) if ibkr else None,
     )

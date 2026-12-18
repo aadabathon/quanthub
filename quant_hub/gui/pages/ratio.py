@@ -204,6 +204,13 @@ _COINTEGRATION = (
 )
 
 
+def stored_key(choices: dict[str, SeriesChoice], symbol: str) -> str | None:
+    """The picker key of ``symbol``'s stored daily bars (the first source
+    listed), or None when none are stored (Description's peers, X)."""
+    return next((key for key, c in choices.items()
+                 if c.kind == "bars" and c.name.upper() == symbol.upper()), None)
+
+
 class RatioPage(ScrollPage):
     def __init__(self, shell: Shell, service: RatioService, tasks: TaskRunner,
                  state_store: ViewStateStore) -> None:
@@ -218,6 +225,7 @@ class RatioPage(ScrollPage):
         self._listed = False
         self._result: RatioResult | None = None
         self._token = 0
+        self._pending_pair: tuple[str, str] | None = None
 
         self._header = PageHeader("Ratio", "GR: one stored price against another: the ratio, "
                                            "its bands, its volatility and their correlation")
@@ -377,6 +385,28 @@ class RatioPage(ScrollPage):
         self._sell.select.set_items(keys, buy)
         self._run()
 
+    def select_pair(self, numerator: str, denominator: str) -> None:
+        """Public: ``numerator`` over ``denominator``, by ticker, each its
+        stored daily bars (Description's peers, X, D171). Applied as soon as
+        the stored series are listed."""
+        self._pending_pair = (numerator, denominator)
+        if self._listed:
+            self._apply_pair()
+
+    def _apply_pair(self) -> None:
+        numerator, denominator = self._pending_pair
+        self._pending_pair = None
+        found = [stored_key(self._choices, s) for s in (numerator, denominator)]
+        missing = [s for s, key in zip((numerator, denominator), found) if key is None]
+        if missing:
+            self._header.set_status(f"{missing[0]} isn't stored: sync its daily bars on the "
+                                    "Regression page", error=True)
+            return
+        keys = list(self._choices)
+        self._buy.select.set_items(keys, found[0])
+        self._sell.select.set_items(keys, found[1])
+        self._run()
+
     def open_in_regression(self) -> None:
         """Show the Regression page with A as its target and B as its regressor."""
         if self._result is None:
@@ -403,6 +433,9 @@ class RatioPage(ScrollPage):
             buy = next(k for k in keys if k != sell)
         self._buy.select.set_items(keys, buy)
         self._sell.select.set_items(keys, sell)
+        if self._pending_pair is not None:
+            self._apply_pair()
+            return
         self._run()
 
     # ------------------------------------------------------------------- run

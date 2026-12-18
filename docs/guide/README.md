@@ -44,7 +44,7 @@ repeating them.
 
 ## The pages by area
 
-Quant Hub has 33 pages. An installed extension adds its own, which its
+Quant Hub has 34 pages. An installed extension adds its own, which its
 repository documents. F1 on one opens its entry when the extension names
 a file for it.
 
@@ -53,6 +53,8 @@ a file for it.
   and what the store holds for each symbol.
 - **Movers:** a session's most active stocks, gainers, losers and dollar
   volume, from every US stock's day.
+- **IPO:** the offers, upcoming and two years back, and how each traded
+  over its first day, week and month.
 - **Heatmap:** the S&P 500, the Dow or your watchlist as tiles by sector,
   colored by the session's change.
 - **Prices:** one stored security's daily bars as a table, newest first.
@@ -66,8 +68,8 @@ a file for it.
   correlation and a regression of one on the other.
 
 **Companies** ([pages/companies.md](pages/companies.md))
-- **Description:** a company at a glance, with a button to each page
-  beside it.
+- **Description:** a company at a glance, with its free float and peers,
+  and a button to each page beside it.
 - **Financials:** the income statement, balance sheet and cash flow from
   the SEC filings, quarterly or yearly.
 - **Earnings matrix:** one line of the statements by quarter and year,
@@ -77,7 +79,7 @@ a file for it.
 - **Filings:** a company's SEC profile and every filing it has made.
 - **Dividends:** a stock's dividend history, its yields and its growth.
 - **Short interest:** FINRA's twice-monthly short interest, with days to
-  cover.
+  cover, and the daily short volume off exchange.
 - **Insiders:** directors', officers' and 10% owners' buying and
   selling, and who's buying across companies.
 - **Events:** filings, insiders' trades, dividends, splits, short

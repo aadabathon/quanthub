@@ -1,4 +1,4 @@
-"""Massive (formerly Polygon.io): daily stock bars and dividends (D97).
+"""Massive (formerly Polygon.io): daily bars, and the rest Quant Hub reads from it (D97).
 
 Terms (checked 2026-11-24, D97): the Individuals and Market Data Terms of
 Service, both updated 2026-11-03.
@@ -55,6 +55,20 @@ Two endpoints, as documented:
   space them; each article keeps its tickers in Massive's order and each
   ticker's label and reasoning, not its images (``data/news.py``).
 
+- **Massive's extras** (X, D171), each checked against MSFT's replies on
+  2026-12-16 (``docs/godel-x-design.md``, section 3):
+  - **short volume,** ``/stocks/v1/short-volume?ticker=T``: FINRA's daily
+    off-exchange file, a ticker's two years in one reply
+    (``data/short_volume.py``). The volumes can be fractional;
+  - **the free float,** ``/stocks/vX/float?ticker=T``: the latest only, a
+    share count, a percent and an effective date (``data/free_float.py``).
+    ``vX`` is Massive's prefix for endpoints not yet versioned;
+  - **related tickers,** ``/v1/related-companies/T``: an unranked list,
+    kept in Massive's order;
+  - **IPOs,** ``/vX/reference/ipos``: up to 1,000 a page. The docs give
+    ``ipo_status`` one status per request, so the upcoming offers take a
+    request per status (``data/ipos.py``).
+
 This module only fetches and parses, into plain rows. Turning them into
 bars on Quant Hub's two price bases is ``services/massive_source.py``.
 """
@@ -72,9 +86,12 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from quant_hub.data.dividends import DividendRecord
+from quant_hub.data.free_float import FreeFloat
+from quant_hub.data.ipos import Ipo
 from quant_hub.data.market_summary import DayRow, Split, TickerInfo
 from quant_hub.data.news import Article, Insight, parse_time, stamp
 from quant_hub.data.short_interest import ShortInterest
+from quant_hub.data.short_volume import ShortVolume
 
 HOST = "https://api.massive.com"
 SOURCE = "massive"
@@ -83,6 +100,7 @@ TIMEOUT_S = 60.0
 MIN_INTERVAL_S = 12.5            # five requests a minute, with room
 MAX_PAGES = 20
 NEWS_PAGE = 1000                 # the most a news page holds
+IPO_PAGE = 1000                  # the most an IPO page holds
 
 
 class MassiveError(Exception):
@@ -236,6 +254,47 @@ class MassiveClient:
                     if a is not None]
         return articles, (body.get("next_url") or None)
 
+    def short_volume(self, ticker: str) -> list[ShortVolume]:
+        """Every day of FINRA's short-volume file the plan serves for
+        ``ticker``, oldest first (X). A row without a date, short volume
+        and total volume is left out."""
+        query = {"ticker": ticker, "limit": "50000", "sort": "date.asc"}
+        rows = self._pages("/stocks/v1/short-volume", query, ticker)
+        days = [v for v in (_short_volume(row) for row in rows) if v is not None]
+        return sorted({v.day: v for v in days}.values(), key=lambda v: v.day)
+
+    def free_float(self, ticker: str) -> FreeFloat | None:
+        """``ticker``'s latest free float, or None when Massive has none (X)."""
+        url = f"{HOST}/stocks/vX/float?" + urllib.parse.urlencode({"ticker": ticker})
+        body = self._get(url, f"{ticker}'s free float")
+        for row in body.get("results") or []:
+            if isinstance(row, dict) and str(row.get("ticker") or ticker).upper() == ticker.upper():
+                found = _free_float(row)
+                if found is not None:
+                    return found
+        return None
+
+    def related(self, ticker: str) -> list[str]:
+        """Massive's related tickers for ``ticker``, in its order, the ticker
+        itself and repeats left out (X)."""
+        body = self._get(f"{HOST}/v1/related-companies/{urllib.parse.quote(ticker)}",
+                         f"{ticker}'s related tickers")
+        found = (str(r.get("ticker")).strip().upper() for r in body.get("results") or ()
+                 if isinstance(r, dict) and r.get("ticker"))
+        return [t for t in dict.fromkeys(found) if t and t != ticker.upper()]
+
+    def ipos(self, listed_since: date | None = None, status: str | None = None) -> list[Ipo]:
+        """The offers listed on or after ``listed_since``, or those with
+        ``status`` (one per request, as documented), newest listing first (X).
+        A row without a ticker or a status is left out."""
+        query = {"limit": str(IPO_PAGE), "sort": "listing_date", "order": "desc"}
+        if listed_since is not None:
+            query["listing_date.gte"] = listed_since.isoformat()
+        if status is not None:
+            query["ipo_status"] = status
+        rows = self._pages("/vX/reference/ipos", query, "IPOs")
+        return [i for i in (_ipo(row) for row in rows) if i is not None]
+
     def _pages(self, path: str, query: dict[str, str], ticker: str) -> list[dict]:
         url = f"{HOST}{path}?{urllib.parse.urlencode(query)}"
         rows: list[dict] = []
@@ -326,6 +385,46 @@ def _short_interest(row: dict) -> ShortInterest | None:
         return None
     return ShortInterest(settled, _number(row.get("short_interest")),
                          _number(row.get("avg_daily_volume")), _number(row.get("days_to_cover")))
+
+
+def _short_volume(row: dict) -> ShortVolume | None:
+    if not isinstance(row, dict):
+        return None
+    day = _day(row.get("date"))
+    short, total = _number(row.get("short_volume")), _number(row.get("total_volume"))
+    if day is None or short is None or total is None:
+        return None
+    return ShortVolume(day, short, _number(row.get("exempt_volume")), total,
+                       _number(row.get("short_volume_ratio")))
+
+
+def _free_float(row: dict) -> FreeFloat | None:
+    effective, shares = _day(row.get("effective_date")), _number(row.get("free_float"))
+    if effective is None or shares is None:
+        return None
+    return FreeFloat(effective, shares, _number(row.get("free_float_percent")))
+
+
+def _ipo(row: dict) -> Ipo | None:
+    if not isinstance(row, dict) or not row.get("ticker") or not row.get("ipo_status"):
+        return None
+
+    def text(name: str) -> str:
+        return str(row.get(name) or "").strip()
+
+    return Ipo(
+        ticker=text("ticker").upper(), issuer=text("issuer_name"), status=text("ipo_status"),
+        listing_date=_day(row.get("listing_date")), announced=_day(row.get("announced_date")),
+        last_updated=_day(row.get("last_updated")), isin=text("isin"), cusip=text("us_code"),
+        low=_number(row.get("lowest_offer_price")), high=_number(row.get("highest_offer_price")),
+        final=_number(row.get("final_issue_price")),
+        min_shares=_number(row.get("min_shares_offered")),
+        max_shares=_number(row.get("max_shares_offered")),
+        offer_size=_number(row.get("total_offer_size")),
+        shares_outstanding=_number(row.get("shares_outstanding")),
+        lot_size=_number(row.get("lot_size")), currency=text("currency_code"),
+        exchange=text("primary_exchange"), kind=text("security_type"),
+        description=text("security_description"))
 
 
 def _day_row(row: dict) -> DayRow | None:

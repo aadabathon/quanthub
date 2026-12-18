@@ -1,7 +1,9 @@
 # Godel's X (Massive's extras): short volume, the free float, peers and IPOs — the design
 
 **Status: approved 2026-12-16 (D171), all as recommended** (section 10).
-**Nothing is built:** the build waits for the maintainer's go. X is item 7 of
+**Built (D173):** SI's short volume, DES's free float and peers, and the IPO
+page; D173 says what the build found and changed (four requests for the
+IPOs, the window for upcoming offers, the EDGAR button). X is item 7 of
 [godel-priority-4-plan.md](godel-priority-4-plan.md) (D144), the last of
 priority 4 on [ROADMAP.md](../ROADMAP.md). The plan sized it small, said
 it "can go anywhere in the order", and its decision 9 put IPO in it. Each
@@ -156,9 +158,9 @@ repository.
 3. **Related tickers:** ten, unranked, with no score; two of them are
    two share classes of one company. **The second call,** about five
    hours after the first, the same day, returned the same ten in the
-   same order. **Left before the build:** the same check a day or more
-   apart (question 8), since a same-day match says little about a daily
-   update.
+   same order. **A day apart** (before the build, D173): a third call on
+   2026-12-17 at 03:43 UTC, a later UTC day and 7 h 22 m after the first,
+   returned the same ten in the same order.
 4. **IPOs:** **one call** (`listing_date.gte` two years back, up to
    1,000) gave 681 records, with no next page:
    - **statuses:** `history` 660, `direct_listing_process` 18, `new` 2,
@@ -268,7 +270,8 @@ back-filled on Movers.
 ## 7. What's stored
 
 A schema step, after a backup (D36): v22, or the next free version if
-HDSa's step (godel-holders-design.md) lands first. Four tables:
+HDSa's step (godel-holders-design.md) lands first. It landed first, so X's
+step is v23 (D173). Four tables:
 - **`short_volume`:** ticker, day, short, exempt and total volume, the
   ratio as served, when fetched; the volumes as reals, since they can be
   fractional. About 720 rows a ticker for two years (718 for MSFT).

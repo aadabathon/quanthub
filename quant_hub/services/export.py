@@ -164,6 +164,10 @@ TABLE_NOTES = {
                           "calls, their sole parts, the filed value (D172)",
     "thirteenf_totals": "each CUSIP's 13F totals for a quarter: holders, shares, sole shares, "
                         "puts, calls (D172)",
+    "short_volume": "FINRA's daily short volume off exchange, per ticker, from Massive (D173)",
+    "free_floats": "Massive's free float per ticker, a row per effective date (D173)",
+    "related_tickers": "Massive's related tickers per ticker, in its order (D173)",
+    "ipos": "Massive's IPOs: status, terms and identifiers (D173)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",

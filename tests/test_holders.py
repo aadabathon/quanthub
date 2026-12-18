@@ -475,7 +475,7 @@ def test_version_21_gains_the_13f_tables_shaped_like_a_new_files(tmp_path):
         conn.execute("INSERT INTO schema_migrations VALUES (21, 'earlier', NULL)")
     conn.close()
     result = prepare_store(old, lambda: READ_AT)
-    assert (result.migrated_from, result.version) == (21, SCHEMA_VERSION) == (21, 22)
+    assert (result.migrated_from, result.version) == (21, SCHEMA_VERSION)
     assert result.backup.is_file()
     prepare_store(new, lambda: READ_AT)
     HoldersStore(new).close()

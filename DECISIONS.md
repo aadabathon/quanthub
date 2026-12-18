@@ -3595,3 +3595,113 @@ a split that isn't stored, and the treemap's 100 largest holders.
   - the download;
   - "Fetch fund holdings…" mapping a fund.
 - **The schema tests** that pinned v21 now read v22.
+
+## D173 — X (Massive's extras), built: daily short volume on SI, the free float and peers on DES, and the IPO page (2026-12-16)
+
+X as D171 approved it ([docs/godel-x-design.md](docs/godel-x-design.md)),
+in one pull request: Massive's daily short volume on Short interest, its
+free float and peers on Description, and a new page, IPO, after Movers.
+Quant Hub now has 34 pages.
+
+**Checked before the build** (D171, question 8):
+- **The free float:** MSFT's 100.0% is 99.97% of its filed share count,
+  so not an error (D171).
+- **The peers a day apart:** the first call was on 2026-12-16 at about
+  20:21 UTC, the second on 2026-12-17 at 03:43 UTC: a later UTC day,
+  7 hours 22 minutes on. Both returned the same ten tickers in the same
+  order. No decision changes.
+
+**As built:**
+- **The provider** (`providers/massive.py`) reads the four endpoints:
+  short volume, the free float, related tickers, and IPOs by listing date
+  or by one status.
+- **The rules** are in `data/`:
+  - `data/short_volume.py`: the off-exchange share, FINRA's total over
+    the day's consolidated volume, and short sales as a share of the day;
+  - `data/free_float.py`: the free float and both floats' definitions;
+  - `data/ipos.py`: an offer's key, how it traded after 1, 5 and 21
+    sessions from S3's stored sessions, the window, and the EDGAR link.
+- **The store** is `storage/extras_store.py`: schema v23, four tables
+  (`short_volume`, `free_floats`, `related_tickers`, `ipos`).
+- **The service** is `services/massive_extras.py`, for SI, DES and IPO.
+  It fetches only on request, serves what's stored when a fetch fails,
+  and refetches a free float a week old and peers 30 days old.
+- **SI** gains "Daily short volume (off exchange)":
+  - the ratio by day, with short interest's settlement dates dotted;
+  - the off-exchange share beside it, and the days, latest first;
+  - D144's label, as a reading note;
+  - a window: 3M, 6M, 1Y or 2Y.
+- **DES:**
+  - Massive's free float sits in the size card beside the filed public
+    float, each with its definition in its tooltip;
+  - a Peers card: a peer opens Ratio with the company over it, and
+    "Overlay all" opens Overlay with the company and its peers, up to
+    eight.
+- **IPO** (Ctrl+K: its name) has filters for status, window, exchange,
+  offer size and kind. SPACs are shown, with Kind to set them apart.
+  Double-click a row for its Description.
+- **Beside them:**
+  - Ratio gains `select_pair` and Overlay `select_tickers`, which open by
+    ticker, so a peer can open them;
+  - a chart panel gains `marks`, dates dotted under the lines;
+  - `MarketStore.ticker_rows` reads one ticker's stored sessions;
+  - `WorkstationService.quoted_volumes` reads stored volumes.
+
+**Found in the build, and what changed from the design:**
+1. **Fetch IPOs takes four requests, not two.** Massive documents
+   `ipo_status` as one status a request. So it takes two years of
+   listings, then the rumored, pending and postponed offers one at a
+   time: about 40 s.
+2. **Upcoming offers are many, and many are stale.** On 2026-12-17
+   Massive listed 688 pending offers and 97 rumored, and 314 of the
+   pending were last updated in 2024.
+   - So the window applies to an upcoming offer too, by its newest date:
+     listing, announced or last updated.
+   - An offer with no date at all is never hidden.
+3. **The EDGAR link is a button,** "Prospectus on EDGAR", for the selected
+   row. A click selects a row, so a stray click opens no browser, and a
+   double-click opens Description, as on Movers.
+   - The S-1 or F-1 fallback needs the filer's stored filing index:
+     **Fetch from SEC** on Filings.
+   - With only a CIK, it opens EDGAR's list of the filer's 424B4s.
+   - With no CIK, it opens EDGAR's search on the issuer's name.
+4. **The table has eleven columns.** The price range, the first day's open
+   and volume, and the exchange are in tooltips. Too narrow a window
+   scrolls the table sideways rather than clip the changes.
+5. **S3 rarely has the day's volume for short volume.** It had 2 of the
+   719 days on the scratch copy. So the stored daily bars fill in, and
+   the tiles show the latest day that has the day's volume, naming it.
+6. **The schema step is v23.** HDSa (#87, D172) also added v22 and merged
+   first, so this branch was rebased onto it and X's step became 22 → 23,
+   with its tests (2026-12-18).
+
+**A real-data run** (a scratch copy of the store, outside both
+repositories, deleted after; seven requests to Massive):
+- **short volume:** MSFT's 719 days, 2024-02-06 to 2026-12-16;
+- **the free float and peers:** MSFT's free float effective 2026-11-04,
+  and ten peers;
+- **IPOs:** 1,497 offers stored:
+  - by status: 660 listed, 688 pending, 97 rumored, 31 postponed, 18
+    direct listings, 2 listing that day, 1 withdrawn;
+  - 666 have a CIK in the SEC's ticker map;
+  - 1 of the 682 listings has its first session stored (S3 held 2).
+
+**Checks:**
+- **Tests:** 31 new tests in `tests/test_massive_extras.py`, on canned
+  replies and synthetic stores:
+  - the client;
+  - the off-exchange share, from S3, from the bars, and without either;
+  - the free float's history and its freshness;
+  - peers into Ratio and Overlay, at most eight;
+  - IPOs: each status, a pending offer replaced as listed, how it
+    traded, "not stored", the window, and the EDGAR link with and without
+    a CIK;
+  - the store, and the v22 → v23 step;
+  - the three pages on a seeded store.
+
+  The page count is 34 in the guide's tests. The schema tests reach v23,
+  and the news step's test no longer pins 21, nor HDSa's its 22.
+- **The full suite:** on the branch rebased onto HDSa (schema v23), 2,987 passed and 2 skipped. The first run, before the rebase, had found one gap: the export's README needed a sentence for each new table, now added. `ruff check .` is clean.
+- **Rendering:** IPO, SI and DES at 1920 and 1280 px, on the scratch copy
+  with real data, Windows' fonts, within the window at both widths.
+- **The holdings scan** over the added lines: no hits.
