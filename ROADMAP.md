@@ -26,7 +26,7 @@ It covers:
 
 ## Where it stands (2026-12-05)
 
-Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
+Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 [README](README.md) says what each page does.
 - **The labs and Research.** The Simulator, GARCH, Options, Volatility,
   Kalman and Markov labs each fit a model to a world whose truth is known,
@@ -106,8 +106,9 @@ Version 1.1 has 33 pages and runs on Windows with Python 3.12. The
      Designed and approved (D170, [the design](docs/godel-holders-design.md)).
      **HDSa, the data, is built (D172):** the 13F windows read, the rules,
      the store (schema v22) and the service, and "Fetch fund holdings…"
-     maps a fund's names. HDSb (the page, the command and the guide) is
-     next, on the maintainer's go.
+     maps a fund's names. **HDSb is built (D174):** the Holders page
+     (Ctrl+K HDS) with its treemap, Description's button,
+     `python -m quant_hub.holders` and the guide. HDS is done.
    - **X, Massive's extras:** daily short volume, float and peers, and
      IPOs. Designed (D171, [the design](docs/godel-x-design.md)) and built
      (D173): SI's short volume, DES's free float and peers, the IPO page.

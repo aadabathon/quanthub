@@ -23,21 +23,22 @@ in brackets after it says what the page reads.
 
 | Data | Needs | Fetch it with | Read by |
 |---|---|---|---|
-| [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close, and the day's volume S3 hasn't stored), Insiders (the price beside each month), Earnings (each release's move, and SPY's), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data |
+| [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close, and the day's volume S3 hasn't stored), Insiders (the price beside each month), Earnings (each release's move, and SPY's), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data, Holders (the quarter's close) |
 | [Option-chain snapshots](#option-chain-snapshots) | `[ibkr]` with TWS; `[collect] chains` for the daily ones | **Fetch & fit** on the Volatility Lab, source `ibkr`; **Collect today's chains** on Data; **Fetch the release's chain** on Earnings | Volatility Lab (Market chain, and the premium history), Options Lab (Surface), Hedge Lab (today's shape), Earnings (the priced moves), Data |
 | [French's factors](#frenchs-factors) | nothing | **Fetch Ken French** on Data | Regression, What-if (the crash stress), Hedge Lab (the β proxy), Desk (the tail voice and the regimes), Data |
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
 | [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
 | [Shiller's data](#shillers-data) | your download of `ie_data.xls` | **Import Shiller CSV…** on Data | Regression, Ratio (the price), Overlay (the price), Data |
-| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers | Movers, Heatmap (the session), Events (the splits), Short interest (the day's volume), IPO (how each traded) |
+| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers | Movers, Heatmap (the session), Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
 | [IPOs](#ipos) | `[massive] key` | **Fetch IPOs** on IPO | IPO |
 | [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
-| [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap | Heatmap |
+| [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap; Ctrl+K's **Fetch fund holdings…** | Heatmap, Holders (which names it covers) |
 | [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation | Description, Financials, Earnings matrix, Earnings, Filings, Insiders (and who's buying across companies), Events, Valuation, IPO (each filer's CIK) |
-| [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Fetch** on Earnings; **Load** on Valuation | Financials, Earnings matrix, Earnings (each quarter's revenue and EPS), Description, Valuation |
+| [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Fetch** on Earnings; **Load** on Valuation | Financials, Earnings matrix, Earnings (each quarter's revenue and EPS), Description, Valuation, Holders (the shares outstanding) |
 | [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events or Earnings | Filings, Description, Insiders, Events, Earnings (the releases), Movers (the sectors), IPO (the prospectus) |
 | [Insiders' filings](#insiders-filings) | `[sec] identity` | **Fetch insiders** and **Fetch history** on Insiders; **Fetch** on Events | Insiders, Description (six months), Events |
+| [Managers' holdings (13F)](#managers-holdings-13f) | `[sec] identity` | **Fetch holders** and **Fetch 8 quarters** on Holders | Holders |
 | [Dividends](#dividends) | `[massive] key` | **Fetch from Massive** on Dividends; **Fetch all** on Description; **Fetch** on Events | Dividends, Description, Events, Earnings (an ex-date between the expiries) |
 | [Short interest](#short-interest) | `[massive] key` | **Fetch from Massive** on Short interest; **Fetch all** on Description; **Fetch** on Events | Short interest, Description, Events |
 | [Short volume](#short-volume) | `[massive] key` | **Fetch from Massive** on Short interest | Short interest |
@@ -240,7 +241,12 @@ identifiers, shares and weight (D62).
 ### Tickers for the holdings
 
 Each holding's ticker, mapped from its CUSIP, or from its ISIN when it was
-filed without one (D143, D153).
+filed without one (D143, D153). Holders reads managers' 13F filings for
+the names mapped here (D170).
+- **Mapped by** **Fetch holdings** on the Heatmap (the S&P 500, the Dow
+  and the sector funds), and by Ctrl+K's **Fetch fund holdings…**, which
+  maps the fund's stocks after storing its report (D172): a broad fund
+  widens Holders to its names.
 - **From:** OpenFIGI, with no key. FIGIs are in the public domain.
   Requests go ten identifiers at a time, 2.4 s apart.
 - **Fresh:** a mapping is asked again when it's 90 days old, or when its
@@ -289,6 +295,24 @@ across amendments (S4a, S4b, D146, D147).
   **Fetch history** takes the SEC's quarterly insider files, every
   company's at once: three years, or back to 2006 with **Back to 2006**.
 - **Fresh:** a fetch adds what's missing. Nothing fetches at launch.
+
+### Managers' holdings (13F)
+
+Each manager's holdings of the mapped names, from the SEC's Form 13F data
+sets, and every security's totals (HDSa, D170, D172).
+- **From:** the SEC, with `[sec] identity`. A data set is three months of
+  filings (a "window"), about 100 MiB zipped. It's downloaded to a
+  temporary file, read and deleted: the zip is never kept.
+- **Fetch holders** reads the two newest windows: holders for the newest
+  quarter and the one before, about 120 MiB stored. **Fetch 8 quarters**
+  reads six more, for each security's totals over eight quarters (about
+  510 MiB to download, 12 MiB stored).
+- **How far back:** holders for two quarters, totals for eight. A new
+  quarter's holders replace the oldest's.
+- **Fresh:** the SEC publishes a window after each quarter's 45-day
+  deadline. **Fetch holders** reads the newest it doesn't have, and a
+  window again when a name was mapped after it was read. Nothing fetches
+  at launch.
 
 ### Dividends
 

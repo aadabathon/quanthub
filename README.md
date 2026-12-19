@@ -8,7 +8,7 @@ closed forms.
 
 ![The Markov Lab: hidden volatility regimes, filtered against the true ones](docs/images/markov-lab.png)
 
-**Its 34 pages,** a line each. Each name links the page's entry in the
+**Its 35 pages,** a line each. Each name links the page's entry in the
 [user guide](docs/guide/README.md): what the page needs, which button on
 which page fetches it, and how to read what it shows. In the app, F1 or
 the **?** beside the search opens the page's entry beside it.
@@ -100,6 +100,9 @@ the **?** beside the search opens the page's entry beside it.
 - **[Insiders](docs/guide/pages/companies.md#insiders):** directors',
   officers' and 10% owners' buying and selling, and who's buying across
   companies.
+- **[Holders](docs/guide/pages/companies.md#holders):** who owns a company, from
+  managers' 13F filings: each manager's change from the quarter before,
+  and the institutional share.
 - **[Events](docs/guide/pages/companies.md#events):** filings, insiders'
   trades, dividends, splits and short interest on one dated timeline,
   with what's ahead.

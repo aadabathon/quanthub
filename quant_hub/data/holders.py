@@ -153,6 +153,30 @@ is the quarter whose 45-day deadline falls inside it: the latest quarter
 end on or before the window's last day less 45 days (30 November → 16
 October → 30 September; ``2023q4``'s 31 December → 16 November → 30
 September). 92.5% of the measured window's filings were for it.
+
+8. The treemap (section 8, D170 answer 10)
+------------------------------------------
+A name has a median of 1,235 holders and up to 6,365, too many tiles to
+read. So the map draws the ``TREEMAP_TILES`` = 100 largest holders, and
+the rest as one "Others" tile (D170, answer 10). A tile's area is its
+shares. With one price for the quarter (rule 4), that's in proportion to
+its value, and it still holds when there's no price at all.
+
+A tile's color is its change in shares from the quarter before (rule 5),
+in the Heatmap's nine diverging steps (``PALETTE.diverging``, D143), at
+edges set for a quarter's holding rather than a day's price:
+
+.. math::  \Delta\% \in (-\infty, -50\%], (-50, -20], (-20, -5], (-5, -0.5],
+           (-0.5, 0.5), [0.5, 5), [5, 20), [20, 50), [50\%, \infty).
+
+- **±0.5%** reads as unchanged in color: an index fund's flows move its
+  holding a little every quarter. The kind (rule 5) stays exact.
+- **5%** and **20%** split ordinary flows from a manager adding or
+  trimming.
+- **50%** marks a holding doubled, or halved and more.
+- **A new holder** is in the top step: an infinite rise. Holders with no
+  shares now (sold out, not yet filed, reported by another) have no area,
+  so they're in the table, not on the map.
 """
 
 from __future__ import annotations
@@ -187,6 +211,13 @@ DEADLINE_DAYS = 45
 CLOSE_REACH_DAYS = 7
 #: Rule 4: the fewest filers whose prices make a median filer's price.
 MEDIAN_MIN_FILERS = 5
+#: Rule 8: the treemap's largest holders; the rest are one tile (D170, answer 10).
+TREEMAP_TILES = 100
+OTHERS = "Others"
+#: Rule 8: the change bins' edges, as fractions of last quarter's shares.
+CHANGE_BIN_EDGES = (-0.5, -0.2, -0.05, -0.005, 0.005, 0.05, 0.2, 0.5)
+CHANGE_BIN_LABELS = ("≤ −50%", "−50 to −20%", "−20 to −5%", "−5 to −0.5%", "±0.5%",
+                     "0.5 to 5%", "5 to 20%", "20 to 50%", "≥ 50%, new")
 
 # Rule 5's kinds, as the page words them.
 NEW, ADDED, TRIMMED, UNCHANGED = "new", "added", "trimmed", "unchanged"
@@ -571,3 +602,44 @@ def completeness(last_holders: Iterable[int], period: str, filed: set[tuple[int,
     held = set(last_holders)
     done = sum(1 for cik in held if (cik, period) in filed or (cik, period) in notices)
     return Completeness(done, len(held))
+
+
+# --------------------------------------------------------------- treemap
+def change_bin(c: Change) -> int | None:
+    """Rule 8's step, 0 (down 50% or more) to 8 (up 50% or more, or new),
+    of a holder's change; None for a holder with no shares now. The lower
+    arm's bins include their upper edge and the upper arm's their lower
+    edge, so the middle step is the open interval (-0.5%, 0.5%), as the
+    Heatmap's bins are."""
+    if c.kind == NEW:
+        return 8
+    if c.pct is None or c.kind not in (ADDED, TRIMMED, UNCHANGED):
+        return None
+    lower, upper = CHANGE_BIN_EDGES[:4], CHANGE_BIN_EDGES[4:]
+    for i, edge in enumerate(lower):
+        if c.pct <= edge:
+            return i
+    for i, edge in enumerate(reversed(upper)):
+        if c.pct >= edge:
+            return 8 - i
+    return 4
+
+
+@dataclass(frozen=True)
+class MapSlice:
+    """What the treemap draws (rule 8): the largest holders, as indexes into
+    the list given, and the rest summed into one tile."""
+
+    largest: tuple[int, ...]
+    others_shares: float
+    others_count: int
+
+
+def map_slice(shares: Sequence[float], tiles: int = TREEMAP_TILES) -> MapSlice:
+    """The ``tiles`` largest positive holdings among ``shares`` (one a
+    holder), largest first, ties by position; the rest summed."""
+    if tiles < 1:
+        raise ValueError(f"tiles must be at least 1, got {tiles}")
+    held = sorted((i for i, s in enumerate(shares) if s > 0), key=lambda i: (-shares[i], i))
+    rest = held[tiles:]
+    return MapSlice(tuple(held[:tiles]), sum(shares[i] for i in rest), len(rest))

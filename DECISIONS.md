@@ -3705,3 +3705,89 @@ repositories, deleted after; seven requests to Massive):
 - **Rendering:** IPO, SI and DES at 1920 and 1280 px, on the scratch copy
   with real data, Windows' fonts, within the window at both widths.
 - **The holdings scan** over the added lines: no hits.
+
+## D174 — HDS's page (HDSb): the Holders page, Description's button, `python -m quant_hub.holders` and the guide (2026-12-18)
+
+HDSb of the Holders design (D170, `docs/godel-holders-design.md`,
+section 10), on HDSa's data (D172). HDS is done.
+
+**Built:**
+- **The Holders page** (`gui/pages/holders.py`, Ctrl+K `HDS`), in the
+  companies area after Insiders:
+  - the quarter's tiles: holders, the institutional share with the
+    sole-discretion share beside it, the price, and how many of last
+    quarter's holders have filed;
+  - the holders as a table by value, or as a treemap of the 100 largest
+    and one "Others" tile (D170, answer 10). **Kind** filters both;
+    **Columns** adds the puts and calls. A row or tile opens the
+    manager's 13F on EDGAR;
+  - over the quarters: holders as bars, the institutional and sole shares
+    as lines, and a table;
+  - "Fetch holders", "Fetch 8 quarters" and "Stop" through a `StepChain`;
+  - the caveats as a reading note.
+- **Description's Open card** gains "Holders (HDS)".
+- **`python -m quant_hub.holders MSFT`:** text or `--json`, with
+  `--quarter` and `--top`. Only reads. `/consider` reads it for who owns
+  the name, as context: it's quarterly, and up to 45 days late.
+- **The guide:**
+  - Holders' entry in `pages/companies.md`, quoting its empty states;
+  - a row and a section for managers' 13F holdings in `data.md`;
+  - step 14 in `first-run.md`, and "Fetch 8 quarters" under what can
+    wait;
+  - the command in `commands.md`;
+  - `HDS` on the start page;
+  - the page in `guide.AREAS`.
+  - Also two lines HDSa should have changed: Ctrl+K's "Fetch fund
+    holdings…" now maps the fund's names, and the tickers' row now says
+    so.
+
+**As built, what the design left to the build:**
+1. **The treemap's tiles are sized by shares,** not value. One price
+   serves every holder in a quarter, so the order is the same, and it
+   holds when no price is known. **The color is the change in shares,** in
+   the Heatmap's nine steps at quarter-sized edges: ±0.5% (an index
+   fund's flows read as unchanged), 5%, 20% and 50% (`data/holders.py`,
+   rule 8). A new holder is in the top step. A holder with no shares now
+   has no area, so it's in the table and not on the map. A tile shows
+   the manager's first words (up to 20 letters), since the map draws a
+   label only when it fits, and its tip gives the full name.
+2. **The split warning (section 4.6)** runs D57's gap test over the
+   ticker's closes between the two quarter ends, when no split is stored
+   there: S3's sessions, which are as traded, and any traded daily bars.
+   Massive's daily bars are split-adjusted, so S3's sessions are what can
+   show one. The note names the day and the ratio, and Movers' Fetch
+   latest, which stores the splits.
+3. **A quarter without its own window** is in the table, marked "late
+   filings only", and isn't drawn. Read alone, the newest windows' late
+   filings make a Q1 of 194 MSFT holders.
+4. **The table lists every holder.** MSFT's 6,587 rows were read and drawn
+   in 0.65 s.
+5. **The manager's column takes the width the others leave**
+   (`DataTable.fill_column`, new). Names elide in a 1280 px window and
+   show whole at 1920. At both widths the columns filled the viewport
+   exactly.
+6. **A ticker, not a CIK:** a 13F names the stock, by CUSIP, and the map
+   gives its ticker.
+
+**The real-data check** (2026-12-18): a scratch copy of the store, with
+the two windows downloaded through the page's own steps and deleted
+after.
+- **"Fetch holders"** took 80 s end to end, and the store grew 118 MiB.
+- **MSFT:** 6,361 holders, 73.6% institutional, 25.2% sole, $512.90 the
+  median filer's price, filled in.
+- **The renders**, at 1920 and 1280 px with Windows fonts: the table, the
+  treemap and over the quarters. At 1280 the side panel sits below the
+  first card, as Insiders' does: the card grid gives a 340 px panel five
+  of twelve columns there (D56).
+
+**Checks:**
+- **9 new tests** in `tests/test_holders_page.py`, all synthetic:
+  - the treemap's steps and its 100 largest;
+  - the split warning;
+  - the page end to end, its empty states and the map with 6,000
+    holders;
+  - short names and decimals;
+  - the command, and a name mapped later.
+- **HDSa's synthetic world** moved to `tests/holders_fixtures.py`, shared
+  by both test files.
+- **The guide's counts** moved to 35 pages (with X's IPO, D173) and 11 commands.
