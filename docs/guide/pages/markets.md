@@ -391,6 +391,11 @@ P/CF, revenue growth and sector.
 - **P/E, P/S, P/B and P/CF** are the market cap over net income, revenue,
   equity and operating cash flow. The flows are the last twelve months'.
   Hover one for the figures summed, their dates and their tag.
+- **A P/CF from a company's own filings** sums four quarters, as Financials
+  does. Where a quarter can't be worked out, it's the last fiscal year plus
+  this year to date, less the same months a year before. The hover says
+  which. If last year's figures were revised since by over 10% of the sum,
+  there's no P/CF.
 - **Growth** is the last twelve months' revenue over the twelve before.
 - **The market cap** is [Movers'](#movers), "≈" included.
 - **"n/m"** is a zero or negative figure, such as a loss. **"—"** is a
@@ -399,6 +404,8 @@ P/CF, revenue growth and sector.
 - **Notes** says what to check:
   - "check P/E": under 2 (P/S under 0.05, P/B under 0.1), so low that it's
     often a filing error;
+  - "check P/CF": last year's cash flow was revised by 1% to 10% of the sum,
+    or a revision wouldn't show. Hover the P/CF for which;
   - "to `<date>`": figures over 140 days old. Over 400, they're hidden;
   - "2 classes": each listed class shows the whole company;
   - "REIT": depreciation understates what a property earns.
@@ -406,7 +413,7 @@ P/CF, revenue growth and sector.
   Blank-check companies are hidden unless you tick their box.
 - **It isn't a backtest.** The figures are today's, some revised since, and
   companies delisted since are gone.
-- How: [D175](../../../DECISIONS.md#d175--eqs-screener-designed-every-listed-company-filtered-on-size-valuation-and-growth-2026-12-23), [D180](../../../DECISIONS.md#d180--the-screeners-data-eqsa-built-and-one-market-cap-for-the-app-2026-12-24) and [D181](../../../DECISIONS.md#d181--the-screener-page-eqsb-built-2026-12-24), [`data/screen.py`](../../../quant_hub/data/screen.py).
+- How: [D175](../../../DECISIONS.md#d175--eqs-screener-designed-every-listed-company-filtered-on-size-valuation-and-growth-2026-12-23), [D180](../../../DECISIONS.md#d180--the-screeners-data-eqsa-built-and-one-market-cap-for-the-app-2026-12-24), [D181](../../../DECISIONS.md#d181--the-screener-page-eqsb-built-2026-12-24) and [D182](../../../DECISIONS.md#d182--the-screeners-second-way-to-twelve-months-of-cash-flow-2026-12-24), [`data/screen.py`](../../../quant_hub/data/screen.py).
 
 **Shows nothing?**
 - "No session stored" / "Press Fetch latest on Movers.": press **Fetch

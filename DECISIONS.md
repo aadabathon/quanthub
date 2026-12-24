@@ -4131,3 +4131,62 @@ in the design's section 18
    reason.
 4. **The page reads the store each time it's shown,** since Movers may have
    stored a session. An unchanged store costs nothing.
+
+## D182 — The Screener's second way to twelve months of cash flow (2026-12-24)
+
+**This amends D175's first answer,** and settles what D180 left open. D175
+took trailing cash flow from the companies' own filings by Financials' route
+(D135): four quarters, with a restatement check. That left 302 companies
+without a P/CF, 81 of them $2B or more, because it needs every year-to-date
+figure of both years, and its check refuses a quarter over a revision of any
+size.
+
+**The second way needs three figures:** the last fiscal year, plus this year
+to date, less the same months a year before. The derivation, the periods
+that must line up and the limits are in `data/screen.py`, section 4.
+
+**Decided:**
+1. **Only as a fallback.** Financials' route stays first, and no figure it
+   gives changed. Financials doesn't change either.
+2. **The newest version of each figure is used.** When the year-ago months
+   are revised, the next annual report leaves the year alone in 60% of past
+   cases, so the newest version is the exact one more often than the
+   version the year was filed beside (60% against 5%).
+3. **A revision sets the doubt:** how far the rest of last year, the year
+   less those months, has moved since the two were last on one basis. If
+   only one was refiled that's the difference between its two versions. If
+   both moved in step it's near zero.
+4. **Up to 1% of the sum it's shown, to 10% marked "check P/CF", over 10%
+   refused.** On 10,891 past sums, each against the same sum once the next
+   annual report had revised the year, 0.7% were over 10% off with nothing
+   revised, 2.7% with a doubt up to 1%, 4.5% to 10%, and 37.4% beyond.
+5. **It's not a strict bound.** It holds when the year's own revision is
+   between nothing and the months' one, and the error stayed within it for
+   78% of past revisions. So the limits rest on the measured errors.
+6. **A year-ago figure first filed after the year is marked too:** there's
+   no earlier version to compare, as in a company's first year of 10-Qs.
+   Such past sums were over 10% off 3.0% of the time.
+7. **The hover text and the JSON name the way used** and list the periods
+   summed. An "n/m" says so too.
+
+**Fixed with it:** the hover text and the JSON listed every figure behind an
+own-filings sum with a plus, though a derived quarter subtracts one. For
+1,736 of 1,753 P/CFs the list didn't add up to the figure. The ratios were
+right.
+
+**Measured:** 78 companies gain a P/CF, 42 of them $2B or more. LLY and PEP
+are the largest. 66 more turn from missing to "n/m". 23 of the 78 are marked,
+and 34 are refused, 2 of them $2B or more. P/CF covers 87.0% of market cap,
+from 84.3%. The tables, and the 12 companies D180 found over 1% apart, are in
+the design's section 19
+([docs/godel-eqs-design.md](docs/godel-eqs-design.md)).
+
+**Open:**
+- **An older figure beats a newer sum.** Those 12 companies' figures stop in
+  March or April, or at their last fiscal year, though the second way reaches the
+  newest quarter. Preferring the newer would change figures shown today, so
+  it's the maintainer's call. The row's Notes already date them.
+- **The second cash-flow tag isn't read.** Of the 32 companies of $2B or more
+  still without one, 13 (BDX, GEHC and XPO are the largest) file it as
+  "continuing operations", and that tag alone settles all 13. The other 19
+  have no annual figure under either tag: 17 first filed a cash flow in 2026.
