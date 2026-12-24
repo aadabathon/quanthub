@@ -131,6 +131,21 @@ class TestService:
         with pytest.raises(ValueError, match="try its CIK"):
             service(store, FakeSec(), Clock()).history("NOPE")
 
+    def test_a_share_class_is_found_in_either_spelling(self, store):
+        # Massive's BRK.B is the SEC map's BRK-B (D176), with no fetch.
+        store.save_tickers({"BRK-B": (1234, "DEMO Corp"), "ABC-WT": (5, "ABC Corp")}, T0)
+        store.save_facts(1234, "DEMO Corp", facts_from_companyfacts(companyfacts()), T0)
+        sec = FakeSec()
+        svc = service(store, sec, Clock())
+        for typed in ("BRK.B", "brk-b"):
+            assert svc.statements(typed).cik == 1234
+            assert svc.history(typed).cik == "1234"
+        assert svc.statements("BRK.B").ticker == "BRK.B"            # as typed: Massive's data has it
+        assert svc.cover_shares("BRK.B") == svc.cover_shares("BRK-B")
+        assert sec.calls == []
+        with pytest.raises(NotStoredError, match="BRK.C isn't in the stored SEC ticker map"):
+            svc.statements("BRK.C")
+
     def test_no_identity_explains_itself_unless_the_store_can_serve(self, store):
         with pytest.raises(SecError, match=r"\[sec\] identity"):
             service(store, FakeSec(), Clock(), identity="").history("DEMO")

@@ -232,9 +232,15 @@ SYNC_YEARS = {"1Y": 1, "2Y": 2, "5Y": 5, "10Y": 10}
 
 _SOURCE_LABEL = {"french": "French", "fred": "FRED", "shiller": "Shiller",
                  ECONOMY: ECONOMY_LABEL}
+OUTSIDE_FREQUENCIES = (DAILY, MONTHLY)      # the outside series the pickers list
 _NO_SHIFT = "no shift needed: each close is within an hour of the target's, or isn't known"
 _MORE_DATA = ("choose a longer window or a higher frequency, or sync more history "
               "(IBKR serves years of daily bars; Massive's plan two)")
+
+
+def outside_key(source: str, series: str) -> str:
+    """An outside series' picker key: "French · ff3.mkt_rf"."""
+    return f"{_SOURCE_LABEL.get(source, source)} · {series}"
 
 
 @dataclass(frozen=True)
@@ -348,11 +354,11 @@ class RegressionService:
                              BARS, symbol, source)
                 for symbol, source in sorted(pairs)]
         outside = sorted(
-            (SeriesChoice(f"{_SOURCE_LABEL.get(row.meta.source, row.meta.source)} · "
-                          f"{row.meta.series}", SERIES, row.meta.series, row.meta.source,
-                          row.meta.unit, row.meta.frequency, row.meta.title)
+            (SeriesChoice(outside_key(row.meta.source, row.meta.series), SERIES,
+                          row.meta.series, row.meta.source, row.meta.unit, row.meta.frequency,
+                          row.meta.title)
              for row in self._external.catalog()
-             if row.meta.frequency in (DAILY, MONTHLY)),
+             if row.meta.frequency in OUTSIDE_FREQUENCIES),
             key=lambda c: c.key)
         return bars + outside
 

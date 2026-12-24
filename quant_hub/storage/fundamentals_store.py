@@ -124,6 +124,26 @@ class FundamentalsStore:
         rows = self._read("SELECT cik, name FROM sec_tickers WHERE ticker=?", (symbol.upper(),))
         return (int(rows[0][0]), rows[0][1]) if rows else None
 
+    def tickers(self) -> dict[str, tuple[int, str]]:
+        """The whole stored map, ticker -> (CIK, name) (Ctrl+K's names, D178)."""
+        return {t: (int(cik), name) for t, cik, name in
+                self._read("SELECT ticker, cik, name FROM sec_tickers")}
+
+    def companies(self) -> dict[int, tuple[str, tuple[str, ...]]]:
+        """Every company with facts or a filing index stored: CIK -> (name,
+        the tickers its profile names), for the names a list dropped (D178)."""
+        found = {int(cik): (name, ()) for cik, name in
+                 self._read("SELECT cik, name FROM sec_filers")}
+        for cik, text in self._read("SELECT cik, profile FROM sec_profiles"):
+            profile = CompanyProfile.from_json(text)
+            found[int(cik)] = (profile.name, tuple(profile.tickers))
+        return found
+
+    def companies_stamp(self) -> tuple:
+        """What changes when ``companies`` does: how many, and the newest fetch."""
+        return (*self._read("SELECT COUNT(*), MAX(fetched_at) FROM sec_filers")[0],
+                *self._read("SELECT COUNT(*), MAX(fetched_at) FROM sec_profiles")[0])
+
     def tickers_by_cik(self) -> dict[int, str]:
         """Each CIK's ticker in the stored map, the first by name, as
         ``ticker_for`` picks (S4b, D147: the view across companies)."""

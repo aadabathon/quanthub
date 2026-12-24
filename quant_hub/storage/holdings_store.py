@@ -100,6 +100,10 @@ class HoldingsStore:
                           (ticker.upper(),))
         return (int(rows[0][0]), rows[0][1], rows[0][2]) if rows else None
 
+    def fund_tickers(self) -> dict[str, int]:
+        """The whole stored map, ticker -> CIK (Ctrl+K's names, D178)."""
+        return {t: int(cik) for t, cik in self._read("SELECT ticker, cik FROM fund_tickers")}
+
     def fund_tickers_fetched_at(self) -> datetime | None:
         rows = self._read("SELECT MIN(fetched_at) FROM fund_tickers")
         return datetime.strptime(rows[0][0], _TIME_FORMAT) if rows and rows[0][0] else None
