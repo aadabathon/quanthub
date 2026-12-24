@@ -126,7 +126,8 @@ class ExtrasService:
 
     # ------------------------------------------------------- short volume
     def short_volume(self, ticker: str, refresh: bool = False) -> ShortVolumeData:
-        """The ticker's daily short volume (module docstring)."""
+        """The ticker's daily short volume (module docstring). No rows when
+        Massive has just answered with none and none are stored."""
         ticker = _clean(ticker)
         note = ""
         if refresh:
@@ -142,6 +143,8 @@ class ExtrasService:
                         f"{held:%Y-%m-%d}")
                 _logger.warning("short volume: %s", note)
         fetched = self._store.short_volume_fetched(SOURCE, ticker)
+        if fetched is None and refresh:       # Massive answered, with none for it
+            return ShortVolumeData(ticker, (), self._now(), "")
         if fetched is None:
             raise NotStoredError(f"no short volume stored for {ticker}",
                                  "press Fetch from Massive")

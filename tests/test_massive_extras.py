@@ -345,6 +345,9 @@ class TestService:
             service(stores).short_volume("MSFT")
         with pytest.raises(MassiveError, match="massive"):
             service(stores).short_volume("MSFT", refresh=True)       # no key
+        # Massive answers with no days: fetching again wouldn't help.
+        served = service(stores, FakeMassive()).short_volume("MSFT", refresh=True)
+        assert (served.rows, served.note, served.volume_note) == ((), "", "")
 
     def test_a_failed_fetch_serves_the_stored_days_with_a_note(self, stores):
         made = service(stores, FakeMassive([ShortVolume(DAY1, 1.0, None, 2.0, 50.0)]))
@@ -560,6 +563,11 @@ def test_si_leaves_nothing_of_the_last_tickers_short_volume(extras_app):
     wait_for(app, lambda: page.volume is None, 20)
     assert page._volume_card.subtitle.full_text() == "FINRA's daily file, from Massive"
     assert page._ratio_tile._value.full_text() == "—" and page._volume_table.rowCount() == 0
+    # Fetched, and Massive has none: the card says that, not "press Fetch" again.
+    page._extras._client = FakeMassive()
+    page.show(refresh=True)
+    wait_for(app, lambda: page.volume is not None, 20)
+    assert page._volume_empty._title.text() == "No short volume for QQQ"
 
 
 def test_a_session_that_hasnt_happened_isnt_called_not_stored(extras_app):
