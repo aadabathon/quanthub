@@ -207,7 +207,8 @@ how each traded on its first day and over its first week and month.
   S-1 or F-1, from the stored filing index; with no index, EDGAR's list of
   its 424B4s; with no CIK, EDGAR's search on its name.
 - **Fetch IPOs** takes two years of listings, then the rumored, pending
-  and postponed offers, one request each, 12.5 s apart.
+  and postponed offers, one request each, 12.5 s apart. An upcoming offer
+  that Massive no longer lists (withdrawn, most often) is dropped.
 
 **Reading it:**
 - **Status** is Massive's: rumored and pending before pricing, listing

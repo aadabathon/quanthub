@@ -18,7 +18,9 @@ by their newest date (``in_window``).
 **An offer's key** in the store is its ISIN, else its CUSIP
 (``us_code``), else its ticker and issuer: 2 of the 681 had neither
 identifier. A fetch replaces the offer's row, so a pending offer fetched
-again as listed is one row that changed.
+again as listed is one row that changed. A stored upcoming offer that a
+whole fetch no longer lists is dropped: it was withdrawn (a status the
+fetch doesn't ask for), or it's now under another key, an ISIN it lacked.
 
 **How it traded,** from S3's stored sessions (every US stock's day, as
 traded, ``data/market_summary.py``), never fetched per row. With

@@ -247,22 +247,30 @@ class ExtrasService:
 
     def _fetch_ipos(self) -> str:
         """Two years of listings, then each upcoming status; what was got is
-        saved even when a later request fails. Returns a note, or ""."""
+        saved even when a later request fails. After all of them, the stored
+        upcoming offers none returned are dropped (``data/ipos.py``).
+        Returns a note, or ""."""
         client = self._need_client()
         now = self._now()
         asks: list[tuple[str, Callable[[], list[Ipo]]]] = [
             ("the listings", lambda: client.ipos(listed_since=now.date() - LISTED_BACK))]
         asks += [(f"the {s} offers", lambda s=s: client.ipos(status=s))
                  for s in UPCOMING_STATUSES]
+        listed: set[str] = set()
         for what, ask in asks:
             try:
-                self._store.save_ipos(SOURCE, ask(), now)
+                offers = ask()
+                self._store.save_ipos(SOURCE, offers, now)
+                listed |= {o.key for o in offers}
             except MassiveError as exc:
                 if self._store.ipos_fetched(SOURCE) is None:
                     raise
                 note = f"fetching {what} failed ({exc}); serving what's stored"
                 _logger.warning("IPOs: %s", note)
                 return note
+        dropped = self._store.drop_ipos(SOURCE, UPCOMING_STATUSES, listed)
+        if dropped:
+            _logger.info("IPOs: %d upcoming offers Massive no longer lists dropped", dropped)
         return ""
 
     def _cik(self, ticker: str) -> int | None:

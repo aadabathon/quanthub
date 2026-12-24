@@ -399,6 +399,25 @@ class TestService:
         assert by["NEXT"].traded.note == NOT_LISTED and "company=Nextco" in by["NEXT"].url
         assert view.sessions == 5
 
+    def test_an_upcoming_offer_massive_no_longer_lists_is_dropped(self, stores):
+        def shown(view):
+            return {r.ipo.key: r.ipo.status for r in view.rows}
+
+        withdrawn = Ipo("GONE", "Goneco", "pending", announced=date(2026, 12, 1))
+        unnumbered = Ipo("NEXT", "Nextco", "pending", announced=date(2026, 12, 1))
+        waiting = Ipo("KEEP", "Keepco", "pending", isin="US9")
+        old = Ipo("OLD", "Oldco", "history", listing_date=date(2024, 12, 2), isin="US8")
+        massive = FakeMassive(ipos={"listed": [old], "pending": [withdrawn, unnumbered, waiting]})
+        made = service(stores, massive)
+        assert len(shown(made.ipos(refresh=True))) == 4
+        # GONE is withdrawn; NEXT listed, now with an ISIN; OLD passed the two years.
+        massive.offers = {"listed": [Ipo("NEXT", "Nextco", "history", isin="US7",
+                                         listing_date=date(2026, 12, 10))], "pending": [waiting]}
+        failing = FakeMassive(fail=True)
+        assert len(shown(service(stores, failing).ipos(refresh=True))) == 4     # nothing dropped
+        assert shown(made.ipos(refresh=True)) == {"US9": "pending", "US7": "history",
+                                                  "US8": "history"}
+
     def test_ipos_unstored_says_what_fetches_them(self, stores):
         with pytest.raises(NotStoredError, match="no IPOs stored: press Fetch IPOs"):
             service(stores).ipos()
