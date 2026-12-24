@@ -3849,3 +3849,48 @@ afterwards):
 - ranking or scoring names;
 - a desk voice or a backtest built on the screen, since it shows only
   what's known today.
+
+## D176 — SECF (Find), designed: a ticker or a name in Ctrl+K, and every page for it (2026-12-23)
+
+**Approved, all as recommended:**
+[docs/godel-secf-design.md](docs/godel-secf-design.md). Planning only: no
+code changes. SECF is item 10 of the priority-3 plan (D137), whose
+decision 6 made it part of Ctrl+K, not a page.
+
+**Found** (the design's section 3, on the stored lists):
+- **40,026 names** together, one row a ticker. Today's search box would
+  take about 230 ms a keystroke over that many; a ranked search in plain
+  Python takes about 2.
+- **The SEC's fund map has no names.** Massive's stored list names the
+  ETFs, and 24,020 mutual-fund tickers have no name in any stored list.
+- **Seven of the 24 codes are also tickers.**
+- **Two faults in today's Ctrl+K:** Enter on a highlighted row runs it
+  twice, and five codes typed with Enter (SI, DES, N, ER, GR) open
+  another page.
+
+**Decided** (the design's section 12):
+1. **Enter on a name** opens the page in front when it takes that name,
+   otherwise Description. The row says which.
+2. **Letters that mean both a page and a ticker:** an exact code or page
+   name first, then an exact ticker, then the start of a page's name.
+3. **Massive's stored list** joins D137's four sources: it has the ETFs'
+   names and each ticker's type, and with S3's sessions puts the most
+   traded first.
+4. **Mutual-fund share classes** are found by ticker, listed last, with
+   "Fetch fund holdings…".
+5. **Price pages** are left out for a name with no stored bars, with one
+   row saying where to sync them.
+6. **Dead tickers** stay findable while something is stored for them,
+   marked "not in today's lists".
+7. **A ticker, then a code,** opens that page on it: "msft fa".
+8. **Both spellings of a share class** (BRK.B, BRK-B) work on every page
+   that takes a ticker, through `FundamentalsService._resolve`.
+9. **One pull request,** on the maintainer's go, with both faults fixed
+   in it, each with its test.
+
+**Ruled out** (the design's section 13):
+- people, bonds, options, crypto, futures and forex;
+- brands, former names and misspellings;
+- searching a provider while typing;
+- prices, or venue and country filters, in the list;
+- a table or a schema version for it.

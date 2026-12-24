@@ -119,6 +119,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **EQS:** designed and approved (D175,
      [the design](docs/godel-eqs-design.md)): two pull requests, the data
      then the page, each on the maintainer's go.
+   - **SECF:** designed and approved (D176,
+     [the design](docs/godel-secf-design.md)): one pull request, on the
+     maintainer's go.
 3. **The user guide inside the app** (D163,
    [plan](docs/in-app-guide-plan.md)). The guide opens in a dock beside
    the page it describes. F1 opens the active page's entry, at "Shows
