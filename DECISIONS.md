@@ -3792,6 +3792,64 @@ after.
   by both test files.
 - **The guide's counts** moved to 35 pages (with X's IPO, D173) and 11 commands.
 
+## D175 — EQS (Screener), designed: every listed company, filtered on size, valuation and growth (2026-12-23)
+
+**Approved, all as recommended:**
+[docs/godel-eqs-design.md](docs/godel-eqs-design.md). Planning only: no
+code changes. EQS is item 9 of the priority-3 plan (D137), which settled
+its base: the SEC's frames for every filer, with S3's stored closes, and
+no forward filters.
+
+**Found** (the design's section 3; about 320 requests to the SEC, for the
+5,159 common stocks in the store's newest session, everything deleted
+afterwards):
+- **Frames have almost no quarterly cash flow.** Most 10-Qs report it for
+  the year to date, which fits no frame: 350 filers have a third-quarter
+  figure, against 4,932 for net income.
+- **A frame's annual net income is often the proxy statement's,**
+  sometimes off by a thousand or a million. Unchecked, 10 of 77 sampled
+  trailing figures were 5% or more off. The rule below accepted 66, all
+  within 0.8%, and refused all ten.
+- **D142's market cap is missing for about 1,180 of the stocks,** mostly
+  because a cover page split by class is in no frame. The rules below
+  give 4,400 of 5,086 one.
+- **The industry codes don't need the SEC's whole zips:** the SEC
+  serves parts of a file, so a quarter takes 3 requests and 1.1 MB.
+
+**Decided** (the design's section 14):
+1. **Trailing cash flow** comes from a second fetch, one small request a
+   company, stoppable, about 13 minutes the first time.
+2. **Annual net income** is used when it's from the annual report or
+   agrees with EPS; otherwise it's read from the company's own facts, in
+   that same fetch.
+3. **The market cap** gains three rules: diluted shares as a marked
+   stand-in, listed notes and preferreds not counted as share classes,
+   and none after a reverse split until a newer count. They go in the
+   shared function, so Movers and the Heatmap show the same cap. When
+   EQSa is built, this amends D142's market-cap rule (Review C in
+   `data/market_summary.py`).
+4. **Banks' P/S and P/CF** are hidden, with the reason.
+5. **What's shown, hidden or flagged** is the design's section 7: losses
+   "n/m", improbably low ratios flagged, blank-check companies hidden by
+   default.
+6. **The sector** is the SIC division and major group.
+7. **A missing value fails a filter on it,** and the page counts what was
+   dropped, by reason.
+8. **It starts at a $300M minimum,** with no built-in presets: the last
+   filters are remembered, and screens can be saved by name.
+9. **The frames' table** gains a `start` column: one table, a one-line
+   schema step (v24, or the next free).
+10. **Two pull requests,** each on the maintainer's go: EQSa, the data,
+    then EQSb, the page.
+
+**Ruled out** (the design's section 15):
+- forward P/E, EPS and revenue;
+- venue and country filters;
+- ratios for funds, ADRs and IFRS filers;
+- ranking or scoring names;
+- a desk voice or a backtest built on the screen, since it shows only
+  what's known today.
+
 ## D176 — SECF (Find), designed: a ticker or a name in Ctrl+K, and every page for it (2026-12-23)
 
 **Approved, all as recommended:**

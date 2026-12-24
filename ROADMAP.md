@@ -116,6 +116,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    [plan](docs/godel-priority-3-plan.md)): World (WEI, GLCO, FX), EQS
    (Screener), SECF (Find), then G (Chart). Each is planned in full when
    it's next.
+   - **EQS:** designed and approved (D175,
+     [the design](docs/godel-eqs-design.md)): two pull requests, the data
+     then the page, each on the maintainer's go.
    - **SECF:** designed and approved (D176,
      [the design](docs/godel-secf-design.md)): one pull request, on the
      maintainer's go.
