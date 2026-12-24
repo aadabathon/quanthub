@@ -373,7 +373,7 @@ class HoldersService:
                                   and (f.cik, f.period) in counted_bases)
             with_rows = {f.accession for f in mine if f.period in rows_periods}
             mapped = {c for c, m in self._market.cusips().items() if m.ticker}
-            self._store.clear_rows(with_rows)
+            self._store.clear_rows(with_rows, window.name)
             lines = Counter()
             totals: dict[tuple[str, str], list] = {}
             groups = Counter((known[a].cik, known[a].period) for a in counts_now)

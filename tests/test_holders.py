@@ -531,6 +531,36 @@ def test_fetch_holders_reads_the_newest_two_windows_then_resumes(tmp_path):
     store.close()
 
 
+def test_a_window_cut_off_while_read_again_is_offered_again(tmp_path, monkeypatch):
+    from quant_hub.services import holders as holders_service
+    svc, db, _ = imported(tmp_path)
+    whole = svc.view("MSFT")
+    store = HoldersStore(db)
+    totals = store.totals([MSFT_C])
+    monkeypatch.setattr(holders_service, "ROW_BATCH", 1)
+    saved = []
+
+    def save_rows(rows, save=svc._store.save_rows):
+        saved.append(len(rows))
+        if len(saved) > 3:
+            raise KeyboardInterrupt                 # the app is closed midway
+        return save(rows)
+
+    monkeypatch.setattr(svc._store, "save_rows", save_rows)
+    with pytest.raises(KeyboardInterrupt):
+        svc.import_window(write(tmp_path, W2, q3()), window_from_name(W2))
+    monkeypatch.undo()
+    # Most of the quarter's rows are gone, so the window is unread again.
+    assert set(store.windows()) == {W1}
+    fresh = service(db, sec=FakeSec({W2: q3(), W1: q2()}))
+    steps = fresh.plan()[0].run().more
+    assert [s.label.split(" (")[0] for s in steps] == ["01 Sep 2026 to 30 Nov 2026"]
+    steps[0].run()
+    assert fresh.view("MSFT").holders == whole.holders
+    assert store.totals([MSFT_C]) == totals         # read three times, counted once
+    store.close()
+
+
 def test_a_window_that_cant_be_read_is_noted_and_an_sec_error_stops(tmp_path):
     sec = FakeSec({W2: b"not a zip", W1: q2()})
     db = tmp_path / "store.db"
