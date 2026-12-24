@@ -1,7 +1,7 @@
 # Godel's EQS (Screener): every listed company, filtered on size, valuation and growth — the design
 
-**Status: designed 2026-12-23, waiting for the maintainer's review**
-(section 14's questions). No code has changed. EQS is item 9 of
+**Status: approved 2026-12-23 (D175), all as recommended** (section 14).
+**Nothing is built:** the build waits for the maintainer's go. EQS is item 9 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. D137 settled what it's built on: the SEC's XBRL frames for every
 filer, with S3's stored closes; filters on market cap, trailing P/E, P/S,
@@ -37,7 +37,7 @@ Contents:
 11. The page
 12. The tests
 13. The split
-14. The questions
+14. The answers (approved)
 15. What stays out
 16. Fit with the hard rules
 
@@ -586,23 +586,25 @@ On made-up frames and responses, never the SEC's live API:
 - **EQSb, the page:** the page, Ctrl+K, the saved screens, the export and
   the guide. Tests 13 to 15.
 
-## 14. The questions
+## 14. The answers (approved)
+
+Approved 2026-12-23, all as recommended (D175).
 
 1. **Trailing cash flow, for P/CF.** Frames give it for about a sixth of
    companies (section 4.5).
-   - **Recommended:** a second fetch, one small request a company, about
+   - **Approved:** a second fetch, one small request a company, about
      13 minutes the first time and stoppable.
    - **The alternatives:** the last fiscal year's cash flow, which was
      within 25% of the trailing one for only 36 of 76 companies; or P/CF
      only where the frames give it.
 2. **Annual net income that comes from a proxy** (section 4.4).
-   - **Recommended:** use it when it's from the annual report or agrees
+   - **Approved:** use it when it's from the annual report or agrees
      with EPS; otherwise read the company's own facts in the same second
      fetch.
    - **The alternative:** correct it by a thousand or a million when that
      matches EPS. It needs no request, but settles only 93 of the 513.
 3. **The market cap** (section 6).
-   - **Recommended:** add the diluted-share stand-in, the notes and
+   - **Approved:** add the diluted-share stand-in, the notes and
      preferreds rule, and the reverse-split rule, **in the shared
      function,** so Movers and the Heatmap show the same cap. It amends
      D142's Review C.
@@ -610,34 +612,34 @@ On made-up frames and responses, never the SEC's live API:
      pages disagree about one company; or D142's rule as it is, which
      leaves about 1,180 stocks out of every screen.
 4. **Banks' P/S and P/CF** (section 7).
-   - **Recommended:** hidden, with the reason.
+   - **Approved:** hidden, with the reason.
    - **The alternative:** a bank's revenue as net interest income plus
      noninterest income: 34 more frames, for 289 of the 432 banks.
 5. **Section 7's table,** as a whole.
-   - **Recommended:** as written: losses "n/m", improbably low ratios
+   - **Approved:** as written: losses "n/m", improbably low ratios
      flagged, blank-check companies hidden by default.
    - **The alternative:** every ratio that can be computed, unmarked.
 6. **The sector** (section 8).
-   - **Recommended:** the SIC division and major group, read from part of
+   - **Approved:** the SIC division and major group, read from part of
      the SEC's zips.
    - **The alternative:** divisions only.
 7. **A missing value** (section 11).
-   - **Recommended:** it fails a filter on it, as on Movers, and the page
+   - **Approved:** it fails a filter on it, as on Movers, and the page
      counts what was dropped and why.
    - **The alternative:** keep such rows, marked. It's safer against
      missing a name, but a P/E screen would list hundreds with no P/E.
 8. **The starting filters, and presets** (section 11).
-   - **Recommended:** a $300M minimum; no built-in presets; your last
+   - **Approved:** a $300M minimum; no built-in presets; your last
      filters remembered, and named screens you save.
    - **The alternatives:** $2B, as on Movers (1,728 names); or a few
      built-in screens.
 9. **The frames' table** (section 10).
-   - **Recommended:** a `start` column on `sec_frames`: one table and a
+   - **Approved:** a `start` column on `sec_frames`: one table and a
      one-line step, 32 MiB.
    - **The alternative:** a compact table for the same rows, 12 MiB, with
      the shares moved into it.
 10. **The split** (section 13).
-    - **Recommended:** two pull requests, EQSa and EQSb.
+    - **Approved:** two pull requests, EQSa and EQSb.
     - **The alternative:** one.
 
 ## 15. What stays out

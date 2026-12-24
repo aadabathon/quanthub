@@ -116,8 +116,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    [plan](docs/godel-priority-3-plan.md)): World (WEI, GLCO, FX), EQS
    (Screener), SECF (Find), then G (Chart). Each is planned in full when
    it's next.
-   - **EQS:** [the design](docs/godel-eqs-design.md) is waiting for the
-     maintainer's review.
+   - **EQS:** designed and approved (D175,
+     [the design](docs/godel-eqs-design.md)): two pull requests, the data
+     then the page, each on the maintainer's go.
 3. **The user guide inside the app** (D163,
    [plan](docs/in-app-guide-plan.md)). The guide opens in a dock beside
    the page it describes. F1 opens the active page's entry, at "Shows
