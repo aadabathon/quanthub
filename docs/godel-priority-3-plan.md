@@ -247,7 +247,8 @@ Each is end of day: the store and the desk are daily.
 6. **HMAP** (with IMAP). **Built (D143).**
 7. **World** (WEI, GLCO, FX).
 8. **G.**
-9. **EQS.**
+9. **EQS.** Designed and approved (D175,
+   [the design](godel-eqs-design.md)).
 10. **SECF.**
 
 Each is one PR here with its own decision, and each is planned in full
