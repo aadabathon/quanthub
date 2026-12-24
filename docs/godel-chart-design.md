@@ -73,3 +73,112 @@ removed, and the links change:
   need daily bars. An outside series isn't offered it, having no open,
   high or low. `G` and `GP` typed alone open the page, by D176's rule that
   a code comes before a ticker.
+
+## 4. The indicators
+
+`C_t` is the close of stored bar `t`, counted from the first bar stored.
+Each indicator counts bars, not days, and the first bars it can't cover
+are blank, never estimated.
+
+**Moving averages.** Up to three lines, each simple (SMA) or exponential
+(EMA):
+
+    SMA_t = (C_t + C_{t-1} + … + C_{t-n+1}) / n          from bar n
+    EMA_t = α·C_t + (1 − α)·EMA_{t-1},  α = 2/(n+1)      from bar n
+    EMA_n = SMA_n                                        the seed
+
+- **Why α = 2/(n+1).** Unrolled, the EMA weights the close `k` bars back
+  by `α(1−α)^k`, so its average age is `(1−α)/α` bars. An SMA's is
+  `(n−1)/2`. Setting them equal gives `α = 2/(n+1)`: both lag a steady
+  trend by the same `(n−1)/2` bars.
+- **The seed fades.** After `k` more bars it still has weight `(1−α)^k`.
+  That falls below 1% after 47 bars for n = 20, 116 for 50, and 461 for
+  200. Two years is about 500 bars, so a 200-day EMA there still carries
+  some seed. An SMA has none, which is why the defaults are SMAs.
+
+**Bollinger bands** (n = 20, k = 2):
+
+    middle = SMA_t
+    σ_t    = sqrt( Σ (C_{t-i} − SMA_t)² / n ),  i = 0 … n−1
+    bands  = SMA_t ± k·σ_t                               from bar 20
+
+- **The population deviation, dividing by n.** The window is described,
+  not used to estimate anything. Dividing by n − 1 widens the bands by
+  `sqrt(20/19)`, 2.6%.
+- **What it isn't:** a 95% band. Closes in a window aren't independent
+  draws around its mean, so the page never quotes a probability.
+
+**RSI** (n = 14, Wilder's):
+
+    U_t = max(C_t − C_{t-1}, 0),   D_t = max(C_{t-1} − C_t, 0)
+    G_t = G_{t-1} + (U_t − G_{t-1})/n,   L_t likewise from D
+    RSI_t = 100·G_t / (G_t + L_t)                        from bar 15
+
+- **The seed** is the plain mean of the first 14 gains, and of the first
+  14 losses. It takes 15 closes, and falls below 1% after 63 more bars.
+- **Wilder's α is 1/n, not 2/(n+1).** So a 14-day RSI remembers as long as
+  a 27-day EMA does.
+- **It's the usual formula** `100 − 100/(1 + G/L)` rewritten, which avoids
+  dividing by zero when nothing fell. Fourteen unchanged closes from the
+  start leave `0/0`, shown blank.
+- **Dotted lines at 30 and 70,** with no words. Over SPY's last two years
+  it was above 70 on 7% of days and below 30 on 2%.
+
+**MACD** (12, 26, 9):
+
+    MACD_t      = EMA12_t − EMA26_t                      from bar 26
+    signal_t    = 9-bar EMA of MACD                      from bar 34
+    histogram_t = MACD_t − signal_t                      from bar 34
+
+- **It's in dollars.** On a price rising `b` a bar it settles at
+  `b·(26 − 12)/2 = 7b`. So its size can't be compared between securities,
+  or across years in which the price multiplied.
+
+**What other software does differently,** so a mismatch isn't a mystery:
+
+| | Here | Elsewhere |
+|---|---|---|
+| EMA's seed | the first n closes' mean | **TradingView:** the first close. **TA-Lib:** the mean, with the first close as an option |
+| MACD's fast EMA | seeded on bars 1–12 | **TA-Lib:** seeded on bars 15–26, so both averages start together |
+| Bollinger's σ | population | **TradingView:** the same. **pandas:** the sample's, unless told |
+| RSI's smoothing | Wilder's | **TradingView and TA-Lib:** the same. A version on simple means differs from it by 4.5 points on SPY's median day, and by 30 at most |
+
+Once the seeds fade the EMAs and MACD agree. On a two-year store that's
+about the third month on, except for long EMAs.
+
+## 5. Prices: basis, splits, missing days, few bars
+
+**The basis (D38).** Chart opens on traded prices, since a candle's high
+and low are levels to read. Adjusted is a click away. The indicators
+always use the basis drawn, so each line sits on its own candles.
+
+**A dividend** drops a traded price on its ex-date without a loss, and the
+indicators count that drop. Adjusting scales every earlier bar by one
+factor, open to close alike (checked on SPY's stored bars). Measured on
+SPY, traded against adjusted:
+
+| | Two years | Five years |
+|---|---|---|
+| 200-day average, today | 0.6% higher | 0.3% higher |
+| RSI, largest difference | 1.8 points | 4.5 points |
+| MACD, largest difference | $0.77 | $1.00, on a price of $739 |
+
+That's small for SPY and larger for a high yield or a special dividend.
+The page's reading note says so, and names Adjusted as the remedy.
+
+**A split** changes nothing when the source has adjusted for it, as
+Massive and IBKR do: scaling every price by one number scales the averages,
+the bands and MACD, and leaves RSI as it was. **An unadjusted split** in
+old IBKR history (D57) is marked with a dotted line and named in the
+subtitle: "split-sized gap on Jun 21, 2000: averages across it mislead".
+Nothing is rescaled, as on Prices.
+
+**A missing day** is an empty slot, from the NYSE calendar. The readout
+says "no stored bar". Indicators run on the stored bars and their lines
+cross the gap, as Prices' change does. Before 1998, where the calendar
+isn't modelled, only stored bars have slots.
+
+**Few bars.** A line that can't start says why: "200-day average needs 200
+bars; 84 stored". One that starts inside the view says from when. A bar
+with only a close (a CSV) draws as a dash at it, and a series of nothing
+else as a line, with the subtitle saying which.
