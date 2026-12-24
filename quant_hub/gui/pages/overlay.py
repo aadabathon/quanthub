@@ -111,7 +111,6 @@ class OverlayPage(ScrollPage):
         self._slots: dict[str, int] = {}     # key -> its picker slot, for its color
         self._token = 0
         self._pending_tickers: list[str] | None = None
-        self._left_out = ""                  # tickers "Overlay all" couldn't find stored
         self._metric = saved.get("metric") if saved.get("metric") in METRICS else CHANGE
         self._log = bool(saved.get("log", True))
 
@@ -197,12 +196,15 @@ class OverlayPage(ScrollPage):
 
     def select_series(self, keys: list[str]) -> None:
         """Public: overlay ``keys`` (picker keys), in slots 1, 2, …"""
+        self._pick(keys)
+        self._run()
+
+    def _pick(self, keys: list[str]) -> None:
         for i, picker in enumerate(self._pickers):
             key = keys[i] if i < len(keys) and keys[i] in self._choices else _NONE
             picker.select.blockSignals(True)
             picker.select.set_current(key)
             picker.select.blockSignals(False)
-        self._run()
 
     def select_tickers(self, tickers: list[str]) -> None:
         """Public: overlay ``tickers``' stored daily bars, up to eight, in
@@ -217,9 +219,9 @@ class OverlayPage(ScrollPage):
         found = {t: stored_key(self._choices, t) for t in tickers}
         keys = [k for k in found.values() if k is not None][:MAX_SERIES]
         missing = [t for t, k in found.items() if k is None]
-        self._left_out = (" · not stored, so left out: " + ", ".join(missing)
-                          + " (sync their daily bars on the Regression page)" if missing else "")
-        self.select_series(keys)
+        self._pick(keys)
+        self._run("not stored, so left out: " + ", ".join(missing)
+                  + " (sync their daily bars on the Regression page)" if missing else "")
 
     @property
     def result(self) -> OverlayResult | None:
@@ -257,7 +259,9 @@ class OverlayPage(ScrollPage):
         return [first] if other is None else [first, other]
 
     # ----------------------------------------------------------------- run
-    def _run(self) -> None:
+    def _run(self, left_out: str = "") -> None:
+        """Overlay the chosen series. ``left_out`` names the tickers "Overlay
+        all" couldn't find stored, for this overlay's status only."""
         if not self._choices:
             return
         chosen = [(i, p.current()) for i, p in enumerate(self._pickers)
@@ -265,6 +269,7 @@ class OverlayPage(ScrollPage):
         keys = [k for _i, k in chosen]
         if not keys:
             self._show_empty("No series chosen", "Pick up to eight stored series on the right.")
+            self._header.set_status(left_out[:1].upper() + left_out[1:], error=bool(left_out))
             return
         if len(set(keys)) != len(keys):
             self._header.set_status("Each series can be chosen once.", error=True)
@@ -275,18 +280,18 @@ class OverlayPage(ScrollPage):
         token = self._token
         self._header.set_status(f"Reading {len(keys)} series…")
         self._tasks.submit(lambda: self._service.run(request),
-                           on_done=lambda r: self._on_done(token, r, slots),
+                           on_done=lambda r: self._on_done(token, r, slots, left_out),
                            on_error=lambda exc: self._on_failed(token, exc))
 
-    def _on_done(self, token: int, result: OverlayResult, slots: dict[str, int]) -> None:
+    def _on_done(self, token: int, result: OverlayResult, slots: dict[str, int],
+                 left_out: str) -> None:
         if token != self._token:
             return   # superseded by a newer choice
         self._result, self._slots = result, slots
         ov = result.overlay
         self._header.set_status(
             f"{len(ov.lines)} series · {ov.base:%b %d, %Y} – {ov.end:%b %d, %Y}"
-            + self._left_out)
-        self._left_out = ""
+            + (f" · {left_out}" if left_out else ""))
         self._render_chart()
         self._render_table()
         self._stack.setCurrentWidget(self._chart)

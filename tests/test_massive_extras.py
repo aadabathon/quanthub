@@ -529,6 +529,21 @@ def test_a_peer_opens_ratio_on_the_pair_and_overlay_all_takes_eight(extras_app):
     assert "FFF" not in status                                             # past the eight
 
 
+def test_the_tickers_left_out_are_named_on_their_own_overlay(extras_app):
+    from test_gui_smoke import wait_for
+    app, window = extras_app
+    page = window.show_page("Overlay")
+    wait_for(app, lambda: page.result is not None, 20)
+    status = page._header._status.full_text
+    page.select_tickers(["AAA", "BBB"])                       # neither stored
+    wait_for(app, lambda: page.result is None, 20)
+    assert status() == ("Not stored, so left out: AAA, BBB (sync their daily bars on the "
+                        "Regression page)")
+    page.select_series(["SPY"])                               # the next one leaves none out
+    wait_for(app, lambda: page.result is not None, 20)
+    assert status().startswith("1 series · ") and "left out" not in status()
+
+
 def test_overlay_all_passes_at_most_eight():
     calls = []
 
