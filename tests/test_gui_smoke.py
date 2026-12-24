@@ -198,13 +198,11 @@ app.aboutToQuit.emit()
 """
 
 
-def test_every_page_fits_a_1280_px_window_with_windows_fonts(tmp_path):
-    # 1280 px is half of a 2560 px monitor, so a window snapped to half the
-    # screen shows every page whole. The Dashboard charts a stored series
-    # (its meta line once set the width), then every page opens as a tab.
-    # Only real fonts give real
-    # widths (the offscreen fallback font is much wider), so it runs in its
-    # own process with Windows' fonts, and skips where there are none.
+def _with_windows_fonts(script: str, folder) -> str:
+    """What ``script`` prints after "RESULT: ", run on ``folder`` in its own
+    process with Windows' fonts; skips the test where there are none. Only
+    real fonts give real widths: offscreen without them, as CI runs, Qt
+    draws a wide box for each letter."""
     import subprocess
     import sys
     from pathlib import Path
@@ -213,12 +211,20 @@ def test_every_page_fits_a_1280_px_window_with_windows_fonts(tmp_path):
     if not fonts.is_dir():
         pytest.skip("needs the Windows fonts")
     result = subprocess.run(
-        [sys.executable, "-c", _MIN_WIDTH, str(tmp_path)],
+        [sys.executable, "-c", script, str(folder)],
         capture_output=True, text=True, timeout=180,
         env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_QPA_FONTDIR": str(fonts)})
-    width = next((int(line[len("RESULT: "):]) for line in result.stdout.splitlines()
+    found = next((line[len("RESULT: "):] for line in result.stdout.splitlines()
                   if line.startswith("RESULT: ")), None)
-    assert width is not None, result.stdout + result.stderr
+    assert found is not None, result.stdout + result.stderr
+    return found
+
+
+def test_every_page_fits_a_1280_px_window_with_windows_fonts(tmp_path):
+    # 1280 px is half of a 2560 px monitor, so a window snapped to half the
+    # screen shows every page whole. The Dashboard charts a stored series
+    # (its meta line once set the width), then every page opens as a tab.
+    width = int(_with_windows_fonts(_MIN_WIDTH, tmp_path))
     assert width <= 1280
 
 
@@ -4469,25 +4475,48 @@ def test_world_fetches_what_is_missing_and_shows_it(world_app, tmp_path):
         rig.close()
 
 
-def test_world_fits_1280_with_its_widest_numbers(world_app):
-    from datetime import date, datetime
+_WORLD_WIDTH = r"""
+import json, sys, time
+from datetime import date, datetime
+from pathlib import Path
+from quant_hub.app import create_app
+from quant_hub.config import AppConfig
+from quant_hub.data.market_summary import DayRow
+from quant_hub.data.world import TICKERS
+from quant_hub.storage.market_store import MarketStore
+from quant_hub.storage.schema import prepare_store
+db = Path(sys.argv[1]) / "market_data.db"
+prepare_store(db)
+store = MarketStore(db)
+for day, close in ((date(2025, 12, 31), 250.0), (date(2026, 11, 20), 500.0),
+                   (date(2026, 12, 15), 520.0), (date(2026, 12, 21), 560.0),
+                   (date(2026, 12, 22), 640.0)):
+    store.save_session("massive", day, [DayRow(t, close, close, close, close, 1e6, close, 12)
+                                        for t in TICKERS], datetime(2026, 12, 23, 9, 0))
+store.close()
+app, window = create_app(AppConfig(db_path=db, ibkr_enabled=False), argv=["test"])
+window.show()
+window.resize(1280, 800)
+page = window.show_page("World")
+deadline = time.perf_counter() + 30
+while page.view is None:
+    if time.perf_counter() > deadline:
+        print("timed out"); sys.exit(1)
+    app.processEvents(); time.sleep(0.005)
+table = page._table
+row = next(r for r in range(table.rowCount()) if table.item(r, 1).text() == "MCHI")
+page.pick(row)                                   # its card has the longest text
+until = time.perf_counter() + 0.5                # the grid lays out on a timer
+while time.perf_counter() < until:
+    app.processEvents(); time.sleep(0.005)
+print("RESULT: " + json.dumps({"cells": [table.item(row, c).text() for c in (2, 3, 6, 8)],
+                               "window": window.width(),
+                               "past the edge": table.horizontalScrollBar().maximum()}))
+app.aboutToQuit.emit()
+"""
 
-    from quant_hub.data.market_summary import DayRow
-    from quant_hub.data.world import TICKERS
-    app, window = world_app()
-    for day, close in ((date(2025, 12, 31), 250.0), (date(2026, 11, 20), 500.0),
-                       (date(2026, 12, 15), 520.0), (date(2026, 12, 21), 560.0),
-                       (date(2026, 12, 22), 640.0)):
-        window._core.market_store.save_session(
-            "massive", day, [DayRow(t, close, close, close, close, 1e6, close, 12)
-                             for t in TICKERS], datetime(2026, 12, 23, 9, 0))
-    window.resize(1280, 800)
-    page = window.show_page("World")
-    wait_for(app, lambda: page.view is not None)
-    page.pick(_world_row(page, "MCHI"))
-    _settle(app)
-    table = page._table
-    row = _world_row(page, "MCHI")
-    assert [table.item(row, c).text() for c in (2, 3, 6, 8)] == [
-        "640.00", "+14.29%", "+156.00%", "thin"]
-    assert window.width() == 1280 and table.horizontalScrollBar().maximum() == 0
+
+def test_world_fits_1280_with_its_widest_numbers_and_windows_fonts(tmp_path):
+    import json
+    assert json.loads(_with_windows_fonts(_WORLD_WIDTH, tmp_path)) == {
+        "cells": ["640.00", "+14.29%", "+156.00%", "thin"], "window": 1280, "past the edge": 0}
