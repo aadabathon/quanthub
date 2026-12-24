@@ -248,7 +248,8 @@ Each is end of day: the store and the desk are daily.
 7. **World** (WEI, GLCO, FX).
 8. **G.**
 9. **EQS.**
-10. **SECF.**
+10. **SECF.** Designed ([the design](godel-secf-design.md)), waiting for
+    review.
 
 Each is one PR here with its own decision, and each is planned in full
 (its design reviewed, any math derived first) when it's next.
