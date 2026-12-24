@@ -549,6 +549,29 @@ def test_si_shows_the_daily_short_volume_with_the_off_exchange_share(extras_app)
     assert "S3's stored sessions for 1 days" in page.volume.volume_note
 
 
+def test_a_session_that_hasnt_happened_isnt_called_not_stored(extras_app):
+    from quant_hub.services.massive_extras import IpoRow
+    app, window = extras_app
+    page = window.show_page("IPO")
+    today = date(2026, 12, 16)
+
+    def cells(listed: date, stored: dict):
+        offer = Ipo("NEWC", "Newco", "history", listing_date=listed, final=10.0)
+        texts, tips = page._cells(IpoRow(offer, traded(offer, stored, today), None, ""))
+        return [t[0] if isinstance(t, tuple) else t for t in texts[7:]], tips[8:]
+
+    # Two sessions so far, none stored: only the first is due.
+    texts, tips = cells(date(2026, 12, 15), {})
+    assert texts == ["not stored", "not stored", "—", "—"]
+    assert tips == ["Not stored: Backfill two years on Movers",
+                    *["That session hasn't happened yet"] * 2]
+    # The first stored, the second not: still nothing to backfill for the week.
+    texts, _tips = cells(date(2026, 12, 15), {date(2026, 12, 15): Session(10, 11, 1e6)})
+    assert texts == ["$11.00", "+10.0%", "—", "—"]
+    # A month on, all three are due.
+    assert cells(date(2026, 11, 2), {})[0] == ["not stored"] * 4
+
+
 def test_ipo_lists_the_offers_how_each_traded_and_opens_its_rows(extras_app):
     from test_gui_smoke import wait_for
     app, window = extras_app

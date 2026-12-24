@@ -142,10 +142,15 @@ class Traded:
     def stored(self) -> bool:
         return self.first is not None
 
+    def why(self, horizon: int) -> str:
+        """Why the change after ``horizon`` sessions is missing, or ""."""
+        return NOT_YET if 0 < len(self.sessions) < horizon else self.note
+
 
 NOT_LISTED = "not listed yet"
 NOT_STORED = "not stored: Backfill two years on Movers"
 NO_FINAL = "no final price, so no change"
+NOT_YET = "that session hasn't happened yet"
 
 
 def due_sessions(listing: date, today: date, count: int = max(HORIZONS)) -> tuple[date, ...]:

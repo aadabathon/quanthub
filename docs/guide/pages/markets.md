@@ -244,9 +244,9 @@ how each traded on its first day and over its first week and month.
   hasn't stored the listing's sessions. "S3 holds `<n>` sessions. How a
   listing traded needs its first day and the 21 sessions after: Backfill
   two years on Movers fills them." Press **Backfill two years** on Movers.
-- A change of "—" with a first day shown: no final price, or the
-  session isn't due yet. Hovering says "No final price, so no change"
-  *(from the code)*.
+- A change of "—": no final price, or the session isn't due yet. Hovering
+  says "No final price, so no change" or "That session hasn't happened
+  yet" *(from the code)*.
 - "fetching the pending offers failed (`<reason>`); serving what's
   stored" *(from the code)*: a later request failed; what came before it
   is stored. Press Fetch IPOs again.
