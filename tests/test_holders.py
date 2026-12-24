@@ -447,6 +447,29 @@ def test_without_the_quarter_before_nobody_is_new(tmp_path):
                            "Fetch holders")
 
 
+def test_a_few_late_filings_arent_the_quarter_before(tmp_path):
+    # MSFT is mapped after both windows were read, and the fetch that reads them
+    # again is stopped after the newest: Q2 has ETA's late restatement alone.
+    db = tmp_path / "store.db"
+    svc = service(db, sec=FakeSec({W2: q3(), W1: q2()}))
+    store = MarketStore(db)
+    store.save_cusips([CusipTicker(AAPL_C, "AAPL", "", "", READ_AT - timedelta(days=9))])
+    for step in svc.plan()[0].run().more:
+        step.run()
+    store.save_cusips([CusipTicker(MSFT_C, "MSFT", "", "", READ_AT + timedelta(days=1))])
+    store.close()
+    again = svc.plan()[0].run().more
+    assert len(again) == 2
+    again[0].run()
+    view = svc.view("MSFT")
+    assert {h.change.kind for h in view.holders} == {NOT_COMPARED}
+    assert "2026-06-30's holders haven't been read" in view.note
+    rest = svc.plan()[0].run().more                    # and the fetch still offers it
+    assert [s.label.split(" (")[0] for s in rest] == ["01 Jun 2026 to 31 Aug 2026"]
+    rest[0].run()
+    assert svc.view("MSFT").compared and svc.plan()[0].run().more == ()
+
+
 def test_what_the_view_says_when_it_cant_show_holders(tmp_path):
     db = tmp_path / "store.db"
     with pytest.raises(NotStoredError) as empty:

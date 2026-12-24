@@ -292,15 +292,20 @@ class HoldersStore:
         return out
 
     def unread(self, cusips: Iterable[str], period: str) -> list[str]:
-        """Those CUSIPs held in ``period`` (they have totals) with no rows:
-        mapped after the period's windows were read (the design's section
-        7)."""
+        """Those CUSIPs held in ``period`` (they have totals) without its
+        holders' rows: mapped after the period's own window was read (the
+        design's section 7). The rows count as missing when they're under
+        half the totals' holders, not only when there are none: a later
+        window brings late filings for the quarter before (a few percent of
+        its holders), and those alone aren't the quarter. Rows and totals
+        otherwise agree to a few filers."""
         out: list[str] = []
         for chunk in _chunks(sorted(set(cusips))):
             out += [c for (c,) in self._read(
                 "SELECT t.cusip FROM thirteenf_totals t WHERE t.period = ? AND t.holders > 0 "
-                f"AND t.cusip IN ({','.join('?' * len(chunk))}) AND NOT EXISTS (SELECT 1 FROM "
-                "thirteenf_holdings h WHERE h.cusip = t.cusip AND h.period = t.period)",
+                f"AND t.cusip IN ({','.join('?' * len(chunk))}) AND t.holders > 2 * (SELECT "
+                "COUNT(*) FROM thirteenf_holdings h WHERE h.cusip = t.cusip AND "
+                "h.period = t.period AND h.shares > 0)",
                 (period, *chunk))]
         return out
 
