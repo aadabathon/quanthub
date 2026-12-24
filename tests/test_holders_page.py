@@ -213,6 +213,23 @@ def test_hds_says_what_it_cant_show(tmp_path):
         _close(app, window)
 
 
+def test_the_older_quarter_isnt_compared(holders_app):
+    from test_gui_smoke import wait_for
+    app, window, _db = holders_app
+    page = window.show_page("Holders")
+    page._identifier.set_text("MSFT")
+    page.show()
+    wait_for(app, lambda: page.data is not None)
+    page._quarter.select._choose(Q.isoformat())
+    wait_for(app, lambda: page.data.period == Q)
+    assert page._tile_holders._hint.full_text() == "not compared with the quarter before"
+    assert page._tile_filed._hint.full_text() == "last quarter's holders aren't stored"
+    assert {tuple(r[4:]) for r in page.table_rows()} == {("—", "—", "not compared")}
+    assert "Last quarter" not in page._table.item(0, 0).toolTip()
+    assert page._status._text.text().startswith("Changes aren't shown: holders are kept for two")
+    assert page._header._status.full_text() == "MSFT · Q2 2026 · 6 holders"
+
+
 def test_the_map_draws_the_100_largest_and_one_others_tile(holders_app):
     from test_gui_smoke import wait_for
     app, window, _db = holders_app

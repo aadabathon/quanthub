@@ -60,6 +60,7 @@ from quant_hub.data.holders import (
     CLOSE,
     MEDIAN,
     NEW,
+    NOT_COMPARED,
     NOT_YET_FILED,
     REPORTED_BY_ANOTHER,
     SOLD_OUT,
@@ -76,6 +77,7 @@ from quant_hub.data.holders import (
 from quant_hub.data.holdings import FundHoldings
 from quant_hub.data.holdings import Holding as FundLine
 from quant_hub.data.market_summary import DayRow, Split
+from quant_hub.holders import text as command_text
 from quant_hub.providers.openfigi import FigiMatch
 from quant_hub.providers.sec_13f import (
     ThirteenFError,
@@ -384,7 +386,7 @@ def test_a_tickers_holders_changes_value_and_figures(tmp_path):
     assert [(q.figures.period, q.figures.holders, q.source, q.own_window)
             for q in view.quarters] == [(P, 5, ROWS, True), (Q, 6, ROWS, True)]
     assert view.quarters[1].figures.outstanding.shares == 3100       # 20 April's, for June
-    assert view.note == ""
+    assert view.note == "" and view.compared
     assert svc.view("MSFT", Q).period == Q
     with pytest.raises(ValueError, match="holders are kept for 2026-09-30 and 2026-06-30"):
         svc.view("MSFT", date(2026, 3, 31))
@@ -427,6 +429,22 @@ def test_the_shares_outstanding_are_on_the_quarters_scale(tmp_path):
     # The quarter that ended before the split keeps its own scale.
     assert view.quarters[0].figures.outstanding.shares == 6000
     assert view.quarters[1] == before.quarters[1]
+
+
+def test_without_the_quarter_before_nobody_is_new(tmp_path):
+    svc, _db, _ = imported(tmp_path)
+    older = svc.view("MSFT", Q)                      # Q1's holders are never kept
+    assert {h.change.kind for h in older.holders} == {NOT_COMPARED} and len(older.holders) == 6
+    assert not older.compared and older.completeness.share is None
+    assert older.note == ("changes aren't shown: holders are kept for two quarters, and "
+                          "2026-03-31's aren't among them")
+    assert "0 new" not in command_text(older) and "not compared" in command_text(older)
+    # The newest window alone: the late Q2 filing in it isn't Q2.
+    alone, _db, _ = imported(tmp_path / "alone", order=(W2,))
+    newest = alone.view("MSFT")
+    assert {h.change.kind for h in newest.holders} == {NOT_COMPARED} and len(newest.holders) == 5
+    assert newest.note == ("changes aren't shown: 2026-06-30's holders haven't been read: press "
+                           "Fetch holders")
 
 
 def test_what_the_view_says_when_it_cant_show_holders(tmp_path):

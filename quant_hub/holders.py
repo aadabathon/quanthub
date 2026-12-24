@@ -68,6 +68,7 @@ def to_dict(view: CompanyHolders, top: int = DEFAULT_TOP) -> dict:
                 "filled_in": view.price.filled_in, "note": view.price.note},
             "split_factor": view.split_factor,
             "figures": _figures(view.figures),
+            "compared": view.compared,
             "filed": {"filed": view.completeness.filed, "of": view.completeness.of},
             "kinds": {k: view.count(k) for k in KINDS},
             "holders_listed": len(listed), "holders_total": len(view.holders),
@@ -104,10 +105,11 @@ def text(view: CompanyHolders, top: int = DEFAULT_TOP) -> str:
            f"{', '.join(view.cusips)})", "",
            f"  holders {f.holders:,} · shares {f.shares:,.0f} · institutional "
            f"{_pct(f.institutional)} · sole discretion {_pct(f.sole)}",
-           f"  price {price}",
-           f"  filed: {view.completeness.filed:,} of last quarter's {view.completeness.of:,} "
-           "holders",
-           "  " + " · ".join(f"{view.count(k):,} {k}" for k in KINDS)]
+           f"  price {price}"]
+    if view.compared:
+        out += [f"  filed: {view.completeness.filed:,} of last quarter's "
+                f"{view.completeness.of:,} holders",
+                "  " + " · ".join(f"{view.count(k):,} {k}" for k in KINDS)]
     if view.split_factor != 1:
         out.append(f"  last quarter's shares times {view.split_factor:g} for the splits between")
     listed = view.holders if top == 0 else view.holders[:top]

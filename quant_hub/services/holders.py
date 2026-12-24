@@ -78,6 +78,11 @@ the value at the quarter's price (rule 4), the share of shares outstanding
 (rule 6) and how complete the quarter is. Over the quarters: the two kept
 quarters from the rows, older ones from the totals.
 
+**Without the quarter before** nobody's change is known, so every holder
+is "not compared" and a note says why. The older quarter kept is always
+so: the one before it isn't kept (D170, answer 1). The newest is until the
+window before it is read, or read again for a ticker mapped since.
+
 A filer with options and no shares in either quarter isn't listed as a
 holder (rule 6: holders hold shares); its options are in the quarter's
 puts and calls.
@@ -116,6 +121,7 @@ import pandas as pd
 
 from quant_hub.data.holders import (
     CLOSE_REACH_DAYS,
+    NOT_COMPARED,
     Change,
     Completeness,
     Figures,
@@ -173,6 +179,10 @@ NO_DATA = ("No 13F data stored", "press Fetch holders")
 NOT_MAPPED_FIX = ("fetch the S&P 500's holdings on the Heatmap, or a fund that holds it with "
                   "Ctrl+K's Fetch fund holdings…")
 MAPPED_LATER = "{ticker} was mapped after this quarter was read: press Fetch holders to read it again"
+PREVIOUS_NOT_KEPT = ("changes aren't shown: holders are kept for two quarters, and {previous}'s "
+                     "aren't among them")
+PREVIOUS_NOT_READ = ("changes aren't shown: {previous}'s holders haven't been read: press Fetch "
+                     "holders")
 SPLIT_NOT_STORED = ("the closes show a {ratio} split on {day} that isn't stored, so last "
                     "quarter's shares aren't adjusted for it: press Fetch latest on the Movers "
                     "page, which stores the splits")
@@ -259,6 +269,7 @@ class CompanyHolders:
     note: str = ""
     # Split-sized gaps between the quarters with no stored split (HDSb).
     unstored_splits: tuple[SplitGap, ...] = field(default=(), repr=False)
+    compared: bool = True           # whether the quarter before's holders are stored
 
     def count(self, kind: str) -> int:
         return sum(1 for h in self.holders if h.change.kind == kind)
@@ -448,10 +459,11 @@ class HoldersService:
         previous = previous_quarter(period)
         now_key, before_key = period.isoformat(), previous.isoformat()
         filers = _by_filer(self._store.rows(cusips, [now_key, before_key]))
-        this, last = filers.get(now_key, {}), filers.get(before_key, {})
+        why_not = self._not_compared(cusips, previous, kept)
+        this, last = filers.get(now_key, {}), {} if why_not else filers.get(before_key, {})
         reports, notices = self._statuses(now_key)
         splits = self._market.splits(SOURCE).get(ticker, ())
-        factor = share_factor(splits, previous, period)
+        factor = 1.0 if why_not else share_factor(splits, previous, period)
         counts = self._cover_counts(ticker)
         outstanding = outstanding_for(counts, period, splits)
         price = quarter_price(self._close(ticker, period),
@@ -471,13 +483,15 @@ class HoldersService:
                 held.calls if held else 0.0, held.value if held else 0.0,
                 shares * price.value if price is not None and held else None,
                 shares / outstanding.shares if outstanding is not None and held else None,
-                change(shares, earlier,
-                       filing_status(cik, now_key, reports, notices))))
+                Change(NOT_COMPARED, 0.0, None, None) if why_not else
+                change(shares, earlier, filing_status(cik, now_key, reports, notices))))
         holders.sort(key=lambda h: (-(h.value or 0.0), -h.shares, -h.change.before, h.cik))
         notes = []
         if self._store.unread(cusips, now_key):
             notes.append(MAPPED_LATER.format(ticker=ticker))
-        gaps = self._unstored_splits(ticker, previous, period, splits)
+        elif why_not:
+            notes.append(why_not)
+        gaps = () if why_not else self._unstored_splits(ticker, previous, period, splits)
         notes += [SPLIT_NOT_STORED.format(ratio=g.ratio, day=g.day.date().isoformat())
                   for g in gaps]
         if price is None:
@@ -490,7 +504,20 @@ class HoldersService:
             figures(period, (h for h, _f in this.values()), outstanding), price,
             completeness((cik for cik, (h, _f) in last.items() if h.shares > 0), now_key, reports,
                          notices),
-            self._quarters(cusips, filers, kept[0], counts, splits), factor, "; ".join(notes), gaps)
+            self._quarters(cusips, filers, kept[0], counts, splits), factor, "; ".join(notes), gaps,
+            not why_not)
+
+    def _not_compared(self, cusips: tuple[str, ...], previous: date, kept: list[date]) -> str:
+        """Why the holders can't be compared with ``previous``'s, or "" when
+        they can: its rows are kept, its own window was read, and every
+        CUSIP held in it has rows."""
+        key = previous.isoformat()
+        if previous not in kept:
+            return PREVIOUS_NOT_KEPT.format(previous=key)
+        if (key not in {w.period for w in self._store.windows().values()}
+                or self._store.unread(cusips, key)):
+            return PREVIOUS_NOT_READ.format(previous=key)
+        return ""
 
     def _quarters(self, cusips: tuple[str, ...], filers: dict, newest: date,
                   counts: list, splits) -> tuple[QuarterFigures, ...]:

@@ -124,7 +124,9 @@ kind:
 - **reported by another:** as sold out, but the filer filed a notice;
 - **not yet filed:** as sold out, but nothing is filed for :math:`q` yet.
   It's listed apart with last quarter's shares, and not counted as
-  selling.
+  selling;
+- **not compared:** the store doesn't hold :math:`q-1`'s holders, so
+  :math:`s'_{q-1}` isn't known, and nobody's change is.
 
 6. The quarter's figures (section 4.7)
 --------------------------------------
@@ -224,6 +226,7 @@ CHANGE_BIN_LABELS = ("≤ −50%", "−50 to −20%", "−20 to −5%", "−5 to
 # Rule 5's kinds, as the page words them.
 NEW, ADDED, TRIMMED, UNCHANGED = "new", "added", "trimmed", "unchanged"
 SOLD_OUT, NOT_YET_FILED, REPORTED_BY_ANOTHER = "sold out", "not yet filed", "reported by another"
+NOT_COMPARED = "not compared"
 # A filer's status for a quarter (rule 5).
 FILED, NOTICE, NOT_FILED = "filed", "notice", "not filed"
 # Where a quarter's price came from (rule 4).

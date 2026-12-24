@@ -722,7 +722,8 @@ institutional share over the quarters.
   stops after the window under way. A ticker, not a CIK: the 13F names
   the stock, not the company.
 - **Quarter:** the newest kept, or the one before. Holders are kept for
-  two quarters; the totals for eight.
+  two quarters; the totals for eight. So the older one shows its holders
+  as **not compared:** the quarter before it isn't kept.
 - **Table or Treemap.** The table lists every manager by value; the
   treemap draws the 100 largest by shares, and the rest as one
   **Others** tile. **Kind** filters both; **Columns** adds the puts and
@@ -768,6 +769,12 @@ institutional share over the quarters.
 - "`<SYM>` was mapped after this quarter was read: press Fetch holders to
   read it again": its holders weren't kept when the window was read.
   **Fetch holders** reads it again.
+- "Changes aren't shown: `<date>`'s holders haven't been read: press Fetch
+  holders": only the newest window is read (a fetch was stopped after it),
+  so nobody can be called new or sold out yet.
+- "Changes aren't shown: holders are kept for two quarters, and
+  `<date>`'s aren't among them": you're on the older quarter. The newest
+  shows its changes.
 - "No close stored near the quarter's end and too few filers for a median
   price, so values are left out: the filed values stand": values need a
   price. Backfill the sessions on Movers, or sync the ticker's bars.
