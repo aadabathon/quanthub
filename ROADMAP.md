@@ -140,6 +140,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **H2,** F1 and each page's entry: built (D168);
    - **H3,** an extension's own entry: built (D169). The in-app guide is
      done.
+4. **Alerts** (Godel's AL): designed, for the maintainer's review
+   ([the design](docs/godel-alerts-design.md)). Your own levels, day's
+   moves and dates, checked by the daily run, with a reason on each and a
+   record of what you did. Approving it adds AL, which priority 4 left out.
 
 ## Waiting on something
 
