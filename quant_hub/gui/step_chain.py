@@ -10,7 +10,8 @@ every other page's work goes ahead.
   run next.
 - **A failed step** stops the chain when ``fatal`` says so (a source
   unreachable, a key refused), or after ``max_failures`` in a row.
-  Otherwise it's noted and the chain goes on.
+  Otherwise it's noted and the chain goes on, and the closing message
+  says how many failed and why the last one did, as an error.
 - **"Stop"** ends the chain after the request under way. A plan only asks
   for what's missing, so running it again resumes.
 
@@ -49,7 +50,8 @@ class StepChain(QObject):
         self._max_failures = max_failures
         self._queue: deque[Step] = deque()
         self._running = self._stopping = self._pending = False
-        self._done = self._total = self._failures = 0
+        self._done = self._total = self._failures = self._failed = 0
+        self._last_failure = ""
         self._verb = ""
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -70,7 +72,8 @@ class StepChain(QObject):
             self.progress.emit(f"{self._verb} is already running.")
             return False
         self._running, self._stopping, self._pending = True, False, True
-        self._done = self._total = self._failures = 0
+        self._done = self._total = self._failures = self._failed = 0
+        self._last_failure = ""
         self._verb = verb
         self.progress.emit(f"{verb}: planning…")
         self._tasks.submit(plan, on_done=self._begin, on_error=self._plan_failed)
@@ -105,7 +108,11 @@ class StepChain(QObject):
             self._finish("Stopped")
             return
         if not self._queue:
-            self._finish("Done")
+            if self._failed:
+                self._finish(f"Finished, but {self._failed} of {self._total} steps failed: "
+                             f"{self._last_failure}", error=True)
+            else:
+                self._finish("Done")
             return
         step = self._queue.popleft()
         self._pending = True
@@ -128,6 +135,8 @@ class StepChain(QObject):
         self._pending = False
         self._done += 1
         self._failures += 1
+        self._failed += 1
+        self._last_failure = f"{step.label}: {exc}"
         _logger.warning("%s: %s failed: %s", self._verb, step.label, exc)
         if self._fatal(exc) or self._failures >= self._max_failures:
             self._finish(f"Stopped at {step.label}: {exc}", error=True)
