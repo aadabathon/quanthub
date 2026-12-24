@@ -7,6 +7,7 @@ A made-up store, headless, and no network: any request fails the test.
 import os
 import time
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,6 +19,7 @@ pytest.importorskip("pyqtgraph")
 pytest.importorskip("qtawesome")
 
 from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from quant_hub.app import PAGE_ALIASES, create_app  # noqa: E402
@@ -506,12 +508,27 @@ def test_without_an_identity_the_row_says_to_set_it(named):
     _app, window = named
     (row,) = window._top.search.rows_for("zzzz")
     assert row.text.endswith(": set [sec] identity in settings.toml")
-    # The end is what to do, so none of it may be cut.
-    (row,) = window._top.search.rows_for("a mistyped name")
-    window._top.search._show([row])
-    assert window._top.search._model.shown == [row.text]
-    room = window._top.search.popup.viewport().width()
-    assert window._top.search.popup.fontMetrics().horizontalAdvance(row.text) < room
+
+
+def test_the_row_for_no_match_fits_the_list(named):
+    """Its end is what to do, so none of it may be cut. Measured in the
+    app's own font: offscreen, Qt has none and draws wide boxes."""
+    _app, window = named
+    search = window._top.search
+    (row,) = search.rows_for("a mistyped name")
+    search._show([row])
+    assert search._model.shown == [row.text]
+    font_file = Path(os.environ.get("WINDIR", "")) / "Fonts" / "segoeui.ttf"
+    if not font_file.is_file():
+        pytest.skip("needs Windows' Segoe UI")
+    loaded = QFontDatabase.addApplicationFont(str(font_file))
+    try:
+        font = QFont(search.popup.font())
+        font.setFamilies(QFontDatabase.applicationFontFamilies(loaded))
+        width = QFontMetrics(font).horizontalAdvance(row.text)
+    finally:
+        QFontDatabase.removeApplicationFont(loaded)
+    assert 300 < width < search.popup.viewport().width()
 
 
 def test_with_no_list_stored_the_pages_and_bars_are_still_found(tmp_path, no_network):
