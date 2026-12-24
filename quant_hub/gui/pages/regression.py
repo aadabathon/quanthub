@@ -176,6 +176,7 @@ from quant_hub.gui.components import (
     form_grid,
 )
 from quant_hub.gui.pages.base import PRICE_BASES, ScrollPage, basis_field, saved_grid
+from quant_hub.gui.pages.ratio import stored_key
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
 from quant_hub.models.regression import CLASSICAL, ROLLING_WINDOWS, Z95
 from quant_hub.services.regression import (
@@ -481,19 +482,25 @@ class RegressionPage(ScrollPage):
 
     def select_pair(self, target: str, regressor: str) -> None:
         """Public: fit ``target`` on ``regressor`` alone, with automatic
-        shifts (the Ratio page's "Open in Regression"). Applied as soon as
-        the stored series are listed."""
+        shifts (the Ratio page's "Open in Regression"). Each is a picker key
+        or a symbol, its first source (Ctrl+K, D176). Applied as soon as the
+        stored series are listed, and listed again when one is missing: its
+        bars may have been synced since."""
         self._pending_pair = (target, regressor)
-        if self._listed:
+        if not self._listed:                 # the first listing is under way
+            return
+        if all(stored_key(self._choices, s) for s in self._pending_pair):
             self._apply_pair()
+        else:
+            self.refresh()
 
     def _apply_pair(self) -> None:
-        target, regressor = self._pending_pair
-        self._pending_pair = None
+        asked, self._pending_pair = self._pending_pair, None
         keys = list(self._choices)
-        missing = [k for k in (target, regressor) if k not in keys]
-        if missing:
-            self._header.set_status(f"{missing[0]} isn't stored", error=True)
+        target, regressor = (stored_key(self._choices, s) for s in asked)
+        if target is None or regressor is None:
+            missing = asked[0] if target is None else asked[1]
+            self._header.set_status(f"{missing} isn't stored", error=True)
             return
         self._target.select.set_items(keys, target)
         for i, (pick, minus) in enumerate(zip(self._regressors, self._minus)):

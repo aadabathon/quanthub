@@ -50,8 +50,10 @@ from quant_hub.config import default_settings_path
 from quant_hub.core import Core
 from quant_hub.data.archive import archive_name
 from quant_hub.data.types import PriceBasis
+from quant_hub.gui.command_search import FETCH_LISTS
 from quant_hub.gui.components import CardGrid, is_empty
 from quant_hub.gui.guide_viewer import GuideViewer
+from quant_hub.gui.name_pages import FETCH_HOLDINGS, NamePages
 from quant_hub.gui.pages.base import Commands, Page, Shell
 from quant_hub.gui.sidebar import Sidebar
 from quant_hub.gui.status_bar import LogDrawer, StatusBar
@@ -61,6 +63,7 @@ from quant_hub.gui.workspace import Workspace
 from quant_hub.services.cusip_map import fatal as cusip_map_fatal
 from quant_hub.services.export import Exported
 from quant_hub.services.export import export_everything as export_archive
+from quant_hub.services.names import StoredNames
 
 _logger = logging.getLogger(__name__)
 
@@ -125,6 +128,14 @@ class MainWindow(QMainWindow):
         main.addLayout(column, 1)
         self._top = TopBar(core.broker, core.tasks, core.bus, core.config.ibkr_enabled)
         self._top.guide_requested.connect(self.guide_to_page)
+        # Ctrl+K also finds names, and offers the pages that take each (D176).
+        codes = {alias: name for alias, name in (aliases or {}).items()
+                 if name in self._factories}
+        self._name_pages = NamePages(self.show_page, lambda: self._workspace.active,
+                                     self.fetch_fund_holdings, self._factories, codes)
+        self._top.search.set_pages(list(self._factories), codes, self._name_pages)
+        self._top.search.focused.connect(self.refresh_names)
+        self._naming = False
         column.addWidget(self._top)
         icons = {name: icon_name for _, items in sections for name, icon_name, _ in items}
         icons[guide.TITLE] = GUIDE_ICON
@@ -146,7 +157,7 @@ class MainWindow(QMainWindow):
         self._publish_commands("pages", {
             **{f"Go to {name}": (lambda n=name: self.show_page(n)) for name in self._factories},
             **{f"{alias}: go to {name}": (lambda n=name: self.show_page(n))
-               for alias, name in (aliases or {}).items() if name in self._factories},
+               for alias, name in codes.items()},
             "Guide": self.open_guide,
             **{f"Guide: {name}": (lambda n=name: self.open_entry(n))
                for name in self._factories
@@ -159,7 +170,8 @@ class MainWindow(QMainWindow):
             "Fetch FRED series": self.fetch_fred,
             "Fetch economy data": self.fetch_economy,
             "Import Shiller CSV…": self.import_shiller,
-            "Fetch fund holdings…": self.fetch_fund_holdings,
+            FETCH_HOLDINGS: self.fetch_fund_holdings,
+            FETCH_LISTS: self.fetch_ticker_lists,
             "Collect today's chains": self.collect_chains,
             # The market summary (S3, D142): the Movers page runs the chain.
             **({"Fetch the market summary": lambda: self.show_page("Movers").fetch_latest(),
@@ -192,6 +204,7 @@ class MainWindow(QMainWindow):
         self._saved_layout = core.state_store.load(LAYOUT_KEY)
         if not self._workspace.restore_layout(self._saved_layout):
             self.show_page(self._first)
+        self.refresh_names()
 
     # -- navigation -----------------------------------------------------
     @property
@@ -356,6 +369,37 @@ class MainWindow(QMainWindow):
             _logger.warning("%s's holdings weren't fetched: %s are still being fetched. Ask "
                             "again when they're done", fund, under_way)
 
+    def refresh_names(self) -> None:
+        """The names Ctrl+K searches, read again on the worker if a list
+        changed (D176): at launch, and each time the box gets the focus.
+        The box searches the old ones meanwhile, or pages and commands only
+        before the first."""
+        if self._naming:
+            return
+        self._naming = True
+
+        def done(names: StoredNames | None) -> None:
+            self._naming = False
+            if names is not None:
+                self._top.search.set_names(names)
+
+        def failed(exc: Exception) -> None:
+            self._naming = False
+            _logger.warning("Ctrl+K's names couldn't be read: %s", exc)
+        self._core.tasks.submit(self._core.names.refresh, on_done=done, on_error=failed)
+
+    def fetch_ticker_lists(self) -> None:
+        """The SEC's company and fund ticker lists now, on the worker: two
+        requests (D176). Without [sec] identity the log says how to set it."""
+        def done(what: str) -> None:
+            _logger.info("fetched %s", what)
+            self.refresh_names()
+
+        def failed(exc: Exception) -> None:
+            _logger.warning("the ticker lists weren't fetched: %s", exc)
+            self.refresh_names()                         # the first may have come
+        self._core.tasks.submit(self._core.names.fetch_lists, on_done=done, on_error=failed)
+
     def export_everything(self, path: str | None = None) -> None:
         """Everything git doesn't hold, in one archive (D121), on the worker:
         the store through SQLite's online backup, so the app keeps running.
@@ -455,7 +499,10 @@ class MainWindow(QMainWindow):
         merged: Commands = {}
         for group in self._commands.values():
             merged |= group
-        self._top.search.set_commands(merged)
+        # The Dashboard's "Chart …" commands, which a name's pages offer too.
+        charts = self._commands.get("symbols", {})
+        self._name_pages.charts = tuple(charts)
+        self._top.search.set_commands(merged, charts)
 
     def _run_command(self, name: str) -> None:
         for group in self._commands.values():

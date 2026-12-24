@@ -272,16 +272,15 @@ class PricesPage(ScrollPage):
     def select_series(self, key: str) -> None:
         """Public: show ``key``, a picker key or a plain symbol. Before the
         stored series are listed, it waits for them (the Description page's
-        shortcut, DES)."""
-        if not self._listed:
-            self._pending = key
-            return
+        shortcut, DES), and one the list lacks lists them again: its bars
+        may have been synced since (D176)."""
         wanted = self._match(key)
-        if wanted is None:
-            self._header.set_status(f"{key} isn't stored: sync it on the Regression page",
-                                    error=True)
+        if wanted is not None:
+            self._series_field.select.set_current(wanted)
             return
-        self._series_field.select.set_current(wanted)
+        self._pending = key
+        if self._listed:                     # else the first listing is under way
+            self.refresh()
 
     def _match(self, key: str) -> str | None:
         """The picker key for ``key``, a key or a plain symbol."""
@@ -306,9 +305,6 @@ class PricesPage(ScrollPage):
         keys = list(series)
         pending, self._pending = self._pending, None
         wanted = self._match(pending) if pending else None
-        if pending and wanted is None:
-            self._header.set_status(f"{pending} isn't stored: sync it on the Regression page",
-                                    error=True)
         current = wanted or self._series_field.current() or self._saved.get("series")
         self._series_field.select.set_items(keys, current if current in series else None)
         if not keys:
@@ -316,6 +312,11 @@ class PricesPage(ScrollPage):
                              "Sync daily bars on the Regression page (Massive or IBKR), or "
                              "import a CSV on the Dashboard.")
             return
+        if pending and wanted is None:
+            self._header.set_status(f"{pending} isn't stored: sync it on the Regression page",
+                                    error=True)
+            if self._run is not None:        # what's shown stays
+                return
         self._build()
 
     def _summary(self) -> tuple[StoredSeriesSummary, str]:
