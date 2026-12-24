@@ -466,7 +466,7 @@ class HoldersService:
         factor = 1.0 if why_not else share_factor(splits, previous, period)
         counts = self._cover_counts(ticker)
         outstanding = outstanding_for(counts, period, splits)
-        price = quarter_price(self._close(ticker, period),
+        price = quarter_price(self._close(ticker, period, splits),
                               median_price((h.shares, h.value) for h, _f in this.values()))
         holders = []
         for cik in set(this) | set(last):
@@ -555,15 +555,20 @@ class HoldersService:
         return [(date.fromisoformat(f.end), f.filed, f.value)
                 for f in self._fundamentals.cover_shares(ticker) if f.unit == "shares"]
 
-    def _close(self, ticker: str, period: date) -> tuple[date, float] | None:
+    def _close(self, ticker: str, period: date, splits) -> tuple[date, float] | None:
         """Rule 4's close: S3's session on or before the quarter's end, else
-        the ticker's stored traded daily bars, within the reach."""
+        the ticker's stored traded daily bars, within the reach. A 13F's
+        shares are on the quarter's scale, as S3's sessions are. Daily bars
+        are on their fetch's (D38), so with a split since the quarter ended
+        they aren't used, and the median filer's price stands in."""
         earliest = period - timedelta(days=CLOSE_REACH_DAYS)
         sessions = {d: c for d, _o, c in self._market.ticker_days(SOURCE, ticker, earliest,
                                                                      period)}
         found = close_on(sessions, period)
         if found is not None:
             return found
+        if any(s.executed > period for s in splits):
+            return None
         for frame in self._traded_bars(ticker):
             found = close_on({ts.date(): float(c) for ts, c in frame["close"].items()}, period,
                              CLOSE_REACH_DAYS)

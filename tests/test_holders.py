@@ -414,6 +414,26 @@ def test_the_close_from_a_session_or_stored_bars_and_a_split(tmp_path):
     assert (alpha.change.before, alpha.change.kind, alpha.value) == (2000, TRIMMED, 1500 * 510)
 
 
+def test_bars_rescaled_by_a_later_split_dont_price_the_quarter(tmp_path):
+    svc, db, _ = imported(tmp_path)
+    bars = BarStore(db)                            # fetched after a 10-for-1 on 2 November
+    days = pd.date_range("2026-09-24", "2026-12-11", freq="B")
+    bars.insert_bars(InstrumentKey("MSFT"), "massive", "1 day",
+                     pd.DataFrame({"close": [50.0] * len(days)}, index=days))
+    bars.close()
+    market = MarketStore(db)
+    market.save_splits("massive", [Split("MSFT", date(2026, 11, 2), 1, 10)], READ_AT)
+    view = svc.view("MSFT")
+    assert (view.price.value, view.price.source) == (500.0, MEDIAN)     # not $50 a share
+    alpha = next(h for h in view.holders if h.manager == "ALPHA CAPITAL")
+    assert alpha.value == 750_000
+    # S3's session is as traded, so it still comes first.
+    market.save_session("massive", date(2026, 9, 30), [DayRow("MSFT", 1, 1, 1, 505.0, 1e6)],
+                        READ_AT)
+    market.close()
+    assert (svc.view("MSFT").price.value, svc.view("MSFT").price.source) == (505.0, CLOSE)
+
+
 def test_the_shares_outstanding_are_on_the_quarters_scale(tmp_path):
     svc, db, _ = imported(tmp_path)
     before = svc.view("MSFT")

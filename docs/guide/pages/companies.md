@@ -714,7 +714,9 @@ institutional share over the quarters.
   before the quarter's last day: [every US stock's
   day](../data.md#every-us-stocks-day) (**Backfill two years** on Movers)
   or the ticker's [daily bars](../data.md#daily-bars). Without one, the
-  median filer's price stands in, marked filled in.
+  median filer's price stands in, marked filled in. It does too when only
+  the bars have a close and the stock has split since the quarter ended:
+  bars are rescaled at a split, and a 13F's shares aren't.
 
 **Using it:**
 - **Ticker,** then **Show** (the store) or **Fetch holders.** A fetch
