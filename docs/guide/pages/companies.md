@@ -307,8 +307,9 @@ Lab, the daily collection, or this page's **Fetch the release's chain**.
   week of margin.
 - **Announced date** and **Session,** then **Use the date:** the date the
   company announced replaces the estimate, for this page and for the daily
-  collection. Empty, it goes back to the estimate. Typed dates are kept
-  with the page, not in the store.
+  collection. Empty, it goes back to the estimate; so does a date whose
+  release is out, or more than 7 days past. Typed dates are kept with
+  the page, not in the store.
 - **Double-click a release** (or **Open on EDGAR**): its 8-K on EDGAR.
 - `py -3.12 -m quant_hub.earnings MSFT` prints the same figures
   ([commands.md](../commands.md#earnings)).

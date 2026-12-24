@@ -98,6 +98,30 @@ def test_a_typed_date_is_used_as_given():
         assert parse_announced(bad) is None
 
 
+def test_a_typed_date_gives_way_once_its_release_is_out():
+    typed = (date(2027, 1, 27), AFTER_CLOSE)
+    # The day after, with the filing index not fetched since: still the date typed.
+    assert next_release(releases(FILINGS), date(2027, 1, 28), typed).day == date(2027, 1, 27)
+    # Its 8-K is stored: the next release is April's, estimated.
+    out = releases((*FILINGS, results(date(2027, 1, 27), "0000789019-27-000001")))
+    after = next_release(out, date(2027, 4, 20), typed)
+    assert after.estimated and after.day == date(2027, 4, 28)
+    # No 8-K seen, and more than a week past: the date was wrong, or the index is old.
+    stale = next_release(releases(FILINGS), date(2027, 4, 20), typed)
+    assert stale.estimated and stale.day == date(2027, 4, 28)
+
+
+def test_the_collector_goes_on_after_a_typed_release(chains):
+    out = (*FILINGS, results(date(2027, 1, 27), "0000789019-27-000001"))
+    made = {typed: EarningsService(
+        fundamentals(filings=out), Workstation({}), chains, today=lambda: date(2027, 4, 20),
+        announced=lambda typed=typed: {"MSFT": {"date": "2027-01-27", "session": AFTER_CLOSE}}
+        if typed else {}, now=lambda: datetime(2027, 4, 20, 10, 15, tzinfo=NY))
+        for typed in (True, False)}
+    assert len(made[False].collection_dtes("MSFT")) == 3
+    assert made[True].collection_dtes("MSFT") == made[False].collection_dtes("MSFT")
+
+
 def test_a_releases_edgar_link():
     assert filing_link(789019, "0000789019-26-000004") == (
         "https://www.sec.gov/Archives/edgar/data/789019/000078901926000004/"
