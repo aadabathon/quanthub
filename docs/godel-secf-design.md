@@ -1,7 +1,7 @@
 # Godel's SECF (Find): a ticker or a name in Ctrl+K, and every page for it — the design
 
-**Status: designed 2026-12-23, waiting for the maintainer's review**
-(section 12's questions). No code has changed. SECF is item 10 of
+**Status: approved 2026-12-23 (D176), all as recommended** (section 12).
+**Nothing is built:** the build waits for the maintainer's go. SECF is item 10 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. D137 settled its shape: Ctrl+K grows, so typing a ticker or a
 name offers every page for it, and there's no separate page. It searches
@@ -36,7 +36,7 @@ Contents:
 9. The code, and the guide
 10. The tests
 11. The split
-12. The questions
+12. The answers (approved)
 13. What stays out
 14. Fit with the hard rules
 
@@ -384,60 +384,61 @@ with Movers' "Fetch latest". Without an identity, the row says to set it.
 from World, Screener or Chart, and they need nothing from it. Their codes
 and pages join as each is built.
 
-**If the maintainer wants the two faults gone sooner,** section 7's fixes
-stand alone as a small first pull request, about 30 lines and tests 9
-and 10.
+**The two faults** (section 7) are fixed in it, with tests 9 and 10
+(question 9).
 
-## 12. The questions
+## 12. The answers (approved)
+
+Approved 2026-12-23, all as recommended (D176).
 
 1. **The page Enter opens on a name.**
-   - **Recommended:** the page in front, when it takes that name;
+   - **Approved:** the page in front, when it takes that name;
      otherwise Description. Going through names on Financials is then
      Ctrl+K, ticker, Enter, and the row says which page opens.
    - **The alternative:** always Description, so the same keys always do
      the same thing.
 2. **When letters mean both a page and a ticker.**
-   - **Recommended:** an exact code or page name first, then an exact
+   - **Approved:** an exact code or page name first, then an exact
      ticker, then the start of a page's name. "si" opens Short interest;
      "hold" opens the ticker HOLD, with Holders in the next row.
    - **The alternative:** pages always first, so "hold" and Enter still
      opens Holders. 33 tickers are then a row lower.
 3. **Massive's stored list, beside D137's four sources.**
-   - **Recommended:** use it. It has the ETFs' names, tells a common
+   - **Approved:** use it. It has the ETFs' names, tells a common
      share from a preferred, and with S3's sessions puts the most traded
      first. It's already stored, and it's only shown inside the app, as
      Movers does.
    - **The alternative:** D137's four only. ETFs are then found by ticker
      and not by name, and names that match equally go by the alphabet.
 4. **Mutual funds' 24,020 share classes.**
-   - **Recommended:** found by ticker, listed last, with the one thing
+   - **Approved:** found by ticker, listed last, with the one thing
      Quant Hub does with a fund, "Fetch fund holdings…".
    - **The alternatives:** fetch the SEC's yearly file of fund names
      (0.8 MB; it names 23,450 of them, and a keystroke takes 0.7 ms
      longer), once some page shows a mutual fund. Or leave them out.
 5. **Price pages for a name with no stored bars.**
-   - **Recommended:** left out, with one row saying where to sync them.
+   - **Approved:** left out, with one row saying where to sync them.
    - **The alternative:** always listed; the page then says it isn't
      stored.
 6. **Dead tickers.**
-   - **Recommended:** findable while something is stored for them, and
+   - **Approved:** findable while something is stored for them, and
      marked "not in today's lists".
    - **The alternative:** keep every ticker the lists drop, with the date
      it went. That needs a table and a schema version, and those names
      would have no page to open.
 7. **"msft fa", a ticker then a code.**
-   - **Recommended:** yes. It's Godel's own way of asking, and the
+   - **Approved:** yes. It's Godel's own way of asking, and the
      quickest once the codes are known.
    - **The alternative:** only the list, with Tab for a name's pages.
 8. **BRK.B on the SEC's pages.**
-   - **Recommended:** fix it in `_resolve`, so every page that takes a
+   - **Approved:** fix it in `_resolve`, so every page that takes a
      ticker accepts both spellings, whether it's opened by Ctrl+K or
      typed there.
    - **The alternative:** Ctrl+K hands each page its own spelling.
      Description, Events and Earnings read both sources, so they'd still
      miss one.
 9. **The split.**
-   - **Recommended:** one pull request.
+   - **Approved:** one pull request.
    - **The alternative:** the two faults first, on their own.
 
 ## 13. What stays out
