@@ -209,10 +209,11 @@ class OverlayPage(ScrollPage):
     def select_tickers(self, tickers: list[str]) -> None:
         """Public: overlay ``tickers``' stored daily bars, up to eight, in
         order (Description's "Overlay all", X, D171). A ticker with none
-        stored is left out and named. Applied once the series are listed."""
+        stored is left out and named. Applied once the series are listed,
+        and listed again each time: bars may have been synced since."""
         self._pending_tickers = list(tickers)
-        if self._listed:
-            self._apply_tickers()
+        if self._listed:                     # else the first listing is under way
+            self.refresh()
 
     def _apply_tickers(self) -> None:
         tickers, self._pending_tickers = self._pending_tickers or [], None

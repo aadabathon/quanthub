@@ -544,6 +544,27 @@ def test_the_tickers_left_out_are_named_on_their_own_overlay(extras_app):
     assert status().startswith("1 series · ") and "left out" not in status()
 
 
+def test_a_peer_synced_since_the_pages_opened_is_found(extras_app):
+    from quant_hub.storage.bar_store import BarStore, InstrumentKey
+    from test_gui_smoke import wait_for
+    app, window = extras_app
+    overlay, ratio = window.show_page("Overlay"), window.show_page("Ratio")
+    wait_for(app, lambda: overlay.result is not None and ratio._result is not None, 20)
+    days = pd.DatetimeIndex(trading_days(date(2025, 1, 2), date(2026, 12, 4)))
+    closes = np.linspace(50.0, 60.0, len(days))
+    store = BarStore(window._core.config.db_path)             # as Regression's Sync does
+    store.insert_bars(InstrumentKey("AAA"), "ibkr", "1 day", pd.DataFrame(
+        {"open": closes, "high": closes, "low": closes, "close": closes, "volume": closes},
+        index=days))
+    store.close()
+    overlay.select_tickers(["MSFT", "AAA"])
+    wait_for(app, lambda: [p.current() for p in overlay._pickers[:2]] == ["MSFT", "AAA"]
+             and len(overlay.result.overlay.lines) == 2, 20)
+    assert "left out" not in overlay._header._status.full_text()
+    ratio.select_pair("MSFT", "AAA")
+    wait_for(app, lambda: ratio._result.request.denominator == "AAA", 20)
+
+
 def test_overlay_all_passes_at_most_eight():
     calls = []
 
