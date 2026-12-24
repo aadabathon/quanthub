@@ -8,6 +8,7 @@ results 8-Ks (after the close).
 """
 
 import json
+import math
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -25,6 +26,7 @@ from quant_hub.data.earnings import (
     next_release,
     reacting_session,
     releases,
+    sessions,
 )
 from quant_hub.data.filings import Filing
 from quant_hub.data.options import ChainRequest, select_expiries
@@ -242,6 +244,24 @@ def test_a_typed_date_moves_the_first_expiry_up(chains):
     nxt = service(chains, announced=typed).load("MSFT").next
     assert not nxt.release.estimated and nxt.release.earliest == date(2027, 1, 28)
     assert nxt.priced.first.expiry == NEXT[0]
+
+
+def test_a_chain_from_before_the_last_release_prices_two_so_none_is_shown():
+    # Monday Nov 16's chain is the newest: its February expiries hold November's
+    # 5% release and January's, so they'd read as one of 5% x sqrt(2) = 7.1%.
+    store = ChainStore(":memory:")
+    both = {day: V * sessions(MONDAY_CLOSE, day) + 2 * S**2 for day in NEXT}
+    store.save(world_chain(MONDAY_CLOSE, NEXT, date(2027, 1, 28), totals=both, symbol="MSFT"))
+    made = service(ChainService([], store))
+    view = made.load("MSFT")
+    assert view.next.priced is None
+    assert view.next.note == ("the newest chain is from before the last release (2026-11-18), so "
+                              "it prices that one too: fetch a newer chain")
+    # One taken after it prices January's alone.
+    later = datetime(2026, 11, 19, 16, 0, tzinfo=NY)
+    store.save(world_chain(later, NEXT, date(2027, 1, 28), symbol="MSFT"))
+    assert made.load("MSFT").next.priced.move == pytest.approx(math.hypot(S, V**0.5), abs=2e-3)
+    store.close()
 
 
 def test_whats_missing_is_named_with_its_fetch():

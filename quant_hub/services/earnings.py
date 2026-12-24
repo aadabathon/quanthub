@@ -12,7 +12,9 @@ priced move (ERa, D165). This service gathers what they read:
   - the option-chain snapshots (D33, D63). A past release is priced from
     the newest snapshot before it, within ``SNAPSHOT_SESSIONS``. The next
     release is priced from the newest snapshot, the first expiry on or
-    after its ``earliest`` session (``data.earnings.next_release``).
+    after its ``earliest`` session (``data.earnings.next_release``), unless
+    that snapshot is from before the last release: its expiries then hold
+    both releases' variance, and two can't be told apart.
 
   What's missing is named in ``EarningsView.gaps``, with the fetch that
   fills it. The next release's date is the typed one when the page has
@@ -86,6 +88,8 @@ NO_STATEMENTS = "no statements stored: Fetch (or Fetch from SEC on Financials)"
 NO_CHAIN = ("no option chain stored: Fetch & fit on the Volatility Lab with TWS connected, "
             "or add it to [collect] chains")
 PAST_CHAIN = "no chain in the week before"
+CHAIN_TOO_OLD = ("the newest chain is from before the last release ({day}), so it prices that one "
+                 "too: fetch a newer chain")
 
 
 def closes_text(symbol: str) -> str:
@@ -225,7 +229,8 @@ class EarningsService:
         pairs = [(r.priced.estimate.day, r.reaction.stock) for r in rows
                  if r.priced is not None and r.priced.move is not None and r.reaction.usable]
         upcoming = next_release(found, today, self.announced(ticker) if ticker else None)
-        nxt = self._next(ticker, upcoming, snapshots) if upcoming is not None else None
+        nxt = (self._next(ticker, upcoming, snapshots, found[-1] if found else None)
+               if upcoming is not None else None)
         return EarningsView(identifier, label, index.profile.name, index.cik, today,
                             tuple(rows), history(measured), priced_against_moved(pairs), nxt,
                             closes_note if closes is not None else "", tuple(gaps))
@@ -286,12 +291,16 @@ class EarningsService:
             return priced, used, "" if priced is not None else "the chain couldn't be read"
         return None, None, PAST_CHAIN if snapshots else ""
 
-    def _next(self, ticker: str, upcoming: NextRelease, snapshots) -> NextView:
+    def _next(self, ticker: str, upcoming: NextRelease, snapshots,
+              last: Release | None) -> NextView:
         if not snapshots:
             return NextView(upcoming, None, None, NO_CHAIN)
         used = snapshots[0][0]
         if used.at.date() > upcoming.reacting:
             return NextView(upcoming, None, None, "the newest chain is after the release")
+        if last is not None and (used.at < last.session.at if last.session is not None
+                                 else used.at.date() < last.seen):
+            return NextView(upcoming, None, None, CHAIN_TOO_OLD.format(day=last.seen))
         priced = self._price(used, upcoming.earliest)
         note = "" if priced is not None else "the chain couldn't be read"
         ex = None

@@ -405,6 +405,9 @@ Lab, the daily collection, or this page's **Fetch the release's chain**.
     after `<date>`": the chain lacks the expiries after the release.
     **Fetch the release's chain**;
   - "the newest chain is after the release";
+  - "the newest chain is from before the last release (`<date>`), so it
+    prices that one too: fetch a newer chain": its expiries hold both
+    releases' moves. **Fetch the release's chain**;
   - "The quotes can't make a model-free sum at both expiries, so the
     at-the-money reading leads.": one expiry lacks two-sided puts at or
     below the forward.
