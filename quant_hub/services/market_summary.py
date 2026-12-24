@@ -65,8 +65,10 @@ from quant_hub.storage.market_store import (
 _logger = logging.getLogger(__name__)
 
 NEW_YORK = ZoneInfo("America/New_York")
-#: A session counts as completed from this time, New York (section 6).
-SETTLED = time(16, 30)
+#: A session counts as completed from this time, New York: when Massive's
+#: free plan serves the day. Asked for sooner, the plan refuses it (HTTP
+#: 403), which stops the chain (data/market_summary.py, "As built").
+SETTLED = time(20, 15)
 #: The plan's history, with two days' margin from its edge (section 6).
 PLAN_DAYS = 728
 LIST_STALE = timedelta(days=7)

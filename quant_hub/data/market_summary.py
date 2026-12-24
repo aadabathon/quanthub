@@ -269,7 +269,14 @@ As built (2026-12-02, D142)
   its start, and the last page prunes tickers the list no longer gives.
 - **The edges:**
   - **The backfill starts two days inside** the plan's 730.
-  - **A session counts as completed** from 16:30 New York.
+  - **A session counts as completed** from 20:15 New York, when Massive's
+    free plan serves the day. Until then the plan refuses it (HTTP 403),
+    which stops the chain. This was 16:30 until 2026-12-23. Massive's help
+    page, read that day:
+    https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data
+  - **A paid plan** serves the day sooner, and waits until 20:15 here too.
+    The day's bar runs to 20:00, and a stored session isn't fetched again,
+    so one stored earlier would stay unfinished.
 - **A failed step:**
   - **It stops the chain** when Massive is unreachable or refuses the key
     or the plan (HTTP 401, 403), or after three failures in a row.
