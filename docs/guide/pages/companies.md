@@ -14,6 +14,9 @@ Reading it, Shows nothing?
   facts, the profiles and filings, the insiders and the 13F holders. Massive, with
   `[massive] key`, gives the dividends, the short interest and the news.
   What's stored shows without either.
+- **Ctrl+K opens any of these pages on a company** by its ticker or name:
+  "msft fa" is Financials on MSFT
+  ([how](../README.md#finding-a-company-or-a-fund)).
 - **A ticker needs the SEC's ticker map** to find its company. Every SEC
   fetch stores the map, and a week-old one is fetched again. Until the
   first, Show says the ticker "isn't in the stored SEC ticker map": fetch,

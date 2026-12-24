@@ -97,6 +97,13 @@ class FundHoldingsService:
         """Every stored fund's newest report, summarized (offline)."""
         return self._store.funds()
 
+    def fetch_fund_tickers(self) -> int:
+        """The SEC's fund ticker map now (one request), in place of the
+        stored one; how many tickers. Raises ``SecError`` or ``NportError``."""
+        tickers = parse_fund_tickers(self._sec().get(FUND_TICKERS_URL))
+        self._store.save_fund_tickers(tickers, self._now())
+        return len(tickers)
+
     def _check(self, fund: str, stored: tuple[FundHoldings, datetime] | None) -> None:
         cik, series = self._resolve(fund)
         refs = parse_filing_feed(self._sec().get(feed_url(series or cik)))
@@ -118,8 +125,7 @@ class FundHoldingsService:
         found = self._store.fund_ticker(fund)
         if found is None or fetched is None or self._now() - fetched > TICKERS_STALE_AFTER:
             try:
-                self._store.save_fund_tickers(parse_fund_tickers(self._sec().get(FUND_TICKERS_URL)),
-                                              self._now())
+                self.fetch_fund_tickers()
                 found = self._store.fund_ticker(fund)
             except (SecError, NportError):
                 if found is None and fetched is None:

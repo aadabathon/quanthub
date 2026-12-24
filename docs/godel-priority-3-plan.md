@@ -250,8 +250,8 @@ Each is end of day: the store and the desk are daily.
 8. **G.**
 9. **EQS.** Designed and approved (D175,
    [the design](godel-eqs-design.md)).
-10. **SECF.** Designed and approved (D176,
-    [the design](godel-secf-design.md)).
+10. **SECF.** Designed (D176, [the design](godel-secf-design.md)).
+    **Built (D178).**
 
 Each is one PR here with its own decision, and each is planned in full
 (its design reviewed, any math derived first) when it's next.

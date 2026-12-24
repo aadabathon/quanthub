@@ -149,6 +149,7 @@ class ReturnHistogramPage(ScrollPage):
         # holds it from more than one source. Each maps basis -> summary.
         self._series: dict[str, dict[PriceBasis, StoredSeriesSummary]] = {}
         self._listed = False
+        self._pending: str | None = None     # select_series before the list has it
         self._run: _Run | None = None
         self._token = 0
         self._view = saved.get("view") if saved.get("view") in VIEWS else VIEWS[0]
@@ -272,12 +273,22 @@ class ReturnHistogramPage(ScrollPage):
                            on_done=self._on_series, on_error=self._on_error)
 
     def select_series(self, key: str) -> None:
-        """Public: analyze ``key``, a picker key or a plain symbol."""
-        wanted = key if key in self._series else next(
-            (k for k, by_basis in self._series.items()
-             if next(iter(by_basis.values())).symbol == key), None)
+        """Public: analyze ``key``, a picker key or a plain symbol. Before
+        the stored series are listed it waits for them, and one the list
+        lacks lists them again: its bars may have been synced since."""
+        wanted = self._match(key)
         if wanted is not None:
             self._series_field.select.set_current(wanted)
+            return
+        self._pending = key
+        if self._listed:                     # else the first listing is under way
+            self.refresh()
+
+    def _match(self, key: str) -> str | None:
+        """The picker key for ``key``, a key or a plain symbol."""
+        return key if key in self._series else next(
+            (k for k, by_basis in self._series.items()
+             if next(iter(by_basis.values())).symbol == key), None)
 
     # -------------------------------------------------------------- series
     def _on_series(self, summaries: list[StoredSeriesSummary]) -> None:
@@ -289,11 +300,18 @@ class ReturnHistogramPage(ScrollPage):
             series.setdefault(key, {})[s.basis] = s
         self._series = series
         keys = list(series)
-        current = self._series_field.current() or self._saved.get("series")
+        pending, self._pending = self._pending, None
+        wanted = self._match(pending) if pending else None
+        current = wanted or self._series_field.current() or self._saved.get("series")
         self._series_field.select.set_items(keys, current if current in series else None)
         if not keys:
             self._show_empty(*_empty_text())
             return
+        if pending and wanted is None:
+            self._header.set_status(f"{pending} isn't stored: sync it on the Regression page",
+                                    error=True)
+            if self._run is not None:        # what's shown stays
+                return
         self._analyze()
 
     def _summary(self) -> tuple[StoredSeriesSummary, str]:

@@ -111,6 +111,7 @@ class DashboardPage(ScrollPage):
         # holds it from more than one source (IBKR and an imported file).
         self._series_by_key: dict[str, SeriesSnapshot] = {}
         self._pick: tuple[str, str] | None = None   # (symbol, source) to chart next
+        self._asked: str | None = None              # select_symbol before it's listed
         self._loaded_key: tuple | None = None   # (symbol, n_bars, last) currently charted
         self._token = 0
 
@@ -277,10 +278,13 @@ class DashboardPage(ScrollPage):
 
     def select_symbol(self, symbol: str) -> None:
         """Public: chart ``symbol``, an explorer key or a plain symbol (used by
-        the Ctrl+K search)."""
+        the Ctrl+K search). One not listed yet is charted once the page's
+        overview arrives, which every visit reads again (D176)."""
         key = self._key_for(symbol)
         if key is not None:
             self._symbol_box.set_current(key)
+        else:
+            self._asked = symbol
 
     def _key_for(self, wanted: str | None) -> str | None:
         if wanted in self._series_by_key:
@@ -320,7 +324,8 @@ class DashboardPage(ScrollPage):
             wanted = next((key for key, s in self._series_by_key.items()
                            if (s.symbol, s.summary.source) == self._pick), None)
             self._pick = None
-        wanted = wanted or self._key_for(self._symbol) or (keys[0] if keys else None)
+        asked, self._asked = self._asked, None
+        wanted = wanted or self._key_for(asked) or self._key_for(self._symbol) or (keys[0] if keys else None)
         self._symbol_box.set_items(keys, wanted)
 
         if wanted is None:

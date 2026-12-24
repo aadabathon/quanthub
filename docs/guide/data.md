@@ -34,7 +34,7 @@ in brackets after it says what the page reads.
 | [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
 | [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap; Ctrl+K's **Fetch fund holdings…** | Heatmap, Holders (which names it covers) |
-| [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation | Description, Financials, Earnings matrix, Earnings, Filings, Insiders (and who's buying across companies), Events, Valuation, IPO (each filer's CIK) |
+| [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation; Ctrl+K's **Fetch the ticker lists** | Description, Financials, Earnings matrix, Earnings, Filings, Insiders (and who's buying across companies), Events, Valuation, IPO (each filer's CIK) |
 | [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Fetch** on Earnings; **Load** on Valuation | Financials, Earnings matrix, Earnings (each quarter's revenue and EPS), Description, Valuation, Holders (the shares outstanding) |
 | [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events or Earnings | Filings, Description, Insiders, Events, Earnings (the releases), Movers (the sectors), IPO (the prospectus) |
 | [Insiders' filings](#insiders-filings) | `[sec] identity` | **Fetch insiders** and **Fetch history** on Insiders; **Fetch** on Events | Insiders, Description (six months), Events |
@@ -204,6 +204,9 @@ the ticker list and the splits (S3, D142).
   list when it's a week old.
 - **How far back:** two years.
 - **Fresh:** by hand, with Fetch latest.
+- **Ctrl+K reads it too** (D178): the ticker list gives it the ETFs' names
+  and each ticker's type, and the newest session puts the most traded
+  names first.
 
 ### IPOs
 
@@ -264,6 +267,11 @@ D47).
 - **Fetched** by any SEC fetch on a company page, when the map lacks the
   ticker or is a week old. Until the first, a ticker "isn't in the stored
   SEC ticker map", and a CIK works instead.
+- **Either spelling of a share class** finds it: Massive's BRK.B is the
+  SEC's BRK-B (D178).
+- **Ctrl+K searches it** by ticker and by name, with the SEC's list of
+  fund tickers beside it, which has no names. **Fetch the ticker lists**
+  there fetches both at once, two requests.
 - **From:** the SEC, with `[sec] identity`.
 
 ### Companies' facts

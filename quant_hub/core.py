@@ -41,6 +41,7 @@ from quant_hub.services.market_service import MarketService
 from quant_hub.services.market_summary import MarketSummaryService
 from quant_hub.services.massive_extras import ExtrasService
 from quant_hub.services.massive_source import MassiveSource
+from quant_hub.services.names import NameService
 from quant_hub.services.news import NewsService, held_symbols
 from quant_hub.services.option_chains import ChainService
 from quant_hub.services.portfolio import PortfolioService
@@ -131,6 +132,8 @@ class Core:
     # Massive's extras: short volume, free floats, peers and IPOs (X, D171).
     extras_store: ExtrasStore
     extras: ExtrasService
+    # The names Ctrl+K searches: tickers, funds, outside series (SECF, D178).
+    names: NameService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -327,5 +330,7 @@ def build_core(config: AppConfig | None = None) -> Core:
         extras_store=extras_store,
         extras=ExtrasService(extras_store, massive_client, market_store, fundamentals_store,
                              WorkstationService(store)),
+        names=NameService(fundamentals, fund_holdings, fundamentals_store, holdings_store,
+                          market_store, workstation, external_data),
         accounts=AccountService(broker) if ibkr else None,
     )

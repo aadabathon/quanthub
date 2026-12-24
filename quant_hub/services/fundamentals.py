@@ -5,7 +5,8 @@
 
 1. **Resolve.** A CIK is used as given; a ticker goes through the SEC's
    ticker map, kept in the store and refreshed when a week old (new
-   listings), or when a ticker isn't in it.
+   listings), or when a ticker isn't in it. Massive's spelling of a share
+   class works too: BRK.B is the map's BRK-B (``data/names.py``, D176).
 2. **Facts.** The filer's stored facts serve when they're under a day old;
    otherwise (or on ``refresh``) companyfacts is fetched, flattened to the
    concepts the mapping and the statements read (``data/statements.py``), and stored in place of the old ones. Filings
@@ -46,6 +47,7 @@ from quant_hub.data.filings import (
     profile_from_submissions,
 )
 from quant_hub.data.fundamentals import Fact, FinancialHistory
+from quant_hub.data.names import sec_spelling
 from quant_hub.data.statements import CONCEPTS, Statements, quarterly, yearly
 from quant_hub.providers.sec_edgar import (
     COVER_FLOAT,
@@ -121,6 +123,13 @@ class FundamentalsService:
     def has_identity(self) -> bool:
         return bool(self._identity)
 
+    def fetch_tickers(self) -> int:
+        """The SEC's company ticker map now (one request), in place of the
+        stored one; how many tickers. Raises ``SecError``."""
+        tickers = self._sec().tickers()
+        self._store.save_tickers(tickers, self._now())
+        return len(tickers)
+
     def tickers_by_cik(self) -> dict[int, str]:
         """The stored SEC ticker map by CIK (S4b, D147). No network."""
         return self._store.tickers_by_cik()
@@ -174,7 +183,7 @@ class FundamentalsService:
         """The cover page's shares outstanding as filed, from the store only
         (Holders, HDSa): none when the ticker isn't in the stored map or
         its facts aren't stored."""
-        found = self._store.ticker(ticker.strip().upper())
+        found = self._ticker(ticker.strip().upper())
         if found is None:
             return ()
         return tuple(f for f in self._store.facts(found[0])
@@ -236,7 +245,7 @@ class FundamentalsService:
         if isinstance(parsed, int):
             return parsed, None
         fetched = self._store.tickers_fetched_at()
-        found = self._store.ticker(parsed)
+        found = self._ticker(parsed)
         if not fetch_tickers:
             if found is None:
                 raise NotStoredError(f"{parsed} isn't in the stored SEC ticker map",
@@ -244,14 +253,19 @@ class FundamentalsService:
             return found[0], parsed
         if found is None or fetched is None or self._now() - fetched > TICKERS_STALE_AFTER:
             try:
-                self._store.save_tickers(self._sec().tickers(), self._now())
-                found = self._store.ticker(parsed)
+                self.fetch_tickers()
+                found = self._ticker(parsed)
             except SecError:
                 if found is None:
                     raise
         if found is None:
             raise ValueError(f"no SEC filer has the ticker {parsed!r}: try its CIK")
         return found[0], parsed
+
+    def _ticker(self, ticker: str) -> tuple[int, str] | None:
+        """The stored map's CIK and name for ``ticker``, as typed or in the
+        SEC's spelling (D176)."""
+        return self._store.ticker(ticker) or self._store.ticker(sec_spelling(ticker))
 
     def _sec(self) -> SecClient:
         if not self._identity:

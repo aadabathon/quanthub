@@ -3945,3 +3945,44 @@ FX from Massive's free Currencies plan.
 - live prices;
 - averages or indices of our own, which Massive's terms bar;
 - editing the list on the page.
+
+## D178 — SECF (Find), built: a ticker or a name in Ctrl+K, and every page for it (2026-12-23)
+
+Built as D176 approved. The differences are in the design's section 15
+([docs/godel-secf-design.md](docs/godel-secf-design.md)).
+
+**What it does:**
+- Ctrl+K searches the 40,026 names in the stored lists as you type, and
+  lists each name with the page Enter opens, then its other pages.
+- "msft fa" opens Financials on MSFT. Tab lists a name's pages.
+- Every command, code and "Guide: …" entry is still there.
+- One new command, **"Fetch the ticker lists"**: the SEC's two maps, two
+  requests. Nothing else in Ctrl+K fetches unless its row says so.
+
+**Both faults of the old box are fixed,** each with its test: Enter on a
+highlighted row runs it once, and each of the 24 codes opens its own page.
+
+**Decided while building:**
+1. **The box drives Qt's completer** (`setWidget`) and isn't handed to it
+   (`setCompleter`). Handed over, Qt makes the first row starting with the
+   text the current one, in the same case, so "S" and Enter could run
+   another row than the first.
+2. **Prices, Return histogram and Regression read their list of stored
+   series again when it lacks the symbol asked for,** since its bars may
+   have been synced after. The Dashboard remembers the symbol until its
+   list arrives.
+3. **BRK.B now works on every page that asks the SEC's map,** typed or
+   opened: `FundamentalsService` tries the ticker as given, then the SEC's
+   spelling.
+4. **`Core` gains `names`,** the service. An extension's own commands are
+   found as before. Its pages aren't offered for a name (D176).
+
+**Measured** on the stored lists, a scratch copy:
+- a search: 2.1 ms a keystroke (median), 4.8 at worst; the design's
+  prototype took 2.2 and 3.4;
+- the first build: 160 ms, on the worker; a check that finds nothing new,
+  2 ms;
+- the 500 most traded tickers, typed: each is the first name listed.
+
+**Not built,** as D176 ruled out: people, bonds, options and currencies;
+brands and misspellings; prices in the list; a new table.

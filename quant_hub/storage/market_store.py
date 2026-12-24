@@ -166,6 +166,13 @@ class MarketStore:
         return dict(self._read("SELECT ticker, close FROM market_days WHERE source=? AND day=?",
                                (source, day.isoformat())))
 
+    def dollar_volumes(self, source: str, day: date) -> dict[str, float]:
+        """Each ticker's dollars traded in the session: its VWAP, or its
+        close without one, times its volume (``data/market_summary.py``'s
+        ``dollar_volume``)."""
+        return dict(self._read("SELECT ticker, COALESCE(vwap, close) * volume FROM market_days "
+                               "WHERE source=? AND day=?", (source, day.isoformat())))
+
     def ticker_days(self, source: str, ticker: str, start: date,
                     end: date) -> list[tuple[date, float, float]]:
         """One ticker's sessions in ``[start, end]``, oldest first, as
@@ -274,6 +281,10 @@ class MarketStore:
         return {c: CusipTicker(c, t, n, f, datetime.strptime(at, _TIME_FORMAT))
                 for c, t, n, f, at in self._read(
                     "SELECT cusip, ticker, name, figi, fetched_at FROM cusip_tickers")}
+
+    def cusips_stamp(self) -> tuple:
+        """What changes when ``cusips`` does: how many, and the newest fetch."""
+        return self._read("SELECT COUNT(*), MAX(fetched_at) FROM cusip_tickers")[0]
 
     def fetched(self, source: str, kind: str, key: str = "") -> datetime | None:
         """When ``kind`` (and ``key``) was last fetched, if ever."""

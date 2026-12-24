@@ -1,5 +1,5 @@
-"""Top bar: breadcrumb, Ctrl+K command search, the guide's "?", IBKR
-connection control.
+"""Top bar: breadcrumb, Ctrl+K search (``gui/command_search.py``), the
+guide's "?", IBKR connection control.
 
 Connection state arrives as ``ConnectionEvent``s, dispatched on the GUI
 thread by the main window's pump; connect/disconnect are blocking broker
@@ -10,20 +10,19 @@ handler directly). State is always dot + text, never color alone.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 
-from PySide6.QtCore import QSize, QStringListModel, Qt, QTimer, Signal
-from PySide6.QtWidgets import QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit
+from PySide6.QtCore import QSize, Signal
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel
 
 from quant_hub.broker.base import Broker, ConnectionEvent, ConnectionState
 from quant_hub.events import EventBus
+from quant_hub.gui.command_search import CommandSearch
 from quant_hub.gui.components import StatusDot, button, label
 from quant_hub.gui.theme import (
     CONTROL_HEIGHT,
     PALETTE,
     SPACE_L,
     SPACE_M,
-    SPACE_S,
     SPACE_XL,
     icon,
 )
@@ -39,56 +38,6 @@ STATE_INK = {
 }
 
 TOP_BAR_HEIGHT = 60
-
-
-class CommandSearch(QLineEdit):
-    """Type-to-filter over named commands (pages, stored symbols); Enter or a
-    click runs the chosen one."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setObjectName("search")
-        self.setPlaceholderText("Search pages and stored symbols…")
-        self.addAction(icon("ph.magnifying-glass", PALETTE.muted), QLineEdit.LeadingPosition)
-        self.setFixedWidth(360)
-        self._commands: dict[str, Callable[[], None]] = {}
-        self._model = QStringListModel()
-        completer = QCompleter(self._model, self)
-        completer.setCaseSensitivity(Qt.CaseInsensitive)
-        completer.setFilterMode(Qt.MatchContains)
-        completer.popup().setObjectName("completerPopup")
-        completer.activated.connect(self._run)
-        self.setCompleter(completer)
-        self.returnPressed.connect(self._on_return)
-
-        # Keyboard hint inside the field's right edge.
-        hint_row = QHBoxLayout(self)
-        hint_row.setContentsMargins(0, 0, SPACE_S, 0)
-        hint_row.addStretch(1)
-        hint_row.addWidget(label("Ctrl K", "kbd"))
-        self.setTextMargins(0, 0, 52, 0)
-
-    def set_commands(self, commands: dict[str, Callable[[], None]]) -> None:
-        self._commands = commands
-        self._model.setStringList(list(commands))
-
-    def _on_return(self) -> None:
-        text = self.text().strip()
-        if text in self._commands:
-            self._run(text)
-            return
-        matches = [name for name in self._commands if text.lower() in name.lower()]
-        if text and matches:
-            self._run(matches[0])
-
-    def _run(self, name: str) -> None:
-        action = self._commands.get(name)
-        # QCompleter writes its choice into the field *after* emitting
-        # activated, so clear on the next event-loop turn, not now.
-        QTimer.singleShot(0, self.clear)
-        self.clearFocus()
-        if action is not None:
-            action()
 
 
 class TopBar(QFrame):
