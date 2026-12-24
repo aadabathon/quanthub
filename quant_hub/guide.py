@@ -94,7 +94,7 @@ TITLE = "Guide"
 #: them is Data, whose entry is data.md's (``DATA_PAGE``).
 AREAS = {
     "markets.md": ("Markets and prices",
-                   ("Markets", "Movers", "IPO", "Heatmap", "World", "Prices",
+                   ("Markets", "Movers", "IPO", "Heatmap", "Screener", "World", "Prices",
                     "Return histogram", "Overlay", "Regression", "Ratio")),
     "companies.md": ("Companies",
                      ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",

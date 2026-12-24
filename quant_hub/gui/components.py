@@ -485,18 +485,19 @@ class DataTable(QTableWidget):
         if not self._balanced:
             return
         header = self.horizontalHeader()
-        cols = range(self.columnCount())
-        natural = [self._fixed.get(c) or max(header.sectionSizeHint(c), self.sizeHintForColumn(c))
-                   for c in cols]
-        if self._fill is not None and self._fill[0] < len(natural):
+        # A hidden column (the Screener's, in a narrow window) takes no width.
+        cols = [c for c in range(self.columnCount()) if not self.isColumnHidden(c)]
+        natural = {c: self._fixed.get(c) or max(header.sectionSizeHint(c),
+                                                self.sizeHintForColumn(c)) for c in cols}
+        if self._fill is not None and self._fill[0] in natural:
             col, minimum = self._fill
-            others = sum(w for c, w in enumerate(natural) if c != col)
+            others = sum(w for c, w in natural.items() if c != col)
             natural[col] = max(minimum, self.viewport().width() - others)
             for c in cols:
                 header.resizeSection(c, natural[c])
             return
         flexible = [c for c in cols if c not in self._fixed]
-        spare = max(self.viewport().width() - sum(natural), 0)
+        spare = max(self.viewport().width() - sum(natural.values()), 0)
         share = spare // len(flexible) if flexible else 0
         for c in cols:
             header.resizeSection(c, natural[c] + (share if c in flexible else 0))

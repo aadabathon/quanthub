@@ -177,6 +177,10 @@ class MainWindow(QMainWindow):
             **({"Fetch the market summary": lambda: self.show_page("Movers").fetch_latest(),
                 "Backfill the market summary": lambda: self.show_page("Movers").backfill()}
                if "Movers" in self._factories else {}),
+            # The SEC's figures for every company (EQSb, D181): the Screener runs them.
+            **({"Fetch fundamentals": lambda: self.show_page("Screener").fetch_fundamentals(),
+                "Fetch cash flows": lambda: self.show_page("Screener").fetch_cash_flows()}
+               if "Screener" in self._factories else {}),
             "Export everything…": self.export_everything,
             **({"Sync index history from IBKR": self.sync_indices}
                if core.config.ibkr_enabled else {}),

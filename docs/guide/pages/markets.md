@@ -124,9 +124,9 @@ store.
   `[sec] identity`. Fetch latest fetches them in its chain.
 - **For sectors,** each company's
   [SEC profile](../data.md#companies-profiles-and-filings): **Fetch from
-  SEC** on Filings, or **Fetch all** on Description. The
-  [industry codes](../data.md#industry-codes) cover every company at once,
-  but their button comes with the Screener page.
+  SEC** on Filings, or **Fetch all** on Description. Or the
+  [industry codes](../data.md#industry-codes), for every company at once:
+  **Fetch fundamentals** on the Screener.
 
 **Using it:**
 - **The lists:** Most active, Gainers, Losers, Dollar volume.
@@ -351,6 +351,78 @@ sized by index weight or market cap, colored by the session's change.
 - "not in the session: `<SYM>`, …": those watchlist symbols have no row
   in that session. Check the spelling: the session holds US stocks and
   funds, not indexes.
+
+## Screener
+
+**Ctrl+K:** `EQS`, or its name.
+
+**For:** every listed US company, filtered on market cap, P/E, P/S, P/B,
+P/CF, revenue growth and sector.
+
+**Needs:**
+- [Every US stock's day](../data.md#every-us-stocks-day), for the prices,
+  and [share counts](../data.md#share-counts), for the market caps: **Fetch
+  latest** on Movers.
+- [Every company's fundamentals](../data.md#every-companys-fundamentals)
+  and the [industry codes](../data.md#industry-codes): `[sec] identity`,
+  then **Fetch fundamentals** on this page, about 30 s.
+- **For P/CF, and P/E for some companies,** their
+  [own cash flows](../data.md#companies-own-cash-flows): **Fetch cash
+  flows** on this page, about 11 minutes the first time. The largest
+  companies come first. **Stop** stops after the request running now, and
+  the next press resumes.
+
+**Using it:**
+- **The filters** apply as you type. Write a market cap as 300M or 2B, and
+  growth in percent. An empty box is no limit. It starts at a $300M
+  minimum; **Clear** takes that off too.
+- **Every sector** lists the divisions, each with its major groups. Choose
+  any number: a company in any of them passes.
+- **In a narrow window** Sector, Last and Figures to are hidden: hover the
+  name for them. The filters are below the table.
+- **Click a heading** to sort by it, and again to turn it round.
+- **Double-click a row** for its Description.
+- **Save screen…** keeps the filters under a name. The last ones used are
+  remembered anyway.
+- **CSV** and **JSON** export every match, not only the 500 listed. The
+  JSON also has the figures behind each ratio.
+
+**Reading it:**
+- **P/E, P/S, P/B and P/CF** are the market cap over net income, revenue,
+  equity and operating cash flow. The flows are the last twelve months'.
+  Hover one for the figures summed, their dates and their tag.
+- **Growth** is the last twelve months' revenue over the twelve before.
+- **The market cap** is [Movers'](#movers), "≈" included.
+- **"n/m"** is a zero or negative figure, such as a loss. **"—"** is a
+  missing one. Hover it for why. Both fail a filter on them, and the line
+  above the table counts the missing ones by reason. Hover it for them all.
+- **Notes** says what to check:
+  - "check P/E": under 2 (P/S under 0.05, P/B under 0.1), so low that it's
+    often a filing error;
+  - "to `<date>`": figures over 140 days old. Over 400, they're hidden;
+  - "2 classes": each listed class shows the whole company;
+  - "REIT": depreciation understates what a property earns.
+- **Banks have no P/S or P/CF,** and ADRs no market cap, so no ratios.
+  Blank-check companies are hidden unless you tick their box.
+- **It isn't a backtest.** The figures are today's, some revised since, and
+  companies delisted since are gone.
+- How: [D175](../../../DECISIONS.md#d175--eqs-screener-designed-every-listed-company-filtered-on-size-valuation-and-growth-2026-12-23), [D180](../../../DECISIONS.md#d180--the-screeners-data-eqsa-built-and-one-market-cap-for-the-app-2026-12-24) and [D181](../../../DECISIONS.md#d181--the-screener-page-eqsb-built-2026-12-24), [`data/screen.py`](../../../quant_hub/data/screen.py).
+
+**Shows nothing?**
+- "No session stored" / "Press Fetch latest on Movers.": press **Fetch
+  latest** there. The page's status says "No session stored: press Fetch
+  latest on Movers".
+- "No fundamentals stored" / "Press Fetch fundamentals.": press it. The
+  status says "No fundamentals stored: press Fetch fundamentals".
+- "The SEC's data needs [sec] identity = "Your Name you@example.com" in
+  settings.toml, then a restart.": add the identity, then restart. Without
+  it a fetch says "Couldn't start", with the same words.
+- "No company passes the filters", with who was left out and why, or
+  "Widen a range, or choose more sectors.": do that, or **Clear**.
+- "P/CF needs each company's cash flows: press Fetch cash flows (`<n>`
+  requests, about `<n>` minutes).": press it.
+- "Market cap: write an amount like 300M or 2B", or a box outlined in red:
+  the table keeps the last filters until it's fixed.
 
 ## World
 
