@@ -76,6 +76,10 @@ below runs one at a time, and the no-key fetches go first.
 | 13 | Description: **Fetch all**, `AAPL` | both | steps 7 to 10 for one more company | 25 s |
 | 14 | Holders: **Fetch holders** | `[sec] identity` | the SEC's two newest 13F windows: 23,673 filings, 1,519,723 holdings of the mapped names, and every security's totals | 1 min 20 s |
 
+From step 4 on, Ctrl+K finds any US company or ETF by its ticker or its
+name, and lists the pages for it
+([how](README.md#finding-a-company-or-a-fund)).
+
 FRED wasn't measured: the machine had no FRED key. It fetches eight
 series. After the first thirteen steps the store was 39 MB; step 14,
 measured on 2026-12-18, adds about 118 MiB.

@@ -16,7 +16,8 @@ in the dock, and a link to the code or the decisions opens on GitHub.
 
 ## What's where
 
-- **This page:** the pages by area, and every Ctrl+K code.
+- **This page:** the pages by area, how Ctrl+K finds a company or a page,
+  and every code.
 - **[first-run.md](first-run.md):** from a fresh install to every page
   showing something. The settings first, then the fetches in order, each
   with how long it took, then what can wait.
@@ -122,8 +123,70 @@ a file for it.
 
 ## Ctrl+K
 
-Ctrl+K finds any page by its name. These codes find one too (Godel
-Terminal's command names, `PAGE_ALIASES` in `quant_hub/app.py`):
+Ctrl+K finds a company or a fund with every page for it, any page by its
+name, and the commands below.
+
+### Finding a company or a fund
+
+Type a ticker or part of a name, and Enter opens the first row
+(`quant_hub/gui/command_search.py`, D176, D178).
+- **A name's own row says what it opens:** "MSFT · Microsoft Corp →
+  Financials". That's the page in front when it takes the name, else
+  Description. Going through companies on one page is then Ctrl+K, the
+  ticker, Enter.
+- **Under an exact ticker, its other pages follow,** each with its code.
+  Only pages that can show that kind of name are listed.
+- **A ticker, a space, then a code** opens that page on it: "msft fa".
+  Part of the page's name works too: "msft hold".
+- **Either spelling of a share class works:** BRK.B, BRK-B or brkb.
+- **Opening a page reads the store and never fetches.** The page says what
+  to fetch when it has nothing.
+
+**The keys:**
+
+| Key | What it does |
+|---|---|
+| Down, Up | highlight a row; the box shows its ticker, and typing on asks for its pages |
+| Enter | runs the highlighted row, or the first |
+| Tab | lists the pages of the highlighted name, or of the first |
+| Esc | closes the list |
+
+**What's searched** is only what's stored
+([data.md](data.md#the-secs-ticker-map)): the SEC's lists of companies and
+funds, Massive's list of every US ticker, the symbols with daily bars, and
+the outside series by id or title.
+
+**The order:** an exact code or page name, an exact ticker, pages and
+commands starting with the text, that ticker's other pages, more tickers,
+names, series, then the rest. Within names, common shares and funds come
+before preferreds, and the most traded first. So "si" opens Short
+interest, and the company with that ticker is the next row.
+
+**What a row can say:**
+- "“`<text>`” isn't in the stored lists (SEC `<date>`): Fetch the ticker
+  lists": nothing matches. Enter fetches the SEC's two lists again, for a
+  new listing. It can also be a brand or a misspelling, which the lists
+  don't have: try part of the company's name.
+- "… set [sec] identity in settings.toml": the same, and the fetch needs
+  that setting first ([first-run.md](first-run.md)).
+- "No ticker list is stored yet: …": **Fetch the ticker lists** brings the
+  SEC's, and **Fetch latest** on Movers brings Massive's, with the ETFs'
+  names.
+- "No daily bars for `<SYM>`: sync them on Regression": the price pages
+  need daily bars. Enter opens Regression, where **Sync** fetches them.
+- "`<SYM>` has no page for “`<text>`”": no page or code by that name takes
+  it.
+- "not in today's lists": the name is no longer listed, and something is
+  still stored for it. The SEC pages open by its CIK.
+- "bars end `<date>`": its stored bars stop more than ten days before the
+  newest stored ones. The ticker may be another company's by now.
+- "mutual fund … → Fetch fund holdings…": no page shows a mutual fund.
+  Enter fetches its holdings from the SEC.
+
+### The codes
+
+These find a page too (Godel Terminal's command names, `PAGE_ALIASES` in
+`quant_hub/app.py`):
 
 | Code | Page |
 |---|---|
@@ -152,12 +215,16 @@ Terminal's command names, `PAGE_ALIASES` in `quant_hub/app.py`):
 | `CN` | News |
 | `NH` | News |
 
+### The commands
+
 Ctrl+K also runs the fetches that have no page of their own
 (`quant_hub/gui/main_window.py`):
 - **Fetch Ken French factors**, **Fetch FRED series**, **Fetch economy
   data** and **Import Shiller CSV…**, the Data page's buttons;
 - **Fetch fund holdings…**, which asks for a fund's ticker, then maps
   its holdings' CUSIPs to tickers for Holders;
+- **Fetch the ticker lists:** the SEC's companies and funds, which Ctrl+K
+  itself searches: two requests, with the SEC identity;
 - **Collect today's chains**, with IBKR;
 - **Fetch the market summary** and **Backfill the market summary**, the
   Movers page's buttons;

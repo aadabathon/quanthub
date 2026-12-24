@@ -49,7 +49,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   - priority 4 through the earnings ([plan](docs/godel-priority-4-plan.md)):
     the rates as outside series, Insiders, Events, News and Earnings
     (D145–D149, D164–D167), then Massive's extras: daily short volume on
-    SI, the free float and peers on DES, and IPO (D173).
+    SI, the free float and peers on DES, and IPO (D173);
+  - from priority 3's market tranche: Find, a ticker or a name in Ctrl+K
+    with every page for it (D178).
 - **Data, kept locally:**
   - daily bars from CSV files, Massive or IBKR;
   - companies' SEC filings and facts, and funds' holdings;
@@ -119,9 +121,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **EQS:** designed and approved (D175,
      [the design](docs/godel-eqs-design.md)): two pull requests, the data
      then the page, each on the maintainer's go.
-   - **SECF:** designed and approved (D176,
-     [the design](docs/godel-secf-design.md)): one pull request, on the
-     maintainer's go.
+   - **SECF:** designed (D176, [the design](docs/godel-secf-design.md))
+     and built (D178): Ctrl+K finds a ticker or a name and lists every
+     page for it.
 3. **The user guide inside the app** (D163,
    [plan](docs/in-app-guide-plan.md)). The guide opens in a dock beside
    the page it describes. F1 opens the active page's entry, at "Shows

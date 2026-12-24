@@ -110,8 +110,12 @@ quant_hub/
 │   │                          saved layout (D55); panels beside them (D166)
 │   ├── guide_viewer.py        the user guide in its dock: Back, Start, On
 │   │                          GitHub, every link routed (D166)
-│   ├── sidebar.py / top_bar.py / status_bar.py   shell pieces (nav, Ctrl+K
-│   │                          search + IBKR control, status + log drawer)
+│   ├── sidebar.py / top_bar.py / status_bar.py   shell pieces (nav, search
+│   │                          + IBKR control, status + log drawer)
+│   ├── command_search.py      Ctrl+K: names, pages and commands in one ranked
+│   │                          list, and its keys (SECF, D178)
+│   ├── name_pages.py          which pages each kind of name gets, and how each
+│   │                          opens on it (D178)
 │   └── pages/                 base.py (Page, ScrollPage, Shell, debounce),
 │                              dashboard.py, desk.py (D101, record D105), markets.py, movers.py (MOST, D142), heatmap.py (HMAP, IMAP, D143), prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125), overlay.py (HMS, D134), description.py (DES, D141), financials.py (FA, D136), earnings_matrix.py (EM, D138), earnings.py (ER, ERN, D167), filings.py (CF, D139), dividends.py (DVD, D140), short_interest.py (SI, D140), insiders.py (INS, D146),
 │                              data.py (D64), trades.py (D95, timing D100, as held D107), whatif.py (D73),
@@ -334,6 +338,8 @@ Layer by layer. Each module's docstring has the detail.
 - `models/whatif.py` — what-if vectors: parse, a transient snapshot, the builders, min variance / equal risk / equal weight / max Sharpe by softmax (A3, D72)
 - `services/external_data.py` — outside series: Ken French's files refreshed when a week old, each failure keeping its stored copy; Shiller CSV imports (D61); Massive's economy data on request, then the monthly real yields derived; each series' timing (F1, D145); reads served offline (D60)
 - `services/fund_holdings.py` — ticker → latest N-PORT report: checked monthly, new filings kept beside old, offline (D62)
+- `data/names.py` — every name Ctrl+K searches (SECF, D176, D178): Massive's list, the SEC's company and fund maps, the stored bars and the companies with stored filings joined to one row a ticker, both spellings (`sec_spelling`); the kinds; `NameIndex.search`, exact tickers, tickers, names and outside series, each ranked by kind and dollars traded
+- `services/names.py` — reads those lists on the worker and builds the index again only when a stamp changed (at launch, and each time the box gets the focus); `fetch_lists`, the SEC's two maps, for "Fetch the ticker lists" (D178)
 - `services/security_ids.py` — held symbols' ISINs: stored, else IBKR's when connected (D66)
 - `services/chain_collector.py` — the watchlist's chains once a trading day after 09:45 NY, wide band, one symbol per task (D63), plus the expiries after a release within three weeks (D167)
 - `services/book.py` — today's book for What-if and the Hedge Lab: `Book` (the analysed snapshot, its settings, sleeves and core), the `BookSource` and `Grader` protocols, `Grades`, and `PortfolioBook`: the newest Portfolio snapshot with the Portfolio page's own settings record, the example portfolio before any import (D89); `portfolio_source` (the one default, a pre-D162 `synthetic` reset once), `Book.made_up` and `fingerprint`, which What-if compares to read the book again (D162)

@@ -1,13 +1,13 @@
 # Godel's SECF (Find): a ticker or a name in Ctrl+K, and every page for it — the design
 
-**Status: approved 2026-12-23 (D176), all as recommended** (section 12).
-**Nothing is built:** the build waits for the maintainer's go. SECF is item 10 of
+**Status: approved 2026-12-23 (D176), all as recommended** (section 12),
+**and built the same day (D178).** What building it added or changed is in
+section 15. SECF is item 10 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. D137 settled its shape: Ctrl+K grows, so typing a ticker or a
 name offers every page for it, and there's no separate page. It searches
 the stored SEC company and fund ticker maps, the stored price series and
-the outside series' catalog. It's built as one pull request (section 11),
-on the maintainer's go (**do not build ahead**, AGENTS.md hard rule 5).
+the outside series' catalog. It's one pull request (section 11).
 The examples use MSFT, AAPL and SPY.
 
 **Measured 2026-12-23** on the stored lists, 40,026 names (section 3).
@@ -39,6 +39,7 @@ Contents:
 12. The answers (approved)
 13. What stays out
 14. Fit with the hard rules
+15. As built
 
 ## 1. In short
 
@@ -467,3 +468,33 @@ Approved 2026-12-23, all as recommended (D176).
 - **No new dependency,** no table and no schema version.
 - **Massive's terms:** its list and sessions stay in the maintainer's own
   store, for personal use, and nothing here exports them.
+
+## 15. As built
+
+Built as designed (D178), with these differences:
+- **The box drives Qt's list itself.** Handed over to the text field, Qt
+  marks the first row that starts with the text, in the same case, as the
+  current one. "S" in capitals and Enter would have run a row further
+  down.
+- **The list ends where the box does,** and opens to its left: the box is
+  near the window's right edge, so 560 px to the right would leave it.
+- **Which pages a kind gets** is in its own module,
+  `quant_hub/gui/name_pages.py`, so `main_window.py` only connects it.
+- **Four pages, not one, could miss a symbol** (section 9 named only
+  Return histogram). Prices, Return histogram and Regression now read
+  their list of stored series again when it lacks the symbol asked for,
+  since its bars may have been synced after. The Dashboard remembers the
+  symbol until its list arrives.
+- **When nothing matches, the row gives one date,** the SEC lists' (or
+  Massive's without them). With both, what to do was cut off the row's
+  end.
+- **Without SPY's bars,** Regression and Ratio are left out, and the last
+  row says "No daily bars for SPY: sync them on Regression".
+- **A company known only by its CIK** is shown, and found, as "CIK1234".
+- **A code matches by its beginning too:** "hm" lists HMS and HMAP, after
+  the pages and commands.
+- **The freshness check compares nine stamps, not five:** also when the
+  newest session was fetched, the CUSIP map, the companies with stored
+  filings, and the outside series.
+- **Building the list took 160 ms the first time,** not 70, in the app's
+  own worker. A check that finds nothing new takes 2 ms.
