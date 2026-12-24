@@ -264,6 +264,40 @@ def test_a_chain_from_before_the_last_release_prices_two_so_none_is_shown():
     store.close()
 
 
+def test_which_chains_are_after_the_next_release():
+    def view(at, today, expiries, reaction, announced=None):
+        store = ChainStore(":memory:")
+        store.save(world_chain(at, expiries, reaction, symbol="MSFT"))
+        made = EarningsService(fundamentals(), Workstation({}), ChainService([], store),
+                               announced=lambda: announced or {}, today=lambda: today)
+        found = made.load("MSFT").next
+        store.close()
+        return found
+
+    after = "the newest chain is after the release"
+    # Two days past the estimate with no 8-K seen, the release may still come:
+    # the chain prices it.
+    late = view(datetime(2027, 1, 29, 16, 0, tzinfo=NY), date(2027, 1, 30), NEXT, date(2027, 2, 4))
+    assert late.release.estimated and late.note == ""
+    assert late.priced.move == pytest.approx(math.hypot(S, V**0.5), abs=2e-3)
+    # A typed date, after the close: the next morning's 10:15 chain is after it,
+    # and the close's before.
+    typed = {"MSFT": {"date": "2027-01-27", "session": AFTER_CLOSE}}
+    weeklies = (date(2027, 1, 29), date(2027, 2, 5))
+    morning = view(datetime(2027, 1, 28, 10, 15, tzinfo=NY), date(2027, 1, 28), weeklies,
+                   date(2028, 1, 3), typed)
+    assert morning.priced is None and morning.note == after
+    before = view(datetime(2027, 1, 27, 16, 0, tzinfo=NY), date(2027, 1, 28), weeklies,
+                  date(2027, 1, 28), typed)
+    assert before.note == "" and before.priced.move == pytest.approx(
+        math.hypot(S, V**0.5), abs=2e-3)
+    # During the session, at an hour not known: that morning's chain may be before it.
+    typed["MSFT"]["session"] = DURING
+    during = view(datetime(2027, 1, 27, 10, 15, tzinfo=NY), date(2027, 1, 27), weeklies,
+                  date(2027, 1, 27), typed)
+    assert during.note == "" and during.priced is not None
+
+
 def test_whats_missing_is_named_with_its_fetch():
     empty = ChainService([], ChainStore(":memory:"))
     no_index = EarningsService(fundamentals(identity="", filings=()), Workstation({}), empty)

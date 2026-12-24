@@ -516,6 +516,14 @@ class NextRelease:
         """Whether the first expiry waits out the estimate's band."""
         return self.earliest != self.reacting
 
+    @property
+    def reacts_at(self) -> datetime:
+        """When the reaction starts, in New York: the reacting session's
+        open, or for a release during it, whose hour isn't known, its
+        close. A chain from then on is after the release."""
+        return datetime.combine(self.reacting, MARKET_CLOSE if self.label == DURING
+                                else MARKET_OPEN, NEW_YORK)
+
 
 def next_release(found: Sequence[Release], today: date,
                  announced: tuple[date, str] | None = None) -> NextRelease | None:

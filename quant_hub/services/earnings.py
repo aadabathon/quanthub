@@ -296,7 +296,8 @@ class EarningsService:
         if not snapshots:
             return NextView(upcoming, None, None, NO_CHAIN)
         used = snapshots[0][0]
-        if used.at.date() > upcoming.reacting:
+        # An estimate that has passed isn't a release: it may still come.
+        if not upcoming.estimated and used.at >= upcoming.reacts_at:
             return NextView(upcoming, None, None, "the newest chain is after the release")
         if last is not None and (used.at < last.session.at if last.session is not None
                                  else used.at.date() < last.seen):
