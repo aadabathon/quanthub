@@ -34,6 +34,7 @@ from quant_hub.data.market_summary import (
 from quant_hub.providers.massive import MassiveError, MassiveUnreachable
 from quant_hub.providers.sec_edgar import SecClient
 from quant_hub.services.market_summary import NEW_YORK, MarketSummaryService, fatal
+from quant_hub.services.massive_source import years_before
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.market_store import MarketStore
 from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
@@ -337,6 +338,26 @@ def test_a_day_is_asked_for_once_the_free_plan_serves_it(plan, now, newest):
     svc = service(store, FreePlan(now), hour=now.hour, minute=now.minute)
     run_all(getattr(svc, plan)())
     assert svc.latest_session() == store.sessions("massive")[-1] == newest
+
+
+@pytest.mark.parametrize("now", [
+    datetime(2026, 12, 21, 12, 0, tzinfo=NEW_YORK),      # a Monday: the latest session is Friday's
+    datetime(2026, 12, 21, 21, 0, tzinfo=NEW_YORK),      # that evening: Monday's own
+    datetime(2026, 9, 8, 12, 0, tzinfo=NEW_YORK),        # the Tuesday after Labor Day
+    datetime(2026, 12, 20, 12, 0, tzinfo=NEW_YORK)])     # a Sunday
+def test_the_backfill_stays_within_the_plans_two_years(now):
+    class TwoYears(FakeMassive):
+        """The free plan refuses a day over two years before today
+        (services/massive_source.py, How far back)."""
+
+        def market_summary(self, day):
+            if day < years_before(now.date(), 2):
+                raise MassiveError(f"Massive returned HTTP 403 for {day}: not on your plan", 403)
+            return [row("AAA", 1.0)]
+
+    svc = MarketSummaryService(MarketStore(":memory:"), TwoYears(), now=lambda: now)
+    run_all(svc.backfill_steps())                    # a refusal raises, and stops the page's chain
+    assert svc.missing_sessions() == []
 
 
 def test_fetch_latest_refreshes_stale_lists_then_new_sessions():
