@@ -137,7 +137,9 @@ kind:
 
   where :math:`N(q)` is the cover page's shares outstanding
   (``dei:EntityCommonStockSharesOutstanding``) with the latest as-of date
-  on or before :math:`q`. :math:`I_q` isn't capped: shares under shared
+  on or before :math:`q`, times rule 5's :math:`\prod b_j/a_j` over the
+  splits from then to :math:`q`, so both sums are on the quarter's
+  scale. :math:`I_q` isn't capped: shares under shared
   discretion can be reported by two managers, and lent shares are held by
   the lender and by the buyer, so it can pass 1. :math:`I^{\text{sole}}_q
   \le I_q` undercounts instead (36% of the mapped shares were under sole
@@ -533,21 +535,24 @@ def filing_status(cik: int, period: str, filed: set[tuple[int, str]],
 # --------------------------------------------------------------- figures
 @dataclass(frozen=True)
 class Outstanding:
-    """The cover page's shares outstanding used for a quarter (rule 6)."""
+    """The cover page's shares outstanding used for a quarter (rule 6), on
+    the quarter's scale."""
 
     shares: float
     as_of: date
 
 
-def outstanding_for(counts: Iterable[tuple[date, str, float]], period: date) -> Outstanding | None:
+def outstanding_for(counts: Iterable[tuple[date, str, float]], period: date,
+                    splits: Sequence[Split] = ()) -> Outstanding | None:
     """Rule 6's :math:`N(q)`: among ``(as of, filed, shares)`` cover-page
     counts, the one with the latest as-of date on or before ``period``
-    (the latest filed among equals); None without one."""
+    (the latest filed among equals), scaled across any split since; None
+    without one."""
     usable = [(d, filed, n) for d, filed, n in counts if d <= period and n > 0]
     if not usable:
         return None
     as_of, _filed, shares = max(usable)
-    return Outstanding(shares, as_of)
+    return Outstanding(shares * share_factor(splits, as_of, period), as_of)
 
 
 @dataclass(frozen=True)

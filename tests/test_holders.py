@@ -412,6 +412,23 @@ def test_the_close_from_a_session_or_stored_bars_and_a_split(tmp_path):
     assert (alpha.change.before, alpha.change.kind, alpha.value) == (2000, TRIMMED, 1500 * 510)
 
 
+def test_the_shares_outstanding_are_on_the_quarters_scale(tmp_path):
+    svc, db, _ = imported(tmp_path)
+    before = svc.view("MSFT")
+    market = MarketStore(db)
+    # After the cover count of 20 July, before the quarter's end: 3,000 is 6,000.
+    market.save_splits("massive", [Split("MSFT", date(2026, 8, 14), 1, 2)], READ_AT)
+    market.close()
+    view = svc.view("MSFT")
+    assert view.figures.outstanding == rules.Outstanding(6000, date(2026, 7, 20))
+    assert view.figures.institutional == pytest.approx(3650 / 6000)
+    alpha = next(h for h in view.holders if h.manager == "ALPHA CAPITAL")
+    assert alpha.share_outstanding == pytest.approx(1500 / 6000)
+    # The quarter that ended before the split keeps its own scale.
+    assert view.quarters[0].figures.outstanding.shares == 6000
+    assert view.quarters[1] == before.quarters[1]
+
+
 def test_what_the_view_says_when_it_cant_show_holders(tmp_path):
     db = tmp_path / "store.db"
     with pytest.raises(NotStoredError) as empty:

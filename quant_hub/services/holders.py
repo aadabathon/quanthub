@@ -453,7 +453,7 @@ class HoldersService:
         splits = self._market.splits(SOURCE).get(ticker, ())
         factor = share_factor(splits, previous, period)
         counts = self._cover_counts(ticker)
-        outstanding = outstanding_for(counts, period)
+        outstanding = outstanding_for(counts, period, splits)
         price = quarter_price(self._close(ticker, period),
                               median_price((h.shares, h.value) for h, _f in this.values()))
         holders = []
@@ -490,10 +490,10 @@ class HoldersService:
             figures(period, (h for h, _f in this.values()), outstanding), price,
             completeness((cik for cik, (h, _f) in last.items() if h.shares > 0), now_key, reports,
                          notices),
-            self._quarters(cusips, filers, kept[0], counts), factor, "; ".join(notes), gaps)
+            self._quarters(cusips, filers, kept[0], counts, splits), factor, "; ".join(notes), gaps)
 
     def _quarters(self, cusips: tuple[str, ...], filers: dict, newest: date,
-                  counts: list) -> tuple[QuarterFigures, ...]:
+                  counts: list, splits) -> tuple[QuarterFigures, ...]:
         """Over the quarters: the kept two from the rows, older from the totals."""
         by_period: dict[str, list[Total]] = {}
         for t in self._store.totals(cusips):
@@ -502,7 +502,7 @@ class HoldersService:
         out = []
         for p in quarters_back(newest, TOTALS_QUARTERS):
             key = p.isoformat()
-            outstanding = outstanding_for(counts, p)
+            outstanding = outstanding_for(counts, p, splits)
             if filers.get(key):
                 out.append(QuarterFigures(figures(p, (h for h, _f in filers[key].values()),
                                                   outstanding), ROWS, key in read))
