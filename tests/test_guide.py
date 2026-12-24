@@ -200,7 +200,7 @@ def test_command_words_reads_subcommands_and_flags(capsys):
 
 # -- the guide -----------------------------------------------------------
 def test_the_app_registers_quant_hubs_own_pages(pages):
-    assert len(pages) == len(set(pages)) == 36
+    assert len(pages) == len(set(pages)) == 37
 
 
 def test_every_page_is_read_by_a_row_of_data_md(pages):

@@ -1,8 +1,8 @@
 # Godel's EQS (Screener): every listed company, filtered on size, valuation and growth — the design
 
 **Status: approved 2026-12-23 (D175), all as recommended** (section 14).
-**EQSa, the data, is built (D180):** what building it changed is in
-section 17. EQSb, the page, waits for the maintainer's go. EQS is item 9 of
+**Built the next day,** the data as EQSa (D180) and the page as EQSb
+(D181): what building them changed is in sections 17 and 18. EQS is item 9 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. D137 settled what it's built on: the SEC's XBRL frames for every
 filer, with S3's stored closes; filters on market cap, trailing P/E, P/S,
@@ -725,3 +725,23 @@ Built as designed (D180), with these differences:
 - **Growth covers 212 more,** and why isn't known: the design's measuring
   script wasn't kept. MSFT's figures equal section 4.2's exactly.
 - **The two net incomes further off** aren't bad annual figures (D180).
+
+## 18. As built: the page (EQSb)
+
+Built as designed (D181), with these differences:
+- **The count is of every listed stock,** 5,454 in the measured session,
+  ADRs included, not the 4,400 with a market cap. So the line also counts
+  the ones left out for having none.
+- **The Sector column shows the major group,** "Electronics" where Movers
+  shows "Manufacturing". The division and the code are on hover.
+- **A saved screen replaces one of the same name,** and the page says so.
+  Changing a filter un-names the screen shown.
+- **Clear takes off the $300M minimum too.**
+- **The screen is read again when a fetch ends or is stopped,** not after
+  each request: building it takes seconds.
+- **In a narrow window** (the table under 1,000 px) Sector, Last and Figures
+  to are hidden and Notes elides, since twelve columns don't fit 1,280 px.
+  The name's hover text has them. The side panel goes below the table
+  there, as on Movers.
+- **A keystroke takes about 50 ms** with 500 rows listed, not 16: each cell
+  has its hover text. The filter itself is under a millisecond, as designed.

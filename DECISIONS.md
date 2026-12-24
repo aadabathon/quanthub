@@ -4104,3 +4104,30 @@ where both work. D175 chose Financials' route, so nothing was changed.
 
 **Not verified:** the two fetches in the app itself, since no button runs
 them yet. They ran through the service, against the SEC, on the copy.
+
+## D181 — The Screener page (EQSb), built (2026-12-24)
+
+The second of D175's two pull requests, on D180's data. The differences are
+in the design's section 18
+([docs/godel-eqs-design.md](docs/godel-eqs-design.md)).
+
+**What it does:** the Screener page (Ctrl+K EQS), after the Heatmap.
+- **Filters** on market cap, P/E, P/S, P/B, P/CF, growth and sector, applied
+  as they're typed. The line above the table says how many match, and how
+  many a missing value left out, by reason.
+- **The first 500 matches,** sorted by any heading clicked. Hovering a ratio
+  shows the figures summed; a double click opens Description.
+- **Saved screens,** in the state store, and the last filters remembered.
+- **The export:** every match as CSV, or as JSON with each value's figures.
+- **The two fetches,** as buttons and in Ctrl+K.
+
+**Decided while building:**
+1. **An invalid box changes nothing:** it's outlined, the line says why, and
+   the table keeps the last filters. A half-typed number shouldn't empty the
+   table.
+2. **The count is of every listed stock,** so the ones without a market cap
+   are counted as left out, not dropped unseen.
+3. **In the CSV a missing value and an "n/m" are blank.** The JSON has the
+   reason.
+4. **The page reads the store each time it's shown,** since Movers may have
+   stored a session. An unchanged store costs nothing.

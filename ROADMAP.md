@@ -125,9 +125,8 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
      maintainer's go. It waits for Massive's free Currencies plan and three
      calls that confirm it.
    - **EQS:** designed (D175, [the design](docs/godel-eqs-design.md)).
-     **The data is built (D180):** the ratios, their two fetches, and one
-     market cap for the app, which Movers and the Heatmap already show.
-     **The page** (EQSb) is a second pull request, on the maintainer's go.
+     and built: the ratios, their two fetches and one market cap for the
+     app (D180), then the page, saved screens and export (D181).
    - **SECF:** designed (D176, [the design](docs/godel-secf-design.md))
      and built (D178): Ctrl+K finds a ticker or a name and lists every
      page for it.

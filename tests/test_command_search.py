@@ -384,7 +384,7 @@ def ran(named, monkeypatch):
 def test_every_code_with_enter_opens_its_own_page(ran):
     # Today's faults: SI opened Regression, DES Desk, N Return histogram, …
     app, window, runs = ran
-    assert len(PAGE_ALIASES) == 26
+    assert len(PAGE_ALIASES) == 27
     for code, page in PAGE_ALIASES.items():
         runs.clear()
         type_in(app, window, code.lower())
@@ -422,7 +422,7 @@ def test_the_case_typed_changes_nothing(ran):
     runs.clear()
     type_in(app, window, "S")
     press(app, window, Qt.Key_Return)
-    assert runs == ["Go to Short interest"]
+    assert runs == ["Go to Screener"]
 
 
 def test_down_shows_the_ticker_and_up_brings_back_the_text(ran):

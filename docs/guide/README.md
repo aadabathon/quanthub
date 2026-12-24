@@ -45,7 +45,7 @@ repeating them.
 
 ## The pages by area
 
-Quant Hub has 36 pages. An installed extension adds its own, which its
+Quant Hub has 37 pages. An installed extension adds its own, which its
 repository documents. F1 on one opens its entry when the extension names
 a file for it.
 
@@ -58,6 +58,8 @@ a file for it.
   over its first day, week and month.
 - **Heatmap:** the S&P 500, the Dow or your watchlist as tiles by sector,
   colored by the session's change.
+- **Screener:** every listed company, filtered on market cap, valuation,
+  growth and sector.
 - **World:** countries, regions and commodities through US-listed funds:
   each one's change over a day, a week, a month and the year.
 - **Prices:** one stored security's daily bars as a table, newest first.
@@ -210,6 +212,7 @@ These find a page too (Godel Terminal's command names, `PAGE_ALIASES` in
 | `MOST` | Movers |
 | `HMAP` | Heatmap |
 | `IMAP` | Heatmap |
+| `EQS` | Screener |
 | `WEI` | World |
 | `GLCO` | World |
 | `INS` | Insiders |
@@ -234,6 +237,7 @@ Ctrl+K also runs the fetches that have no page of their own
 - **Collect today's chains**, with IBKR;
 - **Fetch the market summary** and **Backfill the market summary**, the
   Movers page's buttons;
+- **Fetch fundamentals** and **Fetch cash flows**, the Screener's;
 - **Sync index history from IBKR:** SPX and the VIX, as deep as IBKR
   serves them;
 - **Export everything…**;

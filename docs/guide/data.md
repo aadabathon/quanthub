@@ -29,10 +29,12 @@ in brackets after it says what the page reads.
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
 | [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
 | [Shiller's data](#shillers-data) | your download of `ie_data.xls` | **Import Shiller CSV…** on Data | Regression, Ratio (the price), Overlay (the price), Data |
-| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers; **Fetch** on World | Movers, Heatmap (the session), World, Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
+| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers; **Fetch** on World | Movers, Heatmap (the session), Screener (the closes), World, Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
 | [IPOs](#ipos) | `[massive] key` | **Fetch IPOs** on IPO | IPO |
-| [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps) |
-| [Industry codes](#industry-codes) | `[sec] identity` | the Screener page, not built yet | Movers (the sectors) |
+| [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps), Screener (market caps) |
+| [Every company's fundamentals](#every-companys-fundamentals) | `[sec] identity` | **Fetch fundamentals** on the Screener | Screener |
+| [Companies' own cash flows](#companies-own-cash-flows) | `[sec] identity` | **Fetch cash flows** on the Screener | Screener (P/CF, and some P/E) |
+| [Industry codes](#industry-codes) | `[sec] identity` | **Fetch fundamentals** on the Screener | Screener, Movers (the sectors) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
 | [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap; Ctrl+K's **Fetch fund holdings…** | Heatmap, Holders (which names it covers) |
 | [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation; Ctrl+K's **Fetch the ticker lists** | Description, Financials, Earnings matrix, Earnings, Filings, Insiders (and who's buying across companies), Events, Valuation, IPO (each filer's CIK) |
@@ -238,6 +240,27 @@ cover page has no single count (D180).
 - **Fresh:** each quarter's figures are fetched again when they're a week
   old.
 
+### Every company's fundamentals
+
+Revenue, net income, operating cash flow, equity and diluted EPS for every
+company that files with the SEC, by quarter and year (EQS, D180).
+- **From:** the SEC's frames, with `[sec] identity`: one request gives one
+  figure and one period for every company. 118 of them, about 25 s.
+- **How far back:** three to four years, enough for twelve months and the
+  twelve before.
+- **Fresh:** by hand. A press fetches those over a week old again.
+- **Size:** about 40 MB.
+
+### Companies' own cash flows
+
+Operating cash flow, and for some companies net income, from their own
+filings, where the frames can't give twelve months (EQS, D180). Most
+quarterly reports give cash flow for the year to date, which no frame has.
+- **From:** the SEC, with `[sec] identity`, one request a figure: 3,442
+  the first time, about 11 minutes. It can be stopped, and resumes.
+- **Kept:** about three years, 10 MB.
+- **Fresh:** by hand. A press asks only for companies with a newer quarter.
+
 ### Industry codes
 
 Every filer's SIC code, from the SEC's quarterly Financial Statement Data
@@ -245,9 +268,8 @@ Sets, for the sectors (EQS, D180).
 - **From:** the SEC, with `[sec] identity`. Only the list of filings inside
   each quarter's zip is read: three small requests a quarter.
 - **Kept:** the newest four quarters.
-- **Fetched** with the Screener's fundamentals. That page isn't built yet,
-  so nothing in the app fetches them. Until then a sector comes from the
-  company's stored profile.
+- **Fetched** by the Screener's Fetch fundamentals, once a quarter's zip
+  is new.
 
 ### Funds' holdings
 

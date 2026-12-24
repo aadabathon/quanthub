@@ -1,13 +1,13 @@
 r"""The Screener's figures: every listed company's size, valuation and growth (EQS).
 
-**Status: designed in** ``docs/godel-eqs-design.md`` **(D175); the data built
-as EQSa (D180).** The page, EQSb, waits for its own go.
+**Status: designed in** ``docs/godel-eqs-design.md`` **(D175), and built:**
+the data as EQSa (D180), the page as EQSb (D181, ``gui/pages/screener.py``).
 
 This module holds the pure parts: twelve trailing months from the SEC's
 frames, the check on a year's net income, the ratios, what's hidden or
 flagged, and the filters. The market cap is ``data/market_summary.py``'s,
 shared with Movers and the Heatmap. ``services/screener.py`` gathers and
-fetches.
+fetches, and ``data/screen_export.py`` writes a screen out.
 
 1. Twelve trailing months
 -------------------------
@@ -585,9 +585,34 @@ class Filters:
         if unknown:
             raise ValueError(f"a range is on one of {tuple(MEASURES)}, not {sorted(unknown)}")
 
+    def saved(self) -> dict:
+        """The filters as plain values, to store or export."""
+        return {"ranges": {k: list(r) for k, r in self.ranges.items() if r != (None, None)},
+                "divisions": sorted(self.divisions), "groups": sorted(self.groups),
+                "blank_checks": self.blank_checks}
+
+    @classmethod
+    def from_saved(cls, saved: Mapping) -> Filters:
+        """``saved``'s filters again. Raises ``ValueError`` for anything that
+        isn't one, such as a store edited by hand."""
+        try:
+            ranges = {k: (None if low is None else float(low), None if high is None else
+                          float(high)) for k, (low, high) in saved["ranges"].items()}
+            return cls(ranges, frozenset(map(str, saved["divisions"])),
+                       frozenset(map(str, saved["groups"])), bool(saved["blank_checks"]))
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"not a saved screen: {exc}") from None
+
 
 #: What the page starts with (approved in D175).
 DEFAULT_FILTERS = Filters({"cap": (3e8, None)})
+
+
+def _agree(n: int, reason: str) -> str:
+    """``reason``, written for many ("have no …"), for ``n`` of them."""
+    verb, _, rest = reason.partition(" ")
+    one = {"have": "has", "are": "is", "aren't": "isn't", "need": "needs", "lack": "lacks"}
+    return f"{one.get(verb, verb)} {rest}" if n == 1 else reason
 
 
 @dataclass(frozen=True)
@@ -597,6 +622,25 @@ class Selection:
 
     rows: np.ndarray
     missing: Mapping[tuple[str, str], int]
+
+    def left_out(self, most: int | None = None) -> str:
+        """Who was left out for a missing value, by reason: "61 were left out
+        because a value you filter on is missing: 38 need Fetch cash flows
+        (P/CF), …". "" when no one was. ``most`` names only the commonest
+        reasons, and counts the rest together."""
+        total = sum(self.missing.values())
+        if not total:
+            return ""
+        found = sorted(self.missing.items(), key=lambda kv: -kv[1])
+        # Naming all but one reason would save nothing.
+        named = found if most is None or len(found) <= most + 1 else found[:most]
+        parts = [f"{n:,} {_agree(n, reason)}" + ("" if reason == NO_CAP else
+                                                 f" ({MEASURES[key]})")
+                 for (key, reason), n in named]
+        if len(named) < len(found):
+            parts.append(f"{total - sum(n for _, n in named):,} for other reasons")
+        return (f"{total:,} {'was' if total == 1 else 'were'} left out because a value you "
+                "filter on is missing: " + ", ".join(parts) + ".")
 
 
 class Screen:
@@ -612,6 +656,21 @@ class Screen:
         self._group = np.array([r.group for r in self.rows], dtype=object)
         self._blank = np.array([r.blank_check for r in self.rows], dtype=bool)
         self._tickers = np.array([r.ticker for r in self.rows], dtype=object)
+        self._numbers = self._values | {
+            "close": np.array([r.close for r in self.rows], dtype=float),
+            "through": np.array([np.nan if r.through is None else r.through.toordinal()
+                                 for r in self.rows], dtype=float)}
+        self._texts = {"ticker": self._tickers, "sector": np.array(
+            [r.group or r.division for r in self.rows], dtype=object),
+            "name": np.array([r.name.casefold() for r in self.rows], dtype=object)}
+
+    def sectors(self) -> dict[str, tuple[str, ...]]:
+        """The divisions among the rows, each with its major groups."""
+        found: dict[str, set[str]] = defaultdict(set)
+        for r in self.rows:
+            if r.division:
+                found[r.division].update({r.group} - {""})
+        return {d: tuple(sorted(found[d])) for d in sorted(found)}
 
     @property
     def with_cap(self) -> int:
@@ -644,13 +703,19 @@ class Screen:
         return Selection(np.flatnonzero(possible & ~lacking), missing)
 
     def order(self, rows: np.ndarray, key: str = "cap", descending: bool = True) -> np.ndarray:
-        """``rows`` sorted by a measure, or by ``"ticker"``. Missing and
-        "n/m" come last either way; ties go by ticker."""
+        """``rows`` sorted by a measure, "close" or "through", or by the text
+        of "ticker", "name" or "sector". Missing and "n/m" come last either
+        way; ties go by ticker."""
         rows = np.asarray(rows, dtype=int)
         by_ticker = rows[np.argsort(self._tickers[rows].astype(str), kind="stable")]
         if key == "ticker":
             return by_ticker[::-1] if descending else by_ticker
-        values = self._values[key][by_ticker]
+        if key in self._texts:
+            texts = self._texts[key][by_ticker].astype(str)
+            _, rank = np.unique(texts, return_inverse=True)
+            values = np.where(texts == "", np.nan, rank.astype(float))
+        else:
+            values = self._numbers[key][by_ticker]
         # a stable sort of the values, or of their negatives; NaN goes last in both
         return by_ticker[np.argsort(-values if descending else values, kind="stable")]
 
