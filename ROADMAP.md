@@ -130,6 +130,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **SECF:** designed (D176, [the design](docs/godel-secf-design.md))
      and built (D178): Ctrl+K finds a ticker or a name and lists every
      page for it.
+   - **G (Chart):** designed, for the maintainer's review
+     ([the design](docs/godel-chart-design.md)): one stored security's
+     daily candles, with volume, averages, Bollinger bands, RSI and MACD.
 3. **The user guide inside the app** (D163,
    [plan](docs/in-app-guide-plan.md)). The guide opens in a dock beside
    the page it describes. F1 opens the active page's entry, at "Shows

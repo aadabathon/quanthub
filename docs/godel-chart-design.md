@@ -8,18 +8,6 @@ security's daily bars as candles, with volume, a log or % axis, range
 presets, moving averages, Bollinger bands, RSI and MACD. This settles how.
 The examples use MSFT, AAPL and SPY. **Five questions are in section 9.**
 
-Contents:
-1. In short
-2. What Godel shows, and what's kept
-3. Where it sits
-4. The indicators
-5. Prices: basis, splits, missing days, few bars
-6. Drawing
-7. The page
-8. The code, the tests and the guide
-9. The questions
-10. What stays out
-
 ## 1. In short
 
 - **A new page, "Chart"** (Ctrl+K: `G`, `GP`), which reads the store only.
@@ -59,13 +47,13 @@ TradingView chart in a window.
 | Dashboard's explorer | What does the store hold? One close line at a glance, beside the watchlist and the sandbox |
 | **Chart** | **What did one security's price do, bar by bar?** Open, high, low, close, volume and indicators |
 
-None of the others shows a day's range, or an indicator. So nothing is
+None of the others draws a day's range, or an indicator. So nothing is
 removed, and the links change:
 - **Chart links to Prices, and Prices to Chart,** on the same series and
   basis.
 - **World's double click opens Chart,** as D177 decided for when G exists.
-- **Markets' button that opens the explorer opens Chart instead,** and so
-  do Ctrl+K's "Chart MSFT · stored 1 day" commands.
+- **Markets' "Open in market explorer" becomes "Open in Chart".** Ctrl+K's
+  "Chart MSFT · stored 1 day" commands open it too.
 - **The Dashboard's explorer stays** (question 5), with an "Open in Chart"
   button.
 - **Description's shortcuts gain Chart,** when bars are stored.
@@ -208,19 +196,13 @@ The subtitle says "weekly candles". The indicators stay daily.
 | 20 years | 5,040 | months |
 
 **The speed.** One item draws only the candles in view, in two batches,
-green and red. pyqtgraph's own example records every candle once instead,
-and replays them all on each step. A prototype on made-up prices, offscreen:
-
-| Bars | Candles alone, pyqtgraph's way | Candles alone, this way | All four panes, one zoom step |
-|---|---|---|---|
-| 504 | 2.9 ms | 2.0 ms | 9 ms |
-| 1,260 to 1,332 | 4.5 ms | 2.0 ms | 11 ms |
-| 5,040 | 13.3 ms | 2.0 ms | 24 ms |
-
-The last column has five lines on the prices, RSI, MACD, and volume still
-drawn a bar a day. Volume will be grouped with its candles. The target is
-under 33 ms a step at 5,040 bars. The indicators for all 5,040 take 4 ms.
-The longest series stored today has 1,332 bars.
+green and red. Prototyped offscreen on made-up prices, 5,040 bars take 2 ms
+that way, against 13 the way pyqtgraph's own example does it (record every
+candle, then replay them all). With all four panes, a zoom step took 9 ms
+at 504 bars, 11 at 1,260 and 24 at 5,040, still drawing volume a bar a day,
+which will be grouped with its candles. The target is under 33 ms at 5,040.
+The indicators for that many take 4 ms. The longest series stored today has
+1,332 bars.
 
 **The mouse** (question 4):
 - **The wheel** zooms about the pointer, from 10 sessions to everything
@@ -239,7 +221,7 @@ The longest series stored today has 1,332 bars.
   before the view, it's the first close. On traded prices the change
   leaves dividends out, and the subtitle says so.
 - **Labels are round numbers** in the unit shown, on a log axis too.
-  Today's log axis labels even steps of `ln(price)`, such as 8,103.
+  Overlay's log axis labels even steps of `ln(price)` instead.
 
 **The panes,** one above another, with one date axis: prices, volume, RSI,
 MACD. RSI runs 0 to 100. MACD has its two lines, its histogram and a zero
@@ -267,12 +249,10 @@ they show the last bar.
 - **The header** has the last close, its change and its date, and "stored
   daily bars · not live".
 - **The choices are saved,** as on the other pages.
-- **Empty states:**
-  - nothing stored: Prices' "No stored history yet", word for word;
-  - no series picked: "No chart yet" / "Pick a stored series above.";
-  - one basis stored: "adjusted prices not stored, so traded", in the
-    subtitle;
-  - a failed read: "Couldn't draw the chart", with the reason.
+- **When empty** it says Prices' "No stored history yet", word for word;
+  "No chart yet" / "Pick a stored series above."; or "Couldn't draw the
+  chart", with the reason. With one basis stored, the subtitle says
+  "adjusted prices not stored, so traded".
 
 ## 8. The code, the tests and the guide
 
@@ -297,15 +277,12 @@ A result that a newer choice has replaced is dropped, as on Prices.
 - **Scaling:** every price times ten scales all but RSI by ten.
 - **Statistical:** on symmetric random changes, RSI averages 50 within its
   sampling error.
-- **The candles:** weeks and months rebuilt from days, a missing day, a
-  split-sized gap, one bar, and closes only.
-- **The chart:** what's drawn at each width, the refit after a zoom, the %
-  base against Prices' change, and the readout under a real mouse move.
-- **The page:** each empty state, both codes, the links, and 1280 px.
+- **The chart and page:** weeks and months rebuilt from days, a missing day,
+  a split-sized gap, one bar, closes only, the refit after a zoom, the %
+  base against Prices' change, each empty state, the links, and 1280 px.
 
-**The guide.** A "Chart" entry beside Prices in `docs/guide/pages/markets.md`
-with its "Shows nothing?", its row in `docs/guide/data.md`, and the changed
-links in the entries of the pages in section 3.
+**The guide.** A "Chart" entry beside Prices, its rows in `data.md` and
+`first-run.md`, and the changed links in the entries of section 3's pages.
 
 **One pull request.** The indicators mean nothing without the chart, and
 D137 has each command as one. Its commits go in reading order: the
