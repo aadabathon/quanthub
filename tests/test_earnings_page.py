@@ -456,6 +456,30 @@ def test_er_shows_the_next_release_the_releases_and_the_history(earnings_app, ch
     assert window._active == "Earnings"
 
 
+def test_a_typed_date_stays_with_its_company(earnings_app, chains):
+    from test_gui_smoke import wait_for
+    app, window = earnings_app
+    page = window.show_page("Earnings")
+    page._service = service(chains, announced=lambda: page._announced)
+    page._announced = {"MSFT": {"date": "2027-01-26", "session": BEFORE_OPEN}}
+
+    def show(ticker):
+        page._identifier.set_text(ticker)
+        page.show()
+        wait_for(app, lambda: page.view is not None and page.view.company == ticker)
+        return page._announced_day.text(), page._announced_session.current()
+
+    assert show("MSFT") == ("2027-01-26", BEFORE_OPEN)
+    assert show("AAPL") == ("", AFTER_CLOSE)            # "Use the date" would save MSFT's
+    assert show("MSFT") == ("2027-01-26", BEFORE_OPEN)
+    # AAPL entered and not shown yet: the date typed is AAPL's.
+    page._identifier.set_text("AAPL")
+    page._announced_day.set_text("2027-01-28")
+    page.use_date()
+    assert page._announced == {"MSFT": {"date": "2027-01-26", "session": BEFORE_OPEN},
+                               "AAPL": {"date": "2027-01-28", "session": BEFORE_OPEN}}
+
+
 def test_a_typed_date_that_isnt_one_says_so(earnings_app):
     app, window = earnings_app
     page = window.show_page("Earnings")
