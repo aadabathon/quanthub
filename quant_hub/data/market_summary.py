@@ -268,7 +268,11 @@ As built (2026-12-02, D142)
   requests leave the worker free too. A refresh stamps every page with
   its start, and the last page prunes tickers the list no longer gives.
 - **The edges:**
-  - **The backfill starts two days inside** the plan's 730.
+  - **The backfill starts two days inside** the plan's 730, counted back
+    from today, as the plan counts them (``services/massive_source.py``,
+    "How far back"). Until 2026-12-24 it counted from the latest session.
+    On a Monday that's Friday's until 20:15, so it asked for a day the plan
+    refuses (HTTP 403), and the backfill ended in an error.
   - **A session counts as completed** from 20:15 New York, when Massive's
     free plan serves the day. Until then the plan refuses it (HTTP 403),
     which stops the chain. This was 16:30 until 2026-12-23. Massive's help

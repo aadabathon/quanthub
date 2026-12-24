@@ -153,8 +153,8 @@ class MarketSummaryService:
 
     def plan_start(self) -> date:
         """The first day the backfill asks for: the plan's history back from
-        the latest session, with a margin."""
-        return self.latest_session() - timedelta(days=self._plan_days)
+        today in New York, as the plan counts it, with a margin."""
+        return self._stamp().date() - timedelta(days=self._plan_days)
 
     def missing_sessions(self) -> list[date]:
         """Every session in the plan's two years not stored, newest first."""
