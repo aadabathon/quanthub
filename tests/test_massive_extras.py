@@ -549,6 +549,19 @@ def test_si_shows_the_daily_short_volume_with_the_off_exchange_share(extras_app)
     assert "S3's stored sessions for 1 days" in page.volume.volume_note
 
 
+def test_si_leaves_nothing_of_the_last_tickers_short_volume(extras_app):
+    from test_gui_smoke import wait_for
+    app, window = extras_app
+    page = window.show_page("Short interest")
+    page.show_ticker("MSFT")
+    wait_for(app, lambda: page.volume is not None, 20)
+    assert page._volume_card.subtitle.full_text().startswith("30 of 30 days stored")
+    page.show_ticker("QQQ")                       # none stored
+    wait_for(app, lambda: page.volume is None, 20)
+    assert page._volume_card.subtitle.full_text() == "FINRA's daily file, from Massive"
+    assert page._ratio_tile._value.full_text() == "—" and page._volume_table.rowCount() == 0
+
+
 def test_a_session_that_hasnt_happened_isnt_called_not_stored(extras_app):
     from quant_hub.services.massive_extras import IpoRow
     app, window = extras_app
