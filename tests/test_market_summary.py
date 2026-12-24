@@ -2,7 +2,7 @@
 the market cap, the lists, the providers' parsing, the store, and the
 service, on fakes."""
 import sqlite3
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 import pytest
 
@@ -16,27 +16,33 @@ from quant_hub.data.market_summary import (
     STOCKS,
     STOCKS_AND_FUNDS,
     DayRow,
+    FrameFact,
     Session,
-    ShareCount,
     Split,
     TickerInfo,
     annotate,
+    by_filer,
+    cap_frames,
     change,
+    checked_diluted,
+    count_for,
     dollar_volume,
-    latest_counts,
+    frame_facts,
     market_cap,
     rank,
     recent_periods,
-    share_counts,
+    share_classes,
     sic_division,
+    sic_group,
     split_factor,
 )
+from quant_hub.data.screen import FilerIndustry
 from quant_hub.providers.massive import MassiveError, MassiveUnreachable
-from quant_hub.providers.sec_edgar import SecClient
+from quant_hub.providers.sec_edgar import SecClient, SecError, SecNotFound
 from quant_hub.services.market_summary import NEW_YORK, MarketSummaryService, fatal
 from quant_hub.services.massive_source import years_before
 from quant_hub.storage.fundamentals_store import FundamentalsStore
-from quant_hub.storage.market_store import MarketStore
+from quant_hub.storage.market_store import V17_TABLES, MarketStore
 from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 from test_filings import Opener, submissions
 from test_massive import Server, client
@@ -74,7 +80,7 @@ def test_a_change_needs_the_previous_close():
 # -------------------------------------------------------------- market cap
 def test_market_cap_across_a_split_and_why_there_is_none():
     info = TickerInfo("X", "X Corp", "CS", "XNAS", 1)
-    count = ShareCount(1, date(2026, 10, 20), 1e9)
+    count = FrameFact(1, date(2026, 10, 20), 1e9)
     cap = market_cap(50.0, DAY, info, count, [Split("X", date(2026, 11, 2), 1, 2)])
     assert cap.value == pytest.approx(50.0 * 2e9)
     assert cap.note == "50.00 × 2,000,000,000 shares (cover page, 2026-10-20, scaled across a " \
@@ -82,14 +88,127 @@ def test_market_cap_across_a_split_and_why_there_is_none():
     assert market_cap(50.0, DAY, info, count).value == 5e10
     adr = TickerInfo("Y", "Y plc", "ADRC", "XNYS", 2)
     assert market_cap(50.0, DAY, adr, count).note.startswith("an ADR")
-    assert market_cap(50.0, DAY, info, count, classes=2).note.startswith(
-        "the filer lists 2 share classes")
-    stale = ShareCount(1, date(2025, 10, 1), 1e9)
-    assert market_cap(50.0, DAY, info, stale).note == ("the latest count is from 2025-10-01, "
-                                                       "422 days before")
+    stale = FrameFact(1, date(2025, 10, 1), 1e9)
+    assert market_cap(50.0, DAY, info, stale).note.startswith(
+        "the latest count is from 2025-10-01, 422 days before; the frames have no diluted shares")
     assert market_cap(50.0, DAY, None, count).note == "not in the stored ticker list"
     assert market_cap(50.0, DAY, TickerInfo("X", "X"), count).note == "no CIK in the ticker list"
     assert market_cap(50.0, DAY, info, None).value is None
+
+
+def quarter(value, end=date(2026, 9, 30), cik=1, days=91):
+    return FrameFact(cik, end, value, start=end - timedelta(days=days))
+
+
+def test_the_covers_count_comes_first_and_the_diluted_one_is_marked():
+    info = TickerInfo("X", "X Corp", "CS", "XNAS", 1)
+    cover, diluted = FrameFact(1, date(2026, 10, 20), 1e9), quarter(1.04e9)
+    first = market_cap(50.0, DAY, info, cover, diluted=diluted)
+    assert (first.value, first.marks, first.counted) == (5e10, (), date(2026, 10, 20))
+    stand_in = market_cap(50.0, DAY, info, None, diluted=diluted)
+    assert stand_in.value == pytest.approx(5.2e10) and stand_in.marks == ("diluted shares",)
+    assert "weighted-average diluted, a stand-in" in stand_in.note
+    neither = market_cap(50.0, DAY, info, None, no_diluted="its diluted shares don't agree")
+    assert neither.note == ("no cover-page count in the last five quarters' frames; its diluted "
+                            "shares don't agree")
+    old = market_cap(50.0, DAY, info, None, diluted=quarter(1e9, date(2025, 9, 30)))
+    assert old.value is None and "423 days before" in old.note
+
+
+def test_a_diluted_count_is_checked_against_its_own_periods_eps_and_net_income():
+    older, newer = date(2026, 6, 30), date(2026, 9, 30)
+    # the newest is tagged a thousandfold too large, though an older period agrees
+    shares = [quarter(1e6, older), quarter(1e9, newer)]
+    eps = [quarter(2.0, older), quarter(2.0, newer)]
+    income = [quarter(2e6, older), quarter(2e6, newer)]
+    kept, why = checked_diluted(shares, eps, income, [])
+    assert [f.end for f in kept[1]] == [older] and why == {}
+    kept, why = checked_diluted(shares[1:], eps, income, [])
+    assert kept == {} and why[1] == "its diluted shares don't agree with its EPS and net income"
+    # at the bounds, half and twice, it's kept; a loss agrees with a loss
+    for factor, good in ((0.5, True), (2.0, True), (0.49, False), (2.01, False)):
+        kept, _ = checked_diluted([quarter(1e6)], [quarter(-1.0)], [quarter(-1e6 / factor)], [])
+        assert bool(kept) is good
+    # NetIncomeLoss first, ProfitLoss where there's none; without EPS it can't be checked
+    assert checked_diluted([quarter(1e6)], [quarter(1.0)], [], [quarter(1e6)])[0]
+    assert checked_diluted([quarter(1e6)], [quarter(1.0)], [quarter(9e6)], [quarter(1e6)])[0] == {}
+    assert "can't be checked" in checked_diluted([quarter(1e6)], [], [quarter(1e6)], [])[1][1]
+
+
+def test_notes_and_preferreds_are_not_share_classes():
+    def info(ticker, name, cik, kind="CS"):
+        return TickerInfo(ticker, name, kind, "XNYS", cik)
+    tickers = {i.ticker: i for i in (
+        info("X", "X Corp", 1), info("XA", "X Corp 6.50% Notes due 2066", 1),
+        info("XB", "X Corp Junior Subordinated Debentures", 1),
+        info("XC", "X Corp Depositary Shares, Series A Preferred", 1),
+        info("PB", "Preferred Bank", 2),                      # alone: its own name
+        info("A", "Two Class Corp Class A", 3), info("B", "Two Class Corp Class B", 3),
+        info("D1", "D SA American Depositary Shares, Common", 4, "ADRC"),
+        info("D2", "D SA American Depositary Shares, Preferred", 4, "ADRC"))}
+    classes, others = share_classes(tickers)
+    assert others == {"XA", "XB", "XC"}
+    assert classes == {1: ("X",), 2: ("PB",), 3: ("A", "B"), 4: ("D1", "D2")}
+    counts = {1: FrameFact(1, date(2026, 10, 20), 1e9)}
+    by = {m.ticker: m for m in annotate(session([row("X", 50.0), row("XA", 25.0)], {}, tickers,
+                                                counts))}
+    assert by["X"].cap.value == 5e10 and not by["X"].other
+    assert by["XA"].cap.value is None and by["XA"].other
+    assert by["XA"].cap.note.startswith("a listed note or preferred")
+
+
+def test_two_classes_near_in_price_show_the_whole_companys_cap():
+    info = TickerInfo("A", "A Corp Class A", "CS", "XNAS", 1)
+    cover, diluted = FrameFact(1, date(2026, 10, 20), 1e8), quarter(1e9)
+    def cap(a, b, stand_in=diluted):
+        return market_cap(a, DAY, info, cover, classes={"A": a, "B": b}, diluted=stand_in)
+    near = cap(30.0, 20.0)                                    # 1.5 times: the bound's in
+    assert near.value == 3e10 and near.marks == ("2 classes", "diluted shares")
+    assert near.note.endswith("the whole company's, on each class")
+    assert "priced 1.6 times apart" in cap(32.0, 20.0).note
+    assert "B didn't trade in the session" in cap(30.0, None).note
+    assert cap(30.0, 20.0, None).note.startswith("the filer lists 2 share classes, and its cover")
+
+
+def test_a_reverse_split_after_the_count_leaves_no_cap_until_a_newer_count():
+    info = TickerInfo("X", "X Corp", "CS", "XNAS", 1)
+    split = [Split("X", date(2026, 11, 2), 10, 1)]
+    before, after = FrameFact(1, date(2026, 10, 20), 1e8), FrameFact(1, date(2026, 11, 10), 2e7)
+    assert "a 1-for-10 reverse split on 2026-11-02" in market_cap(5.0, DAY, info, before,
+                                                                 split).note
+    assert market_cap(5.0, DAY, info, after, split).value == 1e8
+    # the diluted count too, unless its period ends after the split
+    assert market_cap(5.0, DAY, info, before, split, diluted=quarter(1e8)).value is None
+    assert market_cap(5.0, DAY, info, before, split,
+                      diluted=quarter(2e7, date(2026, 11, 20))).value == 1e8
+
+
+def test_a_stand_in_whose_filing_may_count_a_forward_split_gives_no_cap():
+    info = TickerInfo("X", "X Corp", "CS", "XNAS", 1)
+    soon, late = Split("X", date(2026, 11, 2), 1, 5), Split("X", date(2026, 11, 20), 1, 5)
+    assert "may already count it" in market_cap(10.0, DAY, info, None, [soon],
+                                                diluted=quarter(1e6)).note
+    # over 100 days after its period, the filing came first: it's scaled
+    assert market_cap(10.0, DAY, info, None, [late],
+                      diluted=quarter(1e6, date(2026, 6, 30))).value == 5e7
+    # the cover's count has a date of its own
+    assert market_cap(10.0, DAY, info, FrameFact(1, date(2026, 10, 20), 1e6), [soon]).value == 5e7
+
+
+def test_a_session_uses_the_count_from_before_it_else_the_first_after():
+    early, late = FrameFact(1, date(2026, 5, 1), 1e6), FrameFact(1, date(2026, 11, 2), 5e6)
+    counts = by_filer([late, early, FrameFact(1, date(2026, 11, 20), 0.0)])[1]
+    assert count_for(counts, DAY) is late                     # a cover of zero is a blank
+    assert count_for(counts, date(2026, 6, 1)) is early
+    assert count_for(counts, date(2026, 1, 5)) is early
+    assert count_for((), DAY) is None
+    # a count from after the session goes back across the split between
+    info = TickerInfo("X", "X Corp", "CS", "XNAS", 1)
+    forward = [Split("X", date(2026, 3, 2), 1, 2)]
+    cap = market_cap(100.0, date(2026, 1, 5), info, early, forward)
+    assert cap.value == pytest.approx(100.0 * 5e5)
+    assert "the first count is from 2026-05-01" in market_cap(
+        100.0, date(2025, 1, 6), info, early).note
 
 
 def test_dollar_volume_uses_the_vwap():
@@ -108,8 +227,8 @@ TICKERS = {"AAA": TickerInfo("AAA", "Alpha", "CS", "XNAS", 1),
            "ETF": TickerInfo("ETF", "A Fund", "ETF", "ARCX", None),
            "WWW": TickerInfo("WWW", "A Warrant", "WARRANT", "XNAS", None),
            "NEW": TickerInfo("NEW", "New Listing", "CS", "XNAS", 4)}
-COUNTS = {1: ShareCount(1, date(2026, 10, 1), 1e9), 2: ShareCount(2, date(2026, 10, 1), 1e8),
-          3: ShareCount(3, date(2026, 10, 1), 1e7), 4: ShareCount(4, date(2026, 10, 1), 1e9)}
+COUNTS = {1: FrameFact(1, date(2026, 10, 1), 1e9), 2: FrameFact(2, date(2026, 10, 1), 1e8),
+          3: FrameFact(3, date(2026, 10, 1), 1e7), 4: FrameFact(4, date(2026, 10, 1), 1e9)}
 
 
 def movers():
@@ -152,11 +271,18 @@ def test_frames_periods_and_sic_divisions():
         {"accn": "0001193125-25-256321", "cik": 789019, "end": "2025-10-23",
          "entityName": "MICROSOFT CORPORATION", "loc": "US-WA", "val": 7432377655},
         {"cik": 1, "end": "bad", "val": 1}]}
-    (msft,) = share_counts(doc)
+    (msft,) = frame_facts(doc)
     assert (msft.cik, msft.end, msft.value, msft.period) == (789019, date(2025, 10, 23),
                                                              7432377655.0, "CY2025Q3I")
-    newer = ShareCount(789019, date(2026, 10, 20), 7.43e9, period="CY2026Q4I")
-    assert latest_counts([msft, newer])[789019] is newer
+    (flow,) = frame_facts({"data": [{"cik": 1, "start": "2026-07-01", "end": "2026-09-30",
+                                     "val": 5}]}, "CY2026Q3")
+    assert (flow.start, flow.days, flow.period) == (date(2026, 7, 1), 91, "CY2026Q3")
+    frames = cap_frames(date(2026, 12, 2))
+    assert len(frames) == len(set(frames)) == 37
+    assert [p for _, c, _, p in frames if c == "EarningsPerShareDiluted"] == [
+        "CY2026Q4", "CY2026Q3", "CY2026Q2", "CY2026Q1", "CY2025Q4", "CY2026", "CY2025", "CY2024"]
+    assert (sic_group("7372"), sic_group("2834"), sic_group("bad")) == (
+        "Business services and software", "Chemicals and drugs", "")
     assert (sic_division("7372"), sic_division("6022"), sic_division("")) == (
         "Services", "Finance", "")
 
@@ -217,8 +343,35 @@ def test_version_16_gains_the_market_tables_shaped_like_a_new_files(tmp_path):
            "'market_fetches', 'stock_splits', 'market_tickers', 'sec_frames') ORDER BY name")
     shapes = [sql_rows(p, sql) for p in (old, new)]
     assert shapes[0] == shapes[1] and len(shapes[0]) == 5
+    assert "start TEXT NOT NULL DEFAULT ''" in dict((r[1], r[2]) for r in shapes[0])["sec_frames"]
     with sqlite3.connect(old) as conn:
         assert conn.execute("SELECT COUNT(*) FROM market_days").fetchone() == (0,)
+
+
+def test_version_23_gains_start_and_the_screeners_tables_and_keeps_the_counts(tmp_path):
+    from test_schema import clock, seeded_store
+    from test_schema import rows as sql_rows
+    old, new = tmp_path / "old.db", tmp_path / "new.db"
+    seeded_store(old, version=23)
+    with sqlite3.connect(old) as conn:                        # as Movers left it at v23
+        conn.execute("DROP TABLE IF EXISTS sec_frames")
+        conn.execute(next(s for s in V17_TABLES if "sec_frames" in s))
+        conn.execute("INSERT INTO sec_frames VALUES ('dei', 'EntityCommonStockSharesOutstanding', "
+                     "'shares', 'CY2026Q3I', 1, '2026-10-20', 1e9, 'a', 'Alpha', "
+                     "'2026-11-01 09:00:00')")
+    result = prepare_store(old, clock)
+    assert (result.migrated_from, result.version) == (23, SCHEMA_VERSION)
+    assert result.backup.is_file()
+    store = MarketStore(old)
+    assert store.frame_rows("dei", "EntityCommonStockSharesOutstanding", "shares") == [
+        FrameFact(1, date(2026, 10, 20), 1e9, "a", "Alpha", "CY2026Q3I")]
+    store.close()
+    prepare_store(new, clock)
+    MarketStore(new).close()
+    sql = ("SELECT type, name, sql FROM sqlite_master WHERE name IN ('sec_frames', "
+           "'sec_company_facts', 'filer_industries') ORDER BY name")
+    shapes = [sql_rows(p, sql) for p in (old, new)]
+    assert shapes[0] == shapes[1] and len(shapes[0]) == 3
 
 
 def test_a_session_is_stored_whole_and_the_lists_are_upserted():
@@ -236,7 +389,7 @@ def test_a_session_is_stored_whole_and_the_lists_are_upserted():
     store.save_splits("massive", [Split("AAA", DAY, 1, 2)], at)
     store.save_splits("massive", [Split("AAA", DAY, 1, 4)], at)
     assert store.splits("massive")["AAA"] == (Split("AAA", DAY, 1, 4),)
-    count = ShareCount(1, date(2026, 10, 1), 1e9, "a", "Alpha", "CY2026Q4I")
+    count = FrameFact(1, date(2026, 10, 1), 1e9, "a", "Alpha", "CY2026Q4I")
     store.save_frame("dei", "C", "shares", "CY2026Q4I", [count], at)
     store.save_frame("dei", "C", "shares", "CY2026Q4I", [count], at)
     assert store.frame_rows("dei", "C", "shares") == [count]
@@ -294,6 +447,8 @@ class FakeSec:
 
     def frame(self, taxonomy, concept, unit, period):
         self.periods.append(period)
+        if taxonomy != "dei":
+            raise SecNotFound("the SEC has no such frame (HTTP 404)")
         rows = [{"cik": 1, "end": "2026-10-20", "val": 1e9, "accn": "a"},
                 {"cik": 2, "end": "2026-10-20", "val": 2e8, "accn": "b"}]
         return {"ccp": period, "data": rows if period == "CY2026Q4I" else []}
@@ -364,10 +519,13 @@ def test_fetch_latest_refreshes_stale_lists_then_new_sessions():
     store, massive, sec = MarketStore(":memory:"), FakeMassive(), FakeSec()
     svc = service(store, massive, sec=sec)
     steps = svc.latest_steps()
-    assert [s.label for s in steps] == [
-        "the ticker list, page 1", "the splits", *(f"the SEC's share counts, {p}" for p in
-                                                   recent_periods(DAY)),
-        "the session of 2026-11-25", "the session of 2026-11-27"]
+    labels = [s.label for s in steps]
+    assert labels[:7] == ["the ticker list, page 1", "the splits", *(
+        f"the SEC's share counts, {p}" for p in recent_periods(DAY))]
+    assert labels[7] == "the SEC's diluted shares, CY2026Q4"
+    assert labels[-3:] == ["the SEC's net income before minority interests, CY2024",
+                           "the session of 2026-11-25", "the session of 2026-11-27"]
+    assert len(labels) == 2 + 37 + 2
     assert [s.spacing_s for s in steps][:3] == [12.5, 12.5, 0.0]
     notes = run_all(steps)
     assert notes[0] == "the ticker list, page 1: 1" and notes[1] == "the ticker list: 2 tickers"
@@ -377,6 +535,40 @@ def test_fetch_latest_refreshes_stale_lists_then_new_sessions():
     assert [s.label for s in again] == ["the splits"]
     assert svc.fetch_session(date(2026, 11, 30)).note.startswith("2026-11-30: no rows yet")
     assert date(2026, 11, 30) not in store.sessions("massive")
+
+
+def test_a_frame_the_sec_doesnt_have_is_empty_unless_rows_are_stored():
+    store, sec = MarketStore(":memory:"), FakeSec()
+    svc = service(store, sec=sec)
+    frame = ("us-gaap", "ProfitLoss", "USD", "CY2026Q4")
+    (step,) = svc.frame_steps([frame])
+    assert step.run().note.endswith("CY2026Q4: 0 filers")
+    assert svc.frame_steps([frame]) == []                     # asked for: not again for a week
+    at = datetime(2026, 11, 1)
+    store.save_frame(*frame, [quarter(5.0)], at)
+    (step,) = svc.frame_steps([frame])
+    with pytest.raises(SecError, match="the 1 stored on 2026-11-01 are kept"):
+        step.run()
+    assert len(store.frame_rows(*frame[:3])) == 1
+
+
+def test_the_stand_in_reaches_the_view_and_follows_a_new_frame():
+    store = MarketStore(":memory:")
+    svc = service(store, FakeMassive())
+    run_all(svc.latest_steps())
+    at = datetime(2026, 11, 27)
+    store.save_tickers("massive", [TickerInfo("AAA", "Alpha", "CS", "XNAS", 9)], at)
+    assert {m.ticker: m for m in svc.view().movers}["AAA"].cap.value is None
+    for concept, unit, value in (("WeightedAverageNumberOfDilutedSharesOutstanding", "shares", 1e6),
+                                 ("EarningsPerShareDiluted", "USD-per-shares", 2.0),
+                                 ("NetIncomeLoss", "USD", 2e6)):
+        store.save_frame("us-gaap", concept, unit, "CY2026Q2",
+                         [quarter(value, date(2026, 6, 30), 9)], at)
+    cap = {m.ticker: m for m in svc.view().movers}["AAA"].cap
+    assert cap.value == pytest.approx(110.0 * 4e6)            # the day's 4-for-1 split counted
+    assert cap.marks == ("diluted shares",)
+    store.save_industries("2026q3", [FilerIndustry(9, "2834", "Alpha", ("10-Q",), "2026q3")], at)
+    assert svc.view().sectors[9] == ("Manufacturing", "Chemicals and drugs")
 
 
 def test_the_view_annotates_a_stored_session(tmp_path):

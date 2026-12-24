@@ -3,8 +3,8 @@
 **Status: approved 2026-12-02 (D137), every decision as recommended. EM
 (D138), S1 with CF (D139), S2 with DVD and SI (D140), and DES (D141) are
 built: tranche A is done. Tranche B's S3 with MOST (D142) and HMAP (D143)
-are built. World, EQS and SECF are designed (D175 to D177); SECF (D178)
-and World's board (D179) are built.**
+are built. World, EQS and SECF are designed (D175 to D177); SECF (D178),
+World's board (D179) and EQS's data (D180) are built.**
 Planning only: no code has changed. Each milestone needs the maintainer's go (**do not build
 ahead**, AGENTS.md hard rule 5). The examples use MSFT and AAPL; SPY
 stands for the market.
@@ -251,7 +251,8 @@ Each is end of day: the store and the desk are daily.
    is next.
 8. **G.**
 9. **EQS.** Designed and approved (D175,
-   [the design](godel-eqs-design.md)).
+   [the design](godel-eqs-design.md)). **The data is built (D180);** the
+   page is next.
 10. **SECF.** Designed (D176, [the design](godel-secf-design.md)).
     **Built (D178).**
 

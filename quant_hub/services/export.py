@@ -143,6 +143,8 @@ TABLE_NOTES = {
     "market_fetches": "when each market session and list was fetched, and how many rows (D142)",
     "stock_splits": "each stock's splits from Massive, by execution date (D142)",
     "market_tickers": "Massive's list of stock tickers: name, type, exchange, CIK (D142)",
+    "sec_company_facts": "one filer's own figures for a concept, where frames fall short (D180)",
+    "filer_industries": "each SEC filer's industry code and forms, by quarterly data set (D180)",
     "sec_frames": "one SEC concept for every filer in a period; the share counts first (D142)",
     "cusip_tickers": "each fund holding's CUSIP mapped to its ticker by OpenFIGI (D143)",
     "insider_filings": "insiders' Forms 3, 4 and 5 as filed: issuer, form, dates, the 10b5-1 "

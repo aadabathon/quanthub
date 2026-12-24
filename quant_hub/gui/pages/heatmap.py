@@ -56,7 +56,7 @@ from quant_hub.gui.components import (
     button,
 )
 from quant_hub.gui.pages.base import ScrollPage, Shell, saved_grid
-from quant_hub.gui.pages.description import money_text
+from quant_hub.gui.pages.movers import cap_text
 from quant_hub.gui.step_chain import StepChain
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M, SPACE_S
 from quant_hub.services.heatmap import UNIVERSES, HeatmapService, HeatmapView
@@ -326,7 +326,7 @@ class HeatmapPage(ScrollPage):
                          "—" if t.weight is None else f"{t.weight:.2%}",
                          "—" if t.close is None else f"{t.close:,.2f}",
                          (_pct(pct), ink) if ink else _pct(pct),
-                         "—" if t.cap is None or t.cap.value is None else money_text(t.cap.value)])
+                         "—" if t.cap is None or t.cap.value is None else cap_text(t.cap)])
             tips.append([t.ident and id_label(t.ident), t.name, t.sector, "", "",
                          t.change.note if t.change is not None else "no session row",
                          t.cap.note if t.cap is not None else ""])
@@ -358,7 +358,7 @@ class HeatmapPage(ScrollPage):
         lines.append(f"Change {_pct(pct)}" + (f" ({t.change.note})" if t.change else
                                                " (no row in the session)"))
         if t.cap is not None:
-            lines.append("Market cap " + (money_text(t.cap.value) if t.cap.value is not None
+            lines.append("Market cap " + (cap_text(t.cap) if t.cap.value is not None
                                           else f"— ({t.cap.note})"))
         return TreemapTile(t.key, t.sector, value, t.ticker or t.key, _pct(pct),
                            "" if b is None else PALETTE.diverging[b],

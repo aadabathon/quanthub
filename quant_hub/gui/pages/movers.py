@@ -31,6 +31,7 @@ from quant_hub.data.market_summary import (
     MOST_ACTIVE,
     STOCKS,
     UNIVERSES,
+    MarketCap,
     Mover,
     rank,
 )
@@ -76,10 +77,22 @@ _READING = (
     "Each list ranks one stored session: most active by shares traded, gainers and losers by "
     "the change from the session before (a split between them scales the earlier close), "
     "dollar volume by VWAP × volume. Market cap is the close times the company's latest "
-    "SEC cover-page share count; ADRs, companies with several share classes, and counts over "
-    "400 days old have none, and a row with none fails any cap filter. Stocks are common "
-    "stocks and ADRs; funds add ETFs and ETNs. The sector is the SIC division, where the "
-    "SEC profile is stored (Description or Filings).")
+    "SEC cover-page share count. ≈ marks one from its diluted shares instead: the cover page "
+    "splits its count by class, or two listed classes are priced alike and each shows the "
+    "whole company's. ADRs, classes priced far apart, counts over 400 days old and counts "
+    "from before a reverse split have none, and a row with none fails any cap filter. Stocks "
+    "are common stocks and ADRs; funds add ETFs and ETNs. The sector is the SIC division.")
+
+
+#: The Name column's least width. With a sector on every row (D180) it was
+#: squeezed to 30 px in a 1280 px window; now the table scrolls sideways there.
+NAME_MIN = 90
+
+
+def cap_text(cap: MarketCap) -> str:
+    """A market cap as the tables show it: "≈" before one that stands on the
+    diluted shares (D180). Its note, on hover, says which count."""
+    return ("≈ " if cap.marks else "") + money_text(cap.value)
 
 
 class MoversPage(ScrollPage):
@@ -126,7 +139,9 @@ class MoversPage(ScrollPage):
         self._lists.changed.connect(self._on_list)
         self._table_card.add_action(self._lists)
         self._stack = QStackedWidget()
-        self._table = DataTable(COLUMNS, stretch=2, row_height=_ROW)
+        self._table = DataTable(COLUMNS, row_height=_ROW)
+        self._table.balance_columns()
+        self._table.fill_column(2, NAME_MIN)
         self._table.setMinimumHeight(25 * _ROW + 40)
         self._table.cellDoubleClicked.connect(lambda row, _col: self.open_description(row))
         self._empty = EmptyState("ph.chart-line-up", "No sessions stored",
@@ -297,7 +312,7 @@ class MoversPage(ScrollPage):
             rows.append([str(i), r.ticker, m.name or "—", f"{r.close:,.2f}",
                          (change, tone) if tone else change, (pct, tone) if tone else pct,
                          count_text(r.volume), money_text(m.dollar_volume),
-                         money_text(m.cap.value) if m.cap.value is not None
+                         cap_text(m.cap) if m.cap.value is not None
                          else ("—", PALETTE.muted), division or "—"])
             change_tip = c.note[:1].upper() + c.note[1:]
             vwap = f"VWAP {r.vwap:,.4g} × " if r.vwap is not None else "the close × "
@@ -307,7 +322,7 @@ class MoversPage(ScrollPage):
                 f"{r.close:,.2f}", change_tip, change_tip,
                 f"{r.volume:,.0f} shares" + (f" in {r.trades:,} trades" if r.trades else ""),
                 f"{vwap}{r.volume:,.0f} shares", m.cap.note[:1].upper() + m.cap.note[1:],
-                title or "No SEC profile stored: open it on the Description page"])
+                title or "No industry code stored: open it on the Description page"])
         self._table.set_rows(rows, tips)
         filters = [self._universe.current().lower()]
         if self._min_cap.current() != "Any":

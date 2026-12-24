@@ -268,13 +268,20 @@ quant_hub/
 ├── providers/sec_edgar.py     SEC companyfacts through the stdlib: the client
 │                              (identity, gzip, 10/s, typed errors), facts as
 │                              filed, and the mapping to FinancialHistory (D47);
-│                              a download streamed to a file (D172)
+│                              a download streamed to a file (D172); one
+│                              concept of one filer, and part of a file (D180)
+├── providers/sec_datasets.py  the SEC's quarterly Financial Statement Data
+│                              Sets: their listing, and each filer's SIC code
+│                              from three parts of a zip, not all of it (D180)
 ├── storage/valuation_store.py  saved valuations, immutable records with a
 │                              filing-data fingerprint (schema v5, D48)
 ├── storage/market_store.py   every US stock's day as traded, the splits, the
 │                              ticker list, SEC frames, what was fetched when
 │                              (schema v17, D142); each CUSIP's ticker from
-│                              OpenFIGI (cusip_tickers, schema v18, D143)
+│                              OpenFIGI (cusip_tickers, schema v18, D143);
+│                              each frame figure's start date, companies' own
+│                              figures and industry codes (sec_company_facts,
+│                              filer_industries, schema v24, D180)
 ├── storage/fundamentals_store.py  SEC facts as filed, filers, the ticker map
 │                              (schema v4, D47)
 ├── storage/position_store.py  imported position snapshots, kept (D39)
@@ -315,7 +322,8 @@ Layer by layer. Each module's docstring has the detail.
 - `data/treemap.py` — squarified treemaps (Bruls, Huizing and van Wijk, 2000): rows along the shorter side while the worst aspect ratio doesn't rise; two levels, groups then items below a header strip (D143)
 - `data/heatmap.py` — HMAP: an index fund's N-PORT equity lines as constituents, weights drifted by price since the report date, sectors from the Select Sector funds' holdings by CUSIP, the nine change bins (D143)
 - `data/world.py` — WEI and GLCO: 51 US-listed funds standing in for countries, regions and commodities, each with its index, fee and caveats; what a stand-in gets wrong (dollars, the closing hours, rolled futures); a change with distributions counted as cash across splits, its anchors, the 52-week position (none with more than 5 sessions missing), and the Heatmap's bins widened by √sessions (D177, D179)
-- `data/market_summary.py` — S3 and MOST: a session's rows, splits, tickers and share counts; the change across a split (the previous close × Π from/to), dollar volume (VWAP × volume), market cap (close × the latest SEC count, scaled across splits; none for ADRs, share classes, stale counts), the four lists and their filters, SIC divisions (D142)
+- `data/market_summary.py` — S3 and MOST: a session's rows, splits, tickers and share counts; the change across a split (the previous close × Π from/to), dollar volume (VWAP × volume), market cap (close × the cover page's count, scaled across splits, else the diluted shares where EPS × shares agrees with net income, marked; one cap for two classes priced alike; none for ADRs, classes priced apart, stale counts, or after a reverse split until a newer count), the four lists and their filters, SIC divisions and major groups (D142, D180)
+- `data/screen.py` — EQS's math: twelve months from the SEC's frames (a year, four quarters, or the year plus the quarters since less the year-ago ones, joined by date), a year's net income accepted only from the annual report or when it agrees with EPS, a company's own figures through `data/statements.py` for what the frames can't settle; the ratios, what's hidden or marked and each missing value's reason; the filters over arrays, with the rows a missing value dropped counted by reason (D180)
 - `data/description.py` — DES's own figures: the price summary (last close, 52-week range of the closes, 1-year change), the public float as filed with its implied shares (≈), the payout ratio (dividends paid ÷ net income, trailing twelve months; n/m on a loss), short interest over the cover page's shares outstanding, the next or latest dividend's dates (D141)
 - `data/dividends.py` — DVD's figures on split-adjusted amounts: the 12-month and indicated yields, 1- and 3-year growth of recurring dividends (the base year inside the stored history; n/m from zero), the monthly yield series (D140)
 - `data/short_interest.py` — FINRA's short-interest reports, each with its change and the close on or before its settlement date (D140)
@@ -349,7 +357,8 @@ Layer by layer. Each module's docstring has the detail.
 - `services/regression.py` — the Regression page's work: stored bars and outside series read and aligned, spreads, leads and lags from the closes, every fit the page draws in one `RegressionResult`, α over a constant cash rate; `sync`, the page's only network path, fetches daily bars through `MarketService` on request (R2, D124)
 - `services/heatmap.py` — the Heatmap's tiles for the S&P 500, the Dow or the Markets watchlist on a stored session; "Fetch holdings" as steps: each fund's N-PORT, then OpenFIGI for the CUSIPs to map (D143; the mapping is `services/cusip_map.py`'s since D172)
 - `services/world.py` — the World board from the store: S3's sessions, the splits and the funds' distributions, a missing anchor named and never replaced; its Fetch as steps: the splits, every session since the last stored, the missing anchors, the 51 funds' distributions in one request (D179)
-- `services/market_summary.py` — the market summary's fetch steps (one request each: the ticker list's pages, the splits, the SEC frames, each session) for "Fetch latest" and "Backfill two years", on the NYSE calendar; a stored session annotated for the Movers page (S3, D142)
+- `services/market_summary.py` — the market summary's fetch steps (one request each: the ticker list's pages, the splits, the SEC frames, each session) for "Fetch latest" and "Backfill two years", on the NYSE calendar; a stored session annotated for the Movers page (S3, D142); the frames' steps, which the Screener's fetch shares (D180)
+- `services/screener.py` — the Screener's data from the store: Movers' newest session and caps with the frames' figures, kept until something new is stored; its two fetches as `StepChain` steps: the stale frames and missing industry codes, and one request for each figure the frames can't settle, largest companies first, resuming from what was asked. No page yet: EQSb (D180)
 - `services/description.py` — DES's parts, each on its own (`Part`: a value, or why not): the statements with the cover page's shares and public float (`dei:EntityPublicFloat`, kept since D141) and the filing index from `FundamentalsService`, dividends and short interest from `CorporateActionsService`, the quoted closes, and β on SPY from `RegressionService` (2 years, weekly, no shifts); "Fetch all" fetches the SEC and Massive first (D141)
 - `services/insiders.py` — a company's insiders from the store (`load`), and the fetch as `StepChain` steps: the index refreshed, then the window's missing XML filings 25 a step, newest first, each stored whole (`insider_filings`, `insider_owners`, `insider_transactions`, `insider_footnotes`, schema v19; `insider_datasets` and the date index, v20) (S4a, D146); the quarterly files as steps (listing, then each missing quarter newest first, three years or back to 2006), the view across companies, and a company known only from those files (S4b, D147)
 - `services/holders.py` — Holders' data: "Fetch holders" (the newest two windows) and "Fetch 8 quarters" as `StepChain` steps, each window downloaded to a temporary file, imported (rows per standing filing and mapped CUSIP for two quarters, totals for every CUSIP for eight, counted once) and deleted; a ticker's holders from the store (`view`): each filer's change and kind, the value at the quarter's price, the figures and the quarters (HDSa, D172); the warning when the closes show a split that isn't stored: D57's gap test on S3's sessions and traded bars (HDSb, D174)

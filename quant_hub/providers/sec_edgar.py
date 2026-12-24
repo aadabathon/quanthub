@@ -98,6 +98,8 @@ SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 SUBMISSIONS_FILE_URL = "https://data.sec.gov/submissions/{name}"
 # One concept for every filer in a period (S3, D142).
 FRAME_URL = "https://data.sec.gov/api/xbrl/frames/{taxonomy}/{concept}/{unit}/{period}.json"
+# One concept of one filer, every filing's figure (EQS, D180).
+CONCEPT_URL = "https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/{taxonomy}/{concept}.json"
 MIN_INTERVAL_S = 0.1                     # the SEC's fair-access limit: ten requests a second
 TIMEOUT_S = 30.0
 DOWNLOAD_CHUNK = 1 << 20                 # a download is written a mebibyte at a time
@@ -143,10 +145,20 @@ WANTED = DCF_WANTED | {("us-gaap", c) for c in STATEMENT_CONCEPTS} | {COVER_FLOA
 _EDGAR_CIK = re.compile(r"/data/(\d+)[/-]", re.IGNORECASE)
 _CIK_PREFIX = re.compile(r"^cik[-_]?(\d+)$", re.IGNORECASE)
 _IDENTITY = re.compile(r"\S+\s+.*\S+@\S+\.\S+")
+_RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
 
 
 class SecError(Exception):
-    """A request to the SEC failed; the message says what to do."""
+    """A request to the SEC failed; the message says what to do.
+    ``fatal`` when the next request would fail too: the SEC unreachable, or
+    refusing (HTTP 403, 429)."""
+
+    fatal = False
+
+
+class SecNotFound(SecError):
+    """The SEC has no such file (HTTP 404): a frame for a period no one has
+    filed yet, or a concept a filer never tagged."""
 
 
 def parse_identifier(text: str) -> int | str:
@@ -213,6 +225,36 @@ class SecClient:
         return json.loads(self._get(FRAME_URL.format(taxonomy=taxonomy, concept=concept,
                                                      unit=unit, period=period)))
 
+    def concept(self, cik: int, taxonomy: str, concept: str) -> dict:
+        """One filer's figures for one concept, from every filing, as the SEC
+        gives them (EQS, D180). Raises ``SecNotFound`` when it never tagged it."""
+        return json.loads(self._get(CONCEPT_URL.format(cik=int(cik), taxonomy=taxonomy,
+                                                       concept=concept)))
+
+    def part(self, url: str, first: int, last: int) -> tuple[bytes, int]:
+        """Bytes ``first`` to ``last`` of a file, both included, and the
+        file's whole size (EQS, D180). A server that ignores the range would
+        send everything: that's refused before its body is read. No gzip is
+        asked for, since a range of a compressed answer isn't the file's."""
+        if not 0 <= first <= last:
+            raise ValueError("a part runs from its first byte to its last")
+        self._wait()
+        request = urllib.request.Request(url, headers={"User-Agent": self._identity,
+                                                       "Range": f"bytes={first}-{last}"})
+        try:
+            with self._opener(request, timeout=self._timeout) as response:
+                given = _RANGE.fullmatch(response.headers.get("Content-Range", "").strip())
+                if response.status != 206 or given is None:
+                    raise SecError(f"the SEC's server didn't give part of {url}, so it wasn't "
+                                   "downloaded")
+                start, end, size = (int(g) for g in given.groups())
+                data = response.read()
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise _failure(exc, f"the SEC has no file at {url} (HTTP 404)") from exc
+        if start != first or end != min(last, size - 1) or len(data) != end - start + 1:
+            raise SecError(f"the SEC's server gave another part of {url} than the one asked for")
+        return data, size
+
     def get(self, url: str) -> bytes:
         """Any SEC URL under the same policy: identity, throttle, typed errors.
         ``providers/sec_nport.py`` fetches through it (D62)."""
@@ -271,14 +313,22 @@ def _failure(exc: Exception, not_found: str) -> SecError:
     """A failed request as the error that says what to do."""
     if isinstance(exc, urllib.error.HTTPError):
         if exc.code == 403:
-            return SecError("the SEC refused the request (HTTP 403). Its fair-access policy "
-                            'needs [sec] identity = "Your Name you@example.com" in '
-                            "settings.toml")
+            return _fatal("the SEC refused the request (HTTP 403). Its fair-access policy "
+                          'needs [sec] identity = "Your Name you@example.com" in '
+                          "settings.toml")
         if exc.code == 404:
-            return SecError(not_found)
+            return SecNotFound(not_found)
+        if exc.code == 429:
+            return _fatal("the SEC says too many requests (HTTP 429): wait ten minutes")
         return SecError(f"the SEC returned HTTP {exc.code}")
     reason = getattr(exc, "reason", exc)
-    return SecError(f"couldn't reach the SEC: {reason}")
+    return _fatal(f"couldn't reach the SEC: {reason}")
+
+
+def _fatal(message: str) -> SecError:
+    error = SecError(message)
+    error.fatal = True
+    return error
 
 
 def facts_from_companyfacts(doc: dict, wanted: frozenset = WANTED) -> list[Fact]:
@@ -299,6 +349,14 @@ def facts_from_companyfacts(doc: dict, wanted: frozenset = WANTED) -> list[Fact]
                     except (KeyError, TypeError, ValueError):
                         continue
     return facts
+
+
+def facts_from_concept(doc: dict, unit: str = "USD") -> list[Fact]:
+    """A companyconcept document as ``Fact`` records in ``unit``, as filed.
+    Malformed entries are skipped."""
+    body = {"units": {unit: (doc.get("units") or {}).get(unit) or []}}
+    key = (str(doc.get("taxonomy") or ""), str(doc.get("tag") or ""))
+    return facts_from_companyfacts({"facts": {key[0]: {key[1]: body}}}, frozenset({key}))
 
 
 def _days(start: str, end: str) -> int:

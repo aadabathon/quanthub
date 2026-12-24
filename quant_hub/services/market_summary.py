@@ -21,6 +21,10 @@ holds the definitions):
 - **Without a Massive key,** reading works and fetching says how to add
   one. **Without an SEC identity,** the frames are skipped, and the market
   caps are missing until they're fetched.
+- **The SEC's frames** are fetched here for the Screener too
+  (``frame_steps``), so a frame both read is fetched once a week. A frame
+  the SEC doesn't have (HTTP 404) counts as empty, unless rows of it are
+  stored: then it's a failure, and they stay.
 
 Steps run on the task-worker thread (database and network).
 """
@@ -28,21 +32,30 @@ Steps run on the task-worker thread (database and network).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from quant_hub.data.market_summary import (
+    DILUTED_FRAME,
+    EPS_FRAME,
     FRAME_QUARTERS,
+    INCOME_BEFORE_MINORITIES_FRAME,
+    INCOME_FRAME,
     SHARES_FRAME,
+    FrameFact,
     Mover,
     Session,
     annotate,
-    latest_counts,
+    by_filer,
+    cap_frames,
+    checked_diluted,
+    count_for,
+    frame_facts,
     recent_periods,
-    share_counts,
     sic_division,
+    sic_group,
 )
 from quant_hub.data.trading_calendar import is_trading_day, last_session, trading_days
 from quant_hub.providers.massive import (
@@ -52,9 +65,10 @@ from quant_hub.providers.massive import (
     MassiveError,
     MassiveUnreachable,
 )
-from quant_hub.providers.sec_edgar import SecClient, SecError
+from quant_hub.providers.sec_edgar import SecClient, SecError, SecNotFound
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.market_store import (
+    FRAME,
     SEC,
     SPLITS,
     TICKERS,
@@ -75,6 +89,17 @@ LIST_STALE = timedelta(days=7)
 #: The wait between two Massive requests: the shared client's spacing.
 SPACING_S = MIN_INTERVAL_S
 SPLITS_BACK = timedelta(days=30)
+#: What a frame's step is called, by its concept.
+FRAME_LABELS = {
+    SHARES_FRAME[1]: "share counts", DILUTED_FRAME[1]: "diluted shares",
+    EPS_FRAME[1]: "diluted EPS", INCOME_FRAME[1]: "net income",
+    INCOME_BEFORE_MINORITIES_FRAME[1]: "net income before minority interests",
+    "Revenues": "revenue", "RevenueFromContractWithCustomerExcludingAssessedTax":
+    "revenue from contracts", "RevenueFromContractWithCustomerIncludingAssessedTax":
+    "revenue from contracts, with tax", "NetCashProvidedByUsedInOperatingActivities":
+    "operating cash flow", "StockholdersEquity": "equity",
+    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest":
+    "equity with minority interests"}
 NO_KEY = ('fetching needs [massive] key = "…" in settings.toml (a free key from massive.com), '
           "then a restart")
 NO_IDENTITY = ('the SEC\'s share counts need [sec] identity = "Your Name you@example.com" in '
@@ -131,6 +156,7 @@ class MarketSummaryService:
         self._sec: SecClient | None = None
         self._now = now
         self._plan_days = plan_days
+        self._counts: tuple | None = None       # the stored share counts, by what's stored
 
     @property
     def has_key(self) -> bool:
@@ -184,8 +210,8 @@ class MarketSummaryService:
         return [*self.list_steps(), *(self.session_step(d) for d in self.missing_sessions())]
 
     def list_steps(self) -> list[Step]:
-        """The ticker list after a week, the splits each time, the SEC's
-        share-count frames after a week (section 6)."""
+        """The ticker list after a week, the splits each time, the market
+        cap's SEC frames after a week (section 6)."""
         steps = []
         stamp = self._stamp()
         fetched = self._store.fetched(SOURCE, TICKERS)
@@ -193,12 +219,19 @@ class MarketSummaryService:
             steps.append(self._tickers_step(None, stamp, 1))
         steps.append(self.splits_step())
         if self.has_identity:
-            taxonomy, concept, unit = SHARES_FRAME
-            for period in recent_periods(self.latest_session(), FRAME_QUARTERS):
-                held = self._store.fetched(SEC, "frame", f"{taxonomy}/{concept}/{unit}/{period}")
-                if held is None or stamp - held > LIST_STALE:
-                    steps.append(Step(f"the SEC's share counts, {period}", 0.0,
-                                      lambda p=period: self._fetch_frame(p)))
+            steps += self.frame_steps(cap_frames(self.latest_session()))
+        return steps
+
+    def frame_steps(self, frames: Iterable[tuple[str, str, str, str]]) -> list[Step]:
+        """A step for each of ``frames`` (taxonomy, concept, unit, period)
+        not fetched in a week; the Screener's plan uses it too."""
+        stamp, held = self._stamp(), self._store.fetches(SEC, FRAME)
+        steps = []
+        for frame in frames:
+            at = held.get("/".join(frame))
+            if at is None or stamp - at[0] > LIST_STALE:
+                label = f"the SEC's {FRAME_LABELS.get(frame[1], frame[1])}, {frame[3]}"
+                steps.append(Step(label, 0.0, lambda f=frame, la=label: self._fetch_frame(f, la)))
         return steps
 
     def splits_step(self) -> Step:
@@ -234,12 +267,19 @@ class MarketSummaryService:
         kept = self._store.save_splits(SOURCE, self._require_key().splits(since), self._stamp())
         return StepResult(f"the splits since {since}: {kept:,}")
 
-    def _fetch_frame(self, period: str) -> StepResult:
-        taxonomy, concept, unit = SHARES_FRAME
-        doc = self._sec_client().frame(taxonomy, concept, unit, period)
-        kept = self._store.save_frame(taxonomy, concept, unit, period,
-                                      share_counts(doc, period), self._stamp())
-        return StepResult(f"the SEC's share counts, {period}: {kept:,} filers")
+    def _fetch_frame(self, frame: tuple[str, str, str, str], label: str) -> StepResult:
+        try:
+            facts = frame_facts(self.sec_client().frame(*frame), frame[3])
+            missing = None
+        except SecNotFound as exc:                   # no one has filed the period yet
+            facts, missing = [], exc
+        if not facts:
+            held = self._store.fetches(SEC, FRAME).get("/".join(frame))
+            if held is not None and held[1]:         # it had rows: they stay
+                raise SecError(f"the SEC gave no rows, so the {held[1]:,} stored on "
+                               f"{held[0]:%Y-%m-%d} are kept") from missing
+        kept = self._store.save_frame(*frame, facts, self._stamp())
+        return StepResult(f"{label}: {kept:,} filers")
 
     # ---------------------------------------------------------------- view
     def view(self, day: date | None = None) -> MarketView:
@@ -264,14 +304,17 @@ class MarketSummaryService:
             notes.append("no ticker list stored: names, types and market caps need Fetch "
                          "latest")
         rows = self._store.session_rows(SOURCE, day)
+        cover, diluted, no_diluted = self._share_counts()
         session = Session(day, previous_day, tuple(rows), closes, tickers,
-                          latest_counts(self._store.frame_rows(*SHARES_FRAME)),
-                          self._store.splits(SOURCE))
+                          _counts_for(cover, day), self._store.splits(SOURCE),
+                          _counts_for(diluted, day), no_diluted)
         movers = tuple(annotate(session))
-        sectors = {}
+        # The Screener's codes cover every filer; a stored profile has the SIC's own title.
+        sectors = {cik: (sic_division(f.sic), sic_group(f.sic))
+                   for cik, f in self._store.industries().items() if f.sic}
         if self._fundamentals is not None:
-            sectors = {cik: (sic_division(sic), title)
-                       for cik, (sic, title) in self._fundamentals.industries().items()}
+            sectors |= {cik: (sic_division(sic), title)
+                        for cik, (sic, title) in self._fundamentals.industries().items()}
         frames = [self._store.fetched(SEC, "frame", "/".join((*SHARES_FRAME, p)))
                   for p in recent_periods(day, FRAME_QUARTERS)]
         frames_fetched = max((f for f in frames if f is not None), default=None)
@@ -282,18 +325,36 @@ class MarketSummaryService:
                           len(self.missing_sessions()), self._store.fetched(SOURCE, TICKERS),
                           frames_fetched, "; ".join(notes))
 
+    def _share_counts(self) -> tuple:
+        """Every filer's cover counts and checked diluted counts, and why one
+        has none of these (section 3). Kept until the stored frames change:
+        they're 180,000 rows, and each view needs them."""
+        stamp = self._store.stamp(SEC)
+        if self._counts is None or self._counts[0] != stamp:
+            rows = self._store.frame_rows
+            self._counts = (stamp, by_filer(rows(*SHARES_FRAME)), *checked_diluted(
+                rows(*DILUTED_FRAME), rows(*EPS_FRAME), rows(*INCOME_FRAME),
+                rows(*INCOME_BEFORE_MINORITIES_FRAME)))
+        return self._counts[1:]
+
     # ------------------------------------------------------------ internals
     def _require_key(self) -> MassiveClient:
         if self._client is None:
             raise MassiveError(NO_KEY)
         return self._client
 
-    def _sec_client(self) -> SecClient:
+    def sec_client(self) -> SecClient:
+        """The one SEC client the frames and the Screener share, so they keep one pace."""
         if not self._identity:
             raise SecError(NO_IDENTITY)
         if self._sec is None:
             self._sec = self._sec_factory(self._identity)
         return self._sec
+
+    def stamp(self) -> datetime:
+        """The time a fetch is recorded with, for the Screener's fetches too:
+        New York's, without its zone."""
+        return self._stamp()
 
     def _stamp(self) -> datetime:
         now = self._now()
@@ -306,6 +367,12 @@ def fatal(exc: Exception) -> bool:
     if isinstance(exc, MassiveUnreachable):
         return True
     return isinstance(exc, MassiveError) and getattr(exc, "status", None) in (401, 403)
+
+
+def _counts_for(counts: dict[int, tuple[FrameFact, ...]], day: date) -> dict[int, FrameFact]:
+    """Each filer's count for a session on ``day`` (section 3)."""
+    found = ((cik, count_for(facts, day)) for cik, facts in counts.items())
+    return {cik: count for cik, count in found if count is not None}
 
 
 def previous_session(day: date) -> date:
