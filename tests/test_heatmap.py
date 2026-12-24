@@ -278,6 +278,28 @@ def test_the_index_from_stored_reports_and_a_session(tmp_path):
         heatmap_service(db).view("Dow")
 
 
+def test_a_lone_old_session_doesnt_move_the_weights(tmp_path):
+    """World's Fetch stores lone sessions, such as last December 31 (D179).
+    The weights filed on 2026-09-30 aren't moved by the prices since then."""
+    db = tmp_path / "store.db"
+    store_heatmap(db, sessions=False)
+    market = MarketStore(db)
+    at = datetime(2026, 11, 28, 9, 0)
+    for day, a in ((date(2025, 12, 31), 50.0), (BEFORE, 105.0), (DAY, 110.0)):
+        market.save_session("massive", day, day_rows({"AAA": a, "BBB": 50.0}), at)
+    view = heatmap_service(db).view("S&P 500")
+    # AAA more than doubled since December; it keeps its filed share.
+    assert next(t for t in view.tiles if t.key == "AAA").weight == pytest.approx(0.5 / 0.98)
+    assert ("weights as filed on 2026-09-30: no session stored from the week before it "
+            "(backfill on the Movers page)") in view.note
+    # A session a few days before the report date is near enough.
+    market.save_session("massive", date(2026, 9, 25), day_rows({"AAA": 100.0, "BBB": 50.0}), at)
+    market.close()
+    near = heatmap_service(db).view("S&P 500")
+    assert next(t for t in near.tiles if t.key == "AAA").weight > 0.52
+    assert "weights as filed on" not in near.note
+
+
 def test_fetching_plans_the_reports_then_maps_whats_missing(tmp_path):
     db = tmp_path / "store.db"
     store_heatmap(db)

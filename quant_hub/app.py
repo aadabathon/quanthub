@@ -64,6 +64,7 @@ from quant_hub.gui.pages.trades import TradesPage
 from quant_hub.gui.pages.valuation import ValuationPage
 from quant_hub.gui.pages.volatility_lab import VolatilityLabPage
 from quant_hub.gui.pages.whatif import WhatIfPage
+from quant_hub.gui.pages.world import WorldPage
 from quant_hub.gui.theme import apply_theme
 from quant_hub.services.book import BookSource, Grader
 from quant_hub.services.company_events import CompanyEventsService
@@ -99,6 +100,8 @@ def _sections(core: Core, book: BookSource | None = None,
                               watchlist=lambda: core.state_store.load("markets").get("symbols")
                               or [], mapper=core.cusip_map),
         core.tasks, core.state_store))
+    world = ("World", "ph.globe-hemisphere-west", lambda shell: WorldPage(
+        shell, core.world, core.tasks, core.state_store))
     prices = ("Prices", "ph.table", lambda _shell: PricesPage(
         core.workstation, core.tasks, core.state_store))
     returns = ("Return histogram", "mdi6.chart-histogram", lambda _shell: ReturnHistogramPage(
@@ -175,7 +178,7 @@ def _sections(core: Core, book: BookSource | None = None,
     research = ("Research", "ph.file-text", lambda _shell: ResearchPage(
         core.research, core.market_service, core.tasks, core.state_store))
     return [
-        (None, [dashboard, desk, markets, movers, ipo, heatmap, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
+        (None, [dashboard, desk, markets, movers, ipo, heatmap, world, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, releases, filings, dividends,
                 short_interest, insiders, holders, events, news,
                 simulator, options]),
@@ -189,7 +192,8 @@ PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
                 "FA": "Financials", "EM": "Earnings matrix",
                 "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
                 "DES": "Description", "MOST": "Movers", "HMAP": "Heatmap",
-                "IMAP": "Heatmap", "INS": "Insiders", "HDS": "Holders", "EVT": "Events",
+                "IMAP": "Heatmap", "WEI": "World", "GLCO": "World",
+                "INS": "Insiders", "HDS": "Holders", "EVT": "Events",
                 "N": "News", "CN": "News", "NH": "News", "ER": "Earnings",
                 "ERN": "Earnings"}
 

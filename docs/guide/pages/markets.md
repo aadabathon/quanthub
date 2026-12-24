@@ -1,13 +1,14 @@
 # Markets and prices
 
-The eight pages that read prices and the market: Markets, Movers, the
-Heatmap, Prices, Return histogram, Overlay, Regression and Ratio. Each
-entry has five parts (the [plan](../../guide-plan.md#3-a-pages-entry)):
+The ten pages that read prices and the market: Markets, Movers, IPO, the
+Heatmap, World, Prices, Return histogram, Overlay, Regression and Ratio.
+Each entry has five parts (the [plan](../../guide-plan.md#3-a-pages-entry)):
 For, Needs, Using it, Reading it, Shows nothing?
 
-- **Four of them fetch.** Markets fetches quotes and a symbol's year,
-  Movers every US stock's day, the Heatmap the funds' holdings, and
-  Regression's **Sync** daily bars for itself and the others.
+- **Six of them fetch.** Markets fetches quotes and a symbol's year,
+  Movers every US stock's day, IPO the offers, the Heatmap the funds'
+  holdings, World the sessions its changes need, and Regression's **Sync**
+  daily bars for itself and the others.
 - **The rest read the store only,** so they show the same with IBKR
   connected or not, and say "not live".
 - **"Needs"** links the rows of [data.md](../data.md), which say where
@@ -271,7 +272,7 @@ sized by index weight or market cap, colored by the session's change.
   [every US stock's day](../data.md#every-us-stocks-day): **Fetch latest
   on the Movers page**. **Open Movers** on this page goes there while no
   session is stored.
-- **For the weights to move with prices,** a session on or before the
+- **For the weights to move with prices,** a session in the week up to the
   fund's report date: **Backfill two years** on Movers, stopped once it's
   past that date (about nine minutes on 2026-12-04).
 - **To size by market cap,** [share counts](../data.md#share-counts):
@@ -321,7 +322,7 @@ sized by index weight or market cap, colored by the session's change.
   unmapped until the next one drops them ([D153](../../../DECISIONS.md#d153--the-heatmaps-lines-filed-without-a-cusip-go-by-their-isin-2026-12-03)).
 - "no sector funds' holdings stored, so every stock is Unclassified: press
   Fetch holdings" *(from the code)*: press it.
-- "weights as filed on `<date>`: no stored session reaches back that far
+- "weights as filed on `<date>`: no session stored from the week before it
   (backfill on the Movers page)": the tiles are sized as filed. Backfill on
   Movers past that date.
 - "… sized by market cap · `<n>` without a market cap not drawn": those
@@ -336,6 +337,98 @@ sized by index weight or market cap, colored by the session's change.
 - "not in the session: `<SYM>`, …": those watchlist symbols have no row
   in that session. Check the spelling: the session holds US stocks and
   funds, not indexes.
+
+## World
+
+**Ctrl+K:** `WEI` (countries and regions), `GLCO` (commodities), or its
+name.
+
+**For:** what moved around the world: 37 countries and regions and 14
+commodities, each through a US-listed fund that stands in for it. Each has
+its change over a day, a week, a month and the year to date, and where it
+sits in its year.
+
+**Needs:**
+- Sessions of [every US stock's day](../data.md#every-us-stocks-day):
+  `[massive] key`, then **Fetch** on this page. It takes the splits, every
+  session since the last one stored, the older sessions the changes run
+  from, and the funds' [distributions](../data.md#dividends), one request
+  each. From a fortnight behind that's about 17 requests, 3½ minutes; the
+  next day, three or four.
+- **For the 52-week column,** the year's sessions: **Backfill two years**
+  on the History card. It opens Movers and starts the backfill there. The
+  year is in after some 250 requests, about 52 minutes.
+- **For a double click to show anything on Prices,** the fund's
+  [daily bars](../data.md#daily-bars), which are stored apart: **Sync** on
+  Regression.
+
+**Using it:**
+- **Indices** or **Commodities.** The numbers are the session's: the
+  latest, or any stored one from **Session.**
+- **Click a heading** to sort within the groups; again reverses it, and a
+  third click is the list's own order.
+- **Hover** a change for the close it runs from, and how much of it was
+  paid out. A "—" says there what it needs.
+- **Click a row** for **This fund**: its index, what it stands in for,
+  what it gets wrong, its fee, each change's starting close, and its
+  year as a line. **Double-click** it for Prices.
+- **Fetch** and **Stop.** The page reads the store again each time it's
+  shown.
+
+**Reading it:**
+- **A row is a fund, not the index.** EWJ follows MSCI Japan, not the
+  Nikkei 225, and its price is a share's, not an index level.
+- **It's in dollars,** so a foreign fund holds its currency's move too: a
+  market up 30% whose currency fell 10% is up 17% here.
+- **A day here isn't the market's day.** Tokyo closes 14½ hours before New
+  York, so the two days share about 40% of their hours; London's, about
+  81%. A month or a year compares well.
+- **Changes count distributions,** as cash. Taiwan's fund paid $7.45 a
+  share on 2026-12-15, 8 to 9% of its price: on price alone that reads as
+  a fall.
+- **A futures fund** (crude, gas, copper, the farm rows) loses what its
+  curve charges: about 21% in a year at 2% a month, with the spot price
+  flat. The gold, silver, platinum and palladium funds hold the metal.
+- **Colors** are the Heatmap's nine steps for a day, and wider for a
+  longer column, by the square root of its sessions. So a deep blue is an
+  equally unusual move in each. A heading's hover gives its steps.
+- **52-week** is the close between the year's low close (0%) and high
+  (100%), on closes less the cash paid since.
+- **"thin"** marks a fund with under 1,000 trades that session: its close,
+  the last trade, can be hours old.
+- How and why: [D177](../../../DECISIONS.md#d177--world-wei-glco-fx-designed-countries-commodities-and-currencies-on-one-board-2026-12-23) and [D179](../../../DECISIONS.md#d179--world-the-board-built-countries-regions-and-commodities-2026-12-24),
+  [the design](../../godel-world-design.md) and [`data/world.py`](../../../quant_hub/data/world.py).
+
+**Shows nothing?**
+- "No sessions stored" / "Press Fetch: the latest sessions and the ones
+  the changes need, one request each. It needs a Massive key.", with "no
+  sessions stored: press Fetch" at the top: press **Fetch**.
+- "Fetching needs a Massive key: add [massive] key = "…" to settings.toml
+  (free at massive.com) and restart. Stored sessions show without it.":
+  add the key, then restart. Pressing Fetch without it says "Fetching:
+  Couldn't start: fetching needs [massive] key = "…" in settings.toml (a
+  free key from massive.com), then a restart."
+- A change of "—", hovering "Needs the session of `<date>`: press Fetch.":
+  the session it runs from isn't stored, and no nearer one is used in its
+  place. Press **Fetch** with that session on screen.
+- "Needs the session of `<date>`, older than Massive's two years.": the
+  free plan no longer serves it. Pick a later session.
+- "`<n>` of the year's `<n>` sessions are stored: Backfill two years.", on
+  a 52-week "—": press **Backfill two years**. It shows once no more than 5
+  of the year's sessions are missing. For an old session it ends ", and the
+  others are older than Massive's two years.": there's nothing to fetch.
+- "Changes are price only: press Fetch for the funds' distributions.", "…
+  for `<n>` of the funds: …" or "Changes are price only since `<date>`:
+  …": press **Fetch**. Until then a payment since that day looks like a
+  fall.
+- "No trade in this session. The fund may have closed or changed its
+  ticker.": every cell of the row is "—". Check the fund at its issuer.
+- "No trade on `<date>`, so there's no change from it." and "It traded in
+  `<n>` of the year's `<n>` sessions." *(from the code)*: the fund itself
+  didn't trade then, as a new one wouldn't have. Nothing to fetch.
+- "No daily bars stored, so Prices can't show it: Sync it on Regression,
+  or press Sync 1Y history on Markets.": do either, then double-click the
+  row.
 
 ## Prices
 

@@ -8,7 +8,7 @@ closed forms.
 
 ![The Markov Lab: hidden volatility regimes, filtered against the true ones](docs/images/markov-lab.png)
 
-**Its 35 pages,** a line each. Each name links the page's entry in the
+**Its 36 pages,** a line each. Each name links the page's entry in the
 [user guide](docs/guide/README.md): what the page needs, which button on
 which page fetches it, and how to read what it shows. In the app, F1 or
 the **?** beside the search opens the page's entry beside it.
@@ -63,6 +63,9 @@ the **?** beside the search opens the page's entry beside it.
 - **[Heatmap](docs/guide/pages/markets.md#heatmap):** the S&P 500, the
   Dow or your watchlist as tiles by sector, colored by the session's
   change.
+- **[World](docs/guide/pages/markets.md#world):** countries, regions and
+  commodities through US-listed funds, with each one's change over a day,
+  a week, a month and the year, and its place in the year's range.
 - **[Prices](docs/guide/pages/markets.md#prices):** one stored security's
   daily bars as a table, newest first, with gaps shown and never filled.
 - **[Return histogram](docs/guide/pages/markets.md#return-histogram):** one

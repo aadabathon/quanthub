@@ -96,6 +96,16 @@ def test_a_split_the_closes_show_but_the_store_lacks_is_named(tmp_path):
     assert "split" not in stored.note
 
 
+def test_a_hole_of_weeks_between_lone_sessions_isnt_a_split(tmp_path):
+    """World's Fetch stores lone sessions (D179). A price that halved over
+    the weeks between two of them isn't a split; one overnight still is."""
+    svc, db, _ = imported(tmp_path)
+    sessions(db, {date(2026, 7, 1): (500.0, 501.0), date(2026, 8, 21): (250.0, 250.0)})
+    assert svc.view("MSFT").unstored_splits == ()
+    sessions(db, {date(2026, 9, 14): (250.0, 250.0), date(2026, 9, 15): (125.0, 125.0)})
+    assert [g.day.date() for g in svc.view("MSFT").unstored_splits] == [date(2026, 9, 15)]
+
+
 # ------------------------------------------------------------- the page
 @pytest.fixture
 def holders_app(tmp_path):

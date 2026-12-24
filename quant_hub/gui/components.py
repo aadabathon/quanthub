@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtGui import QBrush, QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -27,6 +27,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QStackedWidget,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -357,8 +359,35 @@ class MenuButton(QPushButton):
         self.setMenu(menu)
 
 
-Cell = str | tuple[str, str] | QWidget
+Cell = str | tuple[str, str] | tuple[str, str, str] | QWidget
 """A table cell: plain text, (text, ink color), or a widget (sparklines)."""
+
+
+class _FillDelegate(QStyledItemDelegate):
+    """Paints a cell that has a fill: its background, its text and the
+    row's line. The theme styles every cell (``QTableWidget::item``), and a
+    styled cell ignores ``setBackground``. The fill is the data, so hovering
+    or selecting the row doesn't cover it, or the ink chosen for it."""
+
+    _INSET = 11             # the theme's 8 px of padding and Qt's own 3
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
+        fill = index.data(Qt.BackgroundRole)
+        if fill is None:
+            super().paint(painter, option, index)
+            return
+        cell = QStyleOptionViewItem(option)
+        self.initStyleOption(cell, index)
+        painter.save()
+        painter.fillRect(option.rect, QColor(PALETTE.border))
+        painter.fillRect(option.rect.adjusted(0, 0, 0, -1), fill)
+        inside = option.rect.adjusted(self._INSET, 0, -self._INSET, -1)
+        painter.setFont(cell.font)
+        ink = index.data(Qt.ForegroundRole)
+        painter.setPen(QColor(PALETTE.text) if ink is None else ink.color())
+        painter.drawText(inside, int(cell.displayAlignment), cell.fontMetrics.elidedText(
+            cell.text, Qt.ElideRight, inside.width()))
+        painter.restore()
 
 
 class DataTable(QTableWidget):
@@ -393,6 +422,7 @@ class DataTable(QTableWidget):
         self._balanced = False
         self._fixed: dict[int, int] = {}
         self._fill: tuple[int, int] | None = None
+        self._paints_fills = False
         self.cellClicked.connect(lambda row, _col: self.row_activated.emit(row))
         self.itemSelectionChanged.connect(
             lambda: self.selection_changed.emit(self.selected_row()))
@@ -473,9 +503,10 @@ class DataTable(QTableWidget):
 
     def set_rows(self, rows: Sequence[Sequence[Cell]],
                  tooltips: Sequence[Sequence[str]] | None = None) -> None:
-        """Replace the rows. ``tooltips``, shaped like ``rows``, gives each
-        text cell a hover text ("" for none): the Financials page's
-        provenance."""
+        """Replace the rows. A text cell is its text, or (text, ink), or
+        (text, ink, fill) for one with a background (World's changes, D179).
+        ``tooltips``, shaped like ``rows``, gives each text cell a hover
+        text ("" for none): the Financials page's provenance."""
         # Retire old cell widgets *now*: Qt only deletes a replaced widget on
         # the next event-loop pass, and until then it would paint over (or
         # beside) its replacement.
@@ -497,11 +528,17 @@ class DataTable(QTableWidget):
                 if isinstance(cell, QWidget):
                     self.setCellWidget(r, c, cell)
                     continue
-                text, color = cell if isinstance(cell, tuple) else (cell, None)
+                text, color, fill = ((*cell, None)[:3] if isinstance(cell, tuple)
+                                     else (cell, None, None))
                 item = QTableWidgetItem(text)
                 item.setTextAlignment(self._aligns[c])
                 if color:
                     item.setForeground(QBrush(QColor(color)))
+                if fill:
+                    item.setBackground(QBrush(QColor(fill)))
+                    if not self._paints_fills:      # only the tables that fill pay for it
+                        self._paints_fills = True
+                        self.setItemDelegate(_FillDelegate(self))
                 if tooltips is not None and tooltips[r][c]:
                     item.setToolTip(tooltips[r][c])
                 self.setItem(r, c, item)

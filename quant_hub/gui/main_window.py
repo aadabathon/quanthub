@@ -156,7 +156,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F1"), self, self.guide_to_page, context=Qt.ApplicationShortcut)
         self._publish_commands("pages", {
             **{f"Go to {name}": (lambda n=name: self.show_page(n)) for name in self._factories},
-            **{f"{alias}: go to {name}": (lambda n=name: self.show_page(n))
+            **{f"{alias}: go to {name}": (lambda a=alias, n=name: self.open_code(a, n))
                for alias, name in codes.items()},
             "Guide": self.open_guide,
             **{f"Guide: {name}": (lambda n=name: self.open_entry(n))
@@ -226,6 +226,13 @@ class MainWindow(QMainWindow):
         page opens as a tab of the active one); returns it."""
         self._workspace.open_page(name)
         return self._pages[name]
+
+    def open_code(self, code: str, name: str) -> Page:
+        """Ctrl+K's "WEI: go to World": the page, on the part ``code`` names
+        when it has several (``Page.show_code``)."""
+        page = self.show_page(name)
+        page.show_code(code)
+        return page
 
     def open_guide(self, file: str = guide.START, anchor: str = "", note: str = "") -> None:
         """The user guide's ``file`` (from its folder) at ``anchor``,

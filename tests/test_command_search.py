@@ -384,7 +384,7 @@ def ran(named, monkeypatch):
 def test_every_code_with_enter_opens_its_own_page(ran):
     # Today's faults: SI opened Regression, DES Desk, N Return histogram, …
     app, window, runs = ran
-    assert len(PAGE_ALIASES) == 24
+    assert len(PAGE_ALIASES) == 26
     for code, page in PAGE_ALIASES.items():
         runs.clear()
         type_in(app, window, code.lower())

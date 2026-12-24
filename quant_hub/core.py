@@ -49,6 +49,7 @@ from quant_hub.services.research import ResearchService
 from quant_hub.services.security_ids import SecurityIdService
 from quant_hub.services.valuation import ValuationService
 from quant_hub.services.workstation import WorkstationService
+from quant_hub.services.world import WorldService
 from quant_hub.storage.activity_store import ActivityStore
 from quant_hub.storage.bar_store import BarStore
 from quant_hub.storage.chain_store import ChainStore
@@ -134,6 +135,8 @@ class Core:
     extras: ExtrasService
     # The names Ctrl+K searches: tickers, funds, outside series (SECF, D178).
     names: NameService
+    # Countries and commodities through US-listed funds (World, D179).
+    world: WorldService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -287,6 +290,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
                                         WorkstationService(store))
+    market_summary = MarketSummaryService(market_store, massive_client, config.sec_identity,
+                                          fundamentals_store)
     earnings = EarningsService(
         fundamentals, workstation, chains, corporate,
         announced=lambda: state_store.load(EARNINGS_STATE).get("announced") or {})
@@ -313,8 +318,7 @@ def build_core(config: AppConfig | None = None) -> Core:
         activity_store=activity_store, activity=activity, desk_store=desk_store, desk=desk,
         corporate_store=corporate_store,
         market_store=market_store,
-        market_summary=MarketSummaryService(market_store, massive_client, config.sec_identity,
-                                            fundamentals_store),
+        market_summary=market_summary,
         corporate=corporate,
         insider_store=insider_store,
         insiders=InsiderService(insider_store, fundamentals, config.sec_identity),
@@ -332,5 +336,6 @@ def build_core(config: AppConfig | None = None) -> Core:
                              WorkstationService(store)),
         names=NameService(fundamentals, fund_holdings, fundamentals_store, holdings_store,
                           market_store, workstation, external_data),
+        world=WorldService(market_summary, market_store, corporate, workstation),
         accounts=AccountService(broker) if ibkr else None,
     )

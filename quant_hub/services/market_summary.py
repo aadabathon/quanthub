@@ -44,7 +44,7 @@ from quant_hub.data.market_summary import (
     share_counts,
     sic_division,
 )
-from quant_hub.data.trading_calendar import is_trading_day, trading_days
+from quant_hub.data.trading_calendar import is_trading_day, last_session, trading_days
 from quant_hub.providers.massive import (
     MIN_INTERVAL_S,
     SOURCE,
@@ -191,7 +191,7 @@ class MarketSummaryService:
         fetched = self._store.fetched(SOURCE, TICKERS)
         if fetched is None or stamp - fetched > LIST_STALE:
             steps.append(self._tickers_step(None, stamp, 1))
-        steps.append(Step("the splits", SPACING_S, self._fetch_splits))
+        steps.append(self.splits_step())
         if self.has_identity:
             taxonomy, concept, unit = SHARES_FRAME
             for period in recent_periods(self.latest_session(), FRAME_QUARTERS):
@@ -200,6 +200,9 @@ class MarketSummaryService:
                     steps.append(Step(f"the SEC's share counts, {period}", 0.0,
                                       lambda p=period: self._fetch_frame(p)))
         return steps
+
+    def splits_step(self) -> Step:
+        return Step("the splits", SPACING_S, self._fetch_splits)
 
     def session_step(self, day: date) -> Step:
         return Step(f"the session of {day}", SPACING_S, lambda: self.fetch_session(day))
@@ -307,7 +310,4 @@ def fatal(exc: Exception) -> bool:
 
 def previous_session(day: date) -> date:
     """The NYSE session before ``day``."""
-    day -= timedelta(days=1)
-    while not is_trading_day(day):
-        day -= timedelta(days=1)
-    return day
+    return last_session(day - timedelta(days=1))

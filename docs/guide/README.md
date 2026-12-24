@@ -45,7 +45,7 @@ repeating them.
 
 ## The pages by area
 
-Quant Hub has 35 pages. An installed extension adds its own, which its
+Quant Hub has 36 pages. An installed extension adds its own, which its
 repository documents. F1 on one opens its entry when the extension names
 a file for it.
 
@@ -58,6 +58,8 @@ a file for it.
   over its first day, week and month.
 - **Heatmap:** the S&P 500, the Dow or your watchlist as tiles by sector,
   colored by the session's change.
+- **World:** countries, regions and commodities through US-listed funds:
+  each one's change over a day, a week, a month and the year.
 - **Prices:** one stored security's daily bars as a table, newest first.
 - **Return histogram:** one stored security's returns against a normal,
   with the latest move's percentile.
@@ -208,12 +210,16 @@ These find a page too (Godel Terminal's command names, `PAGE_ALIASES` in
 | `MOST` | Movers |
 | `HMAP` | Heatmap |
 | `IMAP` | Heatmap |
+| `WEI` | World |
+| `GLCO` | World |
 | `INS` | Insiders |
 | `HDS` | Holders |
 | `EVT` | Events |
 | `N` | News |
 | `CN` | News |
 | `NH` | News |
+
+`WEI` opens World on its indices, `GLCO` on its commodities.
 
 ### The commands
 

@@ -5,7 +5,7 @@ says it has nothing to show (an empty state, or a note not marked
 ``reading``, what the quote test reads), else at its heading. These build
 the app on an empty scratch store, with sockets blocked and a scratch
 settings file, as ``test_guide_empty_states.py`` does, and press the key:
-- on every page the app registers, all 35, with the landing worked out
+- on every page the app registers, all 36, with the landing worked out
   here from the page's own widgets;
 - from a floating page;
 - on a stand-in extension's page, which has no entry: the start page, with
@@ -113,7 +113,7 @@ def press_f1(widget: QWidget) -> None:
 def test_f1_opens_every_pages_entry_at_shows_nothing_when_its_empty(shell):
     app, window = shell
     names = [name for _section, items in _sections(window._core) for name, _icon, _f in items]
-    assert len(names) == 35 and "Earnings" in names and "IPO" in names and "Holders" in names
+    assert len(names) == 36 and {"Earnings", "IPO", "Holders", "World"} <= set(names)
     landed, kinds = {}, {"empty": [], "showing": []}
     for name in names:
         page = window.show_page(name)
@@ -150,7 +150,7 @@ def test_every_entrys_shows_nothing_line_is_named(shell):
             named += 1
         # Only entries' lines: the files' introductions mention the part too.
         assert len(viewer._parts) == len(pages), file
-    assert named == 35
+    assert named == 36
 
 
 def test_f1_scrolls_to_the_shows_nothing_line(shell):

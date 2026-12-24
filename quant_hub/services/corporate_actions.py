@@ -34,7 +34,7 @@ Runs on the task-worker thread (database, and the network on a fetch).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -96,6 +96,27 @@ class CorporateActionsService:
     def dividends(self, ticker: str, refresh: bool = False) -> CorporateData:
         """The ticker's dividends (module docstring)."""
         return self._load(ticker.strip().upper(), DIVIDENDS, refresh)
+
+    def fetch_dividends(self, tickers: Sequence[str], since: date, through: date) -> int:
+        """Many tickers' dividends gone ex from ``since``, in one request,
+        saved ticker by ticker (World, D179); how many came. ``through`` is
+        the latest session: a dividend ex after it is only declared. A
+        ticker that paid none is recorded as fetched, from ``since``."""
+        if self._client is None:
+            raise MassiveError(NO_KEY)
+        fetched_at = self._now()
+        served = self._client.dividends_of(tickers, since, through)
+        for ticker, records in served.items():
+            self._store.save_dividends(SOURCE, ticker, records, fetched_at, since)
+        return sum(len(records) for records in served.values())
+
+    def dividends_held(self, ticker: str) -> tuple[tuple[DividendRecord, ...], datetime | None]:
+        """The ticker's stored dividends, oldest first, and when they were
+        last fetched (None if never): the store only."""
+        held = self._store.fetched(SOURCE, ticker, DIVIDENDS)
+        if held is None:
+            return (), None
+        return tuple(self._store.dividends(SOURCE, ticker)), held[0]
 
     def short_interest(self, ticker: str, refresh: bool = False) -> CorporateData:
         """The ticker's short-interest reports (module docstring)."""
