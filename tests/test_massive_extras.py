@@ -38,7 +38,7 @@ from quant_hub.data.ipos import (
     in_window,
     traded,
 )
-from quant_hub.data.market_summary import DayRow
+from quant_hub.data.market_summary import DayRow, Split
 from quant_hub.data.short_volume import ShortVolume, off_exchange_share, rows
 from quant_hub.data.trading_calendar import trading_days
 from quant_hub.providers.massive import SOURCE, MassiveError
@@ -339,6 +339,22 @@ class TestService:
         assert "S3's stored sessions for 1 days" in data.volume_note
         assert "IBKR's daily bars for 1" in data.volume_note
         assert "none stored for 1" in data.volume_note
+
+    def test_bars_rescaled_by_a_split_give_no_off_exchange_share(self, stores):
+        # 200 traded each day; a 10-for-1 on DAY3 has the bars say 2,000 before it.
+        _, market, _ = stores
+        market.save_splits(SOURCE, [Split("MSFT", DAY3, 1, 10)], NOW)
+        market.save_session(SOURCE, DAY1, [DayRow("MSFT", 1, 1, 1, 1, 200.0)], NOW)
+        bars = pd.Series([2000.0, 2000.0, 2000.0],
+                         index=pd.DatetimeIndex([pd.Timestamp(d) for d in (DAY1, DAY2, DAY3)]))
+        massive = FakeMassive([ShortVolume(DAY1, 40.0, None, 100.0, 40.0),
+                               ShortVolume(DAY2, 40.0, None, 100.0, 40.0),
+                               ShortVolume(DAY3, 400.0, None, 1000.0, 40.0)])
+        data = service(stores, massive, bars).short_volume("MSFT", refresh=True)
+        assert [r.off_exchange for r in data.rows] == [0.5, None, 0.5]       # not 5% on DAY2
+        assert ("not from the daily bars for 1 before the split of 2026-12-03, which rescaled "
+                "them, so their off-exchange share is blank") in data.volume_note
+        assert "none stored" not in data.volume_note
 
     def test_short_volume_unstored_says_what_fetches_it(self, stores):
         with pytest.raises(NotStoredError, match="press Fetch from Massive"):

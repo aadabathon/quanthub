@@ -10,7 +10,9 @@ spacing keeps every page under the plan's five requests a minute).
   consolidated volume: S3's stored session (every US stock's day), else
   the ticker's stored daily bars (``WorkstationService.quoted_volumes``),
   else none, and the off-exchange share is then blank
-  (``data/short_volume.py``).
+  (``data/short_volume.py``). FINRA's volume and S3's are as traded; bars
+  are rescaled at a split (D38), so they aren't used for the days before a
+  stored one.
 - **The free float and peers** (DES): fetched with DES's "Fetch all",
   each skipped while the stored one is fresh: a free float less than a
   week old, peers less than 30 days old.
@@ -153,20 +155,28 @@ class ExtrasService:
         consolidated = {d: r.volume for d, r in
                         self._market.ticker_rows(SOURCE, ticker, days).items()}
         from_s3 = len(consolidated)
-        from_bars = 0
+        from_bars = rescaled = 0
         bar_note = ""
         if len(consolidated) < len(days):
             series, bar_note = self._workstation.quoted_volumes(ticker)
             if series is not None:
                 by_day = {ts.date(): float(v) for ts, v in series.items() if v > 0}
+                split = max((s.executed for s in self._market.splits(SOURCE).get(ticker, ())),
+                            default=date.min)
                 for d in days:
                     if d not in consolidated and d in by_day:
+                        if d < split:
+                            rescaled += 1
+                            continue
                         consolidated[d] = by_day[d]
                         from_bars += 1
-        missing = len(days) - len(consolidated)
+        missing = len(days) - len(consolidated) - rescaled
         parts = [f"the day's volume from S3's stored sessions for {from_s3:,} days"]
         if from_bars:
             parts.append(f"{bar_note} for {from_bars:,}")
+        if rescaled:
+            parts.append(f"not from the daily bars for {rescaled:,} before the split of {split}, "
+                         "which rescaled them, so their off-exchange share is blank")
         if missing:
             parts.append(f"none stored for {missing:,}, so their off-exchange share is blank")
         return ShortVolumeData(ticker, tuple(rows(volumes, consolidated)), fetched, "; ".join(parts),
