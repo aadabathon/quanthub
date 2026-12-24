@@ -1,11 +1,10 @@
 # Godel's AL (Alerts): your own levels, checked every day — the design
 
-**Status: for the maintainer's review, 2026-12-24.** Planning only: no
-code changes. Alerts isn't in an approved plan yet:
-[godel-priority-4-plan.md](godel-priority-4-plan.md) left AL out because
-"the desk is daily". Approving this adds it. It keeps the daily clock, and
-says what that costs. The examples use MSFT, AAPL and SPY.
-**Six questions are in section 10.**
+**Status: approved 2026-12-24 (D184), all as recommended** (section 10).
+Planning only: no code has changed, and each pull request (section 9) waits
+for the maintainer's go. [godel-priority-4-plan.md](godel-priority-4-plan.md)
+had left AL out because "the desk is daily"; D184 adds it. It keeps the
+daily clock, and says what that costs. The examples use MSFT, AAPL and SPY.
 
 ## 1. In short
 
@@ -85,7 +84,7 @@ name at a time. An alert could too, but only while the app is open and
 you've connected by hand. Quotes are delayed without a paid subscription,
 and a check every few minutes misses a touch in between. A broker's own
 price alerts do this better, with your computer off. So the first version
-has none of it (question 6). Nothing ever reconnects by itself.
+has none of it (section 10, answer 6). Nothing ever reconnects by itself.
 
 ## 5. Being right
 
@@ -189,7 +188,7 @@ in that name from the imported history, or says there was none.
 **Exits you wrote elsewhere.** Quant Hub doesn't read your notes. When you
 give a price or a date to get out in `/consider`, the routine offers the
 alert, shows the exact line, and adds it only on your OK, as it does with
-claims (question 5).
+claims (section 10, answer 5).
 
 ## 8. Where it lives
 
@@ -253,36 +252,38 @@ or press Check now."
 - **ALb:** the page, the count, the notification, Find, `/consider` and
   `/review`.
 
-## 10. The questions
+## 10. The answers (approved)
+
+Approved 2026-12-24, all as recommended (D184).
 
 1. **Which conditions first?**
-   - **Recommended:** price, a day's move and a date. They need one or two
+   - **Approved:** price, a day's move and a date. They need one or two
      sessions, so they're right from the first day.
    - **The alternative:** also a fall from a high and a moving-average
      cross, in a third pull request, with each ticker's history.
 2. **What does a price alert mean unless you say otherwise?**
-   - **Recommended:** the close: one clear number a day, known before the
+   - **Approved:** the close: one clear number a day, known before the
      next open.
    - **The alternative:** a touch, which is met sooner and more often. On
      SPY since August 2021, with a level 5% below each day's close, 48% of
      first touches also closed below that day, and 79% did by five sessions
      later. (One fund, overlapping windows: a rough guide.)
 3. **How should the daily run reach you when the app is closed?**
-   - **Recommended:** a Windows notification. You'd turn notifications on
+   - **Approved:** a Windows notification. You'd turn notifications on
      in Windows' settings first.
    - **The alternatives:** a message window that ignores that setting and
      stays until you close it. Or neither: the app and `/morning` only.
 4. **What happens to a met alert you haven't answered?**
-   - **Recommended:** it notifies once, then stays at the top of the page
+   - **Approved:** it notifies once, then stays at the top of the page
      and in every `/morning` until you answer. "Kept it" needs a reason.
    - **The alternative:** it's said once and goes to the history, and the
      answer is optional.
 5. **May a routine add an alert?**
-   - **Recommended:** yes, from an exit you state in `/consider`, on your
+   - **Approved:** yes, from an exit you state in `/consider`, on your
      OK of the exact line.
    - **The alternative:** only you, on the page or by the command.
 6. **Live checks while TWS is connected?**
-   - **Recommended:** no. Use your broker's alert for a live warning, and
+   - **Approved:** no. Use your broker's alert for a live warning, and
      this one for the reason and the record.
    - **The alternative:** a later pull request that checks every five
      minutes while the app is open and connected, marked "seen live". The

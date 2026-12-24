@@ -4131,3 +4131,55 @@ in the design's section 18
    reason.
 4. **The page reads the store each time it's shown,** since Movers may have
    stored a session. An unchanged store costs nothing.
+
+## D184 — AL (Alerts), designed: your own levels, checked every day (2026-12-24)
+
+**Approved, all as recommended:**
+[docs/godel-alerts-design.md](docs/godel-alerts-design.md). Planning only:
+no code changes. The priority-4 plan (D144) had left AL out because the
+desk is daily. This adds it, on that daily clock.
+
+**Found:**
+- **The free data makes it a morning-after alert.** A day's bar comes from
+  8:15 PM New York, and its high and low say a level was touched, not when.
+- **Nothing fetches the market summary on a schedule.** It comes only from
+  a button on Movers or World.
+- **A Windows notification can be sent from the scheduled run with no new
+  dependency,** but Windows accepts one without an error even when
+  notifications are off, and delivers nothing.
+- **Closed and touched differ.** On SPY since August 2021, with a level 5%
+  below each day's close, 48% of first touches also closed below that day.
+
+**Decided** (the design's section 10):
+1. **The first conditions:** a price, a day's move and a date.
+2. **A price alert means the close** unless you say touched.
+3. **With the app closed, a Windows notification.** The run asks Windows
+   first, and says when notifications are off.
+4. **A met alert notifies once, then stays** on the page and in `/morning`
+   until you answer: acted, kept it (with a reason), or dropped.
+5. **A routine may add an alert** from an exit you state in `/consider`,
+   on your OK of the exact line.
+6. **No live checks** through TWS.
+
+**Settled in the design:**
+- **Three states:** watching, met, not checked. An alert that couldn't be
+  checked says so and since when, and `desk status` calls it a problem.
+- **The daily run fetches the splits and each new session** while a price
+  or move alert is on, as its first step: two requests, and 1.2 MB a
+  session in the store and in each copy of it.
+- **Levels are prices as traded** (D38), on the scale of the day they were
+  set, moved by splits (D142's rule) and not by dividends.
+- **One event a crossing,** dated by its session. A changed level is a new
+  alert, and both stay in the record.
+- **Two pull requests,** each on the maintainer's go: ALa (the checks, the
+  store, the run, the command) and ALb (the page, the notification, Find
+  and the routines).
+
+**Ruled out:**
+- orders, and any word on what to do;
+- email, text messages and push services;
+- alerts a model sets;
+- a process that watches all day, and any automatic reconnect.
+
+**Later, if wanted:** a fall from a high, a moving-average cross, and
+volume against its average, which need each ticker's own history.

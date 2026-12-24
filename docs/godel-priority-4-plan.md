@@ -438,7 +438,9 @@ Each is one PR here with its own decision, and each is planned in full
   banners and text-to-speech.
 - **Not market data:** TREND, WJI, CHAT (Godel's own users).
 - **Different by design:** BROK and AUM (Quant Hub reads a broker's
-  exports and links no logins), AL (the desk is daily), CALC and NOTE.
+  exports and links no logins), CALC and NOTE. AL was here too, since
+  the desk is daily; it's now designed on that daily clock (D184,
+  [the design](godel-alerts-design.md)).
 - **Possible later:**
   - **Massive's minute bars** (free, 2 years, 5 calls a minute), for an
     intraday chart or HP;
