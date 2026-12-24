@@ -1,7 +1,7 @@
 # Godel's WEI, GLCO and FX (World): countries, commodities and currencies on one board — the design
 
-**Status: designed 2026-12-23, waiting for the maintainer's review**
-(section 13's questions). No code has changed. World is item 7 of
+**Status: approved 2026-12-23 (D177), all as recommended** (section 13).
+**Nothing is built:** the build waits for the maintainer's go. World is item 7 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. It's planned as two pull requests (section 12), each on the
 maintainer's go (**do not build ahead**, AGENTS.md hard rule 5).
@@ -29,7 +29,7 @@ Contents:
 10. The guide, the empty states and a read command
 11. The tests
 12. The split
-13. The questions
+13. The answers (approved)
 14. What stays out
 15. Fit with the hard rules
 
@@ -56,7 +56,7 @@ Contents:
   same returns in their own currency.
 - **No schema step.** The board reads S3's tables and the dividends
   table. FX closes go in the outside-series store.
-- **Two pull requests:** the board, then FX once four calls confirm the
+- **Two pull requests:** the board, then FX once three calls confirm the
   key covers it (section 8.6).
 
 ## 2. What Godel shows, and what's kept
@@ -405,10 +405,10 @@ the market summary" does.
 
 ### 6.3 When a session arrives
 
-Massive's help pages say the free plan serves a session from 8:15 pm New
-York. S3 counts it as finished from 4:30 pm (D142). In between, a fetch
-likely ends in Massive's refusal. That's Movers' behavior today, and a fix
-of its own, not part of World.
+Massive's free plan serves a session from 8:15 pm New York, and S3 asks for
+it from then on. (It asked from 4:30 pm until this design found the
+mismatch. The fix was a pull request of its own.) World's Fetch follows the
+same rule, so before 8:15 pm its latest session is the one before.
 
 ## 7. The page
 
@@ -536,8 +536,8 @@ the fund's return measured in currency X.
 
 ### 8.6 The source, and the calls that would confirm it
 
-Read 2026-12-23 in Massive's docs, help pages and terms. **No call was
-made.**
+Read 2026-12-23 in Massive's docs, help pages and terms. **Only call 4 has
+been made** (below).
 
 - **Currencies Basic is free:** end of day, two years, 5 calls a minute.
   It's a separate subscription from Stocks, on the same account. A key
@@ -549,7 +549,8 @@ made.**
   screen, so it's fine. The data must be deleted within 30 days of the
   license ending.
 
-**Four calls would settle it,** run once with the maintainer's leave:
+**Four calls settle it,** each run once. The maintainer has allowed them
+(D177). Call 4 is done, and calls 1 to 3 wait for the Currencies plan:
 
 | | Call | What it settles |
 |---|---|---|
@@ -558,8 +559,14 @@ made.**
 | 3 | `GET /v2/aggs/grouped/locale/global/market/fx/2026-12-22` | whether one call brings every pair, whether its yen close equals call 2's, and whether the small currencies traded |
 | 4 | `GET /stocks/v1/dividends?ticker.any_of=EWT,EWY,SPY&sort=ex_dividend_date.desc&limit=5000` | whether one call serves many funds, and whether `EWT`'s December 15 payment matches iShares' $7.451998 |
 
-Call 4 is on the Stocks plan the key already has. It's for the board, not
-FX.
+**Call 4, run 2026-12-23,** is on the Stocks plan the key already has, and
+it's for the board, not FX:
+- **One call serves many funds:** 139 rows for the three, in one page.
+- **`EWT`'s December 15 payment matches** iShares' figure exactly, and no
+  fund had two rows for one day.
+- **The history isn't cut at two years.** `SPY`'s goes back to 2003. So the
+  board asks from a start date (section 9), or 51 funds' whole histories
+  could pass the 5,000 rows a page holds.
 
 **If FX isn't covered, H.10:** the Federal Reserve's noon buying rates,
 through FRED, which needs a FRED key. They're noon rates, published weekly
@@ -581,9 +588,9 @@ So the first fetch is 27 calls, under 6 minutes, and each day after is one.
 
 - **Prices:** S3's `market_days` and `splits`, as they are.
 - **Distributions:** the `dividends` table (S2, v16), as the Dividends page
-  keeps them. The request is new: `ticker.any_of` with all 51 funds, saved
-  fund by fund, so the Dividends page has them too. A fund with none is
-  recorded as fetched.
+  keeps them. The request is new: `ticker.any_of` with all 51 funds, and
+  ex-dates from two years back, saved fund by fund, so the Dividends page
+  has them too. A fund with none is recorded as fetched, from that date.
 - **FX closes:** the outside-series store (`ext_series`, `ext_values`), one
   series a pair, as Massive quotes it.
   - **It's 27 series of about 520 days,** 14,000 small rows.
@@ -676,71 +683,72 @@ from outside the US.
   converter, the local-currency switch, and tests 12 to 17. It waits for
   section 8.6's calls.
 
-## 13. The questions
+## 13. The answers (approved)
 
-"All as recommended", or the numbers to change, is enough.
+Approved 2026-12-23, all as recommended (D177).
 
 1. **The funds.**
-   - **Recommended:** section 3's 51: what Godel shows, and any other
+   - **Approved:** section 3's 51: what Godel shows, and any other
      country whose fund averaged 1,000 trades a session. Thin rows are
      marked.
    - **The alternative:** drop the five thin ones, for 46. Belgium, New
      Zealand, corn, soybeans and sugar would go, and `DBA` would stand for
      the last three.
 2. **The regions.**
-   - **Recommended:** MSCI's `ACWI`, `EFA` and `EEM`, which add up with the
+   - **Approved:** MSCI's `ACWI`, `EFA` and `EEM`, which add up with the
      country rows.
    - **The alternative:** Vanguard's `VT`, `VEA` and `VWO`: far cheaper to
      hold, but they file South Korea with the developed markets, six points
      of difference this year. The board shows them, it doesn't hold them,
      so the fee matters little.
 3. **Distributions.**
-   - **Recommended:** changes count them, as cash (section 5.1).
+   - **Approved:** changes count them, as cash (section 5.1).
    - **The alternative:** price only, as Godel shows it: simpler, and
      Taiwan reads 8 to 9% too low this month.
 4. **Before the backfill.**
-   - **Recommended:** World's own Fetch gets the sessions its changes need
+   - **Approved:** World's own Fetch gets the sessions its changes need
      (17 requests today), and a missing one shows "—".
    - **The alternative:** World fetches nothing and sends you to Movers.
      YTD would then wait about 50 minutes for the backfill to reach last
      December.
 5. **The two-year backfill.**
-   - **Recommended:** a button that opens Movers and starts it there, with
+   - **Approved:** a button that opens Movers and starts it there, with
      the cost beside it. The 52-week column waits until at most 5 of the
      year's sessions are missing.
    - **The alternative:** run it on World itself, a second copy of the
      same two-hour job.
 6. **What a row opens.**
-   - **Recommended:** a click fills "This fund" beside the table; a double
+   - **Approved:** a click fills "This fund" beside the table; a double
      click opens Prices, and G once it's built.
    - **The alternative:** Description, as on Movers, which is nearly empty
      for a fund.
 7. **A map or a heat strip.**
-   - **Recommended:** neither as a drawing: the change cells are tinted,
+   - **Approved:** neither as a drawing: the change cells are tinted,
      with edges that widen by √k.
    - **The alternative:** a world map, which needs border data and new
      chart code, and can't show regions or commodities.
 8. **The currencies.**
-   - **Recommended:** 13 in the matrix, without the ruble, and 15 more for
+   - **Approved:** 13 in the matrix, without the ruble, and 15 more for
      the converter and the local-currency view, always crossed through USD.
    - **The alternative:** the 13 alone, and no local-currency view.
 9. **FX storage.**
-   - **Recommended:** closes only, in the outside-series store with a
+   - **Approved:** closes only, in the outside-series store with a
      `merge`, so there's no schema step and Regression, Ratio and Overlay
      get the pairs.
    - **The alternative:** a table of its own with highs and lows, schema
      v24.
 10. **Confirming the key.**
-    - **Recommended:** the maintainer adds Massive's free Currencies plan
+    - **Approved:** the maintainer adds Massive's free Currencies plan
       to their account, and allows section 8.6's four calls with their key.
-      Call 4 is for the board, so it can run before the plan is added.
+      Call 4 is for the board, so it can run before the plan is added
+      (it has: section 8.6).
     - **The alternative:** H.10 through FRED: a free FRED key, noon rates,
       a week behind, and seven fewer currencies.
 11. **A read command.**
-    - **Recommended:** `python -m quant_hub.world`, read only.
+    - **Approved:** `python -m quant_hub.world`, read only.
     - **The alternative:** the page only.
 12. **The split.**
-    - **Recommended:** two pull requests, the board first. It doesn't wait
+    - **Approved:** two pull requests, the board first. It doesn't wait
       for the key.
     - **The alternative:** one, after the four calls.
 
