@@ -2,7 +2,7 @@
 the market cap, the lists, the providers' parsing, the store, and the
 service, on fakes."""
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 import pytest
 
@@ -273,6 +273,20 @@ class FakeMassive:
         return [TickerInfo("BBB", "Beta", "CS", "XNYS", 2)], None
 
 
+class FreePlan(FakeMassive):
+    """Massive's free plan at ``now`` on DAY: it refuses the day until 20:15
+    New York (its help page; data/market_summary.py, as built)."""
+
+    def __init__(self, now):
+        super().__init__()
+        self.now = now
+
+    def market_summary(self, day):
+        if day == DAY and self.now < time(20, 15):
+            raise MassiveError(f"Massive returned HTTP 403 for {day}: not on your plan", 403)
+        return super().market_summary(day)
+
+
 class FakeSec:
     def __init__(self):
         self.periods = []
@@ -285,10 +299,10 @@ class FakeSec:
 
 
 def service(store, massive=None, identity="Test Person test@example.com", sec=None,
-            hour=18, plan_days=10, fundamentals=None):
+            hour=21, minute=0, plan_days=10, fundamentals=None):
     return MarketSummaryService(
         store, massive, identity, fundamentals, sec_factory=lambda _i: sec or FakeSec(),
-        now=lambda: datetime(2026, 11, 27, hour, 0, tzinfo=NEW_YORK), plan_days=plan_days)
+        now=lambda: datetime(2026, 11, 27, hour, minute, tzinfo=NEW_YORK), plan_days=plan_days)
 
 
 def run_all(steps):
@@ -305,13 +319,24 @@ def run_all(steps):
 def test_the_sessions_follow_the_nyse_calendar():
     store = MarketStore(":memory:")
     svc = service(store, FakeMassive())
-    assert svc.latest_session() == DAY                  # Friday after Thanksgiving, past 16:30
+    assert svc.latest_session() == DAY                  # Friday after Thanksgiving, past 20:15
     assert service(store, hour=12).latest_session() == BEFORE
     assert svc.missing_sessions() == [DAY, BEFORE, date(2026, 11, 24), date(2026, 11, 23),
                                       date(2026, 11, 20), date(2026, 11, 19),
                                       date(2026, 11, 18), date(2026, 11, 17)]   # 10 days back
     store.save_session("massive", BEFORE, [row("AAA", 1.0)], datetime(2026, 11, 26))
     assert BEFORE not in svc.missing_sessions()
+
+
+@pytest.mark.parametrize("plan", ["latest_steps", "backfill_steps"])
+@pytest.mark.parametrize("now, newest", [(time(16, 30), BEFORE), (time(20, 14), BEFORE),
+                                         (time(20, 15), DAY)])
+def test_a_day_is_asked_for_once_the_free_plan_serves_it(plan, now, newest):
+    # A refusal raises out of run_all here, and stops the page's chain (``fatal``).
+    store = MarketStore(":memory:")
+    svc = service(store, FreePlan(now), hour=now.hour, minute=now.minute)
+    run_all(getattr(svc, plan)())
+    assert svc.latest_session() == store.sessions("massive")[-1] == newest
 
 
 def test_fetch_latest_refreshes_stale_lists_then_new_sessions():

@@ -197,7 +197,8 @@ the ticker list and the splits (S3, D142).
 - **From:** Massive's free plan, one request a session, on Massive's
   terms.
 - **Fetch latest** fetches the sessions after the newest stored, up to the
-  latest complete one. On an empty store, that's the latest two.
+  latest complete one: today's from 8:15 pm New York, when the free plan
+  serves it. On an empty store, that's the latest two.
   **Backfill two years** fetches every missing session in the plan's two
   years, newest first. Each fetch takes the splits again, and the ticker
   list when it's a week old.

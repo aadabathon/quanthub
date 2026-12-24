@@ -136,6 +136,8 @@ store.
   two years** takes every missing one in the free plan's two years,
   newest first, one request each, 12.5 s apart. **Stop** stops after the
   request running now.
+- **Today's session** is fetched from 8:15 pm New York, when Massive's free
+  plan serves it. Before then, both buttons end at the session before.
 
 **Reading it:**
 - **Most active** ranks by shares traded, **dollar volume** by VWAP ×
