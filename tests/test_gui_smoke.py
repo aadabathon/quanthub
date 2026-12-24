@@ -4080,6 +4080,21 @@ def test_most_says_when_no_row_has_a_cap(movers_app):
     assert page._stack.currentWidget() is page._table
 
 
+def test_most_keeps_the_names_readable_beside_a_filled_sector(movers_app):
+    from dataclasses import replace
+
+    from quant_hub.gui.pages.movers import NAME_MIN
+    app, window, _db = movers_app
+    window.resize(1280, 800)
+    page = _movers(app, window)
+    page._view = replace(page.view, sectors={
+        m.cik: ("Transportation and utilities", "") for m in page.view.movers})
+    page._render()
+    _settle(app)
+    assert page._table.item(0, 9).text() == "Transportation and utilities"
+    assert page._table.columnWidth(2) >= NAME_MIN
+
+
 def test_most_opens_des_on_a_row(movers_app):
     app, window, _db = movers_app
     page = _movers(app, window)
@@ -4195,6 +4210,34 @@ def test_hmap_says_when_no_stock_has_a_cap(heatmap_app):
     page._size.select.set_current("Equal")
     page._render()
     assert page._stack.currentWidget() is page._map_holder
+
+
+def test_a_cap_on_diluted_shares_reads_as_approximate_on_both_pages(tmp_path):
+    """D180: Beta has no cover-page count, so its cap stands on the diluted
+    shares and says so. Movers and the Heatmap show the same one."""
+    from quant_hub.storage.schema import prepare_store
+    from test_heatmap import store_heatmap
+    db = tmp_path / "market_data.db"
+    prepare_store(db)
+    store_heatmap(db, covers=(1,))
+    app, window = create_app(AppConfig(db_path=db), argv=["test"])
+    window.show()
+    try:
+        page = _heatmap(app, window)
+        page._modes.changed.emit("Table")
+        table = page._table
+        heat = {table.item(r, 0).text(): table.item(r, table.columnCount() - 1)
+                for r in range(table.rowCount())}
+        tip = next(t for t in page._treemap.tiles if t.key == "BBB").tip
+        movers = _movers(app, window)._table
+        most = {movers.item(r, 1).text(): movers.item(r, 8) for r in range(movers.rowCount())}
+        for cells in (heat, most):
+            assert cells["AAA"].text() == "$110.00B" and "diluted" not in cells["AAA"].toolTip()
+            assert cells["BBB"].text() == "≈ $23.50B"
+            assert "weighted-average diluted" in cells["BBB"].toolTip()
+        assert "Market cap ≈ $23.50B" in tip
+    finally:
+        _close(app, window)
 
 
 def test_hmap_table_clicks_and_ctrl_k(heatmap_app):

@@ -124,9 +124,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
      `python -m quant_hub.world`. **FX** is a second pull request, on the
      maintainer's go. It waits for Massive's free Currencies plan and three
      calls that confirm it.
-   - **EQS:** designed and approved (D175,
-     [the design](docs/godel-eqs-design.md)): two pull requests, the data
-     then the page, each on the maintainer's go.
+   - **EQS:** designed (D175, [the design](docs/godel-eqs-design.md)).
+     **The data is built (D180):** the ratios, their two fetches, and one
+     market cap for the app, which Movers and the Heatmap already show.
+     **The page** (EQSb) is a second pull request, on the maintainer's go.
    - **SECF:** designed (D176, [the design](docs/godel-secf-design.md))
      and built (D178): Ctrl+K finds a ticker or a name and lists every
      page for it.

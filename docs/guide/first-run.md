@@ -64,7 +64,7 @@ below runs one at a time, and the no-key fetches go first.
 | 1 | Data: **Fetch Ken French** | nothing | French's daily factors since 1926 | 1.5 s |
 | 2 | Data: **Fetch FRED** | `[fred] key` | the VIX, the bill rates and six more series | not measured |
 | 3 | Data: **Fetch economy** | `[massive] key` | the Treasury curve, inflation, labor and the funding rates | 51 s |
-| 4 | Movers: **Fetch latest** | `[massive] key`, and `[sec] identity` for the caps | the latest two sessions of every US stock, the ticker list, the splits and five quarters of share counts | 3 min 32 s |
+| 4 | Movers: **Fetch latest** | `[massive] key`, and `[sec] identity` for the caps | the latest two sessions of every US stock, the ticker list, the splits and five quarters of share counts | 3 min 32 s; about 7 s more since D180, for the diluted shares |
 | 5 | Heatmap: **Fetch holdings** | `[sec] identity` | SPY's and the eleven sector funds' N-PORT reports (1,051 lines), and each holding's ticker (503) | 2 min 19 s |
 | 6 | Regression: **Sync**, `SPY MSFT AAPL`, Massive, 2Y | `[massive] key` | 499 sessions of daily bars for each, on both bases | 1 min 40 s |
 | 7 | Financials: **Fetch from SEC**, `MSFT` | `[sec] identity` | the company's facts (8,215) | 0.4 s |

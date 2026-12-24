@@ -1,0 +1,702 @@
+r"""The Screener's figures: every listed company's size, valuation and growth (EQS).
+
+**Status: designed in** ``docs/godel-eqs-design.md`` **(D175); the data built
+as EQSa (D180).** The page, EQSb, waits for its own go.
+
+This module holds the pure parts: twelve trailing months from the SEC's
+frames, the check on a year's net income, the ratios, what's hidden or
+flagged, and the filters. The market cap is ``data/market_summary.py``'s,
+shared with Movers and the Heatmap. ``services/screener.py`` gathers and
+fetches.
+
+1. Twelve trailing months
+-------------------------
+Let :math:`Y` be a flow's figure for the last completed fiscal year,
+:math:`Q_1 \dots Q_k` the quarters reported since (:math:`0 \le k \le 3`),
+and :math:`Q'_1 \dots Q'_4` the quarters of the year :math:`Y` covers. Then
+
+.. math:: T = Y + \sum_{j=1}^{k} (Q_j - Q'_j).
+
+**Why:** :math:`Y = Q'_1 + Q'_2 + Q'_3 + Q'_4`. Taking out the first
+:math:`k` and adding the new ones leaves
+:math:`Q'_{k+1} + \dots + Q'_4 + Q_1 + \dots + Q_k`, the last four quarters.
+The fourth quarter is never needed by itself, and it's rarely filed alone.
+D135's route, :math:`Q'_4 = Y - Q'_1 - Q'_2 - Q'_3` and four quarters
+summed, gives the same number from more figures.
+
+**The order tried,** at the company's newest period end :math:`E`:
+
+1. a fiscal year ending at :math:`E`: its figure;
+2. four consecutive quarters ending at :math:`E`: their sum;
+3. the sum above;
+4. otherwise it's missing, naming the piece that isn't there.
+
+**Periods are matched by their dates,** never by a frame's name. A frame
+holds, for each filer, the last-filed fact that fits a calendar period
+best, so a fiscal quarter can sit in a neighbour's frame, and stubs get in.
+
+- **A quarter** is 80 to 100 days and **a year** 350 to 380, D135's bounds.
+  Nothing else is summed.
+- **Two periods join** when one starts within 4 days of the day after the
+  other ends, which allows for 52- and 53-week calendars.
+- :math:`Q'_1` **starts with** :math:`Y`, by the same 4 days, and each later
+  :math:`Q'_j` joins the one before.
+
+**What it assumes:** :math:`Y` and the :math:`Q'_j` are on one accounting
+basis. A frame has no filing dates, so a year restated since its 10-K can't
+be seen: :math:`T` is then off by the year's restatement (measured: 67 of
+68 sampled revenues within 1%).
+
+2. One tag for all the pieces
+-----------------------------
+Each figure has a list of tags (``data/statements.py``'s, less the two dead
+ones). The first tag that gives all of :math:`T` wins. Pieces of two tags
+are never added: when only that would give a value, the reason says the tag
+changed.
+
+3. Whose net income is it?
+--------------------------
+A frame keeps the last-filed fact, and a proxy statement carries the year's
+net income after the 10-K does, sometimes a thousand or a million times
+off. So a year's ``NetIncomeLoss`` :math:`I` is used only when either holds:
+
+1. **it's the annual report's:** its accession number is the one behind the
+   year's cash flow, revenue or ``ProfitLoss``;
+2. **it agrees with EPS.** With :math:`e` the year's diluted EPS and
+   :math:`N` its diluted shares, both the 10-K's,
+
+   .. math:: |I - eN| \le 0.03\,|eN| + 0.005\,N,
+
+   the last term being half a cent a share, the EPS's rounding.
+
+Otherwise P/E waits for the company's own 10-K and 10-Q figures, the
+second fetch.
+
+4. The company's own figures
+----------------------------
+Most 10-Qs report cash flow for the year to date, which fits no frame. So
+the cash flow the frames can't settle, and the net income refused above,
+come from the company's own facts. ``data/statements.py`` turns them into
+quarters and sums four, with its restatement check, as Financials does.
+They're asked for once per period end: again when the frames show a newer
+one. Until then the ratio stands on the older figures, and the row says
+how far they run.
+
+5. The ratios
+-------------
+With :math:`M` the market cap: P/E is :math:`M` over net income, P/S over
+revenue, P/B over equity, P/CF over operating cash flow (never a price over
+a summed EPS). Growth is :math:`T / T_{-1} - 1`, where :math:`T_{-1}` is the
+same tag's twelve months to a year before :math:`E`, and is positive.
+
+- **A zero or negative denominator is "n/m",** and fails any filter.
+- **Banks and lenders** (SIC 6000 to 6199) have no P/S or P/CF: their
+  revenue tag is mostly fees, and their cash flow moves with their loans.
+- **Figures over 400 days old** are hidden, and over 140 days marked.
+- **Marked "check":** a P/E under 2, a P/S under 0.05 or a P/B under 0.1.
+  Sorting by cheapness brings every data error to the top.
+- **Equity** is the balance at :math:`E`, else the newest before it.
+
+6. The filters
+--------------
+Each range includes its bounds. **A missing value fails a filter on it,**
+and ``Selection.missing`` counts, by reason, the names that failed for that
+alone. "n/m" fails too, but as an answer, not a gap. Missing values and
+"n/m" sort last, whichever way.
+
+**It shows what's known today.** The figures weren't known at their period
+ends, they've been revised since, and the names delisted since are gone. So
+a screen's past returns aren't a backtest.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from types import MappingProxyType
+
+import numpy as np
+
+from quant_hub.data.fundamentals import Fact
+from quant_hub.data.market_summary import (
+    ADR_TYPES,
+    DILUTED_FRAME,
+    EPS_FRAME,
+    INCOME_BEFORE_MINORITIES_FRAME,
+    INCOME_FRAME,
+    STOCK_TYPES,
+    FrameFact,
+    MarketCap,
+    Mover,
+    cap_frames,
+    flow_periods,
+    recent_periods,
+    sic_division,
+    sic_group,
+)
+from quant_hub.data.statements import (
+    CONCEPT_NOTES,
+    LINES,
+    QUARTER_DAYS,
+    YEAR_DAYS,
+    quarterly,
+    trailing_twelve_months,
+    yearly,
+)
+
+#: The tags in order (section 2), from data/statements.py less the two whose
+#: frames ended years ago.
+_DEAD = ("SalesRevenueNet", "SalesRevenueGoodsNet")
+REVENUE = tuple(c for c in LINES["revenue"].concepts if c not in _DEAD)
+NET_INCOME = (INCOME_FRAME[1], INCOME_BEFORE_MINORITIES_FRAME[1])
+CASH_FLOW = LINES["operating_cash_flow"].concepts[:1]
+EQUITY = LINES["equity"].concepts
+WITH_MINORITIES = EQUITY[1]
+#: How many frames each figure needs (the design's section 10): growth's year
+#: before takes revenue back 13 quarters and 4 years.
+REVENUE_SPAN, FLOW_SPAN, EQUITY_QUARTERS = (13, 4), (9, 3), 5
+#: Two periods join within this many days (section 1).
+JOIN_DAYS = 4
+#: A year's net income against EPS × shares (section 3).
+EPS_TOLERANCE, EPS_ROUNDING = 0.03, 0.005
+#: Figures older than these many days are marked, and hidden (section 5).
+OLD_DAYS, STALE_DAYS = 140, 400
+#: Ratios under these are marked "check" (section 5).
+CHECK_UNDER = MappingProxyType({"pe": 2.0, "ps": 0.05, "pb": 0.1})
+BANKS, REIT, BLANK_CHECK = range(6000, 6200), 6798, 6770
+
+#: What can be filtered on and sorted by, in the page's order.
+MEASURES = MappingProxyType({"cap": "Market cap", "pe": "P/E", "ps": "P/S", "pb": "P/B",
+                             "pcf": "P/CF", "growth": "Revenue growth"})
+
+# Why a value is missing: what the count line groups by.
+NM = "n/m"
+NO_CAP = "have no market cap"
+NOT_TAGGED = "aren't tagged"
+TAG_CHANGED = "changed tags"
+NEW_FILER = "have too few quarters under their CIK"
+ODD_PERIOD = "have no quarter or year of a normal length"
+NO_PIECE = "lack a quarter or a year in the frames"
+NEEDS_FETCH = "need Fetch cash flows"
+NOT_IN_FILINGS = "aren't settled by their own filings"
+BANK = "are banks or lenders"
+STALE = "have figures over 400 days old"
+
+
+@dataclass(frozen=True)
+class FilerIndustry:
+    """A filer in one of the SEC's quarterly data sets: its SIC code ("" when
+    it has none), its name, and the forms it filed."""
+
+    cik: int
+    sic: str
+    name: str = ""
+    forms: tuple[str, ...] = ()
+    dataset: str = ""
+
+
+@dataclass(frozen=True)
+class Trailing:
+    """A flow's twelve months to ``through``, or why there's none. Each piece
+    is a sign and the fact it's of."""
+
+    value: float | None
+    through: date | None = None
+    concept: str = ""
+    pieces: tuple[tuple[int, FrameFact | Fact], ...] = ()
+    note: str = ""
+    reason: str = ""                 # one of the reasons above, when missing
+
+
+def screen_frames(today: date) -> list[tuple[str, str, str, str]]:
+    """The 118 frames the Screener reads, as (taxonomy, concept, unit,
+    period): the market cap's 37, then what only the ratios need."""
+    frames = cap_frames(today)
+    frames += [("us-gaap", c, "USD", p) for c in REVENUE for p in flow_periods(
+        today, *REVENUE_SPAN)]
+    frames += [("us-gaap", c, "USD", p) for c in (*NET_INCOME, *CASH_FLOW)
+               for p in flow_periods(today, *FLOW_SPAN)]
+    frames += [("us-gaap", c, "USD", p) for c in EQUITY
+               for p in recent_periods(today, EQUITY_QUARTERS)]
+    return list(dict.fromkeys(frames))
+
+
+# ------------------------------------------------- section 1, twelve months
+class Flow:
+    """One filer's figures for one tag: its quarters and years, by date."""
+
+    def __init__(self, facts: Iterable[FrameFact]) -> None:
+        spans = {(f.start, f.end): f for f in facts if f.start is not None}
+        self.facts = tuple(sorted(spans.values(), key=lambda f: (f.end, f.start)))
+        self.quarters = tuple(f for f in self.facts
+                              if QUARTER_DAYS[0] <= f.days <= QUARTER_DAYS[1])
+        self.years = tuple(f for f in self.facts if YEAR_DAYS[0] <= f.days <= YEAR_DAYS[1])
+
+    @property
+    def end(self) -> date | None:
+        return self.facts[-1].end if self.facts else None
+
+    def without(self, refused: FrameFact) -> Flow:
+        return Flow(f for f in self.facts if f is not refused)
+
+
+def _ending(facts: Sequence[FrameFact], end: date) -> FrameFact | None:
+    return next((f for f in facts if f.end == end), None)
+
+
+def _before(facts: Sequence[FrameFact], start: date) -> FrameFact | None:
+    """The one that joins ``start``: it ends the day before, within 4 days."""
+    near = [f for f in facts if abs((start - f.end).days - 1) <= JOIN_DAYS]
+    return min(near, key=lambda f: abs((start - f.end).days - 1), default=None)
+
+
+def _from(facts: Sequence[FrameFact], start: date) -> FrameFact | None:
+    """The one that starts on ``start``, within 4 days."""
+    near = [f for f in facts if abs((f.start - start).days) <= JOIN_DAYS]
+    return min(near, key=lambda f: abs((f.start - start).days), default=None)
+
+
+def _signed(end: date, pieces: Sequence[tuple[int, FrameFact]]) -> Trailing:
+    return Trailing(sum(sign * f.value for sign, f in pieces), end, "", tuple(pieces))
+
+
+def twelve_months(flow: Flow, end: date) -> Trailing:
+    """Section 1's :math:`T` at ``end``, by the first of its ways that has
+    every piece, or the piece that isn't there."""
+    year = _ending(flow.years, end)
+    if year is not None:
+        return _signed(end, [(1, year)])
+    last = _ending(flow.quarters, end)
+    if last is None:
+        return Trailing(None, note=f"no year or quarter ends on {end}", reason=ODD_PERIOD)
+    chain = [last]                                       # newest first
+    while len(chain) < 4 and (earlier := _before(flow.quarters, chain[-1].start)) is not None:
+        chain.append(earlier)
+    if len(chain) == 4:
+        return _signed(end, [(1, q) for q in reversed(chain)])
+    for k, first in enumerate(chain, start=1):           # k quarters since a year's end
+        year = _before(flow.years, first.start)
+        if year is None:
+            continue
+        since, start, ago = list(reversed(chain[:k])), year.start, []
+        for _ in since:
+            same = _from(flow.quarters, start)
+            if same is None:
+                return Trailing(None, note=f"no quarter from about {start}, to take out of the "
+                                           f"year to {year.end}", reason=NO_PIECE)
+            ago.append(same)
+            start = same.end + timedelta(days=1)
+        return _signed(end, [(1, year), *((1, q) for q in since), *((-1, q) for q in ago)])
+    if not flow.years:
+        return Trailing(None, note="fewer than four quarters under this CIK", reason=NEW_FILER)
+    return Trailing(None, note=f"no year ends the day before {chain[-1].start}, where the "
+                               f"{len(chain)} quarters to {end} begin", reason=NO_PIECE)
+
+
+def year_before(flow: Flow, end: date) -> date | None:
+    """The end of the period a year before ``end``: 350 to 380 days back."""
+    ends = [f.end for f in (*flow.quarters, *flow.years)
+            if YEAR_DAYS[0] <= (end - f.end).days <= YEAR_DAYS[1]]
+    return min(ends, key=lambda e: abs((end - e).days - 365), default=None)
+
+
+def first_tag(flows: Mapping[str, Flow], concepts: Sequence[str], end: date, name: str
+              ) -> Trailing:
+    """Section 2: the first tag that gives twelve months to ``end``, or why
+    none does."""
+    tried: list[Trailing] = []
+    held = [c for c in concepts if c in flows]
+    for concept in held:
+        found = twelve_months(flows[concept], end)
+        if found.value is not None:
+            return Trailing(found.value, found.through, concept, found.pieces,
+                            CONCEPT_NOTES.get(concept, ""))
+        tried.append(found)
+    if not held:
+        return Trailing(None, note=f"no {name} tagged", reason=NOT_TAGGED)
+    if len(held) > 1:
+        mixed = Flow(f for c in reversed(held) for f in flows[c].facts)
+        if twelve_months(mixed, end).value is not None:
+            return Trailing(None, note=f"its {name} tag changed", reason=TAG_CHANGED)
+    # the reason of the tag that got nearest: one with a quarter at ``end``
+    return next((t for t in tried if t.reason != ODD_PERIOD), tried[0])
+
+
+# --------------------------------------------- section 3, whose net income
+def income_accepted(income: FrameFact, companions: Iterable[FrameFact],
+                    eps: float | None, shares: float | None) -> bool:
+    """Whether a year's net income is the annual report's, or agrees with
+    EPS (section 3). ``companions`` are the year's cash flow, revenue and
+    ``ProfitLoss``."""
+    if income.accession and any(income.accession == c.accession for c in companions):
+        return True
+    if eps is None or shares is None or not shares > 0:
+        return False
+    implied = eps * shares
+    return abs(income.value - implied) <= EPS_TOLERANCE * abs(implied) + EPS_ROUNDING * shares
+
+
+def net_income(flows: Mapping[str, Flow], end: date, eps: Mapping[tuple, float],
+               shares: Mapping[tuple, float]) -> Trailing:
+    """The twelve months' net income (section 3): a year that fails the
+    check is left out, and if only it was missing, the second fetch settles
+    it. ``eps`` and ``shares`` are the filer's by (start, end)."""
+    flow = flows.get(NET_INCOME[0])
+    if flow is None:
+        return first_tag(flows, NET_INCOME, end, "net income")
+    beside = [f for c in (*CASH_FLOW, *REVENUE, NET_INCOME[1]) if c in flows
+              for f in flows[c].years]
+    checked = flow
+    for year in flow.years:
+        span = (year.start, year.end)
+        if not income_accepted(year, (f for f in beside if (f.start, f.end) == span),
+                               eps.get(span), shares.get(span)):
+            checked = checked.without(year)
+    found = twelve_months(checked, end)
+    if found.value is None and twelve_months(flow, end).value is not None:
+        return Trailing(None, note="the year's net income in the frames isn't the annual "
+                        "report's and doesn't agree with EPS: press Fetch cash flows, which "
+                        "reads the company's own filings", reason=NEEDS_FETCH)
+    return first_tag({**flows, NET_INCOME[0]: checked}, NET_INCOME, end, "net income")
+
+
+# ------------------------------------------------ section 4, its own figures
+def own_twelve_months(facts: Sequence[Fact], line: str) -> Trailing:
+    """Twelve months from the company's own facts (section 4): a year that
+    ends its figures, else D135's four quarters with its restatement check."""
+    only = (LINES[line],)
+    years, quarters = yearly(facts, 1, only), quarterly(facts, 4, only)
+    last_year = years.periods[-1].end if years.periods else None
+    last_quarter = quarters.periods[-1].end if quarters.periods else None
+    if last_year is not None and (last_quarter is None or last_year >= last_quarter):
+        cell, through = years.row(line)[-1], last_year
+    elif last_quarter is not None:
+        cell, through = trailing_twelve_months(quarters, line), last_quarter
+    else:
+        return Trailing(None, note="its own filings have no quarter or year of it",
+                        reason=NOT_IN_FILINGS)
+    if cell.value is None:
+        return Trailing(None, through, note=f"in its own filings, {cell.note}",
+                        reason=NOT_IN_FILINGS)
+    signs = [1] * len(cell.facts)
+    return Trailing(cell.value, through, cell.facts[0].concept if cell.facts else "",
+                    tuple(zip(signs, cell.facts, strict=True)),
+                    f"from its own filings ({cell.note or 'the year as filed'})")
+
+
+# ----------------------------------------------------- section 5, the ratios
+@dataclass(frozen=True)
+class Figures:
+    """One filer's figures, whatever its price."""
+
+    through: date | None             # E, the newest period end in the frames
+    revenue: Trailing
+    revenue_before: Trailing         # the twelve months to a year earlier
+    net_income: Trailing
+    cash_flow: Trailing
+    equity: Trailing                 # one piece, a balance
+    unsettled: tuple[str, ...] = ()  # the tags the frames can't settle (section 4)
+
+
+@dataclass(frozen=True)
+class Value:
+    """One cell: its number, or why there's none (``reason``, "n/m" or one of
+    the reasons above), its note on hover, and its marks."""
+
+    value: float | None
+    reason: str = ""
+    note: str = ""
+    marks: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ScreenRow:
+    """One listed stock."""
+
+    ticker: str
+    name: str
+    cik: int | None
+    close: float
+    values: Mapping[str, Value] = field(repr=False)        # by MEASURES' keys
+    figures: Figures | None = field(repr=False)
+    cap: MarketCap = field(repr=False)
+    sic: str = ""
+    division: str = ""
+    group: str = ""
+    blank_check: bool = False
+    notes: tuple[str, ...] = ()                            # the Notes column, in words
+
+    @property
+    def through(self) -> date | None:
+        return self.figures.through if self.figures is not None else None
+
+
+def _code(sic: str) -> int:
+    return int(sic) if sic.isdigit() else 0
+
+
+def _equity(facts: Mapping[str, Sequence[FrameFact]], end: date | None) -> Trailing:
+    """The balance at ``end``, else the newest before it; without either
+    tag, why not (section 5)."""
+    held = [(f.end, -i, c, f) for i, c in enumerate(EQUITY) for f in facts.get(c, ())
+            if end is None or f.end <= end]
+    if not held:
+        return Trailing(None, note="no equity tagged", reason=NOT_TAGGED)
+    day, _, concept, fact = max(held, key=lambda h: h[:2])
+    return Trailing(fact.value, day, concept, ((1, fact),),
+                    "includes noncontrolling interests" if concept == WITH_MINORITIES else "")
+
+
+def figures(facts: Mapping[str, Sequence[FrameFact]], own: Mapping[str, Sequence[Fact]]
+            ) -> Figures:
+    """One filer's figures, from its frames' facts by tag and its own
+    figures by tag (sections 1 to 4)."""
+    flows = {c: Flow(facts[c]) for c in (*REVENUE, *NET_INCOME, *CASH_FLOW) if facts.get(c)}
+    flows = {c: f for c, f in flows.items() if f.facts}
+    end = max((f.end for f in flows.values()), default=None)
+    equity = _equity(facts, end)
+    if end is None:
+        none = Trailing(None, note="no figures in the SEC's frames (an IFRS filer has none)",
+                        reason=NOT_TAGGED)
+        return Figures(None, none, none, none, none, equity)
+
+    def spans(concept: str) -> dict[tuple, float]:
+        return {(f.start, f.end): f.value for f in facts.get(concept, ())}
+
+    revenue = first_tag(flows, REVENUE, end, "revenue")
+    before = Trailing(None, note="no revenue to compare with", reason=revenue.reason)
+    if revenue.value is not None:
+        flow = flows[revenue.concept]
+        then = year_before(flow, end)
+        before = (twelve_months(flow, then) if then is not None else
+                  Trailing(None, note=f"no period ends a year before {end}", reason=NO_PIECE))
+        if before.value is None and any(
+                (d := year_before(flows[c], end)) and twelve_months(flows[c], d).value is not None
+                for c in REVENUE if c in flows and c != revenue.concept):
+            before = Trailing(None, note="its revenue tag changed", reason=TAG_CHANGED)
+    unsettled = []
+    income = net_income(flows, end, spans(EPS_FRAME[1]), spans(DILUTED_FRAME[1]))
+    if income.reason == NEEDS_FETCH:
+        unsettled.append(NET_INCOME[0])
+        if NET_INCOME[0] in own:
+            income = own_twelve_months(own[NET_INCOME[0]], "net_income")
+    cash = first_tag(flows, CASH_FLOW, end, "operating cash flow")
+    if cash.value is None and CASH_FLOW[0] in flows:
+        unsettled.append(CASH_FLOW[0])
+        if CASH_FLOW[0] in own:
+            cash = own_twelve_months(own[CASH_FLOW[0]], "operating_cash_flow")
+        else:
+            cash = Trailing(None, note="most 10-Qs report cash flow for the year to date, which "
+                            "no frame has: press Fetch cash flows", reason=NEEDS_FETCH)
+    return Figures(end, revenue, before, income, cash, equity, tuple(unsettled))
+
+
+def _ratio(key: str, cap: MarketCap, figure: Trailing, name: str, day: date) -> Value:
+    """M over ``figure``, with section 5's cases."""
+    if cap.value is None:
+        return Value(None, NO_CAP, f"no market cap: {cap.note}")
+    if figure.value is None:
+        return Value(None, figure.reason, figure.note)
+    age = (day - figure.through).days
+    if age > STALE_DAYS:
+        return Value(None, STALE, f"last figures to {figure.through}")
+    if not figure.value > 0:
+        return Value(None, NM, f"{name}, {figure.value:,.0f} to {figure.through}, is zero or "
+                               "negative")
+    value = cap.value / figure.value
+    note = f"market cap ÷ {name}, {figure.value:,.0f} to {figure.through}"
+    if figure.note:
+        note += f" ({figure.note})"
+    return Value(value, "", note, ("check",) if value < CHECK_UNDER.get(key, 0.0) else ())
+
+
+def _growth(revenue: Trailing, before: Trailing, day: date) -> Value:
+    for figure in (revenue, before):
+        if figure.value is None:
+            return Value(None, figure.reason, figure.note)
+    if (day - revenue.through).days > STALE_DAYS:
+        return Value(None, STALE, f"last figures to {revenue.through}")
+    if not before.value > 0:
+        return Value(None, NM, f"revenue to {before.through} was zero or negative")
+    return Value(revenue.value / before.value - 1.0, "",
+                 f"revenue, {revenue.value:,.0f} to {revenue.through} over {before.value:,.0f} "
+                 f"to {before.through}")
+
+
+def screen_row(mover: Mover, found: Figures, industry: FilerIndustry | None, day: date
+               ) -> ScreenRow:
+    """One stock's row: its ratios, and what its Notes column says."""
+    sic = industry.sic if industry is not None else ""
+    code, cap = _code(sic), mover.cap
+    adr = mover.kind in ADR_TYPES
+    values = {
+        "cap": Value(cap.value, "" if cap.value is not None else NO_CAP, cap.note, cap.marks),
+        "pe": _ratio("pe", cap, found.net_income, "net income", day),
+        "ps": _ratio("ps", cap, found.revenue, "revenue", day),
+        "pb": _ratio("pb", cap, found.equity, "equity", day),
+        "pcf": _ratio("pcf", cap, found.cash_flow, "operating cash flow", day),
+        "growth": _growth(found.revenue, found.revenue_before, day),
+    }
+    if code in BANKS and cap.value is not None:
+        for key in ("ps", "pcf"):
+            values[key] = Value(None, BANK, "not meaningful for a bank")
+    if code == REIT and values["pe"].value is not None:
+        pe = values["pe"]
+        values["pe"] = Value(pe.value, "", pe.note + "; a REIT: depreciation understates what a "
+                             "property earns", (*pe.marks, "REIT"))
+    notes = ["an ADR"] if adr else list(cap.marks)
+    shown = {k: v for k, v in values.items() if v.value is not None and k != "cap"}
+    checks = [MEASURES[k] for k, v in shown.items() if "check" in v.marks]
+    if checks:
+        notes.append("check " + ", ".join(checks))
+    if any("REIT" in v.marks for v in shown.values()):
+        notes.append("REIT")
+    used = {"pe": found.net_income, "ps": found.revenue, "pb": found.equity,
+            "pcf": found.cash_flow}
+    if found.through is not None and shown and (day - found.through).days > OLD_DAYS:
+        notes.append(f"to {found.through}")
+    names = {"pe": "net income", "pb": "equity", "pcf": "cash flow"}
+    notes += [f"{names[k]} to {used[k].through}" for k in names
+              if k in shown and found.through is not None and used[k].through < found.through]
+    if any(k in shown and used[k].concept in CONCEPT_NOTES or
+           k in shown and used[k].concept == WITH_MINORITIES for k in ("pe", "pb")):
+        notes.append("before minority interests")
+    return ScreenRow(mover.ticker, mover.name, mover.cik, mover.row.close,
+                     MappingProxyType(values), found, cap, sic, sic_division(sic), sic_group(sic),
+                     code == BLANK_CHECK, tuple(notes))
+
+
+# ---------------------------------------------------- section 6, the filters
+@dataclass(frozen=True)
+class Filters:
+    """What a row must pass. ``ranges`` are (minimum, maximum) by measure,
+    None for an open end. No division or group chosen means every sector;
+    a row in any chosen one passes."""
+
+    ranges: Mapping[str, tuple[float | None, float | None]] = field(default_factory=dict)
+    divisions: frozenset[str] = frozenset()
+    groups: frozenset[str] = frozenset()
+    blank_checks: bool = False
+
+    def __post_init__(self) -> None:
+        unknown = set(self.ranges) - set(MEASURES)
+        if unknown:
+            raise ValueError(f"a range is on one of {tuple(MEASURES)}, not {sorted(unknown)}")
+
+
+#: What the page starts with (approved in D175).
+DEFAULT_FILTERS = Filters({"cap": (3e8, None)})
+
+
+@dataclass(frozen=True)
+class Selection:
+    """The rows that pass, as indices into ``Screen.rows``, and by measure
+    and reason how many failed only because a value is missing."""
+
+    rows: np.ndarray
+    missing: Mapping[tuple[str, str], int]
+
+
+class Screen:
+    """Every row, with its measures as arrays so a filter is a comparison."""
+
+    def __init__(self, rows: Iterable[ScreenRow]) -> None:
+        self.rows = tuple(rows)
+        self._values = {k: np.array([np.nan if r.values[k].value is None else r.values[k].value
+                                     for r in self.rows], dtype=float) for k in MEASURES}
+        self._gaps = {k: np.array([r.values[k].value is None and r.values[k].reason != NM
+                                   for r in self.rows], dtype=bool) for k in MEASURES}
+        self._division = np.array([r.division for r in self.rows], dtype=object)
+        self._group = np.array([r.group for r in self.rows], dtype=object)
+        self._blank = np.array([r.blank_check for r in self.rows], dtype=bool)
+        self._tickers = np.array([r.ticker for r in self.rows], dtype=object)
+
+    @property
+    def with_cap(self) -> int:
+        return int(np.isfinite(self._values["cap"]).sum())
+
+    def select(self, filters: Filters) -> Selection:
+        """The rows that pass every filter (section 6)."""
+        possible = np.ones(len(self.rows), dtype=bool)     # passes, or only lacks a value
+        if not filters.blank_checks:
+            possible &= ~self._blank
+        if filters.divisions or filters.groups:
+            possible &= (np.isin(self._division, list(filters.divisions))
+                         | np.isin(self._group, list(filters.groups)))
+        asked = [(k, low, high) for k, (low, high) in filters.ranges.items()
+                 if low is not None or high is not None]
+        lacking = np.zeros(len(self.rows), dtype=bool)
+        for key, low, high in asked:
+            values = self._values[key]
+            passes = ~np.isnan(values)
+            if low is not None:
+                passes &= values >= low
+            if high is not None:
+                passes &= values <= high
+            possible &= passes | self._gaps[key]
+            lacking |= self._gaps[key]
+        missing: Counter = Counter()
+        for i in np.flatnonzero(possible & lacking):
+            key = next(k for k, _, _ in asked if self._gaps[k][i])
+            missing[key, self.rows[i].values[key].reason] += 1
+        return Selection(np.flatnonzero(possible & ~lacking), missing)
+
+    def order(self, rows: np.ndarray, key: str = "cap", descending: bool = True) -> np.ndarray:
+        """``rows`` sorted by a measure, or by ``"ticker"``. Missing and
+        "n/m" come last either way; ties go by ticker."""
+        rows = np.asarray(rows, dtype=int)
+        by_ticker = rows[np.argsort(self._tickers[rows].astype(str), kind="stable")]
+        if key == "ticker":
+            return by_ticker[::-1] if descending else by_ticker
+        values = self._values[key][by_ticker]
+        # a stable sort of the values, or of their negatives; NaN goes last in both
+        return by_ticker[np.argsort(-values if descending else values, kind="stable")]
+
+
+# --------------------------------------------------------------- the screen
+def group_facts(facts: Iterable[tuple[str, Iterable[FrameFact]]]
+                ) -> dict[int, dict[str, list[FrameFact]]]:
+    """Frames' facts, given by tag, as each filer's by tag."""
+    found: dict[int, dict[str, list[FrameFact]]] = defaultdict(dict)
+    for concept, rows in facts:
+        for f in rows:
+            found[f.cik].setdefault(concept, []).append(f)
+    return found
+
+
+def build(movers: Iterable[Mover], facts: Mapping[int, Mapping[str, Sequence[FrameFact]]],
+          own: Mapping[int, Mapping[str, Sequence[Fact]]],
+          industries: Mapping[int, FilerIndustry], day: date) -> Screen:
+    """A row for each stock that traded in the session of ``day``, less the
+    notes and preferreds listed beside a company's shares."""
+    held: dict[int | None, Figures] = {}
+    rows = []
+    for m in movers:
+        if m.kind not in STOCK_TYPES or m.other:
+            continue
+        if m.cik not in held:
+            held[m.cik] = figures(facts.get(m.cik, {}), own.get(m.cik, {}))
+        rows.append(screen_row(m, held[m.cik], industries.get(m.cik), day))
+    return Screen(rows)
+
+
+def own_figures_needed(screen: Screen, asked: Mapping[tuple[int, str], date]
+                       ) -> list[tuple[int, str, date]]:
+    """What the second fetch asks for, as (CIK, tag, the end its figures run
+    to), the largest companies first: a cash flow or a net income the frames
+    can't settle, not yet ``asked`` for at that end, where a ratio would show
+    it. A company without a market cap, or a bank's cash flow, would show
+    nothing."""
+    needed: dict[tuple[int, str], date] = {}
+    for i in screen.order(np.arange(len(screen.rows))):
+        row = screen.rows[i]
+        if row.cap.value is None or row.cik is None or row.through is None:
+            continue
+        for concept in row.figures.unsettled:
+            if concept == CASH_FLOW[0] and row.values["pcf"].reason == BANK:
+                continue
+            if asked.get((row.cik, concept), date.min) < row.through:
+                needed[row.cik, concept] = row.through
+    return [(cik, concept, through) for (cik, concept), through in needed.items()]

@@ -22,7 +22,15 @@ from quant_hub.data.heatmap import (
     sector_map,
 )
 from quant_hub.data.holdings import FundHoldings, Holding, isin_check_digit
-from quant_hub.data.market_summary import DayRow, ShareCount, Split, TickerInfo
+from quant_hub.data.market_summary import (
+    DILUTED_FRAME,
+    EPS_FRAME,
+    INCOME_FRAME,
+    DayRow,
+    FrameFact,
+    Split,
+    TickerInfo,
+)
 from quant_hub.data.treemap import Rect, squarify, two_level
 from quant_hub.providers.openfigi import FigiMatch, OpenFigiClient
 from quant_hub.providers.sec_edgar import SecError
@@ -215,10 +223,11 @@ def store_sessions(db):
     market.close()
 
 
-def store_heatmap(db, mapped=(A, B), sessions=True):
+def store_heatmap(db, mapped=(A, B), sessions=True, covers=(1, 2)):
     """SPY and two sector funds' reports as of 2026-09-30; sessions on that
     day, Nov 25 and Nov 27 (none when ``sessions`` is False); the ticker
-    list and share counts; A and B mapped to AAA and BBB, C not."""
+    list and share counts; A and B mapped to AAA and BBB, C not. A filer not
+    in ``covers`` has diluted shares that agree with its EPS instead."""
     at = datetime(2026, 11, 28, 9, 0)
     holdings = HoldingsStore(db)
     for r in (SPY, XLK, XLF):
@@ -231,9 +240,13 @@ def store_heatmap(db, mapped=(A, B), sessions=True):
                                     TickerInfo("BBB", "Beta Corp", "CS", "XNYS", 2),
                                     TickerInfo("CCC", "Gamma Co", "CS", "XNYS", 3)], at)
     market.finish_tickers("massive", at, at)
+    counts = {1: 1e9, 2: 5e8}
     market.save_frame("dei", "EntityCommonStockSharesOutstanding", "shares", "CY2026Q4I",
-                      [ShareCount(1, date(2026, 10, 20), 1e9), ShareCount(2, date(2026, 10, 20),
-                                                                          5e8)], at)
+                      [FrameFact(c, date(2026, 10, 20), counts[c]) for c in covers], at)
+    for frame, each in ((DILUTED_FRAME, 1.0), (EPS_FRAME, 0.0), (INCOME_FRAME, 2.0)):
+        market.save_frame(*frame, "CY2026Q3", [
+            FrameFact(c, date(2026, 9, 30), n * each or 2.0, start=date(2026, 7, 1))
+            for c, n in counts.items() if c not in covers], at)
     names = {A: "AAA", B: "BBB"}
     market.save_cusips([CusipTicker(c, names[c], "", "", at) for c in mapped])
     market.close()

@@ -71,21 +71,55 @@ over the ticker's splits executed after :math:`p`, up to and including
 - **Dollar volume:** :math:`D_t = \overline{p}_t\, v_t`, the VWAP times
   the volume, or :math:`c_t v_t` when Massive gives no VWAP.
 - **Market cap:** :math:`M_t = c_t \tilde N`. Here :math:`N` is the filer's
-  latest cover-page count, on date :math:`d`, from the last five quarterly
-  frames. A 10-K-only filer, such as a foreign company filing a 20-F,
-  appears once a year. It's put on the session's scale:
+  share count on date :math:`d`: the cover page's, or the stand-in below.
+  A 10-K-only filer, such as a foreign company filing a 20-F, appears
+  once a year. It's put on the session's scale:
 
   .. math::
 
      \tilde N = N \prod_{s:\; d < e_s \le t} \frac{\text{to}_s}{\text{from}_s}.
 
+- **The stand-in (D175, D180).** A cover page that splits its count by
+  share class is in no frame, so a company with unlisted super-voting
+  shares has no count there. The weighted-average diluted shares cover
+  every class, so they stand in, and the cap is marked.
+  - **Checked first,** since some filers tag shares a thousandfold too
+    large. With :math:`N_p` the diluted shares, :math:`e_p` the diluted
+    EPS and :math:`I_p` the net income, all of one period :math:`p`, the
+    count is used only when
+
+    .. math:: \tfrac12 \le \frac{e_p N_p}{I_p} \le 2.
+
+  - **The count used is the checked period's own,** the newest that
+    passes. An older period that agrees says nothing of a newer count.
+  - **A forward split within 100 days after its period** leaves no cap
+    until the next count. A filing restates its share figures for a split
+    that came before it was filed, and a frame has no filing date, so the
+    count may be on either scale.
+- **Which count, for a session.** The newest dated on or before it, else
+  the first after it: the frames go back five quarters, and Movers can
+  show a session two years old. A count from after the session is scaled
+  back across the splits between.
+- **Several tickers under one CIK (D175, D180):**
+  - **Those named as notes, debentures, bonds, preferred or depositary
+    shares, or with a coupon in the name, aren't share classes.** Massive
+    types many as common stock. They get no market cap. The rule reads
+    names only among several tickers, since a bank can have "Preferred"
+    in its own.
+  - **Classes priced within 1.5 times of each other** in the session each
+    show the whole company's cap, from the diluted shares, marked. The
+    cover's count may be one class or all of them.
+  - **Classes priced further apart have none:** one share isn't worth one
+    share.
 - **No market cap** (with the reason on hover) when:
-  - the ticker has no CIK, or its filer has no count in five quarters;
+  - the ticker has no CIK, or its filer has neither count;
   - **it's an ADR** (``ADRC``): the count is of ordinary shares, not
     ADSs, and the ratio between them isn't in the data;
-  - **one CIK lists several tickers of a stock type** (share classes,
-    FOXA and FOX): the count may be one class or all of them;
-  - **the count is over 400 days old.**
+  - **the count is over 400 days from the session;**
+  - **a reverse split falls between the count's date and the session**
+    (D175, D180). Companies that keep reverse-splitting also keep issuing
+    shares, so an old count scaled down gives a cap near zero. It comes
+    back with the first count dated after the split.
 
 4. The lists (Review D)
 -----------------------
@@ -196,7 +230,7 @@ personal use.
 9. Where the code goes
 ----------------------
 - **``data/market_summary.py``** (this module, pure): ``DayRow``,
-  ``Split``, ``TickerInfo``, ``ShareCount``; ``split_factor``,
+  ``Split``, ``TickerInfo``, ``FrameFact``; ``split_factor``,
   ``change``, ``market_cap``, ``movers``; the type groups.
 - **``providers/massive.py``:** ``market_summary(day)``,
   ``splits(since)``, ``tickers()``.
@@ -247,7 +281,9 @@ Review points
   weekly (12 calls).
 - **C. Market cap from the SEC's frames:** the latest cover count in five
   quarters, scaled across later splits. There's none for ADRs, share
-  classes and counts over 400 days old.
+  classes and counts over 400 days old. **Amended by D180** (approved in
+  D175): the diluted stand-in, the notes and preferreds, two classes near
+  in price, and the reverse splits of section 3.
 - **D. One filter set for all four lists,** with a $2B default minimum
   cap. Without one, gainers and most active fill with sub-dollar stocks.
 - **E. No sector filter yet.** It waits for a bulk SIC source, with EQS.
@@ -290,14 +326,24 @@ As built (2026-12-02, D142)
   hover.
 - **Tests:** 15 in ``tests/test_market_summary.py`` and 4 in
   ``tests/test_gui_smoke.py``.
+
+As amended (2026-12-24, D180)
+-----------------------------
+- **"Fetch latest" asks for 32 more frames** when they're a week old: the
+  diluted shares, the diluted EPS and the net income (both tags) of five
+  quarters and three years. They're what the stand-in and its check read.
+- **A frame the SEC doesn't have yet** (HTTP 404) counts as empty. Early
+  in a quarter some don't exist.
+- **``sec_frames`` has a ``start``** (schema v24), empty for a balance.
 """
 
 from __future__ import annotations
 
-from collections import Counter
+import re
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from quant_hub.data.dividends import Figure
 
@@ -311,12 +357,32 @@ MOST_ACTIVE, GAINERS, LOSERS, DOLLAR_VOLUME = ("Most active", "Gainers", "Losers
                                                "Dollar volume")
 LISTS = (MOST_ACTIVE, GAINERS, LOSERS, DOLLAR_VOLUME)
 COUNTS = (10, 25, 50, 100)
-#: A share count older than this many days gives no market cap (section 3).
+#: A share count further than this many days from the session gives no
+#: market cap (section 3).
 STALE_COUNT_DAYS = 400
 #: The SEC's frame for cover-page shares outstanding (section 1).
 SHARES_FRAME = ("dei", "EntityCommonStockSharesOutstanding", "shares")
-#: How many quarterly frames the market cap reads (section 3).
+#: The stand-in's frames, and its check's (section 3).
+DILUTED_FRAME = ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares")
+EPS_FRAME = ("us-gaap", "EarningsPerShareDiluted", "USD-per-shares")
+INCOME_FRAME = ("us-gaap", "NetIncomeLoss", "USD")
+INCOME_BEFORE_MINORITIES_FRAME = ("us-gaap", "ProfitLoss", "USD")
+#: How many quarterly frames the market cap reads (section 3), and years.
 FRAME_QUARTERS = 5
+FRAME_YEARS = 3
+#: EPS times diluted shares over net income must be in here (section 3).
+EPS_AGREES = (0.5, 2.0)
+#: Share classes priced further apart than this have no market cap (section 3).
+CLASS_PRICE_RATIO = 1.5
+#: A filing's figures may already count a split this many days after its
+#: period: the longest a 10-K takes to be filed, with its extension (section 3).
+FILING_DAYS = 100
+#: What a stand-in's or a two-class cap is marked with.
+DILUTED_MARK = "diluted shares"
+#: Among one company's several tickers, a name like these isn't a share class.
+_NOT_A_CLASS = re.compile(
+    r"\b(?:notes?|debentures?|bonds?|preferred|preference|depositary|depository)\b"
+    r"|\d\s*%", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -356,16 +422,32 @@ class TickerInfo:
     cik: int | None = None
 
 
-@dataclass(frozen=True)
-class ShareCount:
-    """A filer's cover-page shares outstanding from an SEC frame."""
+@dataclass(frozen=True, slots=True)
+class FrameFact:
+    """A filer's fact in an SEC frame, the last filed for its period: a
+    share count, or one of the Screener's figures (``data/screen.py``)."""
 
     cik: int
     end: date
     value: float
     accession: str = ""
     entity: str = ""
-    period: str = ""
+    period: str = ""                 # the frame's name, "CY2026Q3I"
+    start: date | None = None        # None for a balance
+
+    @property
+    def days(self) -> int:
+        """The period's length as D135 counts it; 0 for a balance."""
+        return 0 if self.start is None else (self.end - self.start).days
+
+
+@dataclass(frozen=True)
+class MarketCap(Figure):
+    """A market cap or why there's none, with its marks ("diluted
+    shares", "2 classes") and its count's date."""
+
+    marks: tuple[str, ...] = ()
+    counted: date | None = None
 
 
 def frame_period(year: int, quarter: int) -> str:
@@ -386,28 +468,107 @@ def recent_periods(today: date, quarters: int = FRAME_QUARTERS) -> list[str]:
     return periods
 
 
-def share_counts(doc: Mapping, period: str = "") -> list[ShareCount]:
-    """An SEC frame's rows as share counts; malformed rows are skipped."""
-    counts = []
+def flow_periods(today: date, quarters: int, years: int) -> list[str]:
+    """The names of a flow's frames: the ``quarters`` up to the one
+    ``today`` is in, then the ``years`` up to this one, latest first."""
+    return [p.removesuffix("I") for p in recent_periods(today, quarters)] + [
+        f"CY{today.year - n}" for n in range(years)]
+
+
+def cap_frames(today: date) -> list[tuple[str, str, str, str]]:
+    """The frames the market cap reads (section 3), as (taxonomy, concept,
+    unit, period): the cover counts, then the stand-in's and its check's."""
+    flows = flow_periods(today, FRAME_QUARTERS, FRAME_YEARS)
+    return ([(*SHARES_FRAME, p) for p in recent_periods(today, FRAME_QUARTERS)]
+            + [(*frame, p) for frame in (DILUTED_FRAME, EPS_FRAME, INCOME_FRAME,
+                                         INCOME_BEFORE_MINORITIES_FRAME) for p in flows])
+
+
+def frame_facts(doc: Mapping, period: str = "") -> list[FrameFact]:
+    """An SEC frame's rows; malformed rows are skipped."""
+    facts = []
     for row in doc.get("data") or []:
         try:
-            counts.append(ShareCount(int(row["cik"]), date.fromisoformat(row["end"]),
-                                     float(row["val"]), str(row.get("accn") or ""),
-                                     str(row.get("entityName") or ""),
-                                     period or str(doc.get("ccp") or "")))
-        except (KeyError, TypeError, ValueError):
+            start = row.get("start")
+            facts.append(FrameFact(int(row["cik"]), date.fromisoformat(row["end"]),
+                                   float(row["val"]), str(row.get("accn") or ""),
+                                   str(row.get("entityName") or ""),
+                                   period or str(doc.get("ccp") or ""),
+                                   date.fromisoformat(start) if start else None))
+        except (AttributeError, KeyError, TypeError, ValueError):
             continue
-    return counts
+    return facts
 
 
-def latest_counts(counts: Iterable[ShareCount]) -> dict[int, ShareCount]:
-    """Each filer's latest count (the latest date, then the latest frame)."""
-    best: dict[int, ShareCount] = {}
-    for c in counts:
-        held = best.get(c.cik)
-        if held is None or (c.end, c.period) > (held.end, held.period):
-            best[c.cik] = c
-    return best
+# ------------------------------------------------ section 3, the share counts
+def by_filer(facts: Iterable[FrameFact]) -> dict[int, tuple[FrameFact, ...]]:
+    """Each filer's facts, oldest first (by end, then by the frame)."""
+    found: dict[int, list[FrameFact]] = defaultdict(list)
+    for f in facts:
+        found[f.cik].append(f)
+    return {cik: tuple(sorted(fs, key=lambda f: (f.end, f.period))) for cik, fs in found.items()}
+
+
+def count_for(counts: Sequence[FrameFact], day: date) -> FrameFact | None:
+    """The count a session on ``day`` uses, from one filer's, oldest first:
+    the newest dated on or before it, else the first after (section 3). A
+    cover page that says zero shares is a blank, not a count."""
+    counts = [c for c in counts if c.value > 0]
+    before = [c for c in counts if c.end <= day]
+    return before[-1] if before else (counts[0] if counts else None)
+
+
+def checked_diluted(shares: Iterable[FrameFact], eps: Iterable[FrameFact],
+                    income: Iterable[FrameFact], income_before_minorities: Iterable[FrameFact]
+                    ) -> tuple[dict[int, tuple[FrameFact, ...]], dict[int, str]]:
+    """Each filer's diluted counts that agree with the EPS and the net
+    income of the same period (section 3), oldest first; and for a filer
+    with none, why."""
+    def by_period(facts: Iterable[FrameFact]) -> dict[tuple, float]:
+        return {(f.cik, f.start, f.end): f.value for f in facts}
+
+    earned = by_period(eps)
+    profit = by_period(income_before_minorities) | by_period(income)
+    kept: dict[int, list[FrameFact]] = defaultdict(list)
+    why: dict[int, str] = {}
+    for f in shares:
+        key = (f.cik, f.start, f.end)
+        if f.value <= 0 or f.start is None:
+            continue
+        if key not in earned or not profit.get(key):
+            why.setdefault(f.cik, "its diluted shares can't be checked: the frames have no EPS "
+                                  "and net income beside them")
+        elif EPS_AGREES[0] <= earned[key] * f.value / profit[key] <= EPS_AGREES[1]:
+            kept[f.cik].append(f)
+        else:
+            why[f.cik] = "its diluted shares don't agree with its EPS and net income"
+    return by_filer(f for fs in kept.values() for f in fs), {
+        cik: text for cik, text in why.items() if cik not in kept}
+
+
+def named_as_other(name: str) -> bool:
+    """Whether a ticker's name says it's a note, a bond, a preferred or a
+    depositary share, not a share class (section 3). Only asked among one
+    company's several tickers."""
+    return _NOT_A_CLASS.search(name) is not None
+
+
+def share_classes(tickers: Mapping[str, TickerInfo]
+                  ) -> tuple[dict[int, tuple[str, ...]], frozenset[str]]:
+    """Each filer's share classes, by ticker, and the tickers that are its
+    notes and preferreds (section 3)."""
+    listed: dict[int, list[TickerInfo]] = defaultdict(list)
+    for info in tickers.values():
+        if info.cik is not None and info.type in STOCK_TYPES:
+            listed[info.cik].append(info)
+    classes, others = {}, set()
+    for cik, infos in listed.items():
+        # An ADR's "depositary" is its ordinary shares', and it has its own reason.
+        other = {i.ticker for i in infos if named_as_other(i.name)
+                 and i.type not in ADR_TYPES} if len(infos) > 1 else set()
+        classes[cik] = tuple(sorted(i.ticker for i in infos if i.ticker not in other))
+        others |= other
+    return classes, frozenset(others)
 
 
 # ------------------------------------------------------------- section 2
@@ -457,30 +618,97 @@ def dollar_volume(row: DayRow) -> float:
     return (row.vwap if row.vwap is not None else row.close) * row.volume
 
 
-def market_cap(close: float, day: date, info: TickerInfo | None, count: ShareCount | None,
-               splits: Sequence[Split] = (), classes: int = 1) -> Figure:
-    """The close times the filer's count on the session's scale, or why
-    not (section 3)."""
-    if info is None:
-        return Figure(None, "not in the stored ticker list")
-    if info.type in ADR_TYPES:
-        return Figure(None, "an ADR: the SEC's count is of ordinary shares, and the ADS ratio "
-                            "isn't in the data")
-    if info.cik is None:
-        return Figure(None, "no CIK in the ticker list")
-    if classes > 1:
-        return Figure(None, f"the filer lists {classes} share classes; its count may be one "
-                            "class or all")
-    if count is None:
-        return Figure(None, "no cover-page count in the last five quarters' frames")
+def _unusable(count: FrameFact, day: date, splits: Sequence[Split]) -> str:
+    """Why a count can't price the session: too far from it, or a reverse
+    split between them (section 3). "" when it can."""
     age = (day - count.end).days
-    if age > STALE_COUNT_DAYS:
-        return Figure(None, f"the latest count is from {count.end}, {age} days before")
-    factor = 1.0 / split_factor(splits, count.end, day)
+    if abs(age) > STALE_COUNT_DAYS:
+        return (f"the latest count is from {count.end}, {age} days before" if age > 0 else
+                f"the first count is from {count.end}, {-age} days after")
+    first, last = sorted((count.end, day))
+    reverse = [s for s in splits if first < s.executed <= last and s.split_from > s.split_to]
+    if reverse:
+        s = reverse[-1]
+        return (f"a {s.split_to:g}-for-{s.split_from:g} reverse split on {s.executed} came "
+                f"between the count's date, {count.end}, and this session: the shares issued "
+                "around it aren't in the count")
+    return ""
+
+
+def _either_scale(diluted: FrameFact, day: date, splits: Sequence[Split]) -> str:
+    """Why a stand-in's scale isn't known: a forward split so soon after its
+    period that the filing may already count it (section 3). "" when it is."""
+    last = min(max(day, diluted.end), diluted.end + timedelta(days=FILING_DAYS))
+    soon = [s for s in splits if diluted.end < s.executed <= last and s.split_to > s.split_from]
+    return "" if not soon else (
+        f"a {soon[0].split_to:g}-for-{soon[0].split_from:g} split on {soon[0].executed} came "
+        f"soon after their period, to {diluted.end}, so the filing may already count it")
+
+
+def market_cap(close: float, day: date, info: TickerInfo | None, count: FrameFact | None,
+               splits: Sequence[Split] = (), classes: Mapping[str, float | None] | None = None,
+               diluted: FrameFact | None = None, no_diluted: str = "", other: bool = False
+               ) -> MarketCap:
+    """The close times the filer's count on the session's scale, or why
+    not (section 3).
+
+    ``count`` is the cover page's and ``diluted`` the checked stand-in
+    (``no_diluted`` says why there's none). ``classes`` are the closes in
+    the session of the filer's share classes, by ticker, None for one that
+    didn't trade. ``other`` marks a listed note or preferred."""
+    classes = classes or {}
+    if info is None:
+        return MarketCap(None, "not in the stored ticker list")
+    if info.type in ADR_TYPES:
+        return MarketCap(None, "an ADR: the SEC's count is of ordinary shares, and the ADS "
+                               "ratio isn't in the data")
+    if info.cik is None:
+        return MarketCap(None, "no CIK in the ticker list")
+    if other:
+        return MarketCap(None, "a listed note or preferred, by its name: not one of the "
+                               "company's shares")
+    missing = "no cover-page count in the last five quarters' frames"
+    marks: tuple[str, ...] = ()
+    if len(classes) > 1:
+        untraded = sorted(t for t, c in classes.items() if c is None or not c > 0)
+        if untraded:
+            return MarketCap(None, f"the filer lists {len(classes)} share classes, and "
+                                   f"{', '.join(untraded)} didn't trade in the session, so "
+                                   "their prices can't be compared")
+        apart = max(classes.values()) / min(classes.values())
+        if apart > CLASS_PRICE_RATIO:
+            return MarketCap(None, f"the filer lists {len(classes)} share classes priced "
+                                   f"{apart:,.1f} times apart: one share isn't worth one share")
+        count = None                       # it may be one class or all of them
+        missing = (f"the filer lists {len(classes)} share classes, and its cover page's count "
+                   "may be one or all")
+        marks = (f"{len(classes)} classes",)
+    if count is not None:
+        problem = _unusable(count, day, splits)
+        if not problem:
+            return _cap(close, day, count, splits, "cover page", marks)
+        missing = problem
+    if diluted is None:
+        return MarketCap(None, f"{missing}; " + (
+            no_diluted or "the frames have no diluted shares to stand in for it either"))
+    problem = _unusable(diluted, day, splits) or _either_scale(diluted, day, splits)
+    if problem:
+        return MarketCap(None, f"{missing}; the diluted shares can't stand in: {problem}")
+    return _cap(close, day, diluted, splits, "weighted-average diluted, a stand-in for the "
+                "cover page's count: the quarter or year to", (*marks, DILUTED_MARK))
+
+
+def _cap(close: float, day: date, count: FrameFact, splits: Sequence[Split], source: str,
+         marks: tuple[str, ...]) -> MarketCap:
+    factor = (1.0 / split_factor(splits, count.end, day) if count.end <= day
+              else split_factor(splits, day, count.end))
     shares = count.value * factor
-    note = f"{close:,.2f} × {shares:,.0f} shares (cover page, {count.end}"
+    where = f"{source}, {count.end}" if source == "cover page" else f"{source} {count.end}"
+    note = f"{close:,.2f} × {shares:,.0f} shares ({where}"
     note += ")" if factor == 1.0 else f", scaled across a split by {factor:g})"
-    return Figure(close * shares, note)
+    if len(marks) > 1:
+        note += "; the whole company's, on each class"
+    return MarketCap(close * shares, note, marks, count.end)
 
 
 # ------------------------------------------------------------- section 4
@@ -509,8 +737,9 @@ class Mover:
     kind: str
     change: Change
     dollar_volume: float
-    cap: Figure
+    cap: MarketCap
     cik: int | None = None
+    other: bool = False              # a listed note or preferred (section 3)
 
     @property
     def ticker(self) -> str:
@@ -526,15 +755,17 @@ class Session:
     rows: tuple[DayRow, ...] = field(repr=False)
     previous_closes: Mapping[str, float] = field(repr=False, default_factory=dict)
     tickers: Mapping[str, TickerInfo] = field(repr=False, default_factory=dict)
-    counts: Mapping[int, ShareCount] = field(repr=False, default_factory=dict)
+    counts: Mapping[int, FrameFact] = field(repr=False, default_factory=dict)
     splits: Mapping[str, tuple[Split, ...]] = field(repr=False, default_factory=dict)
+    diluted: Mapping[int, FrameFact] = field(repr=False, default_factory=dict)
+    no_diluted: Mapping[int, str] = field(repr=False, default_factory=dict)
 
 
 def annotate(session: Session) -> list[Mover]:
     """Every row with its change, dollar volume and market cap (sections
     2 and 3), in the rows' order."""
-    classes = Counter(info.cik for info in session.tickers.values()
-                      if info.cik is not None and info.type in STOCK_TYPES)
+    classes, others = share_classes(session.tickers)
+    closes = {row.ticker: row.close for row in session.rows}
     out = []
     for row in session.rows:
         info = session.tickers.get(row.ticker)
@@ -545,11 +776,12 @@ def annotate(session: Session) -> list[Mover]:
             change(row.close, session.previous_closes.get(row.ticker), session.previous_day,
                    session.day, splits),
             dollar_volume(row),
-            market_cap(row.close, session.day, info,
-                       session.counts.get(cik) if cik is not None else None, splits,
-                       classes.get(cik, 0) if info is not None and info.type in STOCK_TYPES
-                       else 1),
-            cik))
+            market_cap(row.close, session.day, info, session.counts.get(cik), splits,
+                       {t: closes.get(t) for t in classes.get(cik, ())}
+                       if info is not None and info.type in STOCK_TYPES else None,
+                       session.diluted.get(cik), session.no_diluted.get(cik, ""),
+                       row.ticker in others),
+            cik, row.ticker in others))
     return out
 
 
@@ -601,3 +833,42 @@ def sic_division(code: str) -> str:
     except (TypeError, ValueError):
         return ""
     return next((name for low, high, name in SIC_DIVISIONS if low <= number <= high), "")
+
+
+#: The SIC major groups, by the code's first two digits (the SIC manual).
+SIC_GROUPS = {
+    1: "Crops", 2: "Livestock", 7: "Agricultural services", 8: "Forestry",
+    9: "Fishing and hunting", 10: "Metal mining", 12: "Coal mining", 13: "Oil and gas extraction",
+    14: "Nonmetallic minerals", 15: "Building construction", 16: "Heavy construction",
+    17: "Special trade contractors", 20: "Food products", 21: "Tobacco products",
+    22: "Textile mill products", 23: "Apparel", 24: "Lumber and wood products",
+    25: "Furniture and fixtures", 26: "Paper products", 27: "Printing and publishing",
+    28: "Chemicals and drugs", 29: "Petroleum refining", 30: "Rubber and plastics",
+    31: "Leather products", 32: "Stone, clay and glass", 33: "Primary metals",
+    34: "Fabricated metals", 35: "Industrial machinery and computers",
+    36: "Electronics", 37: "Transportation equipment", 38: "Instruments",
+    39: "Miscellaneous manufacturing", 40: "Railroads", 41: "Passenger transit",
+    42: "Trucking and warehousing", 43: "Postal service", 44: "Water transportation",
+    45: "Air transportation", 46: "Pipelines", 47: "Transportation services",
+    48: "Communications", 49: "Electric, gas and sanitary services", 50: "Wholesale, durable goods",
+    51: "Wholesale, nondurable goods", 52: "Building materials stores",
+    53: "General merchandise stores", 54: "Food stores", 55: "Auto dealers and gas stations",
+    56: "Apparel stores", 57: "Home furnishings stores", 58: "Restaurants",
+    59: "Miscellaneous retail", 60: "Banks", 61: "Nondepository credit",
+    62: "Securities brokers", 63: "Insurance carriers", 64: "Insurance agents",
+    65: "Real estate", 67: "Holding and investment offices", 70: "Hotels and lodging",
+    72: "Personal services", 73: "Business services and software", 75: "Auto repair and parking",
+    76: "Miscellaneous repair", 78: "Motion pictures", 79: "Amusement and recreation",
+    80: "Health services", 81: "Legal services", 82: "Educational services",
+    83: "Social services", 84: "Museums and gardens", 86: "Membership organizations",
+    87: "Engineering and management services", 88: "Private households",
+    89: "Services not elsewhere classified", 99: "Nonclassifiable establishments"}
+
+
+def sic_group(code: str) -> str:
+    """A SIC code's major group ("7372" is Business services and software),
+    or "" if it has none."""
+    try:
+        return SIC_GROUPS.get(int(code) // 100, "")
+    except (TypeError, ValueError):
+        return ""

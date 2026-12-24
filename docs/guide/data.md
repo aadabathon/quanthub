@@ -32,6 +32,7 @@ in brackets after it says what the page reads.
 | [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers; **Fetch** on World | Movers, Heatmap (the session), World, Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
 | [IPOs](#ipos) | `[massive] key` | **Fetch IPOs** on IPO | IPO |
 | [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps) |
+| [Industry codes](#industry-codes) | `[sec] identity` | the Screener page, not built yet | Movers (the sectors) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
 | [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap; Ctrl+K's **Fetch fund holdings…** | Heatmap, Holders (which names it covers) |
 | [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation; Ctrl+K's **Fetch the ticker lists** | Description, Financials, Earnings matrix, Earnings, Filings, Insiders (and who's buying across companies), Events, Valuation, IPO (each filer's CIK) |
@@ -227,13 +228,26 @@ The offers, upcoming and two years back: status, terms and identifiers
 ### Share counts
 
 Each company's shares outstanding, from the SEC's frames, for the market
-caps (S3, D142).
+caps (S3, D142). With them come the weighted-average diluted shares, and
+the earnings per share and net income that check them, for companies whose
+cover page has no single count (D180).
 - **From:** the SEC, with `[sec] identity`. It asks every program to say
   who is asking (its fair-access policy).
-- **Fetched** in Fetch latest's chain on Movers. Without the identity, the
-  caps are missing.
-- **Fresh:** each quarter's counts are fetched again when they're a week
+- **Fetched** in Fetch latest's chain on Movers: 37 small requests, about
+  7 s. Without the identity, the caps are missing.
+- **Fresh:** each quarter's figures are fetched again when they're a week
   old.
+
+### Industry codes
+
+Every filer's SIC code, from the SEC's quarterly Financial Statement Data
+Sets, for the sectors (EQS, D180).
+- **From:** the SEC, with `[sec] identity`. Only the list of filings inside
+  each quarter's zip is read: three small requests a quarter.
+- **Kept:** the newest four quarters.
+- **Fetched** with the Screener's fundamentals. That page isn't built yet,
+  so nothing in the app fetches them. Until then a sector comes from the
+  company's stored profile.
 
 ### Funds' holdings
 

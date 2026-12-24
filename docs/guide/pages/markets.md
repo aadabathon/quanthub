@@ -124,7 +124,9 @@ store.
   `[sec] identity`. Fetch latest fetches them in its chain.
 - **For sectors,** each company's
   [SEC profile](../data.md#companies-profiles-and-filings): **Fetch from
-  SEC** on Filings, or **Fetch all** on Description.
+  SEC** on Filings, or **Fetch all** on Description. The
+  [industry codes](../data.md#industry-codes) cover every company at once,
+  but their button comes with the Screener page.
 
 **Using it:**
 - **The lists:** Most active, Gainers, Losers, Dollar volume.
@@ -146,12 +148,21 @@ store.
 - **Change** runs from the session before. A split between the two scales
   the earlier close.
 - **Market cap** is the close times the company's latest cover-page share
-  count. ADRs, companies with several share classes, and counts over 400
-  days old have none, and **a row with none fails any cap filter.**
+  count.
+- **"≈" before a market cap** marks one from the company's
+  weighted-average diluted shares instead. It's used in two cases:
+  - the cover page splits its count by class, so the SEC's data has no
+    total. The diluted count covers every class. It's used only where it
+    agrees with the company's own earnings per share;
+  - two listed classes are priced within 1.5 times of each other. Each
+    shows the whole company's cap, so don't add the two.
+- **No market cap ("—"):** ADRs, classes priced further apart, counts over
+  400 days old, and a reverse split since the count's date, until a newer
+  count. **A row with none fails any cap filter.** Hover it for the reason.
 - **The sector** is the SEC's SIC division.
 - Hover a cell for where it came from. The side panel's note says how
   many sessions are stored and how many are missing.
-- How: [D142](../../../DECISIONS.md#d142--every-us-stocks-day-in-the-store-s3-and-the-movers-page-most-2026-12-02), [`data/market_summary.py`](../../../quant_hub/data/market_summary.py).
+- How: [D142](../../../DECISIONS.md#d142--every-us-stocks-day-in-the-store-s3-and-the-movers-page-most-2026-12-02) and [D180](../../../DECISIONS.md#d180--the-screeners-data-eqsa-built-and-one-market-cap-for-the-app-2026-12-24), [`data/market_summary.py`](../../../quant_hub/data/market_summary.py).
 
 **Shows nothing?**
 - "No session to show" / "no sessions stored: press Fetch latest": press
@@ -176,8 +187,9 @@ store.
   you@example.com" in settings.toml, then a restart; market caps are
   missing without them": Market cap is "—". Add the identity, restart, and
   press Fetch latest.
-- Sector "—": no SEC profile is stored for the company. Hovering says "No
-  SEC profile stored: open it on the Description page" *(from the code)*.
+- Sector "—": no SEC profile or industry code is stored for the company.
+  Hovering says "No industry code stored: open it on the Description page"
+  *(from the code)*.
 
 ## IPO
 
@@ -294,7 +306,9 @@ sized by index weight or market cap, colored by the session's change.
 **Reading it:**
 - **A tile's area** is its weight in the index: the fund's latest N-PORT,
   moved by each price since the report date. Or it's the stock's market
-  cap, or equal.
+  cap, or equal. The caps are [Movers'](#movers), "≈" included: a company
+  with two listed classes has a tile for each, each sized by the whole
+  company.
 - **Its color** is the session's change from the one before, in nine
   steps: blue up, red down, gray within ±0.5%. With no session, every tile
   is gray.
@@ -326,7 +340,7 @@ sized by index weight or market cap, colored by the session's change.
   (backfill on the Movers page)": the tiles are sized as filed. Backfill on
   Movers past that date.
 - "… sized by market cap · `<n>` without a market cap not drawn": those
-  stocks have no market cap. Choose **Size by** Equal, or add
+  stocks have no market cap; hover one in the Table for why. Choose **Size by** Equal, or add
   `[sec] identity` and press Fetch latest on Movers.
 - "No stock has a market cap" / "Caps need [sec] identity, then Fetch
   latest on the Movers page. Or size by Weight or Equal." (the watchlist:

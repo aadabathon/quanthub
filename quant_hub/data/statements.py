@@ -333,7 +333,7 @@ import csv
 import json
 import math
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from enum import Enum
@@ -817,9 +817,10 @@ def _free_cash_flow(cells: dict[str, Cell]) -> Cell:
                 "computed: operating cash flow − capex")
 
 
-def _column(index: _Index, money: str, year: _Year, period: Period) -> dict[str, Cell]:
+def _column(index: _Index, money: str, year: _Year, period: Period, lines: Sequence[Line]
+            ) -> dict[str, Cell]:
     cells: dict[str, Cell] = {}
-    for line in CATALOG:
+    for line in lines:
         if line.rule == "free_cash_flow":
             continue
         unit = _unit(line, money)
@@ -833,19 +834,23 @@ def _column(index: _Index, money: str, year: _Year, period: Period) -> dict[str,
             cells[line.key] = (_reported(version, line) if version else
                                _missing(f"no {' / '.join(line.concepts)} fact for "
                                         f"{period.label}"))
-    cells["free_cash_flow"] = _free_cash_flow(cells)
+    if lines is CATALOG:
+        cells["free_cash_flow"] = _free_cash_flow(cells)
     return cells
 
 
 def _statements(view: str, money: str, columns: list[tuple[Period, dict[str, Cell]]],
-                note: str = "") -> Statements:
-    rows = {line.key: tuple(cells[line.key] for _p, cells in columns) for line in CATALOG}
+                note: str = "", lines: Sequence[Line] = CATALOG) -> Statements:
+    rows = {line.key: tuple(cells[line.key] for _p, cells in columns) for line in lines}
     return Statements(view, money, tuple(p for p, _c in columns), MappingProxyType(rows), note)
 
 
 # ------------------------------------------------------------------ the views
-def quarterly(facts: Iterable[Fact], count: int = 12) -> Statements:
-    """The last ``count`` fiscal quarters (sections 2 and 4), oldest first."""
+def quarterly(facts: Iterable[Fact], count: int = 12, lines: Sequence[Line] = CATALOG
+              ) -> Statements:
+    """The last ``count`` fiscal quarters (sections 2 and 4), oldest first.
+    ``lines`` keeps only some of the catalog, without free cash flow: the
+    Screener wants one line of thousands of companies."""
     if count < 1:
         raise ValueError("count must be at least 1")
     facts = list(facts)
@@ -857,13 +862,15 @@ def quarterly(facts: Iterable[Fact], count: int = 12) -> Statements:
         why = ("the filer files annually (20-F or 40-F), so there are no quarters"
                if index.forms and index.forms <= ANNUAL_ONLY_FORMS else
                "no quarter could be placed: no year-to-date or quarter-length facts")
-        return _statements("quarterly", money, [], why)
+        return _statements("quarterly", money, [], why, lines)
     return _statements("quarterly", money,
-                       [(p, _column(index, money, y, p)) for y, p in placed])
+                       [(p, _column(index, money, y, p, lines)) for y, p in placed], "", lines)
 
 
-def yearly(facts: Iterable[Fact], count: int = 10) -> Statements:
-    """The last ``count`` fiscal years (section 5), oldest first."""
+def yearly(facts: Iterable[Fact], count: int = 10, lines: Sequence[Line] = CATALOG
+           ) -> Statements:
+    """The last ``count`` fiscal years (section 5), oldest first; ``lines`` as
+    in ``quarterly``."""
     if count < 1:
         raise ValueError("count must be at least 1")
     facts = list(facts)
@@ -871,11 +878,11 @@ def yearly(facts: Iterable[Fact], count: int = 10) -> Statements:
     index = _Index(facts)
     years = [y for y in _years(index) if y.end is not None][-count:]
     if not years:
-        return _statements("yearly", money, [], "no year-length facts")
+        return _statements("yearly", money, [], "no year-length facts", lines)
     return _statements("yearly", money,
                        [(Period(y.label, None, y.start, y.end),
-                         _column(index, money, y, Period(y.label, None, y.start, y.end)))
-                        for y in years])
+                         _column(index, money, y, Period(y.label, None, y.start, y.end), lines))
+                        for y in years], "", lines)
 
 
 def trailing_twelve_months(statements: Statements, key: str) -> Cell:

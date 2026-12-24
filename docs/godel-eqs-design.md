@@ -1,7 +1,8 @@
 # Godel's EQS (Screener): every listed company, filtered on size, valuation and growth — the design
 
 **Status: approved 2026-12-23 (D175), all as recommended** (section 14).
-**Nothing is built:** the build waits for the maintainer's go. EQS is item 9 of
+**EQSa, the data, is built (D180):** what building it changed is in
+section 17. EQSb, the page, waits for the maintainer's go. EQS is item 9 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. D137 settled what it's built on: the SEC's XBRL frames for every
 filer, with S3's stored closes; filters on market cap, trailing P/E, P/S,
@@ -671,3 +672,56 @@ Approved 2026-12-23, all as recommended (D175).
 5. **Do not build ahead:** EQSa, then EQSb, each on the maintainer's go.
 6. **For anyone:** public data under each user's own SEC identity; the
    examples are MSFT and AAPL.
+
+## 17. As built: the data (EQSa)
+
+Built as designed (D180), with these differences:
+- **Movers' "Fetch latest" fetches the stand-in's frames,** 32 of the 118:
+  the diluted shares, EPS and net income. The Screener's fetch then skips
+  them for a week. Without this, the new caps would have waited for EQSb.
+- **A stand-in with a forward split within 100 days after its period has
+  no cap** (section 6 didn't cover it). A filing restates its share
+  figures for a split made before it's filed, and a frame has no filing
+  date, so the count could be on either scale.
+- **An old session uses the count on or before it,** else the first after
+  it, scaled back across the splits between. World (D179) and the backfill
+  store sessions far older than the newest count.
+- **A cover page that says zero shares is a blank,** not a $0 cap.
+- **"≈" marks a stand-in's cap** on Movers and the Heatmap, with the count
+  on hover. The design left the mark open.
+- **Movers' Sector column reads the industry codes** once they're stored.
+  A stored SEC profile comes first, since it has the SIC's own title.
+- **"Fetch cash flows" skips companies without a market cap, and banks'
+  cash flows:** nothing would show them. 3,442 requests, not 3,759.
+- **A company's own figures can be a quarter behind the frames.** The row
+  then says "cash flow to" and the date, and the next fetch asks again.
+- **Opening the screen takes 3.4 s** with every company's own figures
+  stored, 1.9 s without, not about one. It's on the worker, and kept until
+  something new is stored.
+- **Movers' Name column has a least width,** since a sector on every row
+  squeezed it out at 1,280 px.
+- **`filer_industries` is keyed by data set and CIK,** so each quarter is
+  replaced whole, and the newest four are kept.
+- **A frame the SEC doesn't have counts as empty only if none of its rows
+  are stored.** Otherwise the step fails, and the rows stay.
+
+**The measurements again,** with the build's code, the frames of
+2026-12-24 and section 3's session:
+
+| | Design | Built |
+|---|---|---|
+| Notes and preferreds dropped | 73 | 79 |
+| Stocks with a market cap | 4,400 of 5,086 | 4,407 of 5,080 |
+| P/E, by cap | 2,032, 86.1% | 2,054, 86.6% |
+| P/S, by cap | 3,015, 87.9% | 3,009, 87.9% |
+| P/B, by cap | 3,763, 93.0% | 3,766, 93.0% |
+| P/CF from frames, by cap | 431, 28.2% | 419, 27.9% |
+| P/CF after the second fetch, by cap | not measured | 2,172, 84.3% |
+| Revenue growth, by cap | 2,785, 76.0% | 2,997, 80.4% |
+| Annual net income accepted | 88% | 88% |
+| Sampled net incomes over 1% off | 0 of 66 | 2 of 75 |
+| Marked "check" | 124 | 130 |
+
+- **Growth covers 212 more,** and why isn't known: the design's measuring
+  script wasn't kept. MSFT's figures equal section 4.2's exactly.
+- **The two net incomes further off** aren't bad annual figures (D180).

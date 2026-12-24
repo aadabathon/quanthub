@@ -46,6 +46,7 @@ from quant_hub.services.news import NewsService, held_symbols
 from quant_hub.services.option_chains import ChainService
 from quant_hub.services.portfolio import PortfolioService
 from quant_hub.services.research import ResearchService
+from quant_hub.services.screener import ScreenerService
 from quant_hub.services.security_ids import SecurityIdService
 from quant_hub.services.valuation import ValuationService
 from quant_hub.services.workstation import WorkstationService
@@ -137,6 +138,8 @@ class Core:
     names: NameService
     # Countries and commodities through US-listed funds (World, D179).
     world: WorldService
+    # Every listed company's size, valuation and growth (EQSa, D180).
+    screener: ScreenerService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -337,5 +340,6 @@ def build_core(config: AppConfig | None = None) -> Core:
         names=NameService(fundamentals, fund_holdings, fundamentals_store, holdings_store,
                           market_store, workstation, external_data),
         world=WorldService(market_summary, market_store, corporate, workstation),
+        screener=ScreenerService(market_summary, market_store),
         accounts=AccountService(broker) if ibkr else None,
     )

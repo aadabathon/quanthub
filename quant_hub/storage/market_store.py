@@ -14,8 +14,16 @@
 * ``sec_frames``: one SEC concept for every filer in a period, as the
   frames API gives it. A refetch replaces the period's rows. It's
   general: the share counts are the first concept kept.
+  ``start`` (v24, D180) is a flow's first day, "" for a balance.
 * ``cusip_tickers`` (schema v18, HMAP, D143): each CUSIP's ticker from
   OpenFIGI, "" when it has none, and when it was mapped.
+* ``sec_company_facts`` (v24, EQS, D180): one filer's own figures for one
+  concept, from its 10-Ks and 10-Qs, for what the frames can't settle. A
+  refetch replaces them. They're apart from ``sec_facts``, which holds a
+  company's whole set and tells Financials it's been fetched.
+* ``filer_industries`` (v24, EQS, D180): each filer's SIC code and forms in
+  one of the SEC's quarterly data sets, a data set stored whole and the
+  newest four kept.
 
 Schema v17 (``storage/schema.py``) adds the tables to older files, after
 the backup. Every public method holds the connection lock, as the other
@@ -26,17 +34,24 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from quant_hub.data.market_summary import DayRow, ShareCount, Split, TickerInfo
+from quant_hub.data.fundamentals import Fact
+from quant_hub.data.market_summary import DayRow, FrameFact, Split, TickerInfo
+from quant_hub.data.screen import FilerIndustry
 from quant_hub.storage.bar_store import StorageError
 
 _TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 SESSION, TICKERS, SPLITS, FRAME = "session", "tickers", "splits", "frame"
 SEC = "sec"
+CONCEPT, INDUSTRIES = "concept", "industries"
+#: How many quarterly data sets of industry codes are kept: a year's, so a
+#: company that files once a year is in one.
+DATA_SETS = 4
 
 # Frozen v17 definitions, also used by the 16 -> 17 migration.
 V17_TABLES = (
@@ -68,6 +83,28 @@ V18_TABLES = (
 )
 
 
+# Frozen v24 definitions, also used by the 23 -> 24 migration.
+V24_TABLES = (
+    "CREATE TABLE IF NOT EXISTS sec_company_facts (cik INTEGER NOT NULL, concept TEXT NOT NULL, "
+    "start TEXT NOT NULL, end TEXT NOT NULL, value REAL NOT NULL, form TEXT NOT NULL, "
+    "filed TEXT NOT NULL, accession TEXT NOT NULL, "
+    "PRIMARY KEY (cik, concept, start, end, accession)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS filer_industries (dataset TEXT NOT NULL, cik INTEGER NOT NULL, "
+    "sic TEXT NOT NULL, name TEXT NOT NULL, forms TEXT NOT NULL, "
+    "PRIMARY KEY (dataset, cik)) WITHOUT ROWID",
+)
+
+
+def add_v24(conn: sqlite3.Connection) -> None:
+    """Version 24 (D180): ``sec_frames`` gains ``start``, and the two tables
+    above. The 23 -> 24 step and a new file both run it, so they match."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(sec_frames)")}
+    if columns and "start" not in columns:
+        conn.execute("ALTER TABLE sec_frames ADD COLUMN start TEXT NOT NULL DEFAULT ''")
+    for statement in V24_TABLES:
+        conn.execute(statement)
+
+
 @dataclass(frozen=True)
 class CusipTicker:
     """An identifier's mapped ticker ("" for none) and when it was mapped.
@@ -95,6 +132,7 @@ class MarketStore:
 
     def __init__(self, db_path: str | Path) -> None:
         self._lock = threading.Lock()
+        self._writes: Counter = Counter()     # fetches this store recorded, by source
         if str(db_path) != ":memory:":
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -102,6 +140,7 @@ class MarketStore:
             with self._conn:
                 for statement in (*V17_TABLES, *V18_TABLES):
                     self._conn.execute(statement)
+                add_v24(self._conn)
         except sqlite3.Error as exc:
             raise StorageError(f"could not open the market store: {exc}") from exc
 
@@ -239,30 +278,130 @@ class MarketStore:
                            "source=?", (source,))}
 
     def save_frame(self, taxonomy: str, concept: str, unit: str, period: str,
-                   counts: Iterable[ShareCount], fetched_at: datetime) -> int:
+                   facts: Iterable[FrameFact], fetched_at: datetime) -> int:
         """Replace the period's rows of the concept's frame."""
         stamp = fetched_at.strftime(_TIME_FORMAT)
-        values = [(taxonomy, concept, unit, period, c.cik, c.end.isoformat(), c.value,
-                   c.accession, c.entity, stamp) for c in counts]
+        values = [(taxonomy, concept, unit, period, f.cik, f.end.isoformat(), f.value,
+                   f.accession, f.entity, stamp, f.start.isoformat() if f.start else "")
+                  for f in facts]
         with self._lock:
             try:
                 with self._conn:
                     self._conn.execute("DELETE FROM sec_frames WHERE taxonomy=? AND concept=? "
                                        "AND unit=? AND period=?", (taxonomy, concept, unit, period))
                     self._conn.executemany(
-                        "INSERT OR REPLACE INTO sec_frames VALUES (?,?,?,?,?,?,?,?,?,?)", values)
+                        "INSERT OR REPLACE INTO sec_frames (taxonomy, concept, unit, period, cik, "
+                        "end, value, accession, entity, fetched_at, start) VALUES "
+                        "(?,?,?,?,?,?,?,?,?,?,?)", values)
                     self._record(SEC, FRAME, f"{taxonomy}/{concept}/{unit}/{period}", fetched_at,
                                  len(values))
             except sqlite3.Error as exc:
                 raise StorageError(f"could not save the frame {period}: {exc}") from exc
         return len(values)
 
-    def frame_rows(self, taxonomy: str, concept: str, unit: str) -> list[ShareCount]:
+    def frame_rows(self, taxonomy: str, concept: str, unit: str) -> list[FrameFact]:
         """Every stored period's rows of the concept's frame."""
-        return [ShareCount(cik, date.fromisoformat(end), value, accession, entity, period)
-                for cik, end, value, accession, entity, period in self._read(
-                    "SELECT cik, end, value, accession, entity, period FROM sec_frames WHERE "
-                    "taxonomy=? AND concept=? AND unit=?", (taxonomy, concept, unit))]
+        return [FrameFact(cik, date.fromisoformat(end), value, accession, entity, period,
+                          date.fromisoformat(start) if start else None)
+                for cik, end, value, accession, entity, period, start in self._read(
+                    "SELECT cik, end, value, accession, entity, period, start FROM sec_frames "
+                    "WHERE taxonomy=? AND concept=? AND unit=?", (taxonomy, concept, unit))]
+
+    # ----------------------------------------------- the Screener's (v24)
+    def save_company_facts(self, cik: int, concept: str, facts: Iterable[Fact], through: date,
+                           fetched_at: datetime) -> int:
+        """Replace a filer's own figures for ``concept``, and record that they
+        were asked for with its figures running to ``through``."""
+        values = [(cik, concept, f.start or "", f.end, f.value, f.form, f.filed, f.accession)
+                  for f in facts]
+        with self._lock:
+            try:
+                with self._conn:
+                    self._conn.execute("DELETE FROM sec_company_facts WHERE cik=? AND concept=?",
+                                       (cik, concept))
+                    self._conn.executemany(
+                        "INSERT OR REPLACE INTO sec_company_facts VALUES (?,?,?,?,?,?,?,?)",
+                        values)
+                    # one record per filer and concept: the older ones go
+                    self._conn.execute("DELETE FROM market_fetches WHERE source=? AND kind=? AND "
+                                       "key LIKE ?", (SEC, CONCEPT, f"{concept}/{cik}/%"))
+                    self._record(SEC, CONCEPT, f"{concept}/{cik}/{through}", fetched_at,
+                                 len(values))
+            except sqlite3.Error as exc:
+                raise StorageError(f"could not save CIK {cik}'s {concept}: {exc}") from exc
+        return len(values)
+
+    def company_facts(self) -> dict[tuple[int, str], list[Fact]]:
+        """Every filer's own figures, by (CIK, concept), in dollars."""
+        found: dict[tuple[int, str], list[Fact]] = {}
+        for cik, concept, start, end, value, form, filed, accession in self._read(
+                "SELECT cik, concept, start, end, value, form, filed, accession FROM "
+                "sec_company_facts"):
+            found.setdefault((cik, concept), []).append(
+                Fact("us-gaap", concept, "USD", start or None, end, value, None, None, form,
+                     filed, accession))
+        return found
+
+    def has_company_facts(self, cik: int, concept: str) -> bool:
+        return bool(self._read("SELECT 1 FROM sec_company_facts WHERE cik=? AND concept=? LIMIT 1",
+                               (cik, concept)))
+
+    def company_fetches(self) -> dict[tuple[int, str], date]:
+        """How far each filer's figures ran when its own were asked for, by
+        (CIK, concept), whether or not any came."""
+        found = {}
+        for (key,) in self._read("SELECT key FROM market_fetches WHERE source=? AND kind=?",
+                                 (SEC, CONCEPT)):
+            concept, cik, through = key.split("/")
+            found[int(cik), concept] = date.fromisoformat(through)
+        return found
+
+    def save_industries(self, dataset: str, rows: Iterable[FilerIndustry],
+                        fetched_at: datetime) -> int:
+        """Store a quarterly data set's filers whole, and keep the newest
+        ``DATA_SETS`` data sets."""
+        values = [(dataset, r.cik, r.sic, r.name, " ".join(r.forms)) for r in rows]
+        with self._lock:
+            try:
+                with self._conn:
+                    self._conn.execute("DELETE FROM filer_industries WHERE dataset=?", (dataset,))
+                    self._conn.executemany(
+                        "INSERT OR REPLACE INTO filer_industries VALUES (?,?,?,?,?)", values)
+                    self._record(SEC, INDUSTRIES, dataset, fetched_at, len(values))
+                    held = [r[0] for r in self._conn.execute(
+                        "SELECT DISTINCT dataset FROM filer_industries ORDER BY dataset DESC")]
+                    self._conn.executemany("DELETE FROM filer_industries WHERE dataset=?",
+                                           [(d,) for d in held[DATA_SETS:]])
+            except sqlite3.Error as exc:
+                raise StorageError(f"could not save {dataset}'s industry codes: {exc}") from exc
+        return len(values)
+
+    def industries(self) -> dict[int, FilerIndustry]:
+        """Each filer's SIC code and name from the newest data set with a
+        code for it, and its forms in every data set kept."""
+        found: dict[int, FilerIndustry] = {}
+        for dataset, cik, sic, name, forms in self._read(
+                "SELECT dataset, cik, sic, name, forms FROM filer_industries ORDER BY dataset"):
+            held = found.get(cik)
+            every = {*forms.split(), *(held.forms if held else ())}
+            if held is not None and not sic:
+                dataset, sic, name = held.dataset, held.sic, held.name
+            found[cik] = FilerIndustry(cik, sic, name, tuple(sorted(every)), dataset)
+        return found
+
+    def fetches(self, source: str, kind: str) -> dict[str, tuple[datetime, int]]:
+        """Every fetch of a kind: its key, when, and how many rows came."""
+        return {key: (datetime.strptime(at, _TIME_FORMAT), rows) for key, at, rows in self._read(
+            "SELECT key, fetched_at, rows FROM market_fetches WHERE source=? AND kind=?",
+            (source, kind))}
+
+    def stamp(self, source: str) -> tuple:
+        """What changes when anything fetched from ``source`` does: this
+        store's own fetches, and another process's by their count, rows and
+        newest time."""
+        return (self._writes[source], *self._read(
+            "SELECT COUNT(*), SUM(rows), MAX(fetched_at) FROM market_fetches WHERE source=?",
+            (source,))[0])
 
     def save_cusips(self, rows: Iterable[CusipTicker]) -> int:
         """Upsert CUSIPs' and ISINs' tickers (HMAP, D143, D153)."""
@@ -294,6 +433,7 @@ class MarketStore:
 
     # ------------------------------------------------------------ internals
     def _record(self, source: str, kind: str, key: str, fetched_at: datetime, rows: int) -> None:
+        self._writes[source] += 1
         self._conn.execute("INSERT OR REPLACE INTO market_fetches VALUES (?,?,?,?,?)",
                            (source, kind, key, fetched_at.strftime(_TIME_FORMAT), rows))
 

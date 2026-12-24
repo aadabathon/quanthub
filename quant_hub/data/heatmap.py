@@ -306,9 +306,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from quant_hub.data.dividends import Figure
 from quant_hub.data.holdings import FundHoldings, valid_isin
-from quant_hub.data.market_summary import Change, Split, split_factor
+from quant_hub.data.market_summary import Change, MarketCap, Split, split_factor
 
 #: The Select Sector SPDR funds and the sector each holds (section 4).
 SECTOR_FUNDS = {"XLK": "Technology", "XLF": "Financials", "XLV": "Health Care",
@@ -456,7 +455,7 @@ class Tile:
     weight: float | None           # drifted index weight; None on a watchlist
     close: float | None
     change: Change | None
-    cap: Figure | None
+    cap: MarketCap | None
     ident: str = ""                # the line's CUSIP or ISIN (section 3)
 
     @property

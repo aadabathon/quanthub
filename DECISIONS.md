@@ -4026,3 +4026,81 @@ draws in 0.12 s.
 
 **Not verified:** a fetch against Massive itself. The tests use fakes. The
 one-request distributions were checked with one real call on 2026-12-23.
+
+## D180 — The Screener's data (EQSa), built, and one market cap for the app (2026-12-24)
+
+The first of D175's two pull requests, built as approved. The differences
+are in the design's section 17
+([docs/godel-eqs-design.md](docs/godel-eqs-design.md)). The page, EQSb, is
+the second, and isn't built.
+
+**This amends D142's market-cap rule** (Review C in
+`data/market_summary.py`), for Movers, the Heatmap and the Screener alike:
+1. **Diluted shares stand in** where the cover page's count is split by
+   class and so in no frame, only when EPS × shares is between half and
+   twice net income. The cap is marked "≈".
+2. **Listed notes and preferreds aren't share classes,** by their names,
+   among one company's several tickers.
+3. **Two classes priced within 1.5 times of each other** each show the
+   whole company's cap, marked. Priced further apart, neither has one.
+4. **No cap after a reverse split** until a count dated after it.
+
+**What it does:**
+- **Movers and the Heatmap** show the new caps, after the next "Fetch
+  latest". Rules 2 and 4 don't wait for it.
+- **`data/screen.py`:** P/E, P/S, P/B, P/CF and revenue growth for every
+  listed company, each missing value with its reason, and the filters.
+- **`services/screener.py`:** the screen from the store, and two fetches.
+  "Fetch fundamentals" is 118 frames and the industry codes. "Fetch cash
+  flows" is one request for each figure the frames can't settle.
+  **Neither has a button until EQSb.**
+- **Schema v24,** after a backup: `sec_frames.start`, `sec_company_facts`
+  and `filer_industries`.
+
+**Decided while building:**
+1. **Movers' "Fetch latest" fetches the stand-in's 32 frames too,** about
+   7 s a week. Nothing else in the app could until EQSb.
+2. **A stand-in has no cap when a forward split comes within 100 days
+   after its period.** The filing may already count the split, and a frame
+   has no filing date to say so. One company today.
+3. **An old session uses the count of its own time,** the newest on or
+   before it. D142 used the newest whatever its date.
+4. **A cover page that says zero shares is a blank.** It gave a $0 cap.
+5. **"Fetch cash flows" skips what no cell would show:** companies without
+   a cap, and banks' cash flows.
+6. **Movers' Name column has a least width,** 90 px. With a sector on
+   every row it shrank to 30 px in a 1,280 px window; the table now
+   scrolls sideways there.
+7. **An answer with no figures is recorded** for that period end, so it
+   isn't asked again until the company's next quarter. An empty answer
+   never replaces stored figures: that step fails, and says so.
+
+**Measured** on a scratch copy of the store, session 2026-12-03:
+- **Market caps:** 3,979 of 5,533 stocks and ADRs before, 4,407 after. 535
+  appear, 225 of them $2B or more. 107 disappear: 105 for a reverse split
+  (the largest $224M), and 2 that read $0. In the S&P 500's 503 tiles, 416
+  before and 461 after; none is lost.
+- **Coverage by market cap,** from the frames: P/E 86.6%, P/S 87.9%, P/B
+  93.0%, P/CF 27.9%. After the second fetch: P/E 88.8%, P/CF 84.3%.
+- **Against Financials' figures,** 90 sampled companies: revenue within 1%
+  for 76 of 77, net income within 0.8% for 73 of 75. The design's sample
+  had none further off. The two are 2.2% and 10.5% apart. In the first,
+  Financials' fourth quarter includes minority interests and the frames'
+  sum doesn't. In the second, the company tagged one quarter twice, with
+  two values.
+- **Time:** the frames and codes take 27 s, the cash flows 3,442 requests in
+  10.8 minutes, none failed, and the screen opens in 3.4 s on the worker.
+- **The store** grows from 35 to 85 MiB with both fetches. The step from
+  v21 to v24 took 0.3 s: the backup equals the original, the integrity
+  check passes, and no table lost a row.
+
+**Open, for EQSb or after:** 302 companies have no P/CF even after the
+second fetch, 81 of them $2B or more. Over half lack a quarter on D135's
+route, which Financials takes too: its restatement check can refuse one
+because a half-year figure was refiled $1M different. The year plus this
+year's year-to-date figure, less the year-ago one, would settle 179 of the
+302. It's within 1% of the present route for 1,734 of the 1,746 companies
+where both work. D175 chose Financials' route, so nothing was changed.
+
+**Not verified:** the two fetches in the app itself, since no button runs
+them yet. They ran through the service, against the SEC, on the copy.
