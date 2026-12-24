@@ -348,9 +348,13 @@ class MainWindow(QMainWindow):
             fund, ok = QInputDialog.getText(self, "Fund holdings (SEC N-PORT)", "Fund ticker:")
             fund = fund if ok else ""
         fund = fund.strip().upper()
-        if fund:
-            self._fund_chain.start(lambda: self._core.cusip_map.fund_steps(fund),
-                                   f"{fund}'s holdings")
+        if not fund:
+            return
+        under_way = self._fund_chain.verb
+        if not self._fund_chain.start(lambda: self._core.cusip_map.fund_steps(fund),
+                                      f"{fund}'s holdings"):
+            _logger.warning("%s's holdings weren't fetched: %s are still being fetched. Ask "
+                            "again when they're done", fund, under_way)
 
     def export_everything(self, path: str | None = None) -> None:
         """Everything git doesn't hold, in one archive (D121), on the worker:

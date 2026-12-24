@@ -373,8 +373,9 @@ class EarningsPage(ScrollPage):
     def use_date(self) -> None:
         """Public: the typed date and session for this company, or, empty,
         back to the estimate (decision 5)."""
-        ticker = (self._view.company if self._view is not None
-                  else self._identifier.text().strip().upper())
+        entered, shown = self._identifier.text().strip().upper(), self._view
+        ticker = (shown.company if shown is not None
+                  and entered in ("", shown.identifier, shown.company) else entered)
         if not ticker:
             self._header.set_status("Enter a ticker or CIK.", error=True)
             return
@@ -418,12 +419,16 @@ class EarningsPage(ScrollPage):
     def _on_done(self, token: int, view: EarningsView) -> None:
         if token != self._token:
             return
+        switched = self._view is not None and self._view.company != view.company
         self._view = view
-        typed = self._announced.get(view.company)
-        if typed and not self._announced_day.text():
+        # The box holds this company's date, while the page uses it.
+        used = view.next is not None and not view.next.release.estimated
+        typed = (self._announced.get(view.company) if used else None) or {}
+        if switched or (typed and not self._announced_day.text()):
             self._announced_day.set_text(typed.get("date", ""))
-            if typed.get("session") in SESSIONS:
-                self._announced_session.select.set_current(typed["session"])
+            label = typed.get("session")
+            self._announced_session.select.set_current(label if label in SESSIONS
+                                                       else AFTER_CLOSE)
         measured = sum(1 for r in view.rows if r.reaction.stock is not None)
         self._header.set_status(
             f"{view.company} · {view.name} · {len(view.rows)} releases, {measured} with "

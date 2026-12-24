@@ -207,7 +207,8 @@ how each traded on its first day and over its first week and month.
   S-1 or F-1, from the stored filing index; with no index, EDGAR's list of
   its 424B4s; with no CIK, EDGAR's search on its name.
 - **Fetch IPOs** takes two years of listings, then the rumored, pending
-  and postponed offers, one request each, 12.5 s apart.
+  and postponed offers, one request each, 12.5 s apart. An upcoming offer
+  that Massive no longer lists (withdrawn, most often) is dropped.
 
 **Reading it:**
 - **Status** is Massive's: rumored and pending before pricing, listing
@@ -243,9 +244,9 @@ how each traded on its first day and over its first week and month.
   hasn't stored the listing's sessions. "S3 holds `<n>` sessions. How a
   listing traded needs its first day and the 21 sessions after: Backfill
   two years on Movers fills them." Press **Backfill two years** on Movers.
-- A change of "—" with a first day shown: no final price, or the
-  session isn't due yet. Hovering says "No final price, so no change"
-  *(from the code)*.
+- A change of "—": no final price, or the session isn't due yet. Hovering
+  says "No final price, so no change" or "That session hasn't happened
+  yet" *(from the code)*.
 - "fetching the pending offers failed (`<reason>`); serving what's
   stored" *(from the code)*: a later request failed; what came before it
   is stored. Press Fetch IPOs again.

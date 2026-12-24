@@ -328,18 +328,19 @@ class IposPage(ScrollPage):
                        (NO_SESSIONS, PALETTE.muted) if t.sessions else "—")
         cells = [inked(o.ticker), inked(o.issuer or "—"), inked(o.status_name), o.kind_name,
                  listed, _price(o.final), offer, first_close,
-                 *(_change(t.changes.get(k), t.note) if t.sessions else "—" for k in HORIZONS)]
-        why = t.note[:1].upper() + t.note[1:] if t.note else ""
-        traded_tip = why or (f"From S3's stored sessions, {t.sessions[0]} on"
-                             if t.sessions else "")
+                 *(_change(t.changes.get(k), t.why(k)) if t.sessions else "—" for k in HORIZONS)]
+        def traded_tip(why: str) -> str:
+            return why[:1].upper() + why[1:] or (
+                f"From S3's stored sessions, {t.sessions[0]} on" if t.sessions else "")
+
         first_tip = (f"{t.sessions[0]}: open {_price(first.open)}, close {_price(first.close)}, "
-                     f"{count_text(first.volume)} shares" if first else traded_tip)
+                     f"{count_text(first.volume)} shares" if first else traded_tip(t.note))
         tips = [f"{o.ticker} on {exchange_name(o.exchange)} · double-click for its description",
                 o.description or o.issuer, f"Massive's status: {o.status}",
                 f"Massive's security type: {o.kind or 'none given'}",
                 f"Announced {o.announced}" if o.announced else "",
                 f"Range {_range(r)} · final {_price(o.final)}", shares, first_tip,
-                *([traded_tip] * len(HORIZONS))]
+                *(traded_tip(t.why(k)) for k in HORIZONS)]
         return cells, tips
 
     # ------------------------------------------------------------ shortcuts

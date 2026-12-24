@@ -307,8 +307,9 @@ Lab, the daily collection, or this page's **Fetch the release's chain**.
   week of margin.
 - **Announced date** and **Session,** then **Use the date:** the date the
   company announced replaces the estimate, for this page and for the daily
-  collection. Empty, it goes back to the estimate. Typed dates are kept
-  with the page, not in the store.
+  collection. Empty, it goes back to the estimate; so does a date whose
+  release is out, or more than 7 days past. Typed dates are kept with
+  the page, not in the store.
 - **Double-click a release** (or **Open on EDGAR**): its 8-K on EDGAR.
 - `py -3.12 -m quant_hub.earnings MSFT` prints the same figures
   ([commands.md](../commands.md#earnings)).
@@ -404,6 +405,9 @@ Lab, the daily collection, or this page's **Fetch the release's chain**.
     after `<date>`": the chain lacks the expiries after the release.
     **Fetch the release's chain**;
   - "the newest chain is after the release";
+  - "the newest chain is from before the last release (`<date>`), so it
+    prices that one too: fetch a newer chain": its expiries hold both
+    releases' moves. **Fetch the release's chain**;
   - "The quotes can't make a model-free sum at both expiries, so the
     at-the-money reading leads.": one expiry lacks two-sided puts at or
     below the forward.
@@ -710,7 +714,9 @@ institutional share over the quarters.
   before the quarter's last day: [every US stock's
   day](../data.md#every-us-stocks-day) (**Backfill two years** on Movers)
   or the ticker's [daily bars](../data.md#daily-bars). Without one, the
-  median filer's price stands in, marked filled in.
+  median filer's price stands in, marked filled in. It does too when only
+  the bars have a close and the stock has split since the quarter ended:
+  bars are rescaled at a split, and a 13F's shares aren't.
 
 **Using it:**
 - **Ticker,** then **Show** (the store) or **Fetch holders.** A fetch
@@ -718,7 +724,8 @@ institutional share over the quarters.
   stops after the window under way. A ticker, not a CIK: the 13F names
   the stock, not the company.
 - **Quarter:** the newest kept, or the one before. Holders are kept for
-  two quarters; the totals for eight.
+  two quarters; the totals for eight. So the older one shows its holders
+  as **not compared:** the quarter before it isn't kept.
 - **Table or Treemap.** The table lists every manager by value; the
   treemap draws the 100 largest by shares, and the rest as one
   **Others** tile. **Kind** filters both; **Columns** adds the puts and
@@ -764,6 +771,12 @@ institutional share over the quarters.
 - "`<SYM>` was mapped after this quarter was read: press Fetch holders to
   read it again": its holders weren't kept when the window was read.
   **Fetch holders** reads it again.
+- "Changes aren't shown: `<date>`'s holders haven't been read: press Fetch
+  holders": only the newest window is read (a fetch was stopped after it),
+  so nobody can be called new or sold out yet.
+- "Changes aren't shown: holders are kept for two quarters, and
+  `<date>`'s aren't among them": you're on the older quarter. The newest
+  shows its changes.
 - "No close stored near the quarter's end and too few filers for a median
   price, so values are left out: the filed values stand": values need a
   price. Backfill the sessions on Movers, or sync the ticker's bars.

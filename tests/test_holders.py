@@ -60,6 +60,7 @@ from quant_hub.data.holders import (
     CLOSE,
     MEDIAN,
     NEW,
+    NOT_COMPARED,
     NOT_YET_FILED,
     REPORTED_BY_ANOTHER,
     SOLD_OUT,
@@ -76,6 +77,7 @@ from quant_hub.data.holders import (
 from quant_hub.data.holdings import FundHoldings
 from quant_hub.data.holdings import Holding as FundLine
 from quant_hub.data.market_summary import DayRow, Split
+from quant_hub.holders import text as command_text
 from quant_hub.providers.openfigi import FigiMatch
 from quant_hub.providers.sec_13f import (
     ThirteenFError,
@@ -384,7 +386,7 @@ def test_a_tickers_holders_changes_value_and_figures(tmp_path):
     assert [(q.figures.period, q.figures.holders, q.source, q.own_window)
             for q in view.quarters] == [(P, 5, ROWS, True), (Q, 6, ROWS, True)]
     assert view.quarters[1].figures.outstanding.shares == 3100       # 20 April's, for June
-    assert view.note == ""
+    assert view.note == "" and view.compared
     assert svc.view("MSFT", Q).period == Q
     with pytest.raises(ValueError, match="holders are kept for 2026-09-30 and 2026-06-30"):
         svc.view("MSFT", date(2026, 3, 31))
@@ -410,6 +412,82 @@ def test_the_close_from_a_session_or_stored_bars_and_a_split(tmp_path):
     assert view.split_factor == 2.0
     alpha = next(h for h in view.holders if h.manager == "ALPHA CAPITAL")
     assert (alpha.change.before, alpha.change.kind, alpha.value) == (2000, TRIMMED, 1500 * 510)
+
+
+def test_bars_rescaled_by_a_later_split_dont_price_the_quarter(tmp_path):
+    svc, db, _ = imported(tmp_path)
+    bars = BarStore(db)                            # fetched after a 10-for-1 on 2 November
+    days = pd.date_range("2026-09-24", "2026-12-11", freq="B")
+    bars.insert_bars(InstrumentKey("MSFT"), "massive", "1 day",
+                     pd.DataFrame({"close": [50.0] * len(days)}, index=days))
+    bars.close()
+    market = MarketStore(db)
+    market.save_splits("massive", [Split("MSFT", date(2026, 11, 2), 1, 10)], READ_AT)
+    view = svc.view("MSFT")
+    assert (view.price.value, view.price.source) == (500.0, MEDIAN)     # not $50 a share
+    alpha = next(h for h in view.holders if h.manager == "ALPHA CAPITAL")
+    assert alpha.value == 750_000
+    # S3's session is as traded, so it still comes first.
+    market.save_session("massive", date(2026, 9, 30), [DayRow("MSFT", 1, 1, 1, 505.0, 1e6)],
+                        READ_AT)
+    market.close()
+    assert (svc.view("MSFT").price.value, svc.view("MSFT").price.source) == (505.0, CLOSE)
+
+
+def test_the_shares_outstanding_are_on_the_quarters_scale(tmp_path):
+    svc, db, _ = imported(tmp_path)
+    before = svc.view("MSFT")
+    market = MarketStore(db)
+    # After the cover count of 20 July, before the quarter's end: 3,000 is 6,000.
+    market.save_splits("massive", [Split("MSFT", date(2026, 8, 14), 1, 2)], READ_AT)
+    market.close()
+    view = svc.view("MSFT")
+    assert view.figures.outstanding == rules.Outstanding(6000, date(2026, 7, 20))
+    assert view.figures.institutional == pytest.approx(3650 / 6000)
+    alpha = next(h for h in view.holders if h.manager == "ALPHA CAPITAL")
+    assert alpha.share_outstanding == pytest.approx(1500 / 6000)
+    # The quarter that ended before the split keeps its own scale.
+    assert view.quarters[0].figures.outstanding.shares == 6000
+    assert view.quarters[1] == before.quarters[1]
+
+
+def test_without_the_quarter_before_nobody_is_new(tmp_path):
+    svc, _db, _ = imported(tmp_path)
+    older = svc.view("MSFT", Q)                      # Q1's holders are never kept
+    assert {h.change.kind for h in older.holders} == {NOT_COMPARED} and len(older.holders) == 6
+    assert not older.compared and older.completeness.share is None
+    assert older.note == ("changes aren't shown: holders are kept for two quarters, and "
+                          "2026-03-31's aren't among them")
+    assert "0 new" not in command_text(older) and "not compared" in command_text(older)
+    # The newest window alone: the late Q2 filing in it isn't Q2.
+    alone, _db, _ = imported(tmp_path / "alone", order=(W2,))
+    newest = alone.view("MSFT")
+    assert {h.change.kind for h in newest.holders} == {NOT_COMPARED} and len(newest.holders) == 5
+    assert newest.note == ("changes aren't shown: 2026-06-30's holders haven't been read: press "
+                           "Fetch holders")
+
+
+def test_a_few_late_filings_arent_the_quarter_before(tmp_path):
+    # MSFT is mapped after both windows were read, and the fetch that reads them
+    # again is stopped after the newest: Q2 has ETA's late restatement alone.
+    db = tmp_path / "store.db"
+    svc = service(db, sec=FakeSec({W2: q3(), W1: q2()}))
+    store = MarketStore(db)
+    store.save_cusips([CusipTicker(AAPL_C, "AAPL", "", "", READ_AT - timedelta(days=9))])
+    for step in svc.plan()[0].run().more:
+        step.run()
+    store.save_cusips([CusipTicker(MSFT_C, "MSFT", "", "", READ_AT + timedelta(days=1))])
+    store.close()
+    again = svc.plan()[0].run().more
+    assert len(again) == 2
+    again[0].run()
+    view = svc.view("MSFT")
+    assert {h.change.kind for h in view.holders} == {NOT_COMPARED}
+    assert "2026-06-30's holders haven't been read" in view.note
+    rest = svc.plan()[0].run().more                    # and the fetch still offers it
+    assert [s.label.split(" (")[0] for s in rest] == ["01 Jun 2026 to 31 Aug 2026"]
+    rest[0].run()
+    assert svc.view("MSFT").compared and svc.plan()[0].run().more == ()
 
 
 def test_what_the_view_says_when_it_cant_show_holders(tmp_path):
@@ -470,6 +548,36 @@ def test_fetch_holders_reads_the_newest_two_windows_then_resumes(tmp_path):
     store = HoldersStore(db)
     msft = {t.period: t.shares for t in store.totals([MSFT_C])}
     assert msft["2026-09-30"] == 3250                            # read again, counted once
+    store.close()
+
+
+def test_a_window_cut_off_while_read_again_is_offered_again(tmp_path, monkeypatch):
+    from quant_hub.services import holders as holders_service
+    svc, db, _ = imported(tmp_path)
+    whole = svc.view("MSFT")
+    store = HoldersStore(db)
+    totals = store.totals([MSFT_C])
+    monkeypatch.setattr(holders_service, "ROW_BATCH", 1)
+    saved = []
+
+    def save_rows(rows, save=svc._store.save_rows):
+        saved.append(len(rows))
+        if len(saved) > 3:
+            raise KeyboardInterrupt                 # the app is closed midway
+        return save(rows)
+
+    monkeypatch.setattr(svc._store, "save_rows", save_rows)
+    with pytest.raises(KeyboardInterrupt):
+        svc.import_window(write(tmp_path, W2, q3()), window_from_name(W2))
+    monkeypatch.undo()
+    # Most of the quarter's rows are gone, so the window is unread again.
+    assert set(store.windows()) == {W1}
+    fresh = service(db, sec=FakeSec({W2: q3(), W1: q2()}))
+    steps = fresh.plan()[0].run().more
+    assert [s.label.split(" (")[0] for s in steps] == ["01 Sep 2026 to 30 Nov 2026"]
+    steps[0].run()
+    assert fresh.view("MSFT").holders == whole.holders
+    assert store.totals([MSFT_C]) == totals         # read three times, counted once
     store.close()
 
 

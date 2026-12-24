@@ -213,6 +213,46 @@ def test_hds_says_what_it_cant_show(tmp_path):
         _close(app, window)
 
 
+def test_a_fetch_that_reads_nothing_doesnt_end_as_done(holders_app):
+    from holders_fixtures import W1, W2, FakeSec, q2, q3, service
+    from test_gui_smoke import wait_for
+    app, window, db = holders_app
+    page = window.show_page("Holders")
+
+    def fetch(sec) -> str:
+        page._service = service(db, sec=sec)
+        page.fetch()
+        wait_for(app, lambda: not page._chain.running)
+        return page._progress._text.text()
+
+    # The SEC's page changed, so it links to no windows.
+    assert fetch(FakeSec({}, html="<p>moved</p>")) == (
+        "Fetching holders: Finished, but 1 of 1 steps failed: the SEC's list of 13F windows: the "
+        "SEC's listing page links to no 13F windows.")
+    # One window of two that isn't a zip: the other is read, and the failure is said.
+    said = fetch(FakeSec({"01dec2026-28feb2027": b"not a zip", W2: q3(), W1: q2()}))
+    assert said.startswith("Fetching holders: Finished, but 1 of 2 steps failed: 01 Dec 2026")
+    assert page._header._status.full_text() != ""
+    assert fetch(FakeSec({W2: q3(), W1: q2()})) == "Fetching holders: Done."
+
+
+def test_the_older_quarter_isnt_compared(holders_app):
+    from test_gui_smoke import wait_for
+    app, window, _db = holders_app
+    page = window.show_page("Holders")
+    page._identifier.set_text("MSFT")
+    page.show()
+    wait_for(app, lambda: page.data is not None)
+    page._quarter.select._choose(Q.isoformat())
+    wait_for(app, lambda: page.data.period == Q)
+    assert page._tile_holders._hint.full_text() == "not compared with the quarter before"
+    assert page._tile_filed._hint.full_text() == "last quarter's holders aren't stored"
+    assert {tuple(r[4:]) for r in page.table_rows()} == {("—", "—", "not compared")}
+    assert "Last quarter" not in page._table.item(0, 0).toolTip()
+    assert page._status._text.text().startswith("Changes aren't shown: holders are kept for two")
+    assert page._header._status.full_text() == "MSFT · Q2 2026 · 6 holders"
+
+
 def test_the_map_draws_the_100_largest_and_one_others_tile(holders_app):
     from test_gui_smoke import wait_for
     app, window, _db = holders_app

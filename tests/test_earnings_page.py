@@ -8,6 +8,7 @@ results 8-Ks (after the close).
 """
 
 import json
+import math
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -25,6 +26,7 @@ from quant_hub.data.earnings import (
     next_release,
     reacting_session,
     releases,
+    sessions,
 )
 from quant_hub.data.filings import Filing
 from quant_hub.data.options import ChainRequest, select_expiries
@@ -96,6 +98,42 @@ def test_a_typed_date_is_used_as_given():
     for bad in ({"date": "15/12/2026", "session": BEFORE_OPEN},
                 {"date": "2026-12-15", "session": "noon"}, "2026-12-15", None):
         assert parse_announced(bad) is None
+
+
+def test_a_typed_date_gives_way_once_its_release_is_out():
+    typed = (date(2027, 1, 27), AFTER_CLOSE)
+    # The day after, with the filing index not fetched since: still the date typed.
+    assert next_release(releases(FILINGS), date(2027, 1, 28), typed).day == date(2027, 1, 27)
+    # Its 8-K is stored: the next release is April's, estimated.
+    out = releases((*FILINGS, results(date(2027, 1, 27), "0000789019-27-000001")))
+    after = next_release(out, date(2027, 4, 20), typed)
+    assert after.estimated and after.day == date(2027, 4, 28)
+    # No 8-K seen, and more than a week past: the date was wrong, or the index is old.
+    stale = next_release(releases(FILINGS), date(2027, 4, 20), typed)
+    assert stale.estimated and stale.day == date(2027, 4, 28)
+
+
+def test_the_collector_goes_on_while_a_late_release_may_still_come(chains):
+    # Two days past the estimate (Jan 27) with no 8-K seen: the page still shows it.
+    def dtes(announced):
+        return EarningsService(
+            fundamentals(), Workstation({}), chains, today=lambda: date(2027, 1, 29),
+            announced=lambda: announced,
+            now=lambda: datetime(2027, 1, 29, 10, 15, tzinfo=NY)).collection_dtes("MSFT")
+    assert dtes({}) == (5.7396, 12.7396)                # Feb 4's and Feb 11's closes
+    # A typed date that has passed isn't late: its release is out.
+    assert dtes({"MSFT": {"date": "2027-01-27", "session": AFTER_CLOSE}}) == ()
+
+
+def test_the_collector_goes_on_after_a_typed_release(chains):
+    out = (*FILINGS, results(date(2027, 1, 27), "0000789019-27-000001"))
+    made = {typed: EarningsService(
+        fundamentals(filings=out), Workstation({}), chains, today=lambda: date(2027, 4, 20),
+        announced=lambda typed=typed: {"MSFT": {"date": "2027-01-27", "session": AFTER_CLOSE}}
+        if typed else {}, now=lambda: datetime(2027, 4, 20, 10, 15, tzinfo=NY))
+        for typed in (True, False)}
+    assert len(made[False].collection_dtes("MSFT")) == 3
+    assert made[True].collection_dtes("MSFT") == made[False].collection_dtes("MSFT")
 
 
 def test_a_releases_edgar_link():
@@ -206,6 +244,58 @@ def test_a_typed_date_moves_the_first_expiry_up(chains):
     nxt = service(chains, announced=typed).load("MSFT").next
     assert not nxt.release.estimated and nxt.release.earliest == date(2027, 1, 28)
     assert nxt.priced.first.expiry == NEXT[0]
+
+
+def test_a_chain_from_before_the_last_release_prices_two_so_none_is_shown():
+    # Monday Nov 16's chain is the newest: its February expiries hold November's
+    # 5% release and January's, so they'd read as one of 5% x sqrt(2) = 7.1%.
+    store = ChainStore(":memory:")
+    both = {day: V * sessions(MONDAY_CLOSE, day) + 2 * S**2 for day in NEXT}
+    store.save(world_chain(MONDAY_CLOSE, NEXT, date(2027, 1, 28), totals=both, symbol="MSFT"))
+    made = service(ChainService([], store))
+    view = made.load("MSFT")
+    assert view.next.priced is None
+    assert view.next.note == ("the newest chain is from before the last release (2026-11-18), so "
+                              "it prices that one too: fetch a newer chain")
+    # One taken after it prices January's alone.
+    later = datetime(2026, 11, 19, 16, 0, tzinfo=NY)
+    store.save(world_chain(later, NEXT, date(2027, 1, 28), symbol="MSFT"))
+    assert made.load("MSFT").next.priced.move == pytest.approx(math.hypot(S, V**0.5), abs=2e-3)
+    store.close()
+
+
+def test_which_chains_are_after_the_next_release():
+    def view(at, today, expiries, reaction, announced=None):
+        store = ChainStore(":memory:")
+        store.save(world_chain(at, expiries, reaction, symbol="MSFT"))
+        made = EarningsService(fundamentals(), Workstation({}), ChainService([], store),
+                               announced=lambda: announced or {}, today=lambda: today)
+        found = made.load("MSFT").next
+        store.close()
+        return found
+
+    after = "the newest chain is after the release"
+    # Two days past the estimate with no 8-K seen, the release may still come:
+    # the chain prices it.
+    late = view(datetime(2027, 1, 29, 16, 0, tzinfo=NY), date(2027, 1, 30), NEXT, date(2027, 2, 4))
+    assert late.release.estimated and late.note == ""
+    assert late.priced.move == pytest.approx(math.hypot(S, V**0.5), abs=2e-3)
+    # A typed date, after the close: the next morning's 10:15 chain is after it,
+    # and the close's before.
+    typed = {"MSFT": {"date": "2027-01-27", "session": AFTER_CLOSE}}
+    weeklies = (date(2027, 1, 29), date(2027, 2, 5))
+    morning = view(datetime(2027, 1, 28, 10, 15, tzinfo=NY), date(2027, 1, 28), weeklies,
+                   date(2028, 1, 3), typed)
+    assert morning.priced is None and morning.note == after
+    before = view(datetime(2027, 1, 27, 16, 0, tzinfo=NY), date(2027, 1, 28), weeklies,
+                  date(2027, 1, 28), typed)
+    assert before.note == "" and before.priced.move == pytest.approx(
+        math.hypot(S, V**0.5), abs=2e-3)
+    # During the session, at an hour not known: that morning's chain may be before it.
+    typed["MSFT"]["session"] = DURING
+    during = view(datetime(2027, 1, 27, 10, 15, tzinfo=NY), date(2027, 1, 27), weeklies,
+                  date(2027, 1, 27), typed)
+    assert during.note == "" and during.priced is not None
 
 
 def test_whats_missing_is_named_with_its_fetch():
@@ -364,6 +454,30 @@ def test_er_shows_the_next_release_the_releases_and_the_history(earnings_app, ch
     assert window._active == "Earnings"
     window._top.search._commands["ERN: go to Earnings"]()
     assert window._active == "Earnings"
+
+
+def test_a_typed_date_stays_with_its_company(earnings_app, chains):
+    from test_gui_smoke import wait_for
+    app, window = earnings_app
+    page = window.show_page("Earnings")
+    page._service = service(chains, announced=lambda: page._announced)
+    page._announced = {"MSFT": {"date": "2027-01-26", "session": BEFORE_OPEN}}
+
+    def show(ticker):
+        page._identifier.set_text(ticker)
+        page.show()
+        wait_for(app, lambda: page.view is not None and page.view.company == ticker)
+        return page._announced_day.text(), page._announced_session.current()
+
+    assert show("MSFT") == ("2027-01-26", BEFORE_OPEN)
+    assert show("AAPL") == ("", AFTER_CLOSE)            # "Use the date" would save MSFT's
+    assert show("MSFT") == ("2027-01-26", BEFORE_OPEN)
+    # AAPL entered and not shown yet: the date typed is AAPL's.
+    page._identifier.set_text("AAPL")
+    page._announced_day.set_text("2027-01-28")
+    page.use_date()
+    assert page._announced == {"MSFT": {"date": "2027-01-26", "session": BEFORE_OPEN},
+                               "AAPL": {"date": "2027-01-28", "session": BEFORE_OPEN}}
 
 
 def test_a_typed_date_that_isnt_one_says_so(earnings_app):

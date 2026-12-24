@@ -25,7 +25,10 @@ Four tables (the design's section 6):
 Rows are written by ``save_rows`` in batches, so an import never holds a
 window's 800,000 rows in memory. An import first clears the rows of the
 filings it writes (``clear_rows``), then adds: so a window read twice
-stores once, and a filing whose lines came in two runs sums them.
+stores once, and a filing whose lines came in two runs sums them. The
+same transaction drops the window's record, which ``finish`` writes back:
+an import that stops in between (the app closed, a file that goes bad
+midway) leaves the window unread, so the next fetch reads it again.
 Everything else about an import (the filings and their flags, the totals,
 the rows of filings that no longer stand, the prune and the window's
 record) is one transaction, ``finish``: a failed import leaves no totals
@@ -142,13 +145,14 @@ class HoldersStore:
             self._conn.close()
 
     # --------------------------------------------------------------- write
-    def clear_rows(self, accessions: Iterable[str]) -> None:
-        """Delete those filings' rows (its own transaction): before an
-        import writes them again."""
+    def clear_rows(self, accessions: Iterable[str], window: str) -> None:
+        """Delete those filings' rows and the record of ``window``, theirs
+        (its own transaction): before an import writes them again."""
         with self._lock:
             try:
                 with self._conn:
                     self._delete_rows(accessions)
+                    self._conn.execute("DELETE FROM thirteenf_windows WHERE name = ?", (window,))
             except sqlite3.Error as exc:
                 raise StorageError(f"could not clear 13F holdings: {exc}") from exc
 
@@ -292,15 +296,20 @@ class HoldersStore:
         return out
 
     def unread(self, cusips: Iterable[str], period: str) -> list[str]:
-        """Those CUSIPs held in ``period`` (they have totals) with no rows:
-        mapped after the period's windows were read (the design's section
-        7)."""
+        """Those CUSIPs held in ``period`` (they have totals) without its
+        holders' rows: mapped after the period's own window was read (the
+        design's section 7). The rows count as missing when they're under
+        half the totals' holders, not only when there are none: a later
+        window brings late filings for the quarter before (a few percent of
+        its holders), and those alone aren't the quarter. Rows and totals
+        otherwise agree to a few filers."""
         out: list[str] = []
         for chunk in _chunks(sorted(set(cusips))):
             out += [c for (c,) in self._read(
                 "SELECT t.cusip FROM thirteenf_totals t WHERE t.period = ? AND t.holders > 0 "
-                f"AND t.cusip IN ({','.join('?' * len(chunk))}) AND NOT EXISTS (SELECT 1 FROM "
-                "thirteenf_holdings h WHERE h.cusip = t.cusip AND h.period = t.period)",
+                f"AND t.cusip IN ({','.join('?' * len(chunk))}) AND t.holders > 2 * (SELECT "
+                "COUNT(*) FROM thirteenf_holdings h WHERE h.cusip = t.cusip AND "
+                "h.period = t.period AND h.shares > 0)",
                 (period, *chunk))]
         return out
 

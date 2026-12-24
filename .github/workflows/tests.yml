@@ -16,7 +16,8 @@ concurrency:
 jobs:
   tests:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # Passing runs take 13 to 24 minutes, depending on the runner.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

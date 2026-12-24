@@ -10,7 +10,9 @@ spacing keeps every page under the plan's five requests a minute).
   consolidated volume: S3's stored session (every US stock's day), else
   the ticker's stored daily bars (``WorkstationService.quoted_volumes``),
   else none, and the off-exchange share is then blank
-  (``data/short_volume.py``).
+  (``data/short_volume.py``). FINRA's volume and S3's are as traded; bars
+  are rescaled at a split (D38), so they aren't used for the days before a
+  stored one.
 - **The free float and peers** (DES): fetched with DES's "Fetch all",
   each skipped while the stored one is fresh: a free float less than a
   week old, peers less than 30 days old.
@@ -126,7 +128,8 @@ class ExtrasService:
 
     # ------------------------------------------------------- short volume
     def short_volume(self, ticker: str, refresh: bool = False) -> ShortVolumeData:
-        """The ticker's daily short volume (module docstring)."""
+        """The ticker's daily short volume (module docstring). No rows when
+        Massive has just answered with none and none are stored."""
         ticker = _clean(ticker)
         note = ""
         if refresh:
@@ -142,6 +145,8 @@ class ExtrasService:
                         f"{held:%Y-%m-%d}")
                 _logger.warning("short volume: %s", note)
         fetched = self._store.short_volume_fetched(SOURCE, ticker)
+        if fetched is None and refresh:       # Massive answered, with none for it
+            return ShortVolumeData(ticker, (), self._now(), "")
         if fetched is None:
             raise NotStoredError(f"no short volume stored for {ticker}",
                                  "press Fetch from Massive")
@@ -150,20 +155,28 @@ class ExtrasService:
         consolidated = {d: r.volume for d, r in
                         self._market.ticker_rows(SOURCE, ticker, days).items()}
         from_s3 = len(consolidated)
-        from_bars = 0
+        from_bars = rescaled = 0
         bar_note = ""
         if len(consolidated) < len(days):
             series, bar_note = self._workstation.quoted_volumes(ticker)
             if series is not None:
                 by_day = {ts.date(): float(v) for ts, v in series.items() if v > 0}
+                split = max((s.executed for s in self._market.splits(SOURCE).get(ticker, ())),
+                            default=date.min)
                 for d in days:
                     if d not in consolidated and d in by_day:
+                        if d < split:
+                            rescaled += 1
+                            continue
                         consolidated[d] = by_day[d]
                         from_bars += 1
-        missing = len(days) - len(consolidated)
+        missing = len(days) - len(consolidated) - rescaled
         parts = [f"the day's volume from S3's stored sessions for {from_s3:,} days"]
         if from_bars:
             parts.append(f"{bar_note} for {from_bars:,}")
+        if rescaled:
+            parts.append(f"not from the daily bars for {rescaled:,} before the split of {split}, "
+                         "which rescaled them, so their off-exchange share is blank")
         if missing:
             parts.append(f"none stored for {missing:,}, so their off-exchange share is blank")
         return ShortVolumeData(ticker, tuple(rows(volumes, consolidated)), fetched, "; ".join(parts),
@@ -247,22 +260,30 @@ class ExtrasService:
 
     def _fetch_ipos(self) -> str:
         """Two years of listings, then each upcoming status; what was got is
-        saved even when a later request fails. Returns a note, or ""."""
+        saved even when a later request fails. After all of them, the stored
+        upcoming offers none returned are dropped (``data/ipos.py``).
+        Returns a note, or ""."""
         client = self._need_client()
         now = self._now()
         asks: list[tuple[str, Callable[[], list[Ipo]]]] = [
             ("the listings", lambda: client.ipos(listed_since=now.date() - LISTED_BACK))]
         asks += [(f"the {s} offers", lambda s=s: client.ipos(status=s))
                  for s in UPCOMING_STATUSES]
+        listed: set[str] = set()
         for what, ask in asks:
             try:
-                self._store.save_ipos(SOURCE, ask(), now)
+                offers = ask()
+                self._store.save_ipos(SOURCE, offers, now)
+                listed |= {o.key for o in offers}
             except MassiveError as exc:
                 if self._store.ipos_fetched(SOURCE) is None:
                     raise
                 note = f"fetching {what} failed ({exc}); serving what's stored"
                 _logger.warning("IPOs: %s", note)
                 return note
+        dropped = self._store.drop_ipos(SOURCE, UPCOMING_STATUSES, listed)
+        if dropped:
+            _logger.info("IPOs: %d upcoming offers Massive no longer lists dropped", dropped)
         return ""
 
     def _cik(self, ticker: str) -> int | None:

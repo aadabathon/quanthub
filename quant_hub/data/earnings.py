@@ -95,7 +95,9 @@ two sessions apart are skipped.
 ------------------------------------------------------------
 **Its date** is the one the company announced, typed on the page, or else
 EVT's estimate: last year's results 8-K plus 52 weeks (D148), within 7
-days of the truth in 96% of past releases.
+days of the truth in 96% of past releases. A typed date stands for one
+release: it gives way to the estimate once a release has been seen on or
+after it, or when it's more than ``GRACE_DAYS`` past with none seen.
 
 **Its session** is the one typed with the date, or else the session of
 the release the estimate comes from (a company keeps its hour: MSFT's
@@ -134,6 +136,7 @@ from quant_hub.data.company_events import (
     BEFORE_OPEN,
     CLOSED,
     DURING,
+    GRACE_DAYS,
     Session,
     next_results,
     next_trading_day,
@@ -513,12 +516,20 @@ class NextRelease:
         """Whether the first expiry waits out the estimate's band."""
         return self.earliest != self.reacting
 
+    @property
+    def reacts_at(self) -> datetime:
+        """When the reaction starts, in New York: the reacting session's
+        open, or for a release during it, whose hour isn't known, its
+        close. A chain from then on is after the release."""
+        return datetime.combine(self.reacting, MARKET_CLOSE if self.label == DURING
+                                else MARKET_OPEN, NEW_YORK)
+
 
 def next_release(found: Sequence[Release], today: date,
                  announced: tuple[date, str] | None = None) -> NextRelease | None:
-    """The typed date and session, or the estimate (module docstring, 6).
-    None without either."""
-    if announced is not None:
+    """The typed date and session while its release is still to come, else
+    the estimate (module docstring, 6). None without either."""
+    if announced is not None and not _released(found, announced[0], today):
         day, label = announced
         reacting = reacting_session(day, label)
         return NextRelease(day, False, label, reacting, reacting)
@@ -531,6 +542,13 @@ def next_release(found: Sequence[Release], today: date,
              and year_before.session.label in SESSIONS else AFTER_CLOSE)
     return NextRelease(day, True, label, reacting_session(day, label),
                        reacting_session(day + timedelta(days=ESTIMATE_MARGIN_DAYS), label))
+
+
+def _released(found: Sequence[Release], day: date, today: date) -> bool:
+    """Whether a typed ``day`` is behind us: a release was seen on or after
+    it, or it's ``GRACE_DAYS`` past with none (a wrong date, or a filing
+    index not fetched since)."""
+    return today > day + timedelta(days=GRACE_DAYS) or any(r.seen >= day for r in found)
 
 
 def collection_days(release: NextRelease) -> tuple[date, ...]:

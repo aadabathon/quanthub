@@ -38,7 +38,7 @@ from quant_hub.data.ipos import (
     in_window,
     traded,
 )
-from quant_hub.data.market_summary import DayRow
+from quant_hub.data.market_summary import DayRow, Split
 from quant_hub.data.short_volume import ShortVolume, off_exchange_share, rows
 from quant_hub.data.trading_calendar import trading_days
 from quant_hub.providers.massive import SOURCE, MassiveError
@@ -340,11 +340,30 @@ class TestService:
         assert "IBKR's daily bars for 1" in data.volume_note
         assert "none stored for 1" in data.volume_note
 
+    def test_bars_rescaled_by_a_split_give_no_off_exchange_share(self, stores):
+        # 200 traded each day; a 10-for-1 on DAY3 has the bars say 2,000 before it.
+        _, market, _ = stores
+        market.save_splits(SOURCE, [Split("MSFT", DAY3, 1, 10)], NOW)
+        market.save_session(SOURCE, DAY1, [DayRow("MSFT", 1, 1, 1, 1, 200.0)], NOW)
+        bars = pd.Series([2000.0, 2000.0, 2000.0],
+                         index=pd.DatetimeIndex([pd.Timestamp(d) for d in (DAY1, DAY2, DAY3)]))
+        massive = FakeMassive([ShortVolume(DAY1, 40.0, None, 100.0, 40.0),
+                               ShortVolume(DAY2, 40.0, None, 100.0, 40.0),
+                               ShortVolume(DAY3, 400.0, None, 1000.0, 40.0)])
+        data = service(stores, massive, bars).short_volume("MSFT", refresh=True)
+        assert [r.off_exchange for r in data.rows] == [0.5, None, 0.5]       # not 5% on DAY2
+        assert ("not from the daily bars for 1 before the split of 2026-12-03, which rescaled "
+                "them, so their off-exchange share is blank") in data.volume_note
+        assert "none stored" not in data.volume_note
+
     def test_short_volume_unstored_says_what_fetches_it(self, stores):
         with pytest.raises(NotStoredError, match="press Fetch from Massive"):
             service(stores).short_volume("MSFT")
         with pytest.raises(MassiveError, match="massive"):
             service(stores).short_volume("MSFT", refresh=True)       # no key
+        # Massive answers with no days: fetching again wouldn't help.
+        served = service(stores, FakeMassive()).short_volume("MSFT", refresh=True)
+        assert (served.rows, served.note, served.volume_note) == ((), "", "")
 
     def test_a_failed_fetch_serves_the_stored_days_with_a_note(self, stores):
         made = service(stores, FakeMassive([ShortVolume(DAY1, 1.0, None, 2.0, 50.0)]))
@@ -398,6 +417,25 @@ class TestService:
         assert "CIK=4242" in by["NEWC"].url
         assert by["NEXT"].traded.note == NOT_LISTED and "company=Nextco" in by["NEXT"].url
         assert view.sessions == 5
+
+    def test_an_upcoming_offer_massive_no_longer_lists_is_dropped(self, stores):
+        def shown(view):
+            return {r.ipo.key: r.ipo.status for r in view.rows}
+
+        withdrawn = Ipo("GONE", "Goneco", "pending", announced=date(2026, 12, 1))
+        unnumbered = Ipo("NEXT", "Nextco", "pending", announced=date(2026, 12, 1))
+        waiting = Ipo("KEEP", "Keepco", "pending", isin="US9")
+        old = Ipo("OLD", "Oldco", "history", listing_date=date(2024, 12, 2), isin="US8")
+        massive = FakeMassive(ipos={"listed": [old], "pending": [withdrawn, unnumbered, waiting]})
+        made = service(stores, massive)
+        assert len(shown(made.ipos(refresh=True))) == 4
+        # GONE is withdrawn; NEXT listed, now with an ISIN; OLD passed the two years.
+        massive.offers = {"listed": [Ipo("NEXT", "Nextco", "history", isin="US7",
+                                         listing_date=date(2026, 12, 10))], "pending": [waiting]}
+        failing = FakeMassive(fail=True)
+        assert len(shown(service(stores, failing).ipos(refresh=True))) == 4     # nothing dropped
+        assert shown(made.ipos(refresh=True)) == {"US9": "pending", "US7": "history",
+                                                  "US8": "history"}
 
     def test_ipos_unstored_says_what_fetches_them(self, stores):
         with pytest.raises(NotStoredError, match="no IPOs stored: press Fetch IPOs"):
@@ -491,6 +529,42 @@ def test_a_peer_opens_ratio_on_the_pair_and_overlay_all_takes_eight(extras_app):
     assert "FFF" not in status                                             # past the eight
 
 
+def test_the_tickers_left_out_are_named_on_their_own_overlay(extras_app):
+    from test_gui_smoke import wait_for
+    app, window = extras_app
+    page = window.show_page("Overlay")
+    wait_for(app, lambda: page.result is not None, 20)
+    status = page._header._status.full_text
+    page.select_tickers(["AAA", "BBB"])                       # neither stored
+    wait_for(app, lambda: page.result is None, 20)
+    assert status() == ("Not stored, so left out: AAA, BBB (sync their daily bars on the "
+                        "Regression page)")
+    page.select_series(["SPY"])                               # the next one leaves none out
+    wait_for(app, lambda: page.result is not None, 20)
+    assert status().startswith("1 series · ") and "left out" not in status()
+
+
+def test_a_peer_synced_since_the_pages_opened_is_found(extras_app):
+    from quant_hub.storage.bar_store import BarStore, InstrumentKey
+    from test_gui_smoke import wait_for
+    app, window = extras_app
+    overlay, ratio = window.show_page("Overlay"), window.show_page("Ratio")
+    wait_for(app, lambda: overlay.result is not None and ratio._result is not None, 20)
+    days = pd.DatetimeIndex(trading_days(date(2025, 1, 2), date(2026, 12, 4)))
+    closes = np.linspace(50.0, 60.0, len(days))
+    store = BarStore(window._core.config.db_path)             # as Regression's Sync does
+    store.insert_bars(InstrumentKey("AAA"), "ibkr", "1 day", pd.DataFrame(
+        {"open": closes, "high": closes, "low": closes, "close": closes, "volume": closes},
+        index=days))
+    store.close()
+    overlay.select_tickers(["MSFT", "AAA"])
+    wait_for(app, lambda: [p.current() for p in overlay._pickers[:2]] == ["MSFT", "AAA"]
+             and len(overlay.result.overlay.lines) == 2, 20)
+    assert "left out" not in overlay._header._status.full_text()
+    ratio.select_pair("MSFT", "AAA")
+    wait_for(app, lambda: ratio._result.request.denominator == "AAA", 20)
+
+
 def test_overlay_all_passes_at_most_eight():
     calls = []
 
@@ -528,6 +602,47 @@ def test_si_shows_the_daily_short_volume_with_the_off_exchange_share(extras_app)
     assert table[0][5] == "40.0%"                 # 1M of the session's 2.5M
     assert table[1][5] == "50.0%"                 # 1M of the bars' 2M
     assert "S3's stored sessions for 1 days" in page.volume.volume_note
+
+
+def test_si_leaves_nothing_of_the_last_tickers_short_volume(extras_app):
+    from test_gui_smoke import wait_for
+    app, window = extras_app
+    page = window.show_page("Short interest")
+    page.show_ticker("MSFT")
+    wait_for(app, lambda: page.volume is not None, 20)
+    assert page._volume_card.subtitle.full_text().startswith("30 of 30 days stored")
+    page.show_ticker("QQQ")                       # none stored
+    wait_for(app, lambda: page.volume is None, 20)
+    assert page._volume_card.subtitle.full_text() == "FINRA's daily file, from Massive"
+    assert page._ratio_tile._value.full_text() == "—" and page._volume_table.rowCount() == 0
+    # Fetched, and Massive has none: the card says that, not "press Fetch" again.
+    page._extras._client = FakeMassive()
+    page.show(refresh=True)
+    wait_for(app, lambda: page.volume is not None, 20)
+    assert page._volume_empty._title.text() == "No short volume for QQQ"
+
+
+def test_a_session_that_hasnt_happened_isnt_called_not_stored(extras_app):
+    from quant_hub.services.massive_extras import IpoRow
+    app, window = extras_app
+    page = window.show_page("IPO")
+    today = date(2026, 12, 16)
+
+    def cells(listed: date, stored: dict):
+        offer = Ipo("NEWC", "Newco", "history", listing_date=listed, final=10.0)
+        texts, tips = page._cells(IpoRow(offer, traded(offer, stored, today), None, ""))
+        return [t[0] if isinstance(t, tuple) else t for t in texts[7:]], tips[8:]
+
+    # Two sessions so far, none stored: only the first is due.
+    texts, tips = cells(date(2026, 12, 15), {})
+    assert texts == ["not stored", "not stored", "—", "—"]
+    assert tips == ["Not stored: Backfill two years on Movers",
+                    *["That session hasn't happened yet"] * 2]
+    # The first stored, the second not: still nothing to backfill for the week.
+    texts, _tips = cells(date(2026, 12, 15), {date(2026, 12, 15): Session(10, 11, 1e6)})
+    assert texts == ["$11.00", "+10.0%", "—", "—"]
+    # A month on, all three are due.
+    assert cells(date(2026, 11, 2), {})[0] == ["not stored"] * 4
 
 
 def test_ipo_lists_the_offers_how_each_traded_and_opens_its_rows(extras_app):

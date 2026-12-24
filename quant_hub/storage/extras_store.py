@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Sequence
 from datetime import date, datetime
 from pathlib import Path
 
@@ -165,6 +165,16 @@ class ExtrasStore:
         self._write("INSERT OR REPLACE INTO ipos VALUES "
                     "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows, "the IPOs")
         return len(rows)
+
+    def drop_ipos(self, source: str, statuses: Sequence[str], keep: Collection[str]) -> int:
+        """Delete the offers stored with one of ``statuses`` whose key isn't
+        in ``keep``; returns how many."""
+        marks = ",".join("?" * len(statuses))
+        gone = [(source, row[0]) for row in self._read(
+            f"SELECT key FROM ipos WHERE source=? AND status IN ({marks})",
+            (source, *statuses)) if row[0] not in keep]
+        self._write("DELETE FROM ipos WHERE source=? AND key=?", gone, "the IPOs")
+        return len(gone)
 
     def ipos(self, source: str) -> list[Ipo]:
         """Every stored offer, newest day first."""

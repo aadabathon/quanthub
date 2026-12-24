@@ -388,10 +388,11 @@ class RatioPage(ScrollPage):
     def select_pair(self, numerator: str, denominator: str) -> None:
         """Public: ``numerator`` over ``denominator``, by ticker, each its
         stored daily bars (Description's peers, X, D171). Applied as soon as
-        the stored series are listed."""
+        the stored series are listed, and listed again each time: bars may
+        have been synced since."""
         self._pending_pair = (numerator, denominator)
-        if self._listed:
-            self._apply_pair()
+        if self._listed:                     # else the first listing is under way
+            self.refresh()
 
     def _apply_pair(self) -> None:
         numerator, denominator = self._pending_pair

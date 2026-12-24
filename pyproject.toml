@@ -53,6 +53,9 @@ version = {attr = "quant_hub.__version__"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A test still running after 5 minutes prints every thread's stack, and goes
+# on. No test should take that long: the longest limit in one is 240 s.
+faulthandler_timeout = 300
 
 [tool.ruff]
 # The lint regime (D113): run in CI beside the tests. Pinned in the dev

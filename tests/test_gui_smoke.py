@@ -836,6 +836,23 @@ def test_ctrl_k_fetches_fund_holdings_on_the_worker(qt_app, monkeypatch):
     wait_for(app, lambda: asked == [("SPY", True)])
 
 
+def test_a_second_fund_asked_for_while_one_is_fetched_is_said(qt_app, monkeypatch, caplog):
+    import threading
+    app, window = qt_app
+    release = threading.Event()
+
+    def holdings(fund, refresh=False):
+        release.wait(10)
+        raise LookupError(f"no fund {fund}")
+    monkeypatch.setattr(window._core.fund_holdings, "holdings", holdings)
+    window.fetch_fund_holdings("SPY")
+    window.fetch_fund_holdings("qqq")
+    release.set()
+    assert ("QQQ's holdings weren't fetched: SPY's holdings are still being fetched"
+            in caplog.text)
+    wait_for(app, lambda: not window._fund_chain.running)
+
+
 def test_connecting_starts_the_daily_chains_one_symbol_per_task(qt_app, monkeypatch):
     from quant_hub.broker.base import ConnectionEvent, ConnectionState
     app, window = qt_app

@@ -44,6 +44,7 @@ from quant_hub.data.holders import (
     ADDED,
     CHANGE_BIN_LABELS,
     NEW,
+    NOT_COMPARED,
     NOT_YET_FILED,
     OTHERS,
     REPORTED_BY_ANOTHER,
@@ -427,9 +428,9 @@ class HoldersPage(ScrollPage):
                                        current if current in periods else LATEST)
         f = data.figures
         self._header.set_status(
-            f"{data.ticker} · {quarter_label(data.period)} · {f.holders:,} holders · "
-            f"{data.completeness.filed:,} of {data.completeness.of:,} of last quarter's "
-            "holders have filed")
+            f"{data.ticker} · {quarter_label(data.period)} · {f.holders:,} holders"
+            + (f" · {data.completeness.filed:,} of {data.completeness.of:,} of last quarter's "
+               "holders have filed" if data.compared else ""))
         note = data.note
         self._status.set_text(note[:1].upper() + note[1:])
         self._status.setVisible(bool(note))
@@ -458,11 +459,12 @@ class HoldersPage(ScrollPage):
         data = self._data
         f = data.figures
         self._quarter_card.set_subtitle(
-            f"{data.ticker} · {quarter_label(data.period)} against {quarter_label(data.previous)}"
-            f" · CUSIP {', '.join(data.cusips)}")
-        self._tile_holders.set_value(f"{f.holders:,}",
-                                     hint=f"{data.count(NEW):,} new · "
-                                          f"{data.count(SOLD_OUT):,} sold out")
+            f"{data.ticker} · {quarter_label(data.period)}"
+            + (f" against {quarter_label(data.previous)}" if data.compared else "")
+            + f" · CUSIP {', '.join(data.cusips)}")
+        self._tile_holders.set_value(
+            f"{f.holders:,}", hint=(f"{data.count(NEW):,} new · {data.count(SOLD_OUT):,} sold out"
+                                    if data.compared else "not compared with the quarter before"))
         self._tile_share.set_value(
             pct_text(f.institutional),
             hint=(f"{pct_text(f.sole)} sole discretion" if f.outstanding is not None
@@ -475,8 +477,9 @@ class HoldersPage(ScrollPage):
         done = data.completeness
         self._tile_filed.set_value(
             pct_text(done.share, 0),
-            hint=f"{done.filed:,} of last quarter's {done.of:,}" if done.of else "no holders "
-                                                                              "last quarter")
+            hint=(f"{done.filed:,} of last quarter's {done.of:,}" if done.of else
+                  "no holders last quarter" if data.compared else
+                  "last quarter's holders aren't stored"))
 
     def _visible(self) -> list[Holder]:
         kind = self._kind.current()
@@ -531,7 +534,7 @@ class HoldersPage(ScrollPage):
         elif h.change.kind == REPORTED_BY_ANOTHER:
             lines.append(f"Filed a notice for {quarter_label(data.period)}: another manager "
                          f"reports its holdings ({h.change.before:,.0f} shares last quarter)")
-        else:
+        elif h.change.kind != NOT_COMPARED:
             lines.append(f"Last quarter {h.change.before:,.0f} shares"
                          + (" (split-adjusted)" if data.split_factor != 1 else ""))
         if h.filed_value:

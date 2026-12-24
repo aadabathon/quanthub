@@ -63,6 +63,7 @@ COLUMNS = [("Settled", "left"), ("Short interest", "right"), ("Change", "right")
 #: "FINRA total" is the volume reported off exchange, the ratio's denominator.
 VOLUME_COLUMNS = [("Date", "left"), ("Short", "right"), ("Exempt", "right"),
                   ("FINRA total", "right"), ("Ratio", "right"), ("Off-exchange share", "right")]
+VOLUME_SOURCE = "FINRA's daily file, from Massive"
 #: The short-volume chart's windows, in calendar days back from the last day.
 VOLUME_WINDOWS = {"3M": 92, "6M": 183, "1Y": 366, "2Y": 731}
 #: D144's label for short volume, word for word from the design (section 4).
@@ -159,7 +160,7 @@ class ShortInterestPage(ScrollPage):
         return self._reports_card
 
     def _build_volume(self, saved: dict) -> Card:
-        card = Card("Daily short volume (off exchange)", "FINRA's daily file, from Massive")
+        card = Card("Daily short volume (off exchange)", VOLUME_SOURCE)
         self._volume_card = card
         window = saved.get("volume_window", "1Y")
         self._window_choice = window if window in VOLUME_WINDOWS else "1Y"
@@ -298,13 +299,18 @@ class ShortInterestPage(ScrollPage):
         if token != self._token:
             return
         self._short_volume = None
-        self._volume_empty.set_text("Couldn't show the short volume", str(exc))
+        self._clear_volume("Couldn't show the short volume", str(exc))
+        self._volume_note.setVisible(False)
+        _logger.info("short volume: %s", exc)
+
+    def _clear_volume(self, title: str, body: str) -> None:
+        """The card with nothing of the last ticker's left on it."""
+        self._volume_empty.set_text(title, body)
         self._volume_stack.setCurrentWidget(self._volume_empty)
         self._volume_table.set_rows([])
-        self._volume_note.setVisible(False)
+        self._volume_card.set_subtitle(VOLUME_SOURCE)
         for tile in (self._ratio_tile, self._share_tile, self._of_day_tile):
             tile.set_value("—", hint="")
-        _logger.info("short volume: %s", exc)
 
     def _on_failed(self, token: int, exc: Exception) -> None:
         if token != self._token:
@@ -380,10 +386,8 @@ class ShortInterestPage(ScrollPage):
         if data is None:
             return
         if not data.rows:
-            self._volume_empty.set_text(f"No short volume for {data.ticker}",
-                                        "Massive served no days for it.")
-            self._volume_stack.setCurrentWidget(self._volume_empty)
-            self._volume_table.set_rows([])
+            self._clear_volume(f"No short volume for {data.ticker}",
+                               "Massive served no days for it.")
             return
         last_day = data.rows[-1].volume.day
         since = pd.Timestamp(last_day) - pd.Timedelta(
