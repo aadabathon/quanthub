@@ -119,7 +119,7 @@ are blank, never estimated.
 - **Wilder's α is 1/n, not 2/(n+1).** So a 14-day RSI remembers as long as
   a 27-day EMA does.
 - **It's the usual formula** `100 − 100/(1 + G/L)` rewritten, which avoids
-  dividing by zero when nothing fell. Fourteen unchanged closes from the
+  dividing by zero when nothing fell. Fifteen equal closes at the
   start leave `0/0`, shown blank.
 - **Dotted lines at 30 and 70,** with no words. Over SPY's last two years
   it was above 70 on 7% of days and below 30 on 2%.
@@ -143,8 +143,9 @@ are blank, never estimated.
 | Bollinger's σ | population | **TradingView:** the same. **pandas:** the sample's, unless told |
 | RSI's smoothing | Wilder's | **TradingView and TA-Lib:** the same. A version on simple means differs from it by 4.5 points on SPY's median day, and by 30 at most |
 
-Once the seeds fade the EMAs and MACD agree. On a two-year store that's
-about the third month on, except for long EMAs.
+**The seeds stop mattering.** On SPY, our MACD and one on TradingView's
+seed differ by $1.31 at bar 34, $0.18 at bar 60 and $0.02 at bar 90, where
+MACD is typically about $5.
 
 ## 5. Prices: basis, splits, missing days, few bars
 
@@ -182,3 +183,170 @@ isn't modelled, only stored bars have slots.
 bars; 84 stored". One that starts inside the view says from when. A bar
 with only a close (a CSV) draws as a dash at it, and a series of nothing
 else as a line, with the subtitle saying which.
+
+## 6. Drawing
+
+**Across: a slot a session.** The axis counts NYSE sessions and labels
+them with their dates. On a calendar axis, weekends would leave gaps and
+take about three tenths of the width.
+
+**The candle.** The body runs from open to close, the wick from low to
+high. Green closed at or above its open, red below it, in the theme's own
+two colours. The change in the readout is from the previous close, so a
+green candle can have a negative change after a gap down.
+
+**When days get too narrow.** A candle needs about 3 px to show its body.
+Below that the chart draws a candle a week, then one a month (question 3):
+the first open, highest high, lowest low, last close and summed volume.
+The subtitle says "weekly candles". The indicators stay daily.
+
+| In view | Sessions | On about 900 px |
+|---|---|---|
+| 1 year | 252 | days |
+| 2 years | 504 | weeks (days on a 1920 px screen) |
+| 5 years | 1,260 | weeks |
+| 20 years | 5,040 | months |
+
+**The speed.** One item draws only the candles in view, in two batches,
+green and red. pyqtgraph's own example records every candle once instead,
+and replays them all on each step. A prototype on made-up prices, offscreen:
+
+| Bars | Candles alone, pyqtgraph's way | Candles alone, this way | All four panes, one zoom step |
+|---|---|---|---|
+| 504 | 2.9 ms | 2.0 ms | 9 ms |
+| 1,260 to 1,332 | 4.5 ms | 2.0 ms | 11 ms |
+| 5,040 | 13.3 ms | 2.0 ms | 24 ms |
+
+The last column has five lines on the prices, RSI, MACD, and volume still
+drawn a bar a day. Volume will be grouped with its candles. The target is
+under 33 ms a step at 5,040 bars. The indicators for all 5,040 take 4 ms.
+The longest series stored today has 1,332 bars.
+
+**The mouse** (question 4):
+- **The wheel** zooms about the pointer, from 10 sessions to everything
+  stored. **A drag** pans. **A double click** goes back to the preset.
+- **The price axis refits** on each step to everything drawn in view:
+  candles, averages and bands, with 6% to spare. So a far-off average
+  squeezes the candles, and turning it off gives the room back.
+
+**The axis:**
+- **Log** draws `ln(price)`, as Overlay and Ratio do, so equal
+  percentage moves are equal heights.
+- **%** only relabels: a price `P` reads `P/B − 1`. Nothing is redrawn, so
+  it works with Log too. `B` is **the close before the first session in
+  view**, so 1M reads the same change as on Prices. It moves with a zoom
+  or a pan, and the subtitle gives its date and price. With nothing stored
+  before the view, it's the first close. On traded prices the change
+  leaves dividends out, and the subtitle says so.
+- **Labels are round numbers** in the unit shown, on a log axis too.
+  Today's log axis labels even steps of `ln(price)`, such as 8,103.
+
+**The panes,** one above another, with one date axis: prices, volume, RSI,
+MACD. RSI runs 0 to 100. MACD has its two lines, its histogram and a zero
+line. A pane that's off takes no room.
+
+**The crosshair** snaps to a candle and crosses every pane. Its horizontal
+line follows the pointer, with the level on the axis, for reading highs and
+lows. Above the prices, one line reads the date, open, high, low, close,
+change and volume. Each pane's title carries its own values. Off the chart,
+they show the last bar.
+
+## 7. The page
+
+- **No side panel,** so the chart has the full width. Two rows of controls
+  sit above it:
+  - **Series, Prices** (Traded, Adjusted), **Window** (1M, 3M, 6M, YTD, 1Y,
+    2Y, 5Y, All), **Log** and **%**;
+  - **three averages** (Off, SMA or EMA, and a length from 2 to 400),
+    **Bollinger 20, 2**, **RSI 14** and **MACD 12, 26, 9**.
+- **The windows** follow Prices' rule (D133), counted back from the last
+  stored bar.
+- **At 1280 px** the sidebar takes 232, leaving the chart about 900. With
+  every pane on it needs about 600 px of height, and the page scrolls if
+  the window is shorter.
+- **The header** has the last close, its change and its date, and "stored
+  daily bars · not live".
+- **The choices are saved,** as on the other pages.
+- **Empty states:**
+  - nothing stored: Prices' "No stored history yet", word for word;
+  - no series picked: "No chart yet" / "Pick a stored series above.";
+  - one basis stored: "adjusted prices not stored, so traded", in the
+    subtitle;
+  - a failed read: "Couldn't draw the chart", with the reason.
+
+## 8. The code, the tests and the guide
+
+**The code.** No new dependency, table or fetch:
+- `data/indicators.py`: the four indicators, on arrays, with section 4 in
+  its docstring.
+- `data/chart_bars.py`: the slots, the weekly and monthly candles, and the
+  % base.
+- `gui/charts.py`: the candle item, the two axes, and the chart that holds
+  the panes.
+- `gui/pages/chart.py`, its codes, and section 3's links.
+
+**Threading.** One background job reads the whole series and computes the
+indicators. Presets, zoom, Log and % then only redraw, on the GUI thread.
+A result that a newer choice has replaced is dropped, as on Prices.
+
+**The tests:**
+- **By hand:** a short series worked out for each indicator, with each
+  first value on its bar and blanks before it.
+- **Against closed forms:** on a steady rise of `b` a bar, SMA and EMA both
+  lag `(n−1)/2` bars, MACD is `7b`, σ is `b·sqrt((n²−1)/12)` and RSI is 100.
+- **Scaling:** every price times ten scales all but RSI by ten.
+- **Statistical:** on symmetric random changes, RSI averages 50 within its
+  sampling error.
+- **The candles:** weeks and months rebuilt from days, a missing day, a
+  split-sized gap, one bar, and closes only.
+- **The chart:** what's drawn at each width, the refit after a zoom, the %
+  base against Prices' change, and the readout under a real mouse move.
+- **The page:** each empty state, both codes, the links, and 1280 px.
+
+**The guide.** A "Chart" entry beside Prices in `docs/guide/pages/markets.md`
+with its "Shows nothing?", its row in `docs/guide/data.md`, and the changed
+links in the entries of the pages in section 3.
+
+**One pull request.** The indicators mean nothing without the chart, and
+D137 has each command as one. Its commits go in reading order: the
+indicators, the candles, the page, the links.
+
+## 9. The questions
+
+1. **What does it open with?**
+   - **Recommended:** a year, traded, with volume and the 50- and 200-day
+     simple averages. The rest is off until you turn it on, then remembered.
+   - **The alternative:** other averages (20 and 50, say), or bare candles.
+2. **How much can you adjust?**
+   - **Recommended:** the three averages' type and length. Bollinger, RSI
+     and MACD keep their textbook numbers, so a reading means what it does
+     elsewhere.
+   - **The alternative:** every number editable.
+3. **When days are too narrow to draw?**
+   - **Recommended:** weekly candles, then monthly, named in the subtitle.
+   - **The alternative:** always days, as thin lines beyond a year or so.
+4. **What does the wheel do over the chart?**
+   - **Recommended:** it zooms, as at Godel, and scrolls the page anywhere
+     else.
+   - **The alternative:** Ctrl and the wheel zooms, so scrolling never
+     catches on the chart.
+5. **Does the Dashboard keep its explorer?**
+   - **Recommended:** yes, as the glance that feeds the sandbox, with "Open
+     in Chart". Markets and Ctrl+K go to Chart.
+   - **The alternative:** replace it with a link, and give its room to the
+     watchlist.
+
+## 10. What stays out
+
+- **Signals and alerts.** No crossing, level or pattern is marked or
+  announced. A rule that trades on one belongs in Research, with costs and
+  a walk-forward test.
+- **Drawing tools.** Lines would need storing, editing, and moving when a
+  dividend rescales an adjusted series.
+- **Intraday bars,** and so Godel's `GIP` alias. They need a timezone policy
+  first (the roadmap's "Later").
+- **Other chart styles, a second security, and a hundred more indicators.**
+  Overlay compares, and Ratio divides.
+- **Earnings and dividend marks** on the candles. Events and Dividends hold
+  them, and they're a natural next step if you miss them.
+- **Volume by price, or VWAP.** Both need intraday trades to be right.
