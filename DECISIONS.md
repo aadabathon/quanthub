@@ -3895,6 +3895,57 @@ decision 6 made it part of Ctrl+K, not a page.
 - prices, or venue and country filters, in the list;
 - a table or a schema version for it.
 
+## D177 — World (WEI, GLCO, FX), designed: countries, commodities and currencies on one board (2026-12-23)
+
+**Approved, all as recommended:**
+[docs/godel-world-design.md](docs/godel-world-design.md). Planning only: no
+code changes. World is item 7 of the priority-3 plan (D137), whose decisions
+3 to 5 set its base: US-listed ETFs as stand-ins, from S3's sessions, and
+FX from Massive's free Currencies plan.
+
+**Found** (the design's sections 3, 4 and 8):
+- **FTSE and MSCI disagree on South Korea,** which moved the two
+  emerging-market funds about six points apart in 2026. One family for
+  every region avoids it.
+- **Distributions can't be left out.** Taiwan's fund paid 8 to 9% of its
+  price on one day in December.
+- **Tokyo's day shares about 40% of its hours with New York's,** London's
+  about 81%, so a day here isn't the market's day.
+- **One request brings many funds' distributions** (checked with one call).
+  Its history goes back further than two years.
+- **Not confirmed:** that the key covers FX. It needs the free Currencies
+  plan first, then three calls.
+
+**Decided** (the design's section 13):
+1. **51 funds,** one per country or commodity: what Godel shows, and any
+   other country whose fund averaged 1,000 trades a session. Thinly traded
+   rows are marked.
+2. **The regions** are MSCI's: `ACWI`, `EFA` and `EEM`.
+3. **Changes count distributions,** as cash, not reinvested.
+4. **World's own Fetch** gets the sessions its changes need. A missing one
+   shows "—", never a nearer session's change.
+5. **The two-year backfill** is a button that starts it on Movers. The
+   52-week column waits until at most 5 of the year's sessions are missing.
+6. **A click on a row** fills a card about the fund; a double click opens
+   Prices, and G once it's built.
+7. **No map:** the change cells are tinted, with edges that widen by the
+   square root of the column's sessions.
+8. **FX:** 13 currencies in the matrix, without the ruble, and 15 more for
+   the converter and a local-currency view, always crossed through USD.
+9. **FX closes** go in the outside-series store, with a `merge`. No schema
+   step.
+10. **The key's coverage:** the maintainer adds the Currencies plan and
+    allows four calls. If it isn't covered, FRED's H.10.
+11. **A read command,** `python -m quant_hub.world`, read only.
+12. **Two pull requests,** each on the maintainer's go: the board, then FX.
+
+**Ruled out** (the design's section 14):
+- the indices and futures themselves, for now: Massive's free Futures and
+  Indices plans are noted for a later decision;
+- live prices;
+- averages or indices of our own, which Massive's terms bar;
+- editing the list on the page.
+
 ## D178 — SECF (Find), built: a ticker or a name in Ctrl+K, and every page for it (2026-12-23)
 
 Built as D176 approved. The differences are in the design's section 15
