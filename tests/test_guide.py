@@ -200,7 +200,7 @@ def test_command_words_reads_subcommands_and_flags(capsys):
 
 # -- the guide -----------------------------------------------------------
 def test_the_app_registers_quant_hubs_own_pages(pages):
-    assert len(pages) == len(set(pages)) == 35
+    assert len(pages) == len(set(pages)) == 36
 
 
 def test_every_page_is_read_by_a_row_of_data_md(pages):
@@ -274,7 +274,7 @@ def test_every_page_in_a_written_area_has_an_entry_in_five_parts():
 
 
 def test_the_commands_page_has_every_command_subcommand_and_flag(capsys):
-    assert len(COMMAND_LINES) == 11 and "holders" in COMMAND_LINES
+    assert len(COMMAND_LINES) == 12 and {"holders", "world"} <= set(COMMAND_LINES)
     entries = sections(COMMANDS.read_text(encoding="utf-8"))
     for name in COMMAND_LINES:
         assert name in entries, f"docs/guide/commands.md has no section for quant_hub.{name}"

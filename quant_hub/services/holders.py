@@ -68,7 +68,8 @@ over the ticker's closes between them: S3's sessions, which are as
 traded, and any traded daily bars. A split-sized overnight gap there means
 the splits weren't fetched for that stretch, so the view warns, naming the
 day and the ratio. Massive's daily bars are split-adjusted, so they never
-show one; S3's sessions are what can.
+show one; S3's sessions are what can. Where a session between two of them
+isn't stored, the test doesn't cross (D179): weeks apart isn't overnight.
 
 From the store only. A ticker's CUSIPs are the map's rows for it (more
 than one across a CUSIP change), summed. For the quarter shown and the one
@@ -142,6 +143,7 @@ from quant_hub.data.holders import (
     share_factor,
 )
 from quant_hub.data.splits import SplitGap, split_gaps
+from quant_hub.data.trading_calendar import trading_days
 from quant_hub.data.types import PriceBasis
 from quant_hub.providers.massive import SOURCE
 from quant_hub.providers.sec_13f import (
@@ -591,9 +593,9 @@ class HoldersService:
         if any(previous < s.executed <= period for s in splits):
             return ()
         rows = self._market.ticker_days(SOURCE, ticker, previous, period)
-        frames = [pd.DataFrame({"open": [o for _d, o, _c in rows],
-                                "close": [c for _d, _o, c in rows]},
-                               index=pd.DatetimeIndex([pd.Timestamp(d) for d, _o, _c in rows]))]
+        frames = [pd.DataFrame({"open": [o for _d, o, _c in run], "close": [c for _d, _o, c in run]},
+                               index=pd.DatetimeIndex([pd.Timestamp(d) for d, _o, _c in run]))
+                  for run in _unbroken(rows, set(self._market.sessions(SOURCE)))]
         start, end = pd.Timestamp(previous), pd.Timestamp(period) + pd.Timedelta(days=1)
         frames += [f[(f.index >= start) & (f.index < end)] for f in self._traded_bars(ticker)]
         found: dict[date, SplitGap] = {}
@@ -606,6 +608,21 @@ class HoldersService:
         if self._client is None:
             self._client = self._client_factory(self._identity)
         return self._client
+
+
+def _unbroken(rows, stored: set[date]) -> list[list[tuple[date, float, float]]]:
+    """``rows`` (a ticker's stored sessions, oldest first) cut wherever a
+    session between two of them isn't stored. World's Fetch stores lone
+    sessions (D179), and a price that halved over the weeks between two of
+    them isn't a split. A day the ticker didn't trade doesn't cut."""
+    runs: list[list[tuple[date, float, float]]] = []
+    for row in rows:
+        day = timedelta(days=1)
+        between = trading_days(runs[-1][-1][0] + day, row[0] - day) if runs else ()
+        if not runs or any(d not in stored for d in between):
+            runs.append([])
+        runs[-1].append(row)
+    return runs
 
 
 def _count(totals: dict[tuple[str, str], list], period: str, held) -> None:

@@ -89,10 +89,10 @@ measured on 2026-12-18, adds about 118 MiB.
   crash stress and the Desk's tail voice.
 - **2** and **3** feed Regression, and Ratio and Overlay where a series is
   a level.
-- **4** fills Movers. With **5**, the Heatmap shows its tiles, colored by
-  the latest session. The Heatmap's weights move with each price since the
-  fund's report date, which needs a session on or before it (Backfill,
-  in section 5).
+- **4** fills Movers, and World's Last and Day. With **5**, the Heatmap
+  shows its tiles, colored by the latest session. The Heatmap's weights
+  move with each price since the fund's report date, which needs a session
+  in the week up to it (Backfill, in section 5).
 - **6** fills Prices, Return histogram, Regression, Ratio and Overlay for
   those symbols, and the closes for the Earnings matrix's multiples,
   Description's β on SPY, and the yields on Dividends.
@@ -160,10 +160,14 @@ Each lab's entry, with what it reads on which source, is in
 - **Backfill two years** on Movers: every missing session in the plan's
   two years, newest first, one request each at Massive's pace. About 500
   requests at 12.5 s is some 1¾ hours (estimated from the spacing, not
-  measured). The Heatmap only needs a session on or before its fund's
-  report date: **Stop** once the backfill is past it, and run it again
-  later to resume. On this run, SPY's newest report was dated
+  measured). The Heatmap only needs a session in the week up to its
+  fund's report date: **Stop** once the backfill is past it, and run it
+  again later to resume. World's 52-week column needs the newest year,
+  about 52 minutes. On this run, SPY's newest report was dated
   2026-09-30, 44 sessions before the two fetched: about nine minutes.
+- **Fetch** on World: the few older sessions its changes run from, the
+  splits and its funds' distributions. After step 4 that's five
+  requests, about a minute.
 - **Fetch history** on Insiders: the SEC's quarterly insider files for
   every company, three years; **Back to 2006** takes them all. It feeds
   the **Across companies** view.

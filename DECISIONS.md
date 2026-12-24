@@ -3986,3 +3986,43 @@ highlighted row runs it once, and each of the 24 codes opens its own page.
 
 **Not built,** as D176 ruled out: people, bonds, options and currencies;
 brands and misspellings; prices in the list; a new table.
+
+## D179 — World, the board, built: countries, regions and commodities (2026-12-24)
+
+The first of D177's two pull requests, built as approved. The differences
+are in the design's section 16
+([docs/godel-world-design.md](docs/godel-world-design.md)). FX is the
+second, and isn't built.
+
+**What it does:**
+- **The World page** (Ctrl+K WEI, GLCO): 37 countries and regions and 14
+  commodities, each through a US-listed fund. Each row has its close, its
+  change over a day, a week, a month and the year to date, and its place
+  in its 52-week range.
+- **Its own Fetch** gets the splits, the sessions since the last stored,
+  the older ones the changes run from, and the 51 funds' distributions in
+  one request. The two-year backfill stays Movers'.
+- **`python -m quant_hub.world`** prints the same board, text or `--json`,
+  from the store only.
+- **No schema step:** S3's tables and the dividends table.
+
+**Decided while building:**
+1. **A missing anchor's message is always true:** Fetch asks for the
+   anchors of the session on screen too, inside the plan's two years.
+2. **Lone sessions are new to the store,** and two pages assumed none. The
+   Heatmap now moves its weights only from a session in the week up to the
+   report date, else it says they're as filed. Holders' split check cuts
+   where a session between two is missing. Each has a test.
+3. **`DataTable` cells can have a fill,** drawn by a delegate, since the
+   theme's cell style hides an ordinary background. A test reads the
+   pixels. Tables without fills are drawn as before.
+4. **`Page.show_code`:** a page that several codes share opens on the part
+   the code names. Other pages do nothing with it.
+5. **The fees** run to 2.6% a year, for Teucrium's soybean fund, not the
+   design's 1.2%.
+
+**Measured** offscreen, on a year of made-up sessions: the board reads and
+draws in 0.12 s.
+
+**Not verified:** a fetch against Massive itself. The tests use fakes. The
+one-request distributions were checked with one real call on 2026-12-23.

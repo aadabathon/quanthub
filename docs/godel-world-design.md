@@ -1,7 +1,8 @@
 # Godel's WEI, GLCO and FX (World): countries, commodities and currencies on one board — the design
 
 **Status: approved 2026-12-23 (D177), all as recommended** (section 13).
-**Nothing is built:** the build waits for the maintainer's go. World is item 7 of
+**The board is built (D179);** section 16 says what differs. FX waits for
+the maintainer's go and for section 8.6's calls. World is item 7 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. It's planned as two pull requests (section 12), each on the
 maintainer's go (**do not build ahead**, AGENTS.md hard rule 5).
@@ -32,6 +33,7 @@ Contents:
 13. The answers (approved)
 14. What stays out
 15. Fit with the hard rules
+16. As built: the board
 
 ## 1. In short
 
@@ -178,8 +180,9 @@ command both read it.
 - **Two follow a wider idea than a country.** `ARGT` holds companies with
   economic exposure to Argentina, most of them listed in the US.
   `VNM`'s index is MarketVector's, not MSCI's.
-- **The fees,** from 0.09% (`SPY`) to 1.15% (`BNO`) and 1.17% (`UNG`), are
-  shown on the detail card with the date they were checked.
+- **The fees,** from 0.09% (`SPY`) to 2.6% (`SOYB`), are shown on the
+  detail card with the date they were checked. (Corrected in the build: the
+  design had 1.17%, before Teucrium's four were found.)
 
 ### 3.4 What couldn't be checked at the issuer
 
@@ -281,7 +284,7 @@ stands for a little less metal each year, by the fee.
 
 A fee of f a year leaves e^{−fT} of the value after T years. `EEM`'s 0.72%
 is 0.003% a day and 0.7% a year. It never shows in a day, and over a year
-it's up to 1.2% (`UNG`).
+it's 1.2% for `UNG` and 2.6% for `SOYB`.
 
 ### 4.5 Its close can be stale
 
@@ -783,3 +786,40 @@ Approved 2026-12-23, all as recommended (D177).
 6. **For anyone:** the funds are chosen by a rule about markets and
    trading, and nothing here is about one person's holdings.
 7. **No new dependencies.**
+
+## 16. As built: the board
+
+Built as designed (D179), with these differences:
+- **The facts section 3.4 left open:**
+  - `EWY`'s new index is taken from the supplement, in effect about
+    2026-11-09. The fund's own page still doesn't name one.
+  - **Teucrium's four cost more than the design said any fund did.** Their
+    10-Q for September 2026 gives annualized expense ratios, for the nine
+    months, of 2.07% (`CORN`), 2.32% (`WEAT`), 2.60% (`SOYB`) and 2.03%
+    (`CANE`). Sections 3.3 and 4.4 are corrected.
+- **Fetch also takes the anchors of the session on screen,** not only the
+  latest one's. Otherwise "Needs the session of `<date>`: press Fetch"
+  would be false on an older session.
+- **On an empty store it takes the latest session first and alone.** A
+  fetch stopped after an anchor would otherwise leave an old session as
+  the last stored, and the next fetch would start from there.
+- **How far a fetch of distributions reaches** is the latest session
+  complete when it ran, so the note knows which sessions it covers.
+- **A distribution already ex without Massive's split-adjusted amount** is
+  kept at its declared amount. Whether Massive leaves it out on the
+  ex-date itself wasn't seen either way.
+- **Lone sessions reached two other pages.** World stores sessions with
+  none around them, such as last December 31, which nothing did before:
+  - the Heatmap would have moved September's filed weights by the prices
+    since December. It now uses only a session in the week up to the
+    report date;
+  - Holders' split check would have read weeks between two sessions as
+    one night. It now cuts there.
+- **A filled cell paints itself.** The theme styles every table cell, and
+  a styled cell ignores its own background, so `DataTable` draws filled
+  ones with a delegate. Selecting or hovering a row leaves their color.
+- **The side panel** drops below the table on a window under about 1,700
+  px, as Movers' does. So the empty message says "Press Fetch", without
+  "on the right".
+- **`EFA`'s row** is "Developed, ex US", so every column fits at 1280 px.
+  Its card adds that the index leaves out Canada too.

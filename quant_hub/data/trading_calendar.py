@@ -148,6 +148,13 @@ def is_trading_day(day: date) -> bool:
     return day.weekday() < 5 and day not in holidays(day.year)
 
 
+def last_session(day: date) -> date:
+    """``day``, or the last trading day before it."""
+    while not is_trading_day(day):
+        day -= timedelta(days=1)
+    return day
+
+
 def trading_days(start: date, end: date) -> list[date]:
     """Every trading day from ``start`` to ``end``, both included."""
     out, day = [], start

@@ -37,7 +37,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from quant_hub.data.heatmap import (
     INDEXES,
@@ -64,6 +64,9 @@ from quant_hub.storage.market_store import MarketStore
 _logger = logging.getLogger(__name__)
 
 UNIVERSES = (*INDEXES, WATCHLIST)
+#: How far before the report date a session may be to move the weights from
+#: there: a quarter's end on a long weekend is four days back.
+REPORT_REACH = timedelta(days=7)
 NO_SESSION = ("no market session stored, so there are no prices or colors: press Fetch latest "
               "on the Movers page")
 
@@ -153,8 +156,8 @@ class HeatmapService:
         drifted, kept = drifted_weights(weights, now, then, self._store.splits(SOURCE),
                                         then_day or session_day, session_day)
         if then_day is None and market is not None:
-            notes.append(f"weights as filed on {report.report_date}: no stored session reaches "
-                         "back that far (backfill on the Movers page)")
+            notes.append(f"weights as filed on {report.report_date}: no session stored from the "
+                         "week before it (backfill on the Movers page)")
         tiles = []
         unclassified = 0
         for key, weight in sorted(drifted.items(), key=lambda kv: -kv[1]):
@@ -228,5 +231,9 @@ class HeatmapService:
 
 
 def _on_or_before(sessions, day: date) -> date | None:
-    earlier = [d for d in sessions if d <= day]
+    """The last stored session on or before ``day``, at most
+    ``REPORT_REACH`` back. World's Fetch stores lone sessions, such as last
+    December 31 (D179): weights filed in September moved by the prices
+    since December would be wrong, not rough."""
+    earlier = [d for d in sessions if day - REPORT_REACH <= d <= day]
     return earlier[-1] if earlier else None

@@ -198,13 +198,11 @@ app.aboutToQuit.emit()
 """
 
 
-def test_every_page_fits_a_1280_px_window_with_windows_fonts(tmp_path):
-    # 1280 px is half of a 2560 px monitor, so a window snapped to half the
-    # screen shows every page whole. The Dashboard charts a stored series
-    # (its meta line once set the width), then every page opens as a tab.
-    # Only real fonts give real
-    # widths (the offscreen fallback font is much wider), so it runs in its
-    # own process with Windows' fonts, and skips where there are none.
+def _with_windows_fonts(script: str, folder) -> str:
+    """What ``script`` prints after "RESULT: ", run on ``folder`` in its own
+    process with Windows' fonts; skips the test where there are none. Only
+    real fonts give real widths: offscreen without them, as CI runs, Qt
+    draws a wide box for each letter."""
     import subprocess
     import sys
     from pathlib import Path
@@ -213,12 +211,20 @@ def test_every_page_fits_a_1280_px_window_with_windows_fonts(tmp_path):
     if not fonts.is_dir():
         pytest.skip("needs the Windows fonts")
     result = subprocess.run(
-        [sys.executable, "-c", _MIN_WIDTH, str(tmp_path)],
+        [sys.executable, "-c", script, str(folder)],
         capture_output=True, text=True, timeout=180,
         env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "QT_QPA_FONTDIR": str(fonts)})
-    width = next((int(line[len("RESULT: "):]) for line in result.stdout.splitlines()
+    found = next((line[len("RESULT: "):] for line in result.stdout.splitlines()
                   if line.startswith("RESULT: ")), None)
-    assert width is not None, result.stdout + result.stderr
+    assert found is not None, result.stdout + result.stderr
+    return found
+
+
+def test_every_page_fits_a_1280_px_window_with_windows_fonts(tmp_path):
+    # 1280 px is half of a 2560 px monitor, so a window snapped to half the
+    # screen shows every page whole. The Dashboard charts a stored series
+    # (its meta line once set the width), then every page opens as a tab.
+    width = int(_with_windows_fonts(_MIN_WIDTH, tmp_path))
     assert width <= 1280
 
 
@@ -4260,3 +4266,257 @@ def test_hmap_with_no_session_draws_the_holdings_and_reads_again_on_return(tmp_p
         assert {t.key: t.fill != "" for t in page._treemap.tiles}["AAA"]
     finally:
         _close(app, window)
+
+
+# ------------------------------------------------------------ World (D179)
+@pytest.fixture
+def world_app(tmp_path):
+    """Builds the app on a store holding ``stored`` sessions of every fund
+    on World's list; ``trades`` thins them."""
+    from quant_hub.data.world import TICKERS
+    from quant_hub.storage.market_store import MarketStore
+    from quant_hub.storage.schema import prepare_store
+    from test_world import READ_AT, fund_rows
+    made = []
+
+    def make(stored=(), trades=5000, tickers=TICKERS):
+        db = tmp_path / "market_data.db"
+        prepare_store(db)
+        store = MarketStore(db)
+        for day in stored:
+            store.save_session("massive", day, fund_rows(day, tickers, trades), READ_AT)
+        store.close()
+        made.append(create_app(AppConfig(db_path=db), argv=["test"]))
+        made[-1][1].show()
+        return made[-1]
+    yield make
+    for app, window in made:
+        _close(app, window)
+
+
+def _world(app, window):
+    page = window.show_page("World")
+    wait_for(app, lambda: page.view is not None
+             or page._header._status.full_text().startswith("no "))
+    return page
+
+
+def _world_row(page, ticker):
+    table = page._table
+    return next(r for r in range(table.rowCount()) if table.item(r, 1).text() == ticker)
+
+
+def test_world_shows_the_board_by_group_with_its_colors(world_app):
+    from datetime import date
+
+    from quant_hub.data.trading_calendar import trading_days
+    from quant_hub.data.world import tint
+    from quant_hub.gui.theme import PALETTE
+    from test_world import T
+    app, window = world_app(trading_days(date(2026, 12, 14), T))
+    page = _world(app, window)
+    table = page._table
+    assert page._header._status.full_text() == "Close of Tue 2026-12-22 · dollars"
+    assert len(page.shown) == 37 and table.rowCount() == 42               # and five groups
+    assert table.item(0, 0).text() == "Regions" and table.item(1, 1).text() == "ACWI"
+    row = _world_row(page, "EWJ")
+    assert [table.item(row, c).text() for c in range(9)] == [
+        "    Japan", "EWJ", "122.00", "+0.83%", "+6.09%", "—", "—", "—", ""]
+    day, week = tint(122 / 121 - 1, 1), tint(122 / 115 - 1, 5)
+    assert table.item(row, 3).background().color().name() == PALETTE.diverging[day].lower()
+    assert table.item(row, 4).background().color().name() == PALETTE.diverging[week].lower()
+    assert table.item(row, 4).foreground().color().name() == PALETTE.diverging_ink[week].lower()
+    # each empty cell says why, and each filled one where it came from
+    assert table.item(row, 3).toolTip() == ("+1.00 from 121.00 on 2026-12-21\n"
+                                            "Price only: its distributions aren't stored")
+    assert table.item(row, 6).toolTip() == "Needs the session of 2025-12-31: press Fetch."
+    assert table.item(row, 7).toolTip() == ("7 of the year's 251 sessions are stored: Backfill "
+                                            "two years.")
+    assert "5 sessions" in table.horizontalHeaderItem(4).toolTip()
+    assert page._paid_note._text.text() == ("Changes are price only: press Fetch for the funds' "
+                                            "distributions.")
+    assert page._history_card.isVisibleTo(page) and page._backfill_button.isVisibleTo(page)
+    assert page._history._text.text().startswith("7 of the year's 251 sessions are stored. The ")
+    page._views.changed.emit("Commodities")
+    assert len(page.shown) == 14 and table.item(0, 0).text() == "Broad"
+
+
+def test_world_paints_the_colors_it_sets(world_app):
+    """The theme styles every table cell, and a styled cell ignores its own
+    background: the pixels are read, not the item's color. A selected row
+    keeps them."""
+    from quant_hub.gui.theme import PALETTE
+    from test_world import D2, D3
+    app, window = world_app((D2, D3))
+    page = _world(app, window)
+    table = page._table
+    row = _world_row(page, "SPY")
+    want = table.item(row, 3).background().color().name()
+    assert want in [c.lower() for c in PALETTE.diverging] and table.item(row, 3).text() == "+0.98%"
+
+    def painted(column):
+        _settle(app)
+        rect = table.visualItemRect(table.item(row, column))
+        return table.viewport().grab(rect).toImage().pixelColor(3, rect.height() // 2).name()
+    assert painted(3) == want and painted(2) != want
+    page.pick(row)
+    table.selectRow(row)
+    assert painted(3) == want
+
+
+def test_world_marks_a_thin_close_and_a_fund_that_stopped(world_app):
+    from quant_hub.data.world import TICKERS
+    from test_world import D3, T
+    app, window = world_app((D3, T), trades=999, tickers=[t for t in TICKERS if t != "EWK"])
+    page = _world(app, window)
+    table = page._table
+    row, gone = _world_row(page, "ENZL"), _world_row(page, "EWK")
+    assert table.item(row, 8).text() == "thin"
+    assert table.item(row, 8).toolTip() == ("999 trades this session, so the close can be hours "
+                                            "old")
+    assert [table.item(gone, c).text() for c in range(2, 9)] == ["—"] * 6 + [""]
+    for column in range(2, 8):
+        assert table.item(gone, column).toolTip().startswith("No trade in this session. The fund ")
+
+
+def test_world_sorts_within_the_groups(world_app):
+    from quant_hub.data.world import EUROPE, FUNDS
+    from test_world import D2, D3
+    app, window = world_app((D2, D3))
+    page = _world(app, window)
+    listed = [f.ticker for f in FUNDS if f.group == EUROPE]
+    europe = lambda: [r.ticker for r in page.shown if r.fund.group == EUROPE]     # noqa: E731
+    head = page._table.horizontalHeader()
+    assert europe() == listed
+    head.sectionClicked.emit(1)
+    assert europe() == sorted(listed) and page.shown[0].ticker == "ACWI"
+    assert page._table.horizontalHeaderItem(1).text() == "Fund ↑"
+    head.sectionClicked.emit(1)
+    assert europe() == sorted(listed, reverse=True)
+    head.sectionClicked.emit(1)
+    assert europe() == listed and page._table.horizontalHeaderItem(1).text() == "Fund"
+    head.sectionClicked.emit(6)                        # every YTD is missing: the list's order
+    assert europe() == listed and page._table.horizontalHeaderItem(6).text() == "YTD ↓"
+
+
+def test_world_a_click_shows_the_fund_and_a_double_click_opens_prices(world_app):
+    from test_world import D2, D3
+    app, window = world_app((D2, D3))
+    page = _world(app, window)
+    assert page._fund_card.subtitle.full_text() == "Click a row"
+    page._table.cellClicked.emit(0, 0)                                       # a group's heading
+    assert not page._fund_text.isVisibleTo(page)
+    page._table.cellClicked.emit(_world_row(page, "EWT"), 0)
+    assert page._fund_card.subtitle.full_text() == "EWT · Taiwan"
+    text = page._fund_text._text.text()
+    assert text.startswith("iShares MSCI Taiwan ETF: MSCI Taiwan 25/50. It stands in for the "
+                           "TAIEX, a different index. In dollars, so it holds TWD's move too.")
+    assert "Its fee was 0.59% a year on 2026-12-23." in text
+    assert "No daily bars stored, so Prices can't show it" in text
+    assert [page._anchors.item(r, 1).text() for r in range(4)] == [
+        "2026-12-02", "2026-11-25", "2026-11-03", "2025-12-31"]
+    assert page._anchors.item(0, 2).text() == "102.00"
+    page._table.cellClicked.emit(_world_row(page, "SPY"), 0)
+    assert "It follows the index itself." in page._fund_text._text.text()
+    page._table.cellDoubleClicked.emit(_world_row(page, "SPY"), 0)
+    assert window._active == "Prices"
+
+
+def test_world_codes_open_their_view_and_the_backfill_runs_on_movers(world_app, monkeypatch):
+    from test_world import D2, D3
+    app, window = world_app((D2, D3))
+    commands = window._top.search._commands
+    commands["GLCO: go to World"]()
+    page = window.show_page("World")
+    wait_for(app, lambda: page.view is not None)
+    assert window._active == "World" and page.shown[0].ticker == "DBC"
+    window.show_page("Dashboard")
+    commands["WEI: go to World"]()
+    assert page.shown[0].ticker == "ACWI" and page._which == "Indices"
+    started = []
+    movers = window.show_page("Movers")
+    monkeypatch.setattr(movers, "backfill", lambda: started.append(True))
+    window.show_page("World")
+    page._backfill_button.click()
+    assert started == [True] and window._active == "Movers"
+
+
+def test_world_on_an_empty_store_and_a_fetch_from_there(world_app):
+    app, window = world_app()
+    page = _world(app, window)
+    assert page._stack.currentWidget() is page._empty
+    assert page._empty._title.text() == "No sessions stored"
+    assert page._empty._body.text().startswith("Press Fetch: the latest sessions")
+    assert page._key_note.isVisibleTo(page) and not page._history_card.isVisibleTo(page)
+    page.fetch()
+    wait_for(app, lambda: not page.running)
+    assert "[massive] key" in page._progress._text.text()
+
+
+def test_world_fetches_what_is_missing_and_shows_it(world_app, tmp_path):
+    from test_world import FakeMassive, Rig, T
+    app, window = world_app()
+    page = _world(app, window)
+    massive = FakeMassive()
+    rig = Rig(tmp_path / "fetched.db", massive)
+    try:
+        page._service, page._chain._scale = rig.service, 0.0
+        page.fetch()
+        assert page._stop_button.isEnabled() and not page._fetch_button.isEnabled()
+        wait_for(app, lambda: not page.running and page.view is not None
+                 and page.view.note == "", timeout_s=30)
+        assert len(massive.calls) == 7 and page.view.day == T
+        assert page._fetch_button.isEnabled() and not page._paid_note.isVisibleTo(page)
+        row = _world_row(page, "EWT")
+        assert page._table.item(row, 5).text() == "+8.33%"
+        assert "+1.67% in price, and 6.67% paid out (8.00 a share)" in page._table.item(
+            row, 5).toolTip()
+    finally:
+        rig.close()
+
+
+_WORLD_WIDTH = r"""
+import json, sys, time
+from datetime import date, datetime
+from pathlib import Path
+from quant_hub.app import create_app
+from quant_hub.config import AppConfig
+from quant_hub.data.market_summary import DayRow
+from quant_hub.data.world import TICKERS
+from quant_hub.storage.market_store import MarketStore
+from quant_hub.storage.schema import prepare_store
+db = Path(sys.argv[1]) / "market_data.db"
+prepare_store(db)
+store = MarketStore(db)
+for day, close in ((date(2025, 12, 31), 250.0), (date(2026, 11, 20), 500.0),
+                   (date(2026, 12, 15), 520.0), (date(2026, 12, 21), 560.0),
+                   (date(2026, 12, 22), 640.0)):
+    store.save_session("massive", day, [DayRow(t, close, close, close, close, 1e6, close, 12)
+                                        for t in TICKERS], datetime(2026, 12, 23, 9, 0))
+store.close()
+app, window = create_app(AppConfig(db_path=db, ibkr_enabled=False), argv=["test"])
+window.show()
+window.resize(1280, 800)
+page = window.show_page("World")
+deadline = time.perf_counter() + 30
+while page.view is None:
+    if time.perf_counter() > deadline:
+        print("timed out"); sys.exit(1)
+    app.processEvents(); time.sleep(0.005)
+table = page._table
+row = next(r for r in range(table.rowCount()) if table.item(r, 1).text() == "MCHI")
+page.pick(row)                                   # its card has the longest text
+until = time.perf_counter() + 0.5                # the grid lays out on a timer
+while time.perf_counter() < until:
+    app.processEvents(); time.sleep(0.005)
+print("RESULT: " + json.dumps({"cells": [table.item(row, c).text() for c in (2, 3, 6, 8)],
+                               "window": window.width(),
+                               "past the edge": table.horizontalScrollBar().maximum()}))
+app.aboutToQuit.emit()
+"""
+
+
+def test_world_fits_1280_with_its_widest_numbers_and_windows_fonts(tmp_path):
+    import json
+    assert json.loads(_with_windows_fonts(_WORLD_WIDTH, tmp_path)) == {
+        "cells": ["640.00", "+14.29%", "+156.00%", "thin"], "window": 1280, "past the edge": 0}

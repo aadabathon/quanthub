@@ -31,7 +31,8 @@ Two endpoints, as documented:
   share on today's split scale, the same scale as the bars.
   ``dividend_records`` keeps every field for the Dividends page (S2, D140):
   its id, cash as declared, currency, declaration, record and pay dates,
-  frequency and type.
+  frequency and type. ``ticker.any_of=A,B`` asks for many tickers at once
+  (``dividends_of``, World, D179; checked with one call on 2026-12-23).
 - **Short interest:** ``/stocks/v1/short-interest?ticker=T``: FINRA's
   twice-monthly reports, each with ``settlement_date``,
   ``short_interest``, ``avg_daily_volume`` and ``days_to_cover`` (S2,
@@ -81,7 +82,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -175,6 +176,31 @@ class MassiveClient:
         query = {"ticker": ticker, "sort": "ex_dividend_date.asc", "limit": "5000"}
         rows = self._pages("/stocks/v1/dividends", query, ticker)
         return [r for r in (_dividend_record(row) for row in rows) if r is not None]
+
+    def dividends_of(self, tickers: Sequence[str], since: date,
+                     through: date) -> dict[str, list[DividendRecord]]:
+        """Every dividend of ``tickers`` gone ex from ``since``, by ticker,
+        oldest first: one request for all of them (World, D179). A ticker
+        that paid none has an empty list.
+
+        A row without a split-adjusted amount is left out when it's ex
+        after ``through`` (declared, not yet ex), as ``dividend_records``
+        does. One already ex counts as declared: no split has followed it
+        that Massive could have adjusted for."""
+        wanted = [t.upper() for t in tickers]
+        if not wanted:
+            raise ValueError("at least one ticker")
+        query = {"ticker.any_of": ",".join(wanted), "ex_dividend_date.gte": since.isoformat(),
+                 "sort": "ex_dividend_date.asc", "limit": "5000"}
+        found: dict[str, list[DividendRecord]] = {t: [] for t in wanted}
+        for row in self._pages("/stocks/v1/dividends", query, f"{len(wanted)} tickers' dividends"):
+            ticker, ex = str(row.get("ticker") or "").upper(), _day(row.get("ex_dividend_date"))
+            if row.get("split_adjusted_cash_amount") is None and ex is not None and ex <= through:
+                row = {**row, "split_adjusted_cash_amount": row.get("cash_amount")}
+            record = _dividend_record(row)
+            if record is not None and ticker in found:
+                found[ticker].append(record)
+        return found
 
     def short_interest(self, ticker: str) -> list[ShortInterest]:
         """Every short-interest report the plan serves for ``ticker``,

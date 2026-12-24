@@ -170,6 +170,11 @@ class Page(QWidget):
         """Called when the page stops being visible (closed, or another tab
         in front of it), and at shutdown."""
 
+    def show_code(self, code: str) -> None:
+        """Called when one of Ctrl+K's codes opened the page, after
+        ``on_show``: a page several codes share shows the part ``code``
+        names (World's WEI and GLCO, D179). Most do nothing."""
+
 
 class _BodyLayout(QVBoxLayout):
     """Layout of a ``ScrollPage``'s content. Word-wrapped labels give a

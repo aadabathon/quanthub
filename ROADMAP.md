@@ -118,10 +118,12 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    [plan](docs/godel-priority-3-plan.md)): World (WEI, GLCO, FX), EQS
    (Screener), SECF (Find), then G (Chart). Each is planned in full when
    it's next.
-   - **World:** designed and approved (D177,
-     [the design](docs/godel-world-design.md)): two pull requests, the board
-     then FX, each on the maintainer's go. FX also waits for Massive's free
-     Currencies plan and three calls that confirm it.
+   - **World:** designed (D177, [the design](docs/godel-world-design.md)).
+     **The board is built (D179):** countries, regions and commodities
+     through US-listed funds (WEI, GLCO), its own Fetch, and
+     `python -m quant_hub.world`. **FX** is a second pull request, on the
+     maintainer's go. It waits for Massive's free Currencies plan and three
+     calls that confirm it.
    - **EQS:** designed and approved (D175,
      [the design](docs/godel-eqs-design.md)): two pull requests, the data
      then the page, each on the maintainer's go.

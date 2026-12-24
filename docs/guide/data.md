@@ -29,7 +29,7 @@ in brackets after it says what the page reads.
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
 | [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
 | [Shiller's data](#shillers-data) | your download of `ie_data.xls` | **Import Shiller CSV…** on Data | Regression, Ratio (the price), Overlay (the price), Data |
-| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers | Movers, Heatmap (the session), Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
+| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers; **Fetch** on World | Movers, Heatmap (the session), World, Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
 | [IPOs](#ipos) | `[massive] key` | **Fetch IPOs** on IPO | IPO |
 | [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
@@ -39,7 +39,7 @@ in brackets after it says what the page reads.
 | [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events or Earnings | Filings, Description, Insiders, Events, Earnings (the releases), Movers (the sectors), IPO (the prospectus) |
 | [Insiders' filings](#insiders-filings) | `[sec] identity` | **Fetch insiders** and **Fetch history** on Insiders; **Fetch** on Events | Insiders, Description (six months), Events |
 | [Managers' holdings (13F)](#managers-holdings-13f) | `[sec] identity` | **Fetch holders** and **Fetch 8 quarters** on Holders | Holders |
-| [Dividends](#dividends) | `[massive] key` | **Fetch from Massive** on Dividends; **Fetch all** on Description; **Fetch** on Events | Dividends, Description, Events, Earnings (an ex-date between the expiries) |
+| [Dividends](#dividends) | `[massive] key` | **Fetch from Massive** on Dividends; **Fetch all** on Description; **Fetch** on Events; **Fetch** on World (its funds') | Dividends, Description, Events, Earnings (an ex-date between the expiries), World (its funds' changes) |
 | [Short interest](#short-interest) | `[massive] key` | **Fetch from Massive** on Short interest; **Fetch all** on Description; **Fetch** on Events | Short interest, Description, Events |
 | [Short volume](#short-volume) | `[massive] key` | **Fetch from Massive** on Short interest | Short interest |
 | [Free floats](#free-floats) | `[massive] key` | **Fetch all** on Description | Description |
@@ -202,6 +202,11 @@ the ticker list and the splits (S3, D142).
   **Backfill two years** fetches every missing session in the plan's two
   years, newest first. Each fetch takes the splits again, and the ticker
   list when it's a week old.
+- **Fetch on World** takes the same sessions as Fetch latest, and the few
+  older ones its changes run from, such as last year's final session. It
+  leaves the ticker list alone. So a session can be stored with none
+  around it: the Heatmap's weights and Holders' split check don't use one
+  across such a gap (D179).
 - **How far back:** two years.
 - **Fresh:** by hand, with Fetch latest.
 - **Ctrl+K reads it too** (D178): the ticker list gives it the ETFs' names
@@ -332,6 +337,8 @@ Each dividend's dates, amount, frequency and type (S2, D140).
   kept. The stored history counts as complete from the earliest record
   served, or two years back if that's later, and the growth rates need
   their base year inside that (D162).
+- **World's 51 funds** come together, in one request, from two years back
+  (D179).
 - **Fresh:** by hand.
 
 ### Short interest

@@ -1,6 +1,6 @@
 # The commands
 
-Eleven command lines read or keep what the app does, with no window. Each
+Twelve command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
@@ -175,6 +175,25 @@ fills it (the page's **Fetch holders**).
 
 ```
 py -3.12 -m quant_hub.holders MSFT --top 10
+```
+
+## world
+
+The World page's board, from the store only: each country's, region's and
+commodity's fund with its close, its change over a day, a week, a month
+and the year to date (distributions counted), and its place in its 52-week
+range. It's in dollars, and the page's entry says what a fund gets wrong
+([World](pages/markets.md#world)). What's missing is listed last, with
+what fills it.
+
+**Flags:**
+- `--view indices|commodities`: one of the page's views; both by default;
+- `--session`: a stored session, the latest by default;
+- `--json`: changes, positions and fees as fractions, with where each
+  change runs from and what was paid out.
+
+```
+py -3.12 -m quant_hub.world --view indices
 ```
 
 ## news

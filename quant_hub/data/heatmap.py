@@ -64,7 +64,7 @@ the close on the report date, on :math:`t`'s scale across splits
 (S3's ``split_factor``).
 - **It's exact** for fixed shares. It misses index events (adds, drops,
   share-count updates) since :math:`r`, which the next N-PORT brings in.
-- **Without the report date's close stored** (no backfill that far), a
+- **Without a close stored on the report date, or in the week before it,** a
   stock keeps its filed weight, and the page says how many did.
 
 **The alternative:** size by S3's market cap. But there's none for share
