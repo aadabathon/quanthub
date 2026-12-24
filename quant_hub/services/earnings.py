@@ -332,15 +332,20 @@ class EarningsService:
 
     def collection_dtes(self, symbol: str) -> tuple[float, ...]:
         """The collector's extra expiries for ``symbol`` (decision 4): the
-        next release's, as days out, when it's within ``COLLECT_DAYS``."""
+        next release's, as days out, when it's within ``COLLECT_DAYS``. An
+        estimate a few days past still counts: ``next_release`` keeps it
+        while its release may yet come."""
         symbol = symbol.strip().upper()
         try:
             index = self._fundamentals.filings(symbol, refresh=False)
         except ValueError:
             return ()
-        upcoming = next_release(releases(index.filings), self._today(), self.announced(symbol))
-        if upcoming is None or not 0 <= (upcoming.day - self._today()).days <= COLLECT_DAYS:
+        today = self._today()
+        upcoming = next_release(releases(index.filings), today, self.announced(symbol))
+        if upcoming is None or (upcoming.day - today).days > COLLECT_DAYS:
             return ()
+        if upcoming.day < today and not upcoming.estimated:
+            return ()                           # the date typed has passed: it's out
         return self._after_dtes(upcoming)
 
     def _after_dtes(self, upcoming: NextRelease) -> tuple[float, ...]:

@@ -111,6 +111,18 @@ def test_a_typed_date_gives_way_once_its_release_is_out():
     assert stale.estimated and stale.day == date(2027, 4, 28)
 
 
+def test_the_collector_goes_on_while_a_late_release_may_still_come(chains):
+    # Two days past the estimate (Jan 27) with no 8-K seen: the page still shows it.
+    def dtes(announced):
+        return EarningsService(
+            fundamentals(), Workstation({}), chains, today=lambda: date(2027, 1, 29),
+            announced=lambda: announced,
+            now=lambda: datetime(2027, 1, 29, 10, 15, tzinfo=NY)).collection_dtes("MSFT")
+    assert dtes({}) == (5.7396, 12.7396)                # Feb 4's and Feb 11's closes
+    # A typed date that has passed isn't late: its release is out.
+    assert dtes({"MSFT": {"date": "2027-01-27", "session": AFTER_CLOSE}}) == ()
+
+
 def test_the_collector_goes_on_after_a_typed_release(chains):
     out = (*FILINGS, results(date(2027, 1, 27), "0000789019-27-000001"))
     made = {typed: EarningsService(
