@@ -1,12 +1,12 @@
 # Godel's G (Chart): one stored security as candles, with indicators — the design
 
-**Status: for the maintainer's review, 2026-12-24.** Planning only: no
-code changes. Chart is item 8 of
+**Status: approved 2026-12-24 (D183), all as recommended** (section 9).
+Planning only: no code changes. Chart is item 8 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), the last of
 its market tranche beside World's FX. D137 settled what it is: one stored
 security's daily bars as candles, with volume, a log or % axis, range
 presets, moving averages, Bollinger bands, RSI and MACD. This settles how.
-The examples use MSFT, AAPL and SPY. **Five questions are in section 9.**
+The examples use MSFT, AAPL and SPY.
 
 ## 1. In short
 
@@ -54,7 +54,7 @@ removed, and the links change:
 - **World's double click opens Chart,** as D177 decided for when G exists.
 - **Markets' "Open in market explorer" becomes "Open in Chart".** Ctrl+K's
   "Chart MSFT · stored 1 day" commands open it too.
-- **The Dashboard's explorer stays** (question 5), with an "Open in Chart"
+- **The Dashboard's explorer stays** (decision 5), with an "Open in Chart"
   button.
 - **Description's shortcuts gain Chart,** when bars are stored.
 - **For a name in Ctrl+K (D176),** Chart comes first among the pages that
@@ -184,7 +184,7 @@ two colours. The change in the readout is from the previous close, so a
 green candle can have a negative change after a gap down.
 
 **When days get too narrow.** A candle needs about 3 px to show its body.
-Below that the chart draws a candle a week, then one a month (question 3):
+Below that the chart draws a candle a week, then one a month (decision 3):
 the first open, highest high, lowest low, last close and summed volume.
 The subtitle says "weekly candles". The indicators stay daily.
 
@@ -204,7 +204,7 @@ which will be grouped with its candles. The target is under 33 ms at 5,040.
 The indicators for that many take 4 ms. The longest series stored today has
 1,332 bars.
 
-**The mouse** (question 4):
+**The mouse** (decision 4):
 - **The wheel** zooms about the pointer, from 10 sessions to everything
   stored. **A drag** pans. **A double click** goes back to the preset.
 - **The price axis refits** on each step to everything drawn in view:
@@ -288,27 +288,29 @@ A result that a newer choice has replaced is dropped, as on Prices.
 D137 has each command as one. Its commits go in reading order: the
 indicators, the candles, the page, the links.
 
-## 9. The questions
+## 9. The answers (approved)
+
+Approved 2026-12-24, all as recommended (D183).
 
 1. **What does it open with?**
-   - **Recommended:** a year, traded, with volume and the 50- and 200-day
+   - **Approved:** a year, traded, with volume and the 50- and 200-day
      simple averages. The rest is off until you turn it on, then remembered.
    - **The alternative:** other averages (20 and 50, say), or bare candles.
 2. **How much can you adjust?**
-   - **Recommended:** the three averages' type and length. Bollinger, RSI
+   - **Approved:** the three averages' type and length. Bollinger, RSI
      and MACD keep their textbook numbers, so a reading means what it does
      elsewhere.
    - **The alternative:** every number editable.
 3. **When days are too narrow to draw?**
-   - **Recommended:** weekly candles, then monthly, named in the subtitle.
+   - **Approved:** weekly candles, then monthly, named in the subtitle.
    - **The alternative:** always days, as thin lines beyond a year or so.
 4. **What does the wheel do over the chart?**
-   - **Recommended:** it zooms, as at Godel, and scrolls the page anywhere
+   - **Approved:** it zooms, as at Godel, and scrolls the page anywhere
      else.
    - **The alternative:** Ctrl and the wheel zooms, so scrolling never
      catches on the chart.
 5. **Does the Dashboard keep its explorer?**
-   - **Recommended:** yes, as the glance that feeds the sandbox, with "Open
+   - **Approved:** yes, as the glance that feeds the sandbox, with "Open
      in Chart". Markets and Ctrl+K go to Chart.
    - **The alternative:** replace it with a link, and give its room to the
      watchlist.
