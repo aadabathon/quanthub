@@ -29,6 +29,7 @@ from quant_hub.extensions import (
 )
 from quant_hub.gui.app_icon import APP_USER_MODEL_ID, app_icon
 from quant_hub.gui.main_window import MainWindow, PageSections
+from quant_hub.gui.pages.alerts import AlertsPage
 from quant_hub.gui.pages.chart import ChartPage
 from quant_hub.gui.pages.company_events import EventsPage
 from quant_hub.gui.pages.dashboard import DashboardPage
@@ -91,6 +92,9 @@ def _sections(core: Core, book: BookSource | None = None,
     desk = ("Desk", "ph.users-three", lambda _shell: DeskPage(
         core.desk, [s for s in core.market_service.source_names if s != "synthetic"],
         core.market_service.default_source(), core.tasks, core.state_store))
+    alerts = ("Alerts", "ph.bell", lambda _shell: AlertsPage(
+        core.alerts, core.notifier, lambda: next(iter(core.desk.runs(1)), None), core.tasks,
+        core.state_store, core.bus.publish))
     markets = ("Markets", "ph.chart-bar", lambda shell: MarketsPage(
         shell, core.market_service, core.workstation, core.tasks, core.state_store))
     movers = ("Movers", "ph.chart-line-up", lambda shell: MoversPage(
@@ -184,7 +188,7 @@ def _sections(core: Core, book: BookSource | None = None,
     research = ("Research", "ph.file-text", lambda _shell: ResearchPage(
         core.research, core.market_service, core.tasks, core.state_store))
     return [
-        (None, [dashboard, desk, markets, movers, ipo, heatmap, screener, world, chart, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
+        (None, [dashboard, desk, alerts, markets, movers, ipo, heatmap, screener, world, chart, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, releases, filings, dividends,
                 short_interest, insiders, holders, events, news,
                 simulator, options]),
@@ -201,7 +205,7 @@ PAGE_ALIASES = {"G": "Chart", "GP": "Chart", "HP": "Prices", "HCP": "Prices",
                 "IMAP": "Heatmap", "EQS": "Screener", "WEI": "World", "GLCO": "World",
                 "INS": "Insiders", "HDS": "Holders", "EVT": "Events",
                 "N": "News", "CN": "News", "NH": "News", "ER": "Earnings",
-                "ERN": "Earnings"}
+                "ERN": "Earnings", "AL": "Alerts"}
 
 
 def create_app(config: AppConfig | None = None,

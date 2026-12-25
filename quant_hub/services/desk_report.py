@@ -558,6 +558,7 @@ def alert(v: AlertView) -> dict:
                     "high_usd": e.high, "low_usd": e.low, "close_usd": e.close,
                     "note": e.note or None,
                     "found_at": e.found_at.isoformat() if e.found_at else None,
+                    "notified": e.notified,
                     "answer": e.answer or None, "answer_why": e.answer_why or None,
                     "answered_at": e.answered_at.isoformat() if e.answered_at else None}
                    for e in reversed(v.events)]}

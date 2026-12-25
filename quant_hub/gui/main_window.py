@@ -21,6 +21,10 @@ what" and "Guide: the commands" those files. Without the clone's
 may name its own entry, a Markdown file it ships (``PageSpec.guide``, H3,
 D169): F1 and its "Guide: <page>" open that file.
 
+The sidebar's Alerts row counts the alerts that are met or not checked, and
+the status bar says so (D190): read from the store at launch and every ten
+minutes after, since the daily run is another process. Nothing is fetched.
+
 F1 works across the app: in the main window and in a floating page (an
 application shortcut), but not behind a modal dialog, which Qt keeps it
 from.
@@ -50,6 +54,7 @@ from quant_hub.config import default_settings_path
 from quant_hub.core import Core
 from quant_hub.data.archive import archive_name
 from quant_hub.data.types import PriceBasis
+from quant_hub.events import AlertCount
 from quant_hub.gui.command_search import FETCH_LISTS
 from quant_hub.gui.components import CardGrid, is_empty
 from quant_hub.gui.guide_viewer import GuideViewer
@@ -60,6 +65,7 @@ from quant_hub.gui.status_bar import LogDrawer, StatusBar
 from quant_hub.gui.step_chain import StepChain
 from quant_hub.gui.top_bar import TopBar
 from quant_hub.gui.workspace import Workspace
+from quant_hub.services.alerts import counts
 from quant_hub.services.cusip_map import fatal as cusip_map_fatal
 from quant_hub.services.export import Exported
 from quant_hub.services.export import export_everything as export_archive
@@ -71,6 +77,7 @@ INDEX_HISTORY = ("SPX", "VIX")                 # HEDGE U2's index and its vol
 INDEX_HISTORY_FROM = datetime(1980, 1, 2)      # before both start: IBKR's depth decides
 
 PUMP_INTERVAL_MS = 16
+ALERTS_INTERVAL_MS = 10 * 60 * 1000
 LAYOUT_KEY = "workspace"
 # Pages that can't float (D55): none. Floating the Volatility Lab and docking
 # it back keeps its 3D surface drawing and doesn't recreate the main window
@@ -202,6 +209,12 @@ class MainWindow(QMainWindow):
         core.bus.subscribe(ConnectionEvent, self._on_connection)
         self._collecting = False
 
+        core.bus.subscribe(AlertCount, lambda count: self._sidebar.set_count(
+            "Alerts", count.met + count.not_checked, count.text))
+        self._alerts_timer = QTimer(self)
+        self._alerts_timer.timeout.connect(self.count_alerts)
+        self._alerts_timer.start(ALERTS_INTERVAL_MS)
+
         self._pump_timer = QTimer(self)
         self._pump_timer.timeout.connect(self._pump)
         self._pump_timer.start(PUMP_INTERVAL_MS)
@@ -209,6 +222,7 @@ class MainWindow(QMainWindow):
         if not self._workspace.restore_layout(self._saved_layout):
             self.show_page(self._first)
         self.refresh_names()
+        self.count_alerts()
 
     # -- navigation -----------------------------------------------------
     @property
@@ -399,6 +413,14 @@ class MainWindow(QMainWindow):
             _logger.warning("Ctrl+K's names couldn't be read: %s", exc)
         self._core.tasks.submit(self._core.names.refresh, on_done=done, on_error=failed)
 
+    def count_alerts(self) -> None:
+        """Count the alerts that wait for you, on the worker, from the store
+        (D190)."""
+        self._core.tasks.submit(
+            self._core.alerts.board,
+            on_done=lambda views: self._core.bus.publish(AlertCount(*counts(views))),
+            on_error=lambda exc: _logger.warning("the alerts couldn't be read: %s", exc))
+
     def fetch_ticker_lists(self) -> None:
         """The SEC's company and fund ticker lists now, on the worker: two
         requests (D176). Without [sec] identity the log says how to set it."""
@@ -499,6 +521,7 @@ class MainWindow(QMainWindow):
         """Every visible page gets on_hide so it can persist state; then the
         layout and the window's geometry are saved."""
         self._pump_timer.stop()
+        self._alerts_timer.stop()
         self._workspace.close_pages()
         layout = self._workspace.layout_state()
         layout["geometry"] = self.saveGeometry().toBase64().data().decode("ascii")

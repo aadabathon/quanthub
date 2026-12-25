@@ -148,13 +148,13 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **H3,** an extension's own entry: built (D169). The in-app guide is
      done.
 4. **Alerts** (Godel's AL): designed (D184,
-   [the design](docs/godel-alerts-design.md)). Your own levels, day's
-   moves and dates, checked by the daily run, with a reason on each and a
-   record of what you did. Two pull requests, each on the maintainer's go:
-   - **ALa is built (D187):** the checks, the store (schema v25), the daily
-     run, `python -m quant_hub.alerts`, `desk status` and `/morning`;
-   - **ALb,** next: the page, the notification, Find, `/consider` and
-     `/review`.
+   [the design](docs/godel-alerts-design.md)) and built. Your own levels,
+   day's moves and dates, checked by the daily run, with a reason on each
+   and a record of what you did. Two pull requests:
+   - **ALa (D187):** the checks, the store (schema v25), the daily run,
+     `python -m quant_hub.alerts`, `desk status` and `/morning`;
+   - **ALb (D190):** the page, the count, the Windows notification, Find,
+     `/consider` and `/review`.
 
 ## Waiting on something
 

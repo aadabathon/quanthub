@@ -44,6 +44,7 @@ from quant_hub.services.massive_extras import ExtrasService
 from quant_hub.services.massive_source import MassiveSource
 from quant_hub.services.names import NameService
 from quant_hub.services.news import NewsService, held_symbols
+from quant_hub.services.notify import Notifier
 from quant_hub.services.option_chains import ChainService
 from quant_hub.services.portfolio import PortfolioService
 from quant_hub.services.research import ResearchService
@@ -145,6 +146,8 @@ class Core:
     # Your own levels, day's moves and dates, checked daily (AL, D187).
     alerts_store: AlertStore
     alerts: AlertService
+    # The Windows notification of a met one, and your switch for it (ALb, D190).
+    notifier: Notifier
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -351,5 +354,6 @@ def build_core(config: AppConfig | None = None) -> Core:
         screener=ScreenerService(market_summary, market_store),
         alerts_store=alerts_store,
         alerts=AlertService(alerts_store, market_summary, market_store, corporate_store),
+        notifier=Notifier(state=state_store),
         accounts=AccountService(broker) if ibkr else None,
     )

@@ -242,6 +242,7 @@ class Event:
     close: float | None = None
     note: str = ""
     found_at: datetime | None = None
+    notified: bool | None = None     # whether Windows took its notification; None: not asked
     answer: str = ""
     answer_why: str = ""
     answered_at: datetime | None = None

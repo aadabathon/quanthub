@@ -8,8 +8,9 @@
 * ``alert_events``: a row per alert and session that met it, with that
   day's prices, the level on its scale, when the check found it, and your
   answer. The key is the alert and the day, so a rerun can't add a second.
-  ``notified`` is for the Windows notification (ALb): whether Windows took
-  it, empty until then.
+  ``notified`` is whether Windows took its notification: 1 or 0 once the
+  daily run has tried, and empty when it hasn't (one you found yourself, by
+  "Check now" or the command, needs none).
 
 **Two processes may check at once:** the app and the scheduled run.
 ``save_check`` writes only if the alert is still as the caller read it, in
@@ -64,8 +65,8 @@ V25_TABLES = (
 
 _ALERT = ("id, ticker, cik, kind, op, level, day, set_at, until, why, plan, state, looked, "
           "checked, waiting, problem, replaces, ended_at, ended")
-_EVENT = ("alert_id, day, level, open, high, low, close, note, found_at, answer, answer_why, "
-          "answered_at")
+_EVENT = ("alert_id, day, level, open, high, low, close, note, found_at, notified, answer, "
+          "answer_why, answered_at")
 
 
 def _text(value: date | datetime | None) -> str:
@@ -91,9 +92,10 @@ def _alert(row: tuple) -> Alert:
 
 
 def _event(row: tuple) -> Event:
-    day, level, opened, high, low, close, note, found_at, answer, why, answered_at = row
-    return Event(_day(day), level, opened, high, low, close, note, _time(found_at), answer, why,
-                 _time(answered_at))
+    (day, level, opened, high, low, close, note, found_at, notified, answer, why,
+     answered_at) = row
+    return Event(_day(day), level, opened, high, low, close, note, _time(found_at),
+                 None if notified is None else bool(notified), answer, why, _time(answered_at))
 
 
 class AlertStore:
@@ -207,6 +209,17 @@ class AlertStore:
                 raise StorageError(f"could not save the answer to #{number}: {exc}") from exc
         return answered
 
+    def notified(self, events: Iterable[tuple[int, date]], taken: bool) -> None:
+        """Record whether Windows took the notification of each (alert, day)."""
+        with self._lock:
+            try:
+                with self._conn:
+                    self._conn.executemany(
+                        "UPDATE alert_events SET notified=? WHERE alert_id=? AND day=?",
+                        [(int(taken), number, _text(day)) for number, day in events])
+            except sqlite3.Error as exc:
+                raise StorageError(f"could not save the notification: {exc}") from exc
+
     def end(self, number: int, how: str, at: datetime) -> None:
         """End an alert that's being watched."""
         with self._lock:
@@ -225,7 +238,8 @@ class AlertStore:
 
     def _add_events(self, number: int, events: Iterable[Event]) -> None:
         self._conn.executemany(
-            f"INSERT OR IGNORE INTO alert_events ({_EVENT}) VALUES (?,?,?,?,?,?,?,?,?,'','','')",
+            f"INSERT OR IGNORE INTO alert_events ({_EVENT}) VALUES "
+            "(?,?,?,?,?,?,?,?,?,NULL,'','','')",
             [(number, _text(e.day), e.level, e.open, e.high, e.low, e.close, e.note,
               _text(e.found_at)) for e in events])
 

@@ -29,7 +29,7 @@ in brackets after it says what the page reads.
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
 | [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
 | [Shiller's data](#shillers-data) | your download of `ie_data.xls` | **Import Shiller CSV…** on Data | Regression, Ratio (the price), Overlay (the price), Data |
-| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers; **Fetch** on World; the daily run, while a price alert is on | Movers, Heatmap (the session), Screener (the closes), World, Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
+| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers; **Fetch** on World; **Check now** on Alerts; the daily run, while a price alert is on | Movers, Heatmap (the session), Screener (the closes), World, Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check), Alerts |
 | [IPOs](#ipos) | `[massive] key` | **Fetch IPOs** on IPO | IPO |
 | [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps), Screener (market caps) |
 | [Every company's fundamentals](#every-companys-fundamentals) | `[sec] identity` | **Fetch fundamentals** on the Screener | Screener |
@@ -51,6 +51,7 @@ in brackets after it says what the page reads.
 | [Positions](#positions) | your broker's positions export, or `[ibkr]` | **Import…** or **From IBKR** on Portfolio | Portfolio, Trades, What-if, Hedge Lab (today's mix), Desk, Valuation (Holdings) |
 | [Transaction history](#transaction-history) | your broker's history export | **Import history…** on Trades | Trades, Portfolio (returns as held), Desk |
 | [Desk snapshots and decisions](#desk-snapshots-and-decisions) | positions, and bars from the run's source | **Take a snapshot now** and **Record decision** on the Desk; the daily run | Desk, News (the held names) |
+| [Alerts](#alerts) | `[massive] key` for prices; dates need nothing | **Set the alert** on Alerts, or the `alerts` command; checked by the daily run and **Check now** | Alerts |
 | [Saved valuations](#saved-valuations) | nothing | **Save valuation** on Valuation | Valuation |
 | [What-if's saved sets](#what-ifs-saved-sets) | nothing | **Save typed** on What-if | What-if |
 | [Research runs and papers](#research-runs-and-papers) | nothing | **Run**, **Run grid** and **Import PDFs…** on Research | Research |
@@ -479,11 +480,11 @@ theirs (D1, D96, D108).
 
 Your own levels, day's moves and dates, each with your reason, and every
 time one was met with what you did about it (AL, D184, D187).
-- **Set with** `py -3.12 -m quant_hub.alerts` ([the
-  command](commands.md#alerts)). They have no page yet.
+- **Set on** [Alerts](pages/book.md#alerts), or with `py -3.12 -m
+  quant_hub.alerts` ([the command](commands.md#alerts)).
 - **Checked by** the daily run, against
-  [every US stock's day](#every-us-stocks-day), or by the command's
-  `check`.
+  [every US stock's day](#every-us-stocks-day), or by **Check now** and
+  the command's `check`.
 - **Needs:** `[massive] key` for prices. Dates need nothing.
 - **Kept:** all of them, ended ones too. The level is as you typed it, and
   the splits since are applied when it's checked.

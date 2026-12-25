@@ -112,7 +112,7 @@ def test_a_pages_entry_is_its_heading_in_its_areas_file():
     assert entry("Data") == Entry("data.md", "the-data-page")
     assert entry("A page from an extension") is None
     pages = [page for _heading, area in guide.AREAS.values() for page in area]
-    assert len(pages) == len(set(pages)) == 37            # and Data: 38
+    assert len(pages) == len(set(pages)) == 38            # and Data: 39
 
 
 def test_shows_nothing_names_no_heading_and_github_gets_the_entrys():

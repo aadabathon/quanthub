@@ -60,3 +60,16 @@ they're weighing is the argument: $ARGUMENTS
      - `--why` in their own words.
    - If you disagree with their claims, record your own under "llm" too
      (`--json`, as `TRADING_CHAT.md` shows).
+8. **Offer an alert for an exit they state.** Only when they give a price,
+   a day's move or a date to get out, or to look again. Never suggest a
+   level of your own.
+   - Check `py -3.12 -m quant_hub.alerts list --json` first: they may have
+     it already. A changed level is `--replaces ID`.
+   - Show the exact line, with their own words as the reason, e.g.
+     `py -3.12 -m quant_hub.alerts add "MSFT close <= 400" --why "below here I was wrong"`.
+     A price means the close. Use `touch` only if they say touched.
+   - Run it only on their OK of that line.
+   - If it says the price is beyond the level already, ask which they mean:
+     met now (`--if-met record`), or once it has come back (`--if-met wait`).
+   - Say when they'd hear: the morning after the session, not live. It
+     tells them what happened and doesn't trade.
