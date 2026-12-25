@@ -1,4 +1,4 @@
-r"""The desk's first voices beyond the baseline (D2, D99; D2b).
+r"""The desk's first voices beyond the baseline (D2, D99; D2b; gjr: D189).
 
 Each one makes **the same claims as the baseline** (``models/baseline.py``):
 the return over 5, 21, 63 and 252 sessions as quantiles, the chance of
@@ -8,13 +8,18 @@ volatility over 21 sessions, and (since D2b) the deepest fall within 21,
 20%. It makes them about **the book** and, when the snapshot priced it,
 about **the market** (SPY), each from that target's own history. Each one
 differs from the baseline in **one assumption**, so when the claims are
-scored (D4) the record says whether that assumption earns its keep:
+scored (D4) the record says whether that assumption earns its keep.
+``gjr`` differs from ``garch`` rather than from the baseline:
 
 =============  ==============================================  ============
 voice          what it changes                                 the paper
 =============  ==============================================  ============
 ``garch``      volatility clusters: σ̂ from GARCH(1,1)           Bollerslev
                                                                (1986)
+``gjr``        a down day raises volatility more than an up    Glosten,
+               day, and single days have fat tails             Jagannathan
+                                                               and Runkle
+                                                               (1993)
 ``regimes``    the market has states: a hidden Markov model,   Hamilton
                with each state's own drift and volatility      (1989)
 ``bootstrap``  the tails are what they've been: resampled      Politis and
@@ -54,6 +59,34 @@ book's fit. It scales every holding by
 :math:`m = \min\bigl(1, \sqrt{V_L / \bar v_{21}}\bigr)`, less risk when the
 next month is expected to be rougher than usual and never more than the
 book holds. When m is 1 it proposes holding.
+
+GJR
+---
+GARCH(1,1) with two more things allowed (``models/gjr_garch.py``): a down
+day may add more to tomorrow's variance than an up day of the same size, and
+each day's error is Student-t, not normal. Refitted at every snapshot, like
+``garch``. The h-session return then has no closed form and is skewed, so
+**every** claim is read off ``PATHS`` simulated paths of ``LONGEST`` days
+with no drift, started at tomorrow's fitted variance.
+
+**The seed is fixed:** each target's paths come from a new generator seeded
+with ``SEED``, and the fit has no randomness. So the same inputs give the
+same claims, and the book's don't depend on whether the market was priced.
+
+**When it says nothing:** its fit didn't converge, or gives no long-run
+level, or its errors have almost no variance (``GJRFit.refusal``). For the
+book, the voice is silent with the reason. For the market, only the market's
+claims are left out, and the voice says so.
+
+**What the study found** (``docs/gjr-garch-study.md``, the US market since
+1928): it scores better than ``garch``, mostly on volatility and the deepest
+fall. **Two known weaknesses**, which the voice repeats each time it speaks:
+the market beat its best 1 in 20 over 21 sessions about 1 time in 8, so that
+line runs too low; and it was tested on the market alone, never on a single
+stock or a portfolio.
+
+**It proposes holding.** The study tested claims, not a rule for scaling
+risk, and ``garch`` already proposes one.
 
 Regimes
 -------
@@ -117,14 +150,17 @@ from quant_hub.models.garch import (
     fit_garch11,
     next_variance,
 )
+from quant_hub.models.gjr_garch import GJRFit, fit_gjr, gjr_steps
 from quant_hub.models.markov import hmm_filter, select_regimes
 
-VERSION = "2"
+VERSION = "2"                   # garch, regimes and bootstrap
+GJR_VERSION = "1"
 MIN_SESSIONS = 250              # about a year of a target's history
 # Each voice's canon papers (data/canon): its one assumption, and the
 # volatility management two of them propose.
 PAPERS = {
     "garch": ("bollerslev1986", "moreiramuir2017"),
+    "gjr": ("glostenjagannathanrunkle1993", "bollerslev1987"),
     "regimes": ("hamilton1989", "moreiramuir2017"),
     "bootstrap": ("politisromano1994",),
 }
@@ -230,6 +266,56 @@ def garch(book: Book, log_returns: pd.DataFrame) -> VoiceOutput:
         parameters.update({"market_alpha": round(mp.alpha, 6), "market_beta": round(mp.beta, 6),
                            "market_omega": mp.omega})
     return VoiceOutput("garch", VERSION, tuple(claims), proposal, why, parameters)
+
+
+def _gjr_paths(r: np.ndarray) -> tuple[GJRFit, np.ndarray]:
+    """The fit to ``r`` and its simulated paths, (PATHS, LONGEST) (module
+    docstring). A ValueError says why the fit can't be used."""
+    fit = fit_gjr(r)
+    if fit.refusal:
+        raise ValueError(fit.refusal)
+    daily = np.empty((PATHS, LONGEST))
+    steps = gjr_steps(fit.parameters, fit.next_variance, np.random.default_rng(SEED),
+                      PATHS, LONGEST)
+    for d, day in enumerate(steps):
+        daily[:, d] = day
+    return fit, daily
+
+
+def gjr(book: Book, log_returns: pd.DataFrame) -> VoiceOutput:
+    """GJR-GARCH with Student-t errors, every claim simulated (module docstring)."""
+    claims, parameters, left_out = [], {}, ""
+    for target, r in _targets(book, log_returns):
+        try:
+            fit, daily = _gjr_paths(r)
+        except ValueError as exc:
+            if target == "book":
+                raise ValueError(f"no claims from the book's {len(r)} sessions: {exc}") from exc
+            left_out = f" No claims about {target}: {exc}."
+            continue
+        claims += path_claims(target, daily)
+        p, prefix = fit.parameters, "" if target == "book" else "market_"
+        parameters.update({
+            f"{prefix}alpha": round(p.alpha, 6), f"{prefix}gamma": round(p.gamma, 6),
+            f"{prefix}beta": round(p.beta, 6), f"{prefix}omega": p.omega,
+            f"{prefix}nu": round(p.nu, 3), f"{prefix}converged": fit.converged,
+            f"{prefix}at_a_bound": "; ".join(fit.notes) or "no"})
+        if target == "book":
+            on_book, sessions = fit, len(r)
+            month = float(np.sqrt(np.mean(daily[:, :VOL_HORIZON] ** 2)))
+    p = on_book.parameters
+    annual = lambda sigma: f"{sigma * math.sqrt(TRADING_DAYS):.1%}"  # noqa: E731
+    why = (f"A down day raises volatility more than an up day, and single days have fat tails. "
+           f"GJR-GARCH with Student-t errors on the book: tomorrow "
+           f"{annual(math.sqrt(on_book.next_variance))} a year, the next 21 sessions "
+           f"{annual(month)}, the long run {annual(math.sqrt(p.unconditional_variance))}. "
+           f"A down day adds {p.alpha + p.gamma:.0%} of its square to the next day's variance, an "
+           f"up day {p.alpha:.0%} (persistence {p.persistence:.3f}, nu {p.nu:.1f}). "
+           "Two known weaknesses: in its study the market beat its best 1 in 20 over 21 "
+           "sessions about 1 time in 8, so read that line as too low. And it was tested on the "
+           f"US market only, never on a single stock or a portfolio.{left_out}")
+    parameters.update({"sessions": sessions, "paths": PATHS, "seed": SEED})
+    return VoiceOutput("gjr", GJR_VERSION, tuple(claims), Proposal(hold=True), why, parameters)
 
 
 def _regime_paths(r: np.ndarray):

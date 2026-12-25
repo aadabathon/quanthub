@@ -15,8 +15,8 @@
 3. **The voices** each speak about that book from those returns. One that
    can't (too little history, say) is logged and left out of this
    snapshot; the others still speak: the baseline (``models/baseline.py``),
-   GARCH, regimes and the bootstrap (``models/voices.py``), and the tail
-   (``models/tail.py``), which core.py adds with French's century.
+   GARCH, GJR-GARCH, regimes and the bootstrap (``models/voices.py``), and
+   the tail (``models/tail.py``), which core.py adds with French's century.
    They see two years of closes, about 500 sessions, the most Massive's
    free plan serves.
 4. **Frozen:** the snapshot is stored once by its hash (``DeskStore``), and
@@ -113,7 +113,7 @@ from quant_hub.models import tail as tail_model
 from quant_hub.models import voices as voice_models
 from quant_hub.models.baseline import WINDOW, baseline
 from quant_hub.models.comparison import Comparison, compare, holding_bands
-from quant_hub.models.voices import bootstrap, garch, regimes
+from quant_hub.models.voices import bootstrap, garch, gjr, regimes
 from quant_hub.services.activity import ActivityService
 from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.market_service import MarketService
@@ -126,7 +126,7 @@ if TYPE_CHECKING:     # an extension's voice, read by shape: name, speak, papers
 _logger = logging.getLogger(__name__)
 
 Voice = Callable[[Book, pd.DataFrame], VoiceOutput]
-VOICES: tuple[Voice, ...] = (baseline, garch, regimes, bootstrap)
+VOICES: tuple[Voice, ...] = (baseline, garch, gjr, regimes, bootstrap)
 LOOKBACK_DAYS = 730             # calendar days of closes fetched: ~500 sessions, two years
 # Each voice's canon papers, by the name it speaks under.
 _DAY = datetime.min.time()

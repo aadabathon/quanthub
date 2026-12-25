@@ -3056,7 +3056,7 @@ def _desk_snapshot():
 
     from quant_hub.data.desk import Book, Holding, Snapshot
     from quant_hub.models.baseline import baseline
-    from quant_hub.models.voices import bootstrap, garch, regimes
+    from quant_hub.models.voices import bootstrap, garch, gjr, regimes
     index = pd.bdate_range(end="2026-11-20", periods=300)
     rng = np.random.default_rng(5)
     log_returns = pd.DataFrame({"AAA": rng.normal(0, 0.012, 300),
@@ -3064,7 +3064,8 @@ def _desk_snapshot():
                                 "SPY": rng.normal(0, 0.01, 300)}, index=index)
     book = Book(date(2026, 11, 20), (Holding("AAA", 10.0, 100.0), Holding("BBB", 5.0, 200.0)),
                 500.0, market="SPY", market_price=600.0)
-    voices = tuple(v(book, log_returns) for v in (baseline, garch, regimes, bootstrap))
+    voices = tuple(v(book, log_returns) for v in (baseline, garch, gjr, regimes,
+                                                bootstrap))
     return Snapshot(datetime(2026, 11, 20, 17, 30), book.as_of, "test", "0", book, voices)
 
 
@@ -3075,8 +3076,8 @@ def test_the_desk_page_shows_the_voices_side_by_side(qt_app):
     window._core.desk_store.save_snapshot(_desk_snapshot())
     page.reload()
     wait_for(app, lambda: page._header._status.full_text().startswith("Snapshot #1"))
-    assert [page._band_table.item(r, 0).text() for r in range(4)] == [
-        "baseline", "garch", "regimes", "bootstrap"]
+    assert [page._band_table.item(r, 0).text() for r in range(5)] == [
+        "baseline", "garch", "gjr", "regimes", "bootstrap"]
     assert page._band_table.item(0, 6).text() == ""             # the baseline against itself
     # The book's worst, median, best, two chances, the fall, volatility; the market's the same.
     assert page._agree.rowCount() == 14
@@ -3085,7 +3086,7 @@ def test_the_desk_page_shows_the_voices_side_by_side(qt_app):
     assert page._agree.item(5, 0).text() == "Deepest fall within 21 sessions (median)"
     assert page._agree.item(7, 0).text() == "SPY · Worst 1 in 20, 21 sessions"
     assert page._facts.value_text("market") == "SPY at $600.00"
-    assert page._proposals.rowCount() == 4
+    assert page._proposals.rowCount() == 5
     assert page._facts.value_text("value") == "$2,500"
     assert page._book.rowCount() == 3 and page._book.item(2, 0).text() == "Cash"
     page._horizon_control.changed.emit("5 sessions")
@@ -3117,15 +3118,15 @@ def test_the_desk_page_shows_each_voices_record(qt_app):
         store.save_outcome(Outcome(snapshot_id, subject, 21, "resolved", ret, 0.18, fall, "",
                                    "test", datetime(2026, 12, 21, 18)))
     page.reload()
-    wait_for(app, lambda: page._record_table.rowCount() == 8)   # 4 voices × bands, ends down
-    rows = [[page._record_table.item(r, c).text() for c in range(7)] for r in range(8)]
-    assert {r[0] for r in rows} == {"baseline", "garch", "regimes", "bootstrap"}
+    wait_for(app, lambda: page._record_table.rowCount() == 10)  # 5 voices × bands, ends down
+    rows = [[page._record_table.item(r, c).text() for c in range(7)] for r in range(10)]
+    assert {r[0] for r in rows} == {"baseline", "garch", "gjr", "regimes", "bootstrap"}
     assert {r[1] for r in rows} == {"bands", "ends 10%+ down"}
     baseline = next(r for r in rows if r[0] == "baseline" and r[1] == "bands")
     assert baseline[5] == "the yardstick"
     garch = next(r for r in rows if r[0] == "garch" and r[1] == "bands")
     assert garch[5].endswith("%") and garch[6] == "too few: 1 of 5 independent windows"
-    assert page._calibration.rowCount() == 8
+    assert page._calibration.rowCount() == 10
     assert page._record_note._text.text().endswith(          # G5b (e): names its fix
         " Regimes need French's factors: Fetch Ken French on the Data page.")
     page._record_target.set_current("book.fall")
