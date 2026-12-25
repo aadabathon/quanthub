@@ -56,6 +56,10 @@ def flow(*pairs):
     return S.Flow(fact(span, value) for span, value in pairs)
 
 
+def figures_of(frames, own, day=DAY):
+    return S.figures(frames, own, day)
+
+
 def usual(k, fourth=False):
     """2025's year, its quarters (the fourth only if asked), and ``k`` since."""
     held = [(YEAR, 100.0)] + [(q, v) for i, (q, v) in enumerate(zip(QUARTERS, VALUES, strict=True))
@@ -165,24 +169,24 @@ def frames_of(concept, year=100.0, accession="10-K"):
 
 
 def test_a_proxys_year_a_thousand_off_waits_for_the_companys_own_facts():
-    facts = {NI: frames_of(NI, 0.1, "proxy"), REV: frames_of(REV),
+    facts = {NI: frames_of(NI, 0.1, "proxy"), REV: frames_of(REV), OCF: frames_of(OCF),
              EPS: [fact(YEAR, 2.0)], SHARES: [fact(YEAR, 50.0)]}
-    found = S.figures(facts, {})
+    found = figures_of(facts, {})
     assert found.net_income.reason == S.NEEDS_FETCH and found.unsettled == (NI,)
     assert found.revenue.value == 106.0
-    settled = S.figures(facts, {NI: own_quarters(NI)})
+    settled = figures_of(facts, {NI: own_quarters(NI)})
     assert settled.net_income.value == pytest.approx(106.0)       # the proxy's isn't read
     assert settled.net_income.through == QUARTERS[6][1]
     # the proxy's equal figure is used, since it agrees with EPS
-    equal = S.figures(facts | {NI: frames_of(NI, 100.0, "proxy")}, {})
+    equal = figures_of(facts | {NI: frames_of(NI, 100.0, "proxy")}, {})
     assert equal.net_income.value == 106.0 and equal.unsettled == ()
     # four reported quarters don't need the year at all
     whole = [fact(q, v) for q, v in zip(QUARTERS, VALUES, strict=True)]
-    assert S.figures(facts | {NI: [fact(YEAR, 0.1, "proxy"), *whole]}, {}).net_income.value == 106.0
+    assert figures_of(facts | {NI: [fact(YEAR, 0.1, "proxy"), *whole]}, {}).net_income.value == 106.0
 
 
 def test_profit_before_minorities_stands_in_and_says_so():
-    found = S.figures({PL: frames_of(PL)}, {}).net_income
+    found = figures_of({PL: frames_of(PL)}, {}).net_income
     assert (found.value, found.concept, found.note) == (106.0, PL,
                                                         "includes noncontrolling interests")
 
@@ -219,15 +223,18 @@ def ytd_only():
 def test_a_year_to_date_filers_cash_flow_needs_the_second_fetch():
     frames = {NI: frames_of(NI), REV: frames_of(REV),
               OCF: [fact(YEAR, 100.0), fact(QUARTERS[0], 10.0), fact(QUARTERS[4], 11.0)]}
-    before = S.figures(frames, {})
+    before = figures_of(frames, {})
     assert before.cash_flow.reason == S.NEEDS_FETCH and before.unsettled == (OCF,)
-    after = S.figures(frames, {OCF: ytd_only()})
+    after = figures_of(frames, {OCF: ytd_only()})
     assert after.cash_flow.value == pytest.approx(106.0)
     assert after.unsettled == (OCF,)                 # still asked for at the next quarter
-    nothing = S.figures(frames, {OCF: []}).cash_flow
-    assert nothing.reason == S.NOT_IN_FILINGS and nothing.value is None
-    # a filer that never tagged it isn't sent to a fetch that would find nothing
-    assert S.figures({REV: frames_of(REV)}, {}).cash_flow.reason == S.NOT_TAGGED
+    nothing = figures_of(frames, {OCF: []}).cash_flow
+    assert nothing.reason == S.NEEDS_FETCH and nothing.value is None     # the second tag's (6c)
+    # a filer that never tagged it isn't sent to a fetch that would find nothing (D186)
+    never = figures_of({REV: frames_of(REV)}, {})
+    assert never.cash_flow.reason == S.NEEDS_FETCH and never.unsettled == (S.CONTINUING,)
+    assert figures_of({REV: frames_of(REV)}, {S.CONTINUING: []}).cash_flow == S.Trailing(
+        None, note="no operating cash flow tagged", reason=S.NOT_TAGGED)
 
 
 # --------------------------------- 6b, the second way to its cash flow (D182)
@@ -308,7 +315,7 @@ def test_the_way_that_reaches_the_newest_day_wins_and_financials_on_a_tie():
     # and it's for cash flow: net income keeps the present way alone
     income = [dataclasses.replace(f, concept=NI) for f in revised]
     assert S.year_to_date_sum(income).value == 1059.0
-    settled = S.figures({NI: [fact(YEAR, 0.1, "proxy"), *(fact(q, 1.0) for q in QUARTERS[4:]),
+    settled = figures_of({NI: [fact(YEAR, 0.1, "proxy"), *(fact(q, 1.0) for q in QUARTERS[4:]),
                               *(fact(q, 1.0) for q in QUARTERS[:3])]}, {NI: income}).net_income
     assert settled.value is None and settled.reason == S.NOT_IN_FILINGS
 
@@ -423,6 +430,110 @@ def test_the_row_marks_the_doubt_and_the_hover_and_export_name_the_way(tmp_path)
         (-1, 611.0, "2025-01-01", "2025-09-30")]
 
 
+# --------------------------- 6c, the second tag, for continuing operations (D186)
+CONT = S.CONTINUING
+NOR_THE_SECOND = "; and its figures for continuing operations don't give twelve months"
+
+
+def continuing(facts):
+    return [dataclasses.replace(f, concept=CONT) for f in facts]
+
+
+def test_the_second_tag_is_used_only_where_the_first_gives_nothing():
+    frames = {OCF: [fact(YEAR, 1000.0)], REV: frames_of(REV)}
+    def found(own):
+        return figures_of(frames, own)
+    # the first alone is asked for until it's here, and then the second, if there's no figure
+    assert found({}).unsettled == found({OCF: three()}).unsettled == (OCF,)
+    waiting = found({OCF: three()[:1]})                                 # nine months, and no year
+    assert waiting.unsettled == (OCF, CONT) and waiting.cash_flow.reason == S.NEEDS_FETCH
+    assert waiting.cash_flow.note.endswith("its cash flow from continuing operations may be "
+                                           "filed: press Fetch cash flows")
+    # by either of the two ways, and the figure says what it leaves out
+    for facts, total in ((three(), 1060.0), (ytd_only(), 106.0)):
+        used = found({OCF: [], CONT: continuing(facts)})
+        assert used.cash_flow.value == pytest.approx(total) and adds_up(used.cash_flow)
+        assert used.cash_flow.concept == CONT and used.unsettled == (OCF, CONT)
+        assert {f.concept for _, f in used.cash_flow.pieces} == {CONT}
+        assert used.cash_flow.note.endswith("; continuing operations only, so any discontinued "
+                                            "ones' cash flow is left out")
+    # whatever the first gives stands: another value, an older one or a loss
+    other = continuing(three(now=5000.0))
+    older = [filed(YEAR, 1000.0, "2026-02-20", "10-K")]
+    for first in (three(), older, three(now=-9000.0)):
+        kept = found({OCF: first, CONT: other})
+        assert kept.cash_flow == S.own_cash_flow(first) and kept.unsettled == (OCF,)
+    # nothing under the second either: the first one's reason, and the second's if it's filed
+    assert found({OCF: [], CONT: []}).cash_flow == S.own_cash_flow([])
+    neither = found({OCF: [], CONT: continuing(three()[:1])}).cash_flow
+    assert (neither.value, neither.reason) == (None, S.NOT_IN_FILINGS)
+    assert neither.note == S.own_cash_flow([]).note + NOR_THE_SECOND
+
+
+def test_the_second_tag_stands_in_for_figures_too_old_to_show():
+    frames = {OCF: [fact(YEAR, 1000.0)], REV: frames_of(REV)}
+    old = {OCF: [filed(YEAR, 1000.0, "2026-02-20", "10-K")]}      # it changed tags after 2025
+    last = YEAR[1] + timedelta(days=S.STALE_DAYS)
+    shown = figures_of(frames, old | {CONT: continuing(three())}, last)
+    assert (shown.cash_flow.concept, shown.unsettled) == (OCF, (OCF,))        # 400 days: shown
+    after = last + timedelta(days=1)
+    waiting = figures_of(frames, old, after)
+    assert waiting.unsettled == (OCF, CONT) and waiting.cash_flow.reason == S.NEEDS_FETCH
+    assert waiting.cash_flow.note.startswith("last figures to 2025-12-31; its cash flow from ")
+    used = figures_of(frames, old | {CONT: continuing(three())}, after).cash_flow
+    assert (used.value, used.through, used.concept) == (1060.0, NINE[1], CONT)
+    # nothing newer under the second: still the first one's, which the row hides
+    for second in ([], continuing(old[OCF]), continuing(three()[:1])):
+        kept = figures_of(frames, old | {CONT: second}, after).cash_flow
+        assert kept == S.own_cash_flow(old[OCF])
+        assert row_of(cash_flow=kept, day=after).values["pcf"].reason == S.STALE
+
+
+def test_a_company_that_never_files_the_first_tag_is_asked_for_the_second_alone():
+    frames = {REV: frames_of(REV)}
+    used = figures_of(frames, {CONT: continuing(three())})
+    assert (used.cash_flow.value, used.cash_flow.concept) == (1060.0, CONT)
+    assert used.unsettled == (CONT,)
+    lacks = figures_of(frames, {CONT: continuing(three()[:1])}).cash_flow
+    assert lacks.reason == S.NOT_IN_FILINGS
+    assert lacks.note == "no operating cash flow tagged" + NOR_THE_SECOND
+    # nothing in the frames at all, as for an IFRS filer: nothing is asked for
+    assert figures_of({}, {}).unsettled == ()
+
+
+def test_the_row_the_hover_and_the_export_say_continuing_operations(tmp_path):
+    def row(facts, **given):
+        cash = figures_of({REV: frames_of(REV)}, {CONT: continuing(facts)}).cash_flow
+        return row_of(cash_flow=cash, cap=10_490.0, **given)
+    clean, marked = row(three()), row(three(ago=(600.0, 611.0)))
+    assert clean.notes == ("P/CF: continuing operations",) and clean.values["pcf"].marks == ()
+    assert marked.notes == ("check P/CF", "P/CF: continuing operations")
+    said = "; continuing operations only, so any discontinued ones' cash flow is left out"
+    lines = explain(clean, "pcf").split("\n")
+    assert lines[0].endswith(said + ")") and lines[-1] == f"Tag: {CONT}"
+    # an "n/m" says it on hover, and Notes names only what's shown
+    loss = row(three(now=-9000.0))
+    assert loss.values["pcf"].reason == S.NM and said in loss.values["pcf"].note
+    assert loss.notes == row(three(), sic="6022").notes == ()
+    path = write_json([clean], tmp_path / "s.json", {})
+    company = json.loads(path.read_text(encoding="utf-8"))["companies"][0]
+    figure = company["values"]["pcf"]["figures"][0]
+    assert figure["tag"] == CONT and figure["note"].endswith(said)
+    assert company["notes"] == ["P/CF: continuing operations"]
+
+
+def test_pieces_of_the_two_tags_are_never_added():
+    now, year, ago = three()
+    assert S.year_to_date_sum([now, ago, *continuing([year])]).value == 1060.0   # it would add up
+    own = {OCF: [now], CONT: continuing([ago, filed(QUARTERS[0], 100.0, "2025-05-01")])}
+    found = figures_of({OCF: [fact(YEAR, 1000.0)], REV: frames_of(REV)}, own).cash_flow
+    assert (found.value, found.reason) == (None, S.NOT_IN_FILINGS)
+    # with the year under the second tag it's that year alone, dated, not the three together
+    own = {OCF: [now, ago], CONT: continuing([year])}
+    found = figures_of({OCF: [fact(YEAR, 1000.0)], REV: frames_of(REV)}, own).cash_flow
+    assert (found.value, found.through) == (1000.0, YEAR[1])
+
+
 # ---------------------------------------------------------- 8, the ratios
 def trailing(value, through=QUARTERS[6][1], concept="X"):
     return S.Trailing(value, through, concept)
@@ -490,12 +601,12 @@ def test_equity_is_the_balance_at_the_end_else_the_newest_before():
     first, second = S.EQUITY
     facts = {REV: frames_of(REV), first: [balance(QUARTERS[5][1], 7.0)],
              second: [balance(QUARTERS[6][1], 9.0)]}
-    found = S.figures(facts, {}).equity                       # at the end, though the second tag
+    found = figures_of(facts, {}).equity                       # at the end, though the second tag
     assert (found.value, found.note) == (9.0, "includes noncontrolling interests")
     facts[first].append(balance(QUARTERS[6][1], 8.0))
-    assert S.figures(facts, {}).equity.value == 8.0
+    assert figures_of(facts, {}).equity.value == 8.0
     facts[first].append(balance(DAY, 99.0))                   # after the figures' end: not read
-    assert S.figures(facts, {}).equity.value == 8.0
+    assert figures_of(facts, {}).equity.value == 8.0
 
 
 # --------------------------------------------------------- 9, the filters
@@ -656,6 +767,7 @@ class FakeSec:
 
     def __init__(self):
         self.asked, self.fail, self.missing = [], None, False
+        self.tagged = {(1, OCF)}                          # the figures a company files itself
         self.page = "".join(f'<a href="/x/{q}.zip">' for q in ("2026q3", "2026q2"))
 
     def frame(self, taxonomy, concept, unit, period):
@@ -686,7 +798,7 @@ class FakeSec:
         self.asked.append((concept, cik))
         if self.fail:
             raise self.fail
-        if cik == 2 or self.missing:
+        if (cik, concept) not in self.tagged or self.missing:
             raise SecNotFound("never tagged (HTTP 404)")
         entries = [{"start": f.start, "end": f.end, "val": f.value, "form": f.form,
                     "filed": f.filed, "accn": f.accession} for f in ytd_only()]
@@ -739,7 +851,8 @@ def test_the_two_fetches_fill_the_screen_and_resume():
     steps = svc.cash_flow_steps()
     assert [s.label for s in steps] == ["AAPL's operating cash flow", "MSFT's operating cash flow"]
     assert steps[0].run().note.endswith(": 0 figures")
-    assert [s.label for s in svc.cash_flow_steps()] == ["MSFT's operating cash flow"]    # resumes
+    assert [s.label for s in svc.cash_flow_steps()] == [                     # resumes
+        "AAPL's cash flow from continuing operations", "MSFT's operating cash flow"]
     run_all(svc.cash_flow_steps())
     view = svc.view()
     rows = {r.ticker: r for r in view.screen.rows}
@@ -769,6 +882,38 @@ def test_a_newer_quarter_asks_again_and_a_failure_keeps_whats_stored():
     assert svc.cash_flow_steps() == []
 
 
+def test_the_second_tag_is_asked_for_after_the_first_and_only_if_it_must():
+    def pressed(tagged):
+        store, fake = stocked(), FakeSec()
+        svc = service(store, fake)
+        run_all(svc.fundamentals_steps())
+        fake.tagged, fake.asked = tagged, []
+        assert svc.view().to_fetch == 2                   # the plan doesn't count it ahead
+        return store, svc, fake
+    store, svc, fake = pressed({(1, OCF), (2, CONT)})
+    notes = run_all(svc.cash_flow_steps())
+    assert fake.asked == [(OCF, 2), (CONT, 2), (OCF, 1)]  # in the same press, MSFT's not at all
+    assert notes[1].startswith("AAPL's cash flow from continuing operations: ")
+    apple = {r.ticker: r for r in svc.view().screen.rows}["AAPL"]
+    assert apple.values["pcf"].value == pytest.approx(2000.0 / 106.0)
+    assert apple.figures.cash_flow.concept == CONT and svc.cash_flow_steps() == []
+    # a newer quarter asks for the first again, and the second only after it
+    quarter = (date(2026, 10, 1), date(2026, 12, 31))
+    store.save_frame("us-gaap", REV, "USD", "CY2026Q4",
+                     [fact(quarter, 44.0, cik=2)], datetime(2026, 11, 28))
+    (step,) = svc.cash_flow_steps()
+    assert step.label == "AAPL's operating cash flow"
+    (then,) = step.run().more
+    assert [s.label for s in svc.cash_flow_steps()] == [then.label] == [     # stopped there
+        "AAPL's cash flow from continuing operations"]
+    then.run()
+    assert svc.cash_flow_steps() == []
+    # neither tag: the empty answers are recorded, so nothing is asked twice
+    _, svc, fake = pressed({(1, OCF)})
+    run_all(svc.cash_flow_steps())
+    assert fake.asked == [(OCF, 2), (CONT, 2), (OCF, 1)] and svc.view().to_fetch == 0
+
+
 def test_a_filers_code_is_its_newest_and_four_quarters_are_kept():
     store = MarketStore(":memory:")
     for name, sic, forms in (("2025q3", "1000", ("10-K",)), ("2025q4", "2000", ("20-F",)),
@@ -793,7 +938,7 @@ def test_without_a_session_or_an_identity():
 
 
 def test_notes_are_dropped_and_a_bank_isnt_asked_for_its_cash_flow():
-    figures = S.figures({REV: frames_of(REV), OCF: [fact(YEAR, 1.0)]}, {})
+    figures = figures_of({REV: frames_of(REV), OCF: [fact(YEAR, 1.0)]}, {})
     assert figures.unsettled == (OCF,)
     def mover(ticker, cik, cap=1.0, other=False, kind="CS"):
         return Mover(DayRow(ticker, 1, 1, 1, 1.0, 1), ticker, kind, None, 1.0, MarketCap(cap),

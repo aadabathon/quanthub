@@ -3,7 +3,8 @@
 **Status: approved 2026-12-23 (D175), all as recommended** (section 14).
 **Built the next day,** the data as EQSa (D180) and the page as EQSb
 (D181): what building them changed is in sections 17 and 18. The second way
-to cash flow (D182) is in section 19. EQS is item 9 of
+to cash flow (D182) is in section 19, and its second tag (D186) in section
+20. EQS is item 9 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. D137 settled what it's built on: the SEC's XBRL frames for every
 filer, with S3's stored closes; filters on market cap, trailing P/E, P/S,
@@ -797,3 +798,39 @@ that was shown changed:
 - **FDX and AAT,** also behind, by under 1%. FDX is marked;
 - **three small ones that read "n/m"** on an older loss. CHRN and INTT now
   have a P/CF, and NIKI is still "n/m".
+
+## 20. The second tag for cash flow (D186)
+
+The math and the rules are in `data/screen.py`, section 4:
+`settled_cash_flow` chooses the tag, and D182's two ways do the sum.
+
+**Measured 2026-12-24** on a scratch store, the session of 2026-12-03:
+
+| | Before | After |
+|---|---|---|
+| Stocks with a P/CF | 2,251 | 2,296 |
+| P/CF, by cap | 87.0% | 87.6% |
+| "n/m" | 1,223 | 1,241 |
+| Requests, the first press | 3,442 | 3,724 |
+
+No P/CF or "n/m" shown before changed, nor any other measure or note on
+those rows. **The 282 companies asked for the second tag,** and what they
+show now:
+
+| The first tag | Asked | P/CF | $2B or more | "n/m" |
+|---|---|---|---|---|
+| Asked for, and gives no twelve months | 156 | 16 | 12 | 6 |
+| Not in the frames | 98 | 19 | 11 | 2 |
+| Gives only figures over 400 days old | 28 | 9 | 2 | 10 |
+| **All** | **282** | **44** | **25** | **18** |
+
+- **The other 220:** 208 never file the second tag. For 6 it gives no
+  twelve months: DD's and TFX's sums are refused, since last year was revised
+  by over 10% of them. The last 6 have only figures over 400 days old, SKYD
+  among them.
+- **16 of the 44 stand on an older period** than their other figures, 11 of
+  them $2B or more. GEHC's and XPO's annual reports use the second tag and
+  their 2026 quarterly ones the first, so the newest twelve months would take
+  both. Notes dates them: "cash flow to 2025-12-31".
+- **A first press was replayed offline** from the stored answers, stopped
+  halfway and resumed: 3,724 requests, none twice, and the same screen.

@@ -4336,3 +4336,45 @@ to 27 ms from two years to twenty, at 1280 and 1920 px.
 
 **Not verified:** the feel of the wheel and the drag under a real mouse, and
 the speed on a high-density screen.
+
+## D186 — The Screener reads cash flow's second tag (2026-12-24)
+
+**This settles what D182 left open.** The Screener read only the first of
+the two cash-flow tags Financials has. Some companies file the second,
+`NetCashProvidedByUsedInOperatingActivitiesContinuingOperations`, and no
+total. The rules and the math are in `data/screen.py`, section 4.
+
+**Decided:**
+1. **Only where the first tag gives nothing to show:** no twelve months, or
+   none to within 400 days, as when a company changed tags. No figure shown
+   before changes.
+2. **All twelve months come from the second tag,** by D182's two ways. The
+   two tags' figures are never added.
+3. **It's asked for one company at a time,** in "Fetch cash flows", right
+   after a first tag that didn't settle it. That's 282 requests more on a
+   first press, 3,724 in all. Asking everyone up front would add 3,027.
+4. **A company whose frames lack the first tag is asked for the second
+   alone.** Asking for the first would find nothing. D182 didn't count these
+   98: their P/CF read "aren't tagged".
+5. **Notes says "P/CF: continuing operations",** and the hover text and the
+   JSON say that discontinued operations are left out. That part was over
+   10% of the figure for 15 of the 44 companies in their last fiscal year:
+   45% for JCI, 24% for BDX. It isn't "check": the figure isn't in doubt.
+
+Financials doesn't change.
+
+**Measured:** 44 companies gain a P/CF, 25 of them $2B or more. JCI, BDX,
+GEHC, DOV, DRI and DLTR are the largest. 18 more turn to "n/m". P/CF covers
+87.6% of market cap, from 87.0%. The tables are in the design's section 20
+([docs/godel-eqs-design.md](docs/godel-eqs-design.md)).
+
+**Open:**
+- **An older figure under the first tag still beats a newer one under the
+  second,** for 2 companies. PNR's P/CF would go from 14.4, to March, to
+  15.6, to September.
+- **11 of the 25 large companies' cash flows stop before their other
+  figures:** ten at the last fiscal year, CR's in March. GEHC and XPO are
+  the largest. Their annual reports use the second tag and their 2026
+  quarterly ones the first. Notes dates them.
+- **XOM still has no P/CF.** It files under a new CIK, which has no annual
+  report yet.
