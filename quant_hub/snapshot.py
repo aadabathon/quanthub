@@ -10,7 +10,9 @@ First it checks your alerts (ALa, D187; ``services/alerts.py``): it fetches
 the sessions they need from Massive, says which are met, and keeps that in
 the run's notes. They go first so you know before the open, whatever the
 rest takes. With no alerts it does nothing, and ``--no-alerts`` skips it. A
-failed fetch is one of the run's problems, and stops nothing else.
+failed fetch is one of the run's problems, and stops nothing else. What it
+finds met is a Windows notification too (D190), unless you turned that off
+on the Alerts page; when one can't be shown, a note says why.
 
 Then it resolves every claim whose day has passed (D4,
 ``DeskService.resolve``), and takes one snapshot of the book with every
@@ -56,7 +58,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from quant_hub.alerts import run_lines
+from quant_hub.alerts import daily
 from quant_hub.config import default_settings_path
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
@@ -95,20 +97,10 @@ def main(argv: list[str] | None = None) -> int:
         for line in loading:
             print(f"extension {line}", file=sys.stderr)
         problems += [f"extension {line}" for line in loading]
-        alerts = getattr(core, "alerts", None)
-        if alerts is not None and not args.no_alerts:
-            try:
-                said, failed = run_lines(alerts.check(say=print))
-                notes += said
-                problems += failed
-                for line in said:
-                    print(line)
-                for line in failed:
-                    print(line, file=sys.stderr)
-            except Exception as exc:     # the rest of the run still goes ahead
-                _logger.exception("alerts: not checked")
-                problems.append(f"alerts not checked: {exc}")
-                print(f"alerts not checked: {exc}", file=sys.stderr)
+        if not args.no_alerts:
+            said, failed = daily(core)
+            notes += said
+            problems += failed
         try:
             resolved = core.desk.resolve()
             stored, pending = resolved.stored, len(resolved.pending)

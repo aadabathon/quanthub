@@ -20,6 +20,10 @@ read it.
 **The text never enters the script.** ``SCRIPT`` is fixed, and the text
 goes in through the environment, as escaped XML, so nothing in it can run.
 
+**Your switch** (``wanted``, on the Alerts page) is kept with the app's view
+state, where the daily run reads it. It starts on. Windows' own setting is
+yours to change: nothing here does.
+
 A call takes about a third of a second and blocks, so in the app it runs on
 the task worker. It never raises: a failure is an ``Answer`` too.
 """
@@ -34,9 +38,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from quant_hub.storage.state_store import ViewStateStore
+
 #: The name Windows knows its PowerShell by, so it needs no registering.
 APP_ID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
 TIMEOUT_S = 20.0
+STATE_KEY = "notifications"
 _APP, _XML = "QUANT_HUB_NOTIFY_APP", "QUANT_HUB_NOTIFY_XML"
 
 #: Prints the setting's name, then "shown" if there was something to show
@@ -100,12 +107,24 @@ def powershell(values: dict[str, str]) -> str:
 
 
 class Notifier:
-    """See module docstring. ``run`` stands in for Windows in the tests."""
+    """See module docstring. ``state`` keeps the switch; ``run`` stands in
+    for Windows in the tests."""
 
     def __init__(self, run: Callable[[dict[str, str]], str] = powershell,
-                 windows: bool = sys.platform == "win32") -> None:
+                 windows: bool = sys.platform == "win32",
+                 state: ViewStateStore | None = None) -> None:
         self._run = run
         self._windows = windows
+        self._state = state
+
+    @property
+    def wanted(self) -> bool:
+        """Your switch: whether the daily run should show one."""
+        return self._state is None or bool(self._state.load(STATE_KEY).get("on", True))
+
+    def want(self, on: bool) -> None:
+        if self._state is not None:
+            self._state.save(STATE_KEY, {"on": on})
 
     def ask(self) -> Answer:
         """Whether Windows would show one now. It shows nothing."""

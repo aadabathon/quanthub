@@ -7,7 +7,11 @@ quant_hub.alerts`` and ``desk status``:
 
 - **``board``** reads: every alert with how far it's checked, its events
   and its distance to the level. It needs no network.
-- **``check``** fetches what's missing, then replays every alert.
+- **``check``** fetches what's missing, then replays every alert. It's
+  ``plan``, the requests to make, then each of them, then ``judge``, the
+  replay. The page runs the three apart, a request a task
+  (``gui/step_chain.py``), so a long catch-up never holds up another page.
+- **``notify``** has the daily run show what it found met (D190).
 - **``add``, ``answer`` and ``end``** are yours, from the page or the
   command.
 
@@ -40,6 +44,17 @@ status``: the morning run is the one that checks it.
 session (an unscheduled closure the calendar doesn't know). It's skipped
 only once a later session has rows, and the check says so.
 
+**Stopping part way is safe:** each session is stored as it comes, and an
+alert not yet replayed stays not checked. The next check carries on.
+
+The notification
+----------------
+What a daily run finds met is one Windows notification
+(``services/notify.py``), with each condition and nothing else: it can show
+on a locked screen, so your reason stays out. One that couldn't be shown is
+tried again by each run until you answer it, and the run says why. What you
+found yourself, by "Check now" or the command, needs none.
+
 Checks run on the caller's thread: the task worker's in the app, or a
 command line's. Nothing here trades, or says what to do.
 """
@@ -48,7 +63,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
 from quant_hub.data.alerts import (
@@ -85,9 +100,11 @@ from quant_hub.services.market_summary import (
     NEW_YORK,
     MarketSummaryService,
     Step,
+    StepResult,
     fatal,
     previous_session,
 )
+from quant_hub.services.notify import Notifier
 from quant_hub.storage.alerts_store import AlertStore
 from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.market_store import SPLITS, MarketStore
@@ -100,6 +117,8 @@ CATCH_UP = 40
 GONE = 5
 #: Failures in a row that stop the fetch, as in Movers' (D142).
 GIVE_UP = 3
+#: The conditions a notification names; past them it says how many more.
+NAMED = 3
 RECORD, WAIT = "record", "wait"
 NO_KEY = ("price alerts need Massive's free key: [massive] key in settings.toml, then a restart. "
           "Dates work without it.")
@@ -156,6 +175,22 @@ class Checked:
         return tuple(v for v in self.views if v.missed)
 
 
+@dataclass
+class Fetch:
+    """What a check has to fetch, and how it went. Each step notes its own
+    outcome here, so ``judge`` knows which days came and why one didn't,
+    whoever ran them."""
+
+    steps: tuple[Step, ...] = ()
+    answered: set[date] = field(default_factory=set)
+    problems: list[str] = field(default_factory=list)
+
+    @property
+    def failure(self) -> str:
+        """Why it stopped short: the first thing that failed."""
+        return self.problems[0] if self.problems else ""
+
+
 @dataclass(frozen=True)
 class _Market:
     """What a replay reads: the stored sessions, when the splits were
@@ -188,6 +223,8 @@ class AlertService:
         """The alerts: met first, then not checked, then watching, each in
         the order they were set; with ``ended``, those too, last."""
         alerts, events = self._store.alerts(ended), self._store.events()
+        if not alerts:
+            return []
         market = self._stored()
         views = [self._view(a, events.get(a.id, ()), market) for a in alerts]
         order = (MET, "not checked", WATCHING, ENDED)
@@ -223,10 +260,18 @@ class AlertService:
     def check(self, say: Callable[[str], None] = lambda line: None) -> Checked:
         """Fetch what the alerts need, replay them, and keep what's found
         (module docstring). ``say`` gets a line a request, as it goes."""
+        fetch = self.plan()
+        self._run(fetch, say)
+        return self.judge(fetch)
+
+    def judge(self, fetch: Fetch | None = None) -> Checked:
+        """Replay every alert on what's stored after ``fetch``, and keep
+        what's found. It needs no network."""
+        fetch = fetch if fetch is not None else Fetch()
         watching = [a for a in self._store.alerts() if a.state == WATCHING]
         if not watching:
-            return Checked(views=tuple(self.board()))
-        met, ended, notes, problems = [], [], [], []
+            return Checked(views=tuple(self.board()), problems=tuple(fetch.problems))
+        met, ended, notes = [], [], []
         for alert in watching:
             if alert.condition.kind == DATE and alert.condition.day <= self._today():
                 event = Event(alert.condition.day, found_at=self._stamp())
@@ -234,13 +279,13 @@ class AlertService:
                     met.append((alert, event))
         prices = [a for a in watching if a.condition.kind != DATE]
         if prices:
-            market = self._fetched(prices, notes, problems, say)
+            market = self._after(fetch)
             for alert in prices:
                 found, over = self._check(alert, market, notes)
                 met += [(alert, e) for e in found]
                 ended += [alert] if over else []
         return Checked(tuple(met), tuple(ended), tuple(self.board()),
-                       tuple(dict.fromkeys(notes)), tuple(problems))
+                       tuple(dict.fromkeys(notes)), tuple(fetch.problems))
 
     def _check(self, alert: Alert, market: _Market,
                notes: list[str]) -> tuple[tuple[Event, ...], bool]:
@@ -339,9 +384,19 @@ class AlertService:
         return _Market(self._market.latest_session(), frozenset(store.sessions(SOURCE)),
                        store.fetched(SOURCE, SPLITS), store.splits(SOURCE), store.tickers(SOURCE))
 
-    def _fetched(self, alerts: list[Alert], notes: list[str], problems: list[str],
-                 say: Callable[[str], None]) -> _Market:
-        """The store after fetching what ``alerts`` need (module docstring)."""
+    def _after(self, fetch: Fetch) -> _Market:
+        """The store as ``fetch`` left it."""
+        found = self._stored()
+        return replace(found, failure=fetch.failure,
+                       empty=frozenset(fetch.answered - found.stored))
+
+    def plan(self) -> Fetch:
+        """What a check has to fetch now (module docstring), one request a
+        step; nothing when only dates are on."""
+        alerts = [a for a in self._store.alerts()
+                  if a.state == WATCHING and a.condition.kind != DATE]
+        if not alerts:
+            return Fetch()
         market = self._stored()
         every: set[date] = set()
         before: set[date] = set()            # the session a day's move is from
@@ -357,36 +412,32 @@ class AlertService:
         days = [d for d in needed + gaps if d >= self._market.plan_start()][:CATCH_UP]
         stale = bool(every) and (market.splits_at is None or
                                  market.splits_at < datetime.combine(max(every), CLOSES))
-        return self._run(days, stale, market, notes, problems, say)
+        return self._asked(days, stale)
 
-    def _run(self, days: Iterable[date], splits: bool, market: _Market, notes: list[str],
-             problems: list[str], say: Callable[[str], None]) -> _Market:
-        """Fetch the splits if asked, and each session, one request each,
-        and read the store again. A failure is one of ``problems``."""
+    def _asked(self, days: Iterable[date], splits: bool) -> Fetch:
+        """The splits if asked, and each session, as steps."""
         asked: list[tuple[Step, date | None]] = [(self._market.session_step(d), d) for d in days]
         if splits:
             asked.insert(0, (self._market.splits_step(), None))
-        if not asked:
-            return market
-        if not self._market.has_key:
-            problems.append(NO_KEY)
-            return replace(market, failure=NO_KEY)
-        failure, in_a_row, answered = "", 0, []
-        for step, day in asked:
+        if asked and not self._market.has_key:
+            return Fetch(problems=[NO_KEY])
+        fetch = Fetch()
+        fetch.steps = tuple(_noted(step, day, fetch) for step, day in asked)
+        return fetch
+
+    def _run(self, fetch: Fetch, say: Callable[[str], None]) -> None:
+        """Every step here and now, a request each. A failure is one of
+        ``fetch.problems``, and the rest still run unless it's fatal."""
+        in_a_row = 0
+        for step in fetch.steps:
             try:
                 say(step.run().note)
-                answered.append(day)
                 in_a_row = 0
-            except Exception as exc:        # the rest still runs, and the run says why
+            except Exception as exc:
                 _logger.warning("alerts: %s: %s", step.label, exc)
-                problems.append(f"{step.label}: {exc}")
-                failure = failure or f"{step.label}: {exc}"
                 in_a_row += 1
                 if fatal(exc) or in_a_row >= GIVE_UP:
-                    break
-        found = self._stored()
-        return replace(found, failure=failure, empty=frozenset(
-            d for d in answered if d is not None and d not in found.stored))
+                    return
 
     # --------------------------------------------------------------- yours
     def add(self, condition: Condition | str, why: str, plan: str = "", until: date | None = None,
@@ -434,9 +485,9 @@ class AlertService:
         market = self._stored()
         stale = market.splits_at is None or market.splits_at < datetime.combine(
             market.latest, CLOSES)
-        problems: list[str] = []
-        market = self._run([] if market.latest in market.stored else [market.latest], stale,
-                           market, [], problems, say)
+        fetch = self._asked([] if market.latest in market.stored else [market.latest], stale)
+        self._run(fetch, say)
+        market, problems = self._after(fetch), fetch.problems
         if not market.stored:
             raise ValueError("no session is stored to check the ticker against: "
                              + ("; ".join(problems) or "Massive has none yet"))
@@ -492,6 +543,26 @@ class AlertService:
         self._store.end(number, BY_YOU, self._stamp())
         return self._store.alert(number)
 
+    # ---------------------------------------------------- the notification
+    def notify(self, checked: Checked, notifier: Notifier) -> list[str]:
+        """Show what the daily run found met, and what an earlier one
+        couldn't show (module docstring); returns what to say of it. With
+        nothing to show, it says so when one couldn't be shown today."""
+        if not checked.views or not notifier.wanted:
+            return []
+        found = {(alert.id, event.day) for alert, event in checked.met}
+        owed = [(v.alert, e) for v in checked.views for e in v.unanswered
+                if (v.alert.id, e.day) in found or e.notified is False]
+        if not owed:
+            answer = notifier.ask()
+            return [] if answer.on else [f"alerts: a met one couldn't show a notification: "
+                                         f"{answer.why}"]
+        answer = notifier.show(*notice(list(dict.fromkeys(a.condition for a, _ in owed))))
+        self._store.notified([(a.id, e.day) for a, e in owed], answer.taken)
+        which = ", ".join(dict.fromkeys(f"#{a.id}" for a, _ in owed))
+        return [f"alerts: Windows took a notification of {which}" if answer.taken else
+                f"alerts: no notification could be shown of {which}: {answer.why}"]
+
     # ----------------------------------------------------------- internals
     def _found(self, number: int) -> Alert:
         alert = self._store.alert(number)
@@ -520,7 +591,31 @@ class AlertService:
         return self._now().date()
 
 
+def _noted(step: Step, day: date | None, fetch: Fetch) -> Step:
+    """``step``, noting its outcome in ``fetch``; ``day`` is its session."""
+    def run() -> StepResult:
+        try:
+            result = step.run()
+        except Exception as exc:
+            fetch.problems.append(f"{step.label}: {exc}")
+            raise
+        if day is not None:
+            fetch.answered.add(day)
+        return result
+    return replace(step, run=run)
+
+
 # -------------------------------------------------------------- as a line
+def notice(conditions: list[Condition]) -> tuple[str, str]:
+    """A notification's title and text: the tickers and conditions met, and
+    nothing of yours."""
+    lines = [c.words[0].upper() + c.words[1:] for c in conditions[:NAMED]]
+    more = len(conditions) - NAMED
+    lines += [f"and {more} more"] if more > 0 else []
+    return ("Alert met" if len(conditions) == 1 else f"{len(conditions)} alerts met",
+            "\n".join(lines))
+
+
 def met_line(alert: Alert, event: Event) -> str:
     """An alert that's met, as the run and the command say it. It's what
     happened, never what to do."""
