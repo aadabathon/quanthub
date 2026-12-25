@@ -50,6 +50,7 @@ from quant_hub.data.liabilities import (
 from quant_hub.models.liabilities import STALE_DAYS
 from quant_hub.services.liabilities import BOOK, Board, Comparison, Row, VoiceSays
 from quant_hub.storage.bar_store import StorageError
+from quant_hub.storage.desk_store import DeskStoreError
 
 COMMAND = "py -3.12 -m quant_hub.liabilities"
 NONE = "No debts entered. Add one to see what paying it down earns:"
@@ -414,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
     except Stopped:
         print("stopped: nothing changed")
         return 1
-    except (ValueError, StorageError) as exc:
+    except (ValueError, StorageError, DeskStoreError) as exc:
         print(exc, file=sys.stderr)
         return 1
     finally:

@@ -63,9 +63,9 @@ def example(**fields) -> Liability:
     ({"balance": -1.0}, "0 or more"),
     ({"balance": math.nan}, "0 or more"),
     ({"balance": None}, "needs its balance"),
-    ({"rate": -0.01}, "from 0 to 1,000"),
-    ({"rate": 10.01}, "from 0 to 1,000"),
-    ({"rate": math.nan}, "from 0 to 1,000"),
+    ({"rate": -0.01}, "from 0 to 500"),
+    ({"rate": 5.01}, "from 0 to 500"),
+    ({"rate": math.nan}, "from 0 to 500"),
     ({"compounds": "weekly"}, "monthly, daily or yearly"),
     ({"kind": "loan"}, "debt or margin"),
     ({"payment": 0.0}, "above 0"),
@@ -194,6 +194,12 @@ def test_a_payment_too_small_never_clears_it(payment):
     assert second.balance == pytest.approx(first.balance * 1.01 - payment)
     # what a dollar paid down earns doesn't depend on the payment
     assert pay_down(loan, standing(loan, DAY), 100.0, 0.0).rate == pytest.approx(1.01**12 - 1)
+
+
+@pytest.mark.parametrize("compounds", [MONTHLY, DAILY, YEARLY])
+def test_the_highest_rate_and_a_hopeless_payment_still_have_an_answer(compounds):
+    loan = debt(1e6, 5.0, payment=1.0, compounds=compounds)
+    assert payoff(loan, standing(loan, DAY)) is None
 
 
 def test_the_designs_example():

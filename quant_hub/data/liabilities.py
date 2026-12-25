@@ -54,7 +54,7 @@ MONTHLY, DAILY, YEARLY = "monthly", "daily", "yearly"
 COMPOUNDS = {MONTHLY: 12, DAILY: 365, YEARLY: 1}
 
 NAME_LONGEST = 60
-RATE_HIGHEST = 10.0                            # 1,000% a year: anything above is a slip
+RATE_HIGHEST = 5.0                             # 500% a year: anything above is a slip
 _DIGITS = re.compile(r"\d{4,}")
 _NUMBER = re.compile(r"^\d{1,3}(?:,\d{3})+(?:\.\d+)?$|^\d+(?:\.\d+)?$|^\.\d+$")
 
@@ -95,7 +95,7 @@ class Liability:
         elif not (math.isfinite(self.balance) and self.balance >= 0.0):
             raise LiabilityError("a balance is dollars owed, 0 or more")
         if not 0.0 <= self.rate <= RATE_HIGHEST:
-            raise LiabilityError("a rate is a percent a year from 0 to 1,000")
+            raise LiabilityError("a rate is a percent a year from 0 to 500")
         if not 0.0 <= self.tax_saved < 1.0:
             raise LiabilityError("the tax saved on interest is a percent from 0 to under 100")
         if self.as_of > self.entered_at.date():
