@@ -4623,3 +4623,82 @@ form stays beside the table at both.
 - **A notification appearing.** Windows was asked, read-only, on one
   machine: notifications are off there. The tests stand in for Windows.
 - **The scheduled daily run** showing one, or running while signed out.
+
+## D191 — Debts beside your book, part one: the math, the store and the command (2026-12-25)
+
+The first of the two pull requests in the debts design
+([docs/liabilities-design.md](docs/liabilities-design.md)). The maintainer
+approved it on 2026-12-24 with every recommendation:
+1. **Net worth** counts what a debt bought, when you give its worth.
+2. **The routines read debts only if you turn that on** in the profile.
+3. **The growth hurdle shows** beside the plain one.
+
+**What it does:** `python -m quant_hub.liabilities` keeps what you owe and
+sets paying it down beside the alternatives.
+- `add`, `update` and `remove` keep the debts. They ask for the figures one
+  by one, so none is left in your shell's history.
+- `list` shows each debt, what paying it down earns, and your net worth.
+- `compare` sets an amount paid down beside the same in cash and in your
+  book or SPY, a year on.
+
+**Not built yet:** the card on Portfolio, Ctrl+K's "Debts" and the profile's
+switch are part two. Until then nothing gives a routine or `desk status` a
+debt.
+
+**How the code fits together,** in reading order:
+1. `data/liabilities.py`: one dated record of a debt, its checks, and the
+   readers for typed text. A record prints as its number and day only.
+2. `models/liabilities.py`: the math, each formula derived in the docstring.
+   A loan month by month, the year's gain from paying down, the return and
+   the mean investing has to beat, and a voice's chance of falling short.
+3. `storage/liabilities_store.py`: one table, schema v26. No row is edited:
+   the last typed holds.
+4. `services/liabilities.py`: the debts beside Portfolio's own analysis and
+   the desk's newest snapshot. It reads both and writes neither.
+5. `liabilities.py`: the command.
+6. `models/ledger.py`: `margin_lines`, what `cash_lines` leaves out.
+7. `tools/holdings_scan.py`: the commit guard reads the debts' amounts too.
+
+**What it assumes:**
+- **One payment a month,** on the day of the month the balance was typed
+  for. Interest runs by the month.
+- **The return is certain only while you'd have carried the debt.**
+- **What the interest saves you in tax goes onto the loan,** in both of the
+  loans a comparison runs.
+- **For the growth hurdle:** the borrowing stays in proportion to the book
+  through the year, volatility is constant, and a loss brings no tax relief.
+- **A Fidelity file leaves a margin loan out,** and an IBKR or generic one
+  shows it as negative cash.
+
+**What differs from the design:**
+1. **The book is what you hold, before any margin loan,** however the loan
+   is told. The design's leverage used Portfolio's Equity, which is after
+   the loan in one of its three cases and before it in the others, so the
+   same book read two ways. A borrowing book's volatility and claims are put
+   on the same footing.
+2. **A loan's last cents join its last payment.** A payment is rounded to
+   the cent, so a 60-month loan would otherwise show a 61st.
+3. **SPY needs its covariance with your book,** so its growth hurdle has its
+   own formula, and Portfolio's Benchmark must be SPY.
+4. **Debts are ordered by what paying them earns over the next 12 months,**
+   so one with no interest yet comes later.
+5. **What a debt bought stays in net worth once it's paid off,** until you
+   remove the debt.
+6. **An extension's voice is grouped apart,** as whether it claims a drift
+   isn't known.
+7. **The commit guard also catches whole dollars,** from $1,000 and not a
+   round hundred, which any example might use.
+
+**Nothing else changed.** On a scratch copy of a real store, with the
+network blocked and three made-up debts entered, a debts-free run, this one
+and the version before it gave the same Portfolio analysis, the same fresh
+snapshot from six voices, the same scores and the same `desk status`, value
+for value. The schema step backed the file up, lost no row, and changed
+nothing when run again.
+
+**Not verified:**
+- **A real margin loan in a broker's file.** The three cases are tested on
+  made-up files.
+- **A lender's own statement.** Some count days, so an estimate can differ
+  by a few dollars.
+- **The command with real debts.** Every figure used was made up.

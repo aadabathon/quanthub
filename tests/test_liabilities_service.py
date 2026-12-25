@@ -512,7 +512,7 @@ def test_stopping_saves_nothing(world, command):
     for answers in ([], ["Loan A"], ["Loan A", "20000", "", "7", "", "", "396.02", "", "", "",
                                      "n"]):
         code, out, _ = command("add", answers=answers)
-        assert code == 1 and "stopped: nothing was saved" in out
+        assert code == 1 and "stopped: nothing changed" in out
     assert world.debts.debts() == []
 
 

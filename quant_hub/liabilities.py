@@ -412,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise Stopped
             print(f"debt #{args.id} removed. The backup still holds it: {debts.remove(args.id)}")
     except Stopped:
-        print("stopped: nothing was saved")
+        print("stopped: nothing changed")
         return 1
     except (ValueError, StorageError) as exc:
         print(exc, file=sys.stderr)
