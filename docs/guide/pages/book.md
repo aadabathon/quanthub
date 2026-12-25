@@ -263,9 +263,8 @@ What you set is kept in [your alerts](../data.md#alerts).
   other pages work meanwhile. **Stop**, or closing the app, loses nothing:
   the next check carries on.
 - **Look for a halt** shows when an alert's stock had no trades on a
-  session. It opens [Nasdaq's halt
-  search](https://www.nasdaqtrader.com/Trader.aspx?id=TradingHaltSearch) in
-  your browser, where you type the ticker. Quant Hub never reads that site.
+  session. It opens Nasdaq's halt search (nasdaqtrader.com) in your
+  browser, where you type the ticker. Quant Hub never reads that site.
 - **Windows notification:** on, the daily run shows one when an alert is
   met, with the app closed. It carries the ticker and the condition, never
   your reason, since it can show on a locked screen. **Send a test** shows
@@ -288,9 +287,8 @@ What you set is kept in [your alerts](../data.md#alerts).
   been judged and wasn't. Hover it for why.
 - **"waits to come back"**: the price was beyond the level when you set it.
 - **A stock with no trades** may be halted, delisted or renamed, or nobody
-  may have traded it. Nasdaq's search gives a halt's code, which
-  [Nasdaq's list](https://www.nasdaqtrader.com/Trader.aspx?id=TradeHaltCodes)
-  spells out:
+  may have traded it. Nasdaq's search gives a halt's code, which the same
+  site's "Trade Halt Codes" page spells out:
   - **T12, H4, H9, H10, H11** can stop a stock for days: more information
     asked of the company, a listing rule broken, late filings, suspended by
     the SEC, or halted by another regulator;
