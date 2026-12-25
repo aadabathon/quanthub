@@ -205,6 +205,14 @@ class MarketStore:
         return dict(self._read("SELECT ticker, close FROM market_days WHERE source=? AND day=?",
                                (source, day.isoformat())))
 
+    def last_closes(self, source: str, since: date) -> list[tuple[str, date, float]]:
+        """Each ticker's close in its newest session from ``since`` on, as
+        ``(ticker, day, close)``: one that didn't trade on the last day has
+        an older one (CALC, D193)."""
+        return [(ticker, date.fromisoformat(day), close) for ticker, day, close in self._read(
+            "SELECT ticker, MAX(day), close FROM market_days WHERE source=? AND day>=? "
+            "GROUP BY ticker", (source, since.isoformat()))]    # SQLite: the MAX row's close
+
     def dollar_volumes(self, source: str, day: date) -> dict[str, float]:
         """Each ticker's dollars traded in the session: its VWAP, or its
         close without one, times its volume (``data/market_summary.py``'s

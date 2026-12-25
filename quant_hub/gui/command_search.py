@@ -47,30 +47,54 @@ at the first row. Three keys are ours:
 - **The box shows the highlighted row's ticker** and a space ("MSFT "), so
   typing on asks for its pages.
 
+3. A sum (CALC, D193)
+---------------------
+Text that starts with ``=`` is a sum for ``data/calc.py``, and nothing else
+is searched: no name, page or command starts with ``=``. The first row is
+the answer and how the sum was read, and Enter copies the number. The rows
+under it say which close was used and what to know; they run nothing.
+``CALC`` and Enter types the ``=``, and lists the functions. It's a row
+only for that whole word, so no other search changes. The closes come with
+the names, read on the worker, so nothing here waits for the store.
+
 Everything here runs on the GUI thread. A keystroke searches some 40,000
 names in 2 to 3 ms, less than handing it to the worker would cost.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 
-from PySide6.QtCore import QAbstractListModel, QEvent, QModelIndex, QRect, Qt, Signal
-from PySide6.QtGui import QFontMetrics
+from PySide6.QtCore import (
+    QAbstractListModel,
+    QEvent,
+    QModelIndex,
+    QRect,
+    Qt,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import QFontMetrics, QGuiApplication
 from PySide6.QtWidgets import QAbstractItemView, QCompleter, QHBoxLayout, QLineEdit
 
+from quant_hub.data.calc import Answer, CalcError, Close, calculate, help_lines
 from quant_hub.data.names import FUND_CLASS, ROWS, Name, Series, starts_a_word, words
 from quant_hub.gui.components import label
 from quant_hub.gui.name_pages import NamePages, Offer
 from quant_hub.gui.theme import PALETTE, SPACE_S, icon
 from quant_hub.services.names import StoredNames
 
+_logger = logging.getLogger(__name__)
+
 BOX_WIDTH, LIST_WIDTH = 360, 560
 ROWS_IN_VIEW = 14
 FETCH_LISTS = "Fetch the ticker lists"
 _ROOM = 44                   # the list's borders, padding and scroll bar
 _GO, _GUIDE = "Go to ", "Guide: "
+SUM, CALC = "=", "CALC"      # what a sum starts with, and the code that types it
 _LAST = 6                    # rows kept for group 8 when names would fill the list
 
 
@@ -92,7 +116,8 @@ class Row:
             return self.text
         room = metrics.horizontalAdvance(self.name) - over
         short = metrics.elidedText(self.name, Qt.ElideRight, room)
-        return self.text.replace(f" · {self.name}", f" · {short}", 1)
+        before = " · " if f" · {self.name}" in self.text else " = "          # a name, or a sum
+        return self.text.replace(before + self.name, before + short, 1)
 
 
 class _Rows(QAbstractListModel):
@@ -205,6 +230,8 @@ class CommandSearch(QLineEdit):
     # ----------------------------------------------------------------- rows
     def rows_for(self, text: str) -> list[Row]:
         """The rows for ``text``, in the order of the module docstring."""
+        if text.lstrip().startswith(SUM):
+            return self._sum_rows(text)
         typed, said = words(text), " ".join(text.lower().split())
         if not said:
             return []
@@ -238,6 +265,8 @@ class CommandSearch(QLineEdit):
                              None)
         if exact_command is not None:
             add(self._command(exact_command))
+        if said == CALC.lower():
+            add(Row(f"{CALC}: a sum, such as =MSFT-10%", self._start_sum, text))
         if spaced and rest.strip():                        # "msft fa"
             for item in spaced:
                 add(*self._page_rows(item, rest))
@@ -316,6 +345,49 @@ class CommandSearch(QLineEdit):
             "set [sec] identity in settings.toml")
         return Row(f"{said}: {what}", self._commands.get(FETCH_LISTS), text)
 
+    # ---------------------------------------------------------------- a sum
+    def _sum_rows(self, text: str) -> list[Row]:
+        """A sum's answer, or both of ``rate``'s, then what to know of it
+        (module docstring, 3). Text with no answer says why."""
+        typed = text.lstrip()[len(SUM):]
+        if not typed.strip():
+            return [Row(line, None, text) for line in help_lines()]
+        try:
+            result = calculate(typed, self._close_of, date.today())
+        except CalcError as exc:
+            return [Row(line, None, text) for line in self._lines(str(exc))]
+        rows = [Row(a.shown if a.shown == a.reading else f"{a.shown} = {a.reading}",
+                    lambda a=a: _copy(a), text, a.reading) for a in result.answers]
+        first = result.answers[0].copied
+        copies = f"Enter copies {first}" + (", or the row you highlight" if len(rows) > 1 else "")
+        return rows + [Row(line, None, text) for note in (*result.notes, copies)
+                       for line in self._lines(note)]
+
+    def _close_of(self, name: str) -> Close | None:
+        if self._names is None:
+            raise CalcError("The stored closes are still being read")
+        return self._names.closes(name)
+
+    def _lines(self, text: str) -> list[str]:
+        """``text`` in lines the list has room for."""
+        metrics, lines = self.popup.fontMetrics(), [""]
+        for word in text.split():
+            longer = f"{lines[-1]} {word}".strip()
+            if lines[-1] and metrics.horizontalAdvance(longer) > LIST_WIDTH - _ROOM:
+                lines.append(word)
+            else:
+                lines[-1] = longer
+        return lines
+
+    def _start_sum(self) -> None:
+        """CALC: the box with a ``=`` typed. After Qt has finished closing
+        the list, which would close this one too."""
+        def start() -> None:
+            self.setFocus()
+            self.setText(SUM)
+            self._on_edited(SUM)
+        QTimer.singleShot(0, self, start)
+
     # ----------------------------------------------------------------- keys
     def event(self, ev: QEvent) -> bool:
         if ev.type() == QEvent.KeyPress:
@@ -377,6 +449,11 @@ class CommandSearch(QLineEdit):
         self.popup.hide()
         self.clearFocus()
         row.run()
+
+
+def _copy(answer: Answer) -> None:
+    QGuiApplication.clipboard().setText(answer.copied)
+    _logger.info("Copied %s", answer.copied)                 # the status bar shows it
 
 
 def _go(page: str, code: str = "") -> str:
