@@ -155,6 +155,11 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
      `python -m quant_hub.alerts`, `desk status` and `/morning`;
    - **ALb (D190):** the page, the count, the Windows notification, Find,
      `/consider` and `/review`.
+5. **The last of Godel** (NOTE, HALT and CALC): designed, for review
+   ([the design](docs/godel-last-design.md)). It recommends a card on
+   Description with what you've already written about a name instead of
+   notes, a link instead of a halts page, and a calculator inside Ctrl+K.
+   It also says where all 49 commands stand.
 
 ## Waiting on something
 
