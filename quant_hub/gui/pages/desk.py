@@ -636,6 +636,7 @@ class DeskPage(ScrollPage):
             table.append([voice, *(_money(x) for x in band), versus])
         self._bands.set_rows(rows)
         self._band_table.set_rows(table)
+        self._band_table.setMinimumHeight(max(4, len(table)) * _ROW + 36)   # every voice in view
         self._voices_card.set_subtitle(f"The book's change over {h} sessions, in dollars, from "
                                        f"${c.value:,.0f}: each voice's claims")
 

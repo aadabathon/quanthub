@@ -35,7 +35,7 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   paper to the modules that implement it.
 - **Your book.** Portfolio, Trades, What-if, the Hedge Lab and Valuation,
   from your broker's exports.
-- **The desk.** Five voices (baseline, garch, regimes, bootstrap and
+- **The desk.** Six voices (baseline, garch, gjr, regimes, bootstrap and
   tail), plus any an extension adds, in a daily snapshot.
   - Once a claim's day passes, it's scored against the no-edge baseline,
     overall and by regime. Your own decisions are scored the same way.
@@ -189,10 +189,6 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   - reading paths.
 - **More voices, from models still to build:**
   - a value voice;
-  - GARCH with asymmetry and fat tails (GJR-t): it beats GARCH(1,1) out of
-    sample, on volatility and falls more than returns
-    ([the study](docs/gjr-garch-study.md)). A new voice beside `garch`, on
-    the maintainer's go;
   - macro covariates for the regime models.
 - **Every lab as a lens on your book.**
 - **Option-strategy backtests** on the stored chain snapshots.
