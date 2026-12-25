@@ -1,8 +1,9 @@
 # Godel's AL (Alerts): your own levels, checked every day — the design
 
 **Status: approved 2026-12-24 (D184), all as recommended** (section 10).
-Planning only: no code has changed, and each pull request (section 9) waits
-for the maintainer's go. [godel-priority-4-plan.md](godel-priority-4-plan.md)
+**ALa is built (D187);** what building it settled is in
+[DECISIONS.md](../DECISIONS.md). ALb waits for the maintainer's go
+(section 9). [godel-priority-4-plan.md](godel-priority-4-plan.md)
 had left AL out because "the desk is daily"; D184 adds it. It keeps the
 daily clock, and says what that costs. The examples use MSFT, AAPL and SPY.
 

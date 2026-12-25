@@ -181,8 +181,8 @@ These are simulated worlds, not forecasts. To use your own daily
 histories, import them with Dashboard → Import CSV…, then select `file`
 and its price basis in Research.
 
-**The desk runs best daily.** `py -3.12 -m quant_hub.snapshot` scores
-what's due, takes the day's snapshot and copies the store to a dated
+**The desk runs best daily.** `py -3.12 -m quant_hub.snapshot` checks
+your [alerts](docs/guide/commands.md#alerts), scores what's due, takes the day's snapshot and copies the store to a dated
 backup, with no window. Schedule it once a day (Windows Task Scheduler
 works), and each voice's record grows whether or not the app is open. Before
 the open is a good time: Massive's free plan serves a day's bar the next
