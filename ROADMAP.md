@@ -172,6 +172,11 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 
 ## Later, not yet ordered
 
+- **What other market software does that Quant Hub doesn't:** 22 features,
+  ranked, each with its free source ([the map](docs/feature-map.md)). The
+  first, **futures positioning** from the CFTC's reports, is designed
+  ([the design](docs/positioning-design.md)). Both wait for the
+  maintainer's answers.
 - **Liabilities on Portfolio,** as a general section.
 - **The literature canon grows:**
   - a resolver for new papers, from Crossref, arXiv and OpenAlex, each
