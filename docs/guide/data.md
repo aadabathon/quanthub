@@ -29,7 +29,7 @@ in brackets after it says what the page reads.
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
 | [Massive's economy data](#massives-economy-data) | `[massive] key` | **Fetch economy** on Data | Regression, Ratio (the price indexes), Overlay (the price indexes), Data |
 | [Shiller's data](#shillers-data) | your download of `ie_data.xls` | **Import Shiller CSV…** on Data | Regression, Ratio (the price), Overlay (the price), Data |
-| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers; **Fetch** on World | Movers, Heatmap (the session), Screener (the closes), World, Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
+| [Every US stock's day](#every-us-stocks-day) | `[massive] key` | **Fetch latest** and **Backfill two years** on Movers; **Fetch** on World; the daily run, while a price alert is on | Movers, Heatmap (the session), Screener (the closes), World, Events (the splits), Short interest (the day's volume), IPO (how each traded), Holders (the quarter's close, and the split check) |
 | [IPOs](#ipos) | `[massive] key` | **Fetch IPOs** on IPO | IPO |
 | [Share counts](#share-counts) | `[sec] identity` | **Fetch latest** on Movers | Movers (market caps), Heatmap (market caps), Screener (market caps) |
 | [Every company's fundamentals](#every-companys-fundamentals) | `[sec] identity` | **Fetch fundamentals** on the Screener | Screener |
@@ -211,8 +211,12 @@ the ticker list and the splits (S3, D142).
   leaves the ticker list alone. So a session can be stored with none
   around it: the Heatmap's weights and Holders' split check don't use one
   across such a gap (D179).
+- **The daily run,** while you have a [price alert](#alerts), fetches the
+  sessions missing among the last 40, back to the first stored, and the
+  splits. One alert costs the same requests as fifty.
 - **How far back:** two years.
-- **Fresh:** by hand, with Fetch latest.
+- **Fresh:** by hand, with Fetch latest; or by the daily run, while a price
+  alert is on.
 - **Ctrl+K reads it too** (D178): the ticker list gives it the ETFs' names
   and each ticker's type, and the newest session puts the most traded
   names first.
@@ -466,6 +470,19 @@ theirs (D1, D96, D108).
   quant_hub.decide`.
 - **Fresh:** one a data day. The daily run also scores the claims whose
   day has passed.
+
+### Alerts
+
+Your own levels, day's moves and dates, each with your reason, and every
+time one was met with what you did about it (AL, D184, D187).
+- **Set with** `py -3.12 -m quant_hub.alerts` ([the
+  command](commands.md#alerts)). They have no page yet.
+- **Checked by** the daily run, against
+  [every US stock's day](#every-us-stocks-day), or by the command's
+  `check`.
+- **Needs:** `[massive] key` for prices. Dates need nothing.
+- **Kept:** all of them, ended ones too. The level is as you typed it, and
+  the splits since are applied when it's checked.
 
 ### Saved valuations
 

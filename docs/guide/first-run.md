@@ -133,8 +133,8 @@ local.
    needs an export; the history keeps it current. A snapshot read **From
    IBKR** doesn't count.
 4. **The daily run:** schedule `py -3.12 -m quant_hub.snapshot` once a day,
-   before the open (the main README's "Getting started"). It scores what's
-   due, takes the day's snapshot, fetches the held names' news, and backs
+   before the open (the main README's "Getting started"). It checks your
+   [alerts](commands.md#alerts), if you've set any, scores what's due, takes the day's snapshot, fetches the held names' news, and backs
    up the store.
 
 What-if and the Hedge Lab then read the book as Portfolio analyses it.

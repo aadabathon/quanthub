@@ -22,6 +22,7 @@ from quant_hub.events import EventBus, EventBusLogHandler
 from quant_hub.providers.massive import MassiveClient
 from quant_hub.services.accounts import AccountService
 from quant_hub.services.activity import ActivityService
+from quant_hub.services.alerts import AlertService
 from quant_hub.services.book import PortfolioBook
 from quant_hub.services.cached_source import CachedSource
 from quant_hub.services.chain_collector import ChainCollector
@@ -52,6 +53,7 @@ from quant_hub.services.valuation import ValuationService
 from quant_hub.services.workstation import WorkstationService
 from quant_hub.services.world import WorldService
 from quant_hub.storage.activity_store import ActivityStore
+from quant_hub.storage.alerts_store import AlertStore
 from quant_hub.storage.bar_store import BarStore
 from quant_hub.storage.chain_store import ChainStore
 from quant_hub.storage.corporate_store import CorporateStore
@@ -140,6 +142,9 @@ class Core:
     world: WorldService
     # Every listed company's size, valuation and growth (EQSa, D180).
     screener: ScreenerService
+    # Your own levels, day's moves and dates, checked daily (AL, D187).
+    alerts_store: AlertStore
+    alerts: AlertService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -166,6 +171,7 @@ class Core:
             ("closing news store", self.news_store.close),
             ("closing 13F store", self.holders_store.close),
             ("closing extras store", self.extras_store.close),
+            ("closing alerts store", self.alerts_store.close),
         ):
             try:
                 step()
@@ -289,6 +295,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     holders_store = HoldersStore(config.db_path)
     # Massive's extras, same database (X, D171).
     extras_store = ExtrasStore(config.db_path)
+    # Your alerts and what you did about each, same database (AL, D187).
+    alerts_store = AlertStore(config.db_path)
     # Results releases from the store; the page keeps typed dates (ER, D167).
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
@@ -341,5 +349,7 @@ def build_core(config: AppConfig | None = None) -> Core:
                           market_store, workstation, external_data),
         world=WorldService(market_summary, market_store, corporate, workstation),
         screener=ScreenerService(market_summary, market_store),
+        alerts_store=alerts_store,
+        alerts=AlertService(alerts_store, market_summary, market_store, corporate_store),
         accounts=AccountService(broker) if ibkr else None,
     )

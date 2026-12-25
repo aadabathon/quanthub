@@ -4,16 +4,24 @@
 
 Builds the core from your settings (no window) and adds installed
 extensions' voices to the desk (``extensions.extend_desk``, D2e; a problem
-loading them is one of the run's). It first resolves every claim whose day
-has passed (D4, ``DeskService.resolve``), then takes one snapshot of the
-book with every voice's claims (``services/desk.py``), stores it, writes
-its JSON beside the store (``<store folder>/desk/``), and prints where. A failure to resolve doesn't stop the snapshot, and neither stops
-the backup.
+loading them is one of the run's).
+
+First it checks your alerts (ALa, D187; ``services/alerts.py``): it fetches
+the sessions they need from Massive, says which are met, and keeps that in
+the run's notes. They go first so you know before the open, whatever the
+rest takes. With no alerts it does nothing, and ``--no-alerts`` skips it. A
+failed fetch is one of the run's problems, and stops nothing else.
+
+Then it resolves every claim whose day has passed (D4,
+``DeskService.resolve``), and takes one snapshot of the book with every
+voice's claims (``services/desk.py``), stores it, writes its JSON beside
+the store (``<store folder>/desk/``), and prints where. A failure to
+resolve doesn't stop the snapshot, and neither stops the backup.
 The source defaults to Massive when ``[massive] key`` is set (daily bars
 without TWS, D97), else IBKR when it's on in settings (stored bars serve
 when TWS isn't running), else imported files.
 
-Then it copies the whole store to ``[backup] folder`` (default:
+After that it copies the whole store to ``[backup] folder`` (default:
 ``backups/daily`` beside the store), keeping the newest ``[backup] keep``
 copies (``storage/backup.py``, D108), unless ``--no-backup``. The record
 can't be rebuilt, so the copy runs even when the snapshot fails.
@@ -48,6 +56,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from quant_hub.alerts import run_lines
 from quant_hub.config import default_settings_path
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
@@ -69,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="skip the store's copies, on this disk and off it")
     parser.add_argument("--no-news", action="store_true",
                         help="skip fetching the held names' news")
+    parser.add_argument("--no-alerts", action="store_true", help="skip checking your alerts")
     args = parser.parse_args(argv)
     started = datetime.now().replace(microsecond=0)
     core = build_core()
@@ -85,6 +95,20 @@ def main(argv: list[str] | None = None) -> int:
         for line in loading:
             print(f"extension {line}", file=sys.stderr)
         problems += [f"extension {line}" for line in loading]
+        alerts = getattr(core, "alerts", None)
+        if alerts is not None and not args.no_alerts:
+            try:
+                said, failed = run_lines(alerts.check(say=print))
+                notes += said
+                problems += failed
+                for line in said:
+                    print(line)
+                for line in failed:
+                    print(line, file=sys.stderr)
+            except Exception as exc:     # the rest of the run still goes ahead
+                _logger.exception("alerts: not checked")
+                problems.append(f"alerts not checked: {exc}")
+                print(f"alerts not checked: {exc}", file=sys.stderr)
         try:
             resolved = core.desk.resolve()
             stored, pending = resolved.stored, len(resolved.pending)

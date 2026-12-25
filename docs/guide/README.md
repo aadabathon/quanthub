@@ -35,7 +35,7 @@ in the dock, and a link to the code or the decisions opens on GitHub.
     (G4a).
   - [pages/labs.md](pages/labs.md): the labs and Research, each on a
     synthetic world first, then on real history (G4b).
-- **[commands.md](commands.md):** the nine command lines, `py -3.12 -m
+- **[commands.md](commands.md):** the command lines, `py -3.12 -m
   quant_hub.<name>`: what each does and prints, its flags, and an
   example.
 
