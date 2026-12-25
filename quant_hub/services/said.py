@@ -132,6 +132,5 @@ def _resolves(claims: Sequence[Claim], snapshot: SnapshotSummary | None, today: 
     days = sorted(resolves_on(snapshot.as_of, c.horizon) for c in claims)
     ahead = [day for day in days if day >= today]
     if len(claims) == 1:
-        return f"{count}, resolves {days[0]}" if ahead else f"{count}, its day was {days[0]}"
-    return (f"{count}, the next resolves {ahead[0]}" if ahead
-            else f"{count}, the last one's day was {days[-1]}")
+        return f"{count}, resolves {days[0]}" if ahead else f"{count}, was due {days[0]}"
+    return f"{count}, next on {ahead[0]}" if ahead else f"{count}, all due by {days[-1]}"

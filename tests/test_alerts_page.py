@@ -330,6 +330,30 @@ def test_whats_not_checked_comes_first_with_its_reason(shown):
     assert s.counts[-1] == AlertCount(0, 1) and s.desk.massive.calls.count(D[0]) == 0
 
 
+def test_a_halt_is_offered_only_for_a_stock_that_didnt_trade_and_opens_your_browser(shown):
+    """D192: the button opens Nasdaq's search; nothing here asks that site."""
+    desk = Desk()
+    desk.alerts.add("MSFT close <= 300", "why")
+    desk.morning_after(D[1])                                  # not checked, for want of a run
+    s = shown(desk)
+    assert s.rows()[0][COL["Status"]] == "not checked" and not on(s.page._halt_button, s.page)
+    del desk.massive.closes["MSFT"][D[1]]
+    desk.check()
+    s.open()
+    assert f"MSFT has no trades on {D[1]}" in s.page._missed_note._text.text()
+    button = s.page._halt_button
+    assert on(button, s.page) and button.toolTip().endswith("type MSFT there")
+    opened = []
+    s.page._open_url = opened.append
+    asked = list(desk.massive.calls)
+    button.click()
+    assert opened == ["https://www.nasdaqtrader.com/Trader.aspx?id=TradingHaltSearch"]
+    assert desk.massive.calls == asked
+    desk.morning_after(D[2]).check()                          # it trades again
+    s.open()
+    assert not on(button, s.page)
+
+
 def test_check_now_runs_a_request_a_task_so_other_work_goes_between(shown):
     desk = Desk()
     desk.alerts.add("MSFT close <= 400", "why")

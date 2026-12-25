@@ -9,11 +9,11 @@ by ``DescriptionService``.
 - **The main column:**
   - **Price:** the last close, the 52-week range, the 1-year change, and
     a year's chart;
+  - **What you've said:** your alerts on it and the decisions about it
+    (D192). A row opens the page that keeps it; nothing is changed here;
   - **Valuation:** EM's "Last 4Q" column;
   - **Dividends:** DVD's yields, the payout ratio, the dates;
-  - **Risk:** β on SPY (two years, weekly) and the latest short interest;
-  - **What you've said:** your alerts on it and the decisions about it
-    (D192). A row opens the page that keeps it; nothing is changed here.
+  - **Risk:** β on SPY (two years, weekly) and the latest short interest.
 - **The side column:** the ticker, the SEC's profile, the cover page's
   size beside Massive's free float, shortcuts to the pages beside this one,
   the peers, and what no free source gives.
@@ -103,6 +103,7 @@ NOT_SHOWN = (
 _MISSING = "—"
 SAID_COLUMNS = [("Day", "left"), ("What", "left"), ("Your words", "left"), ("Now", "left")]
 SAID_ROWS = 6                 # shown at once; more scroll
+SAID = "Your alerts and the decisions about it, newest first: a row opens its page"
 NOTHING_SAID = "Nothing yet. Set an alert, or record a decision."
 PEERS_PER_ROW = 3
 PEERS_SOURCE = "From Massive: related through news coverage and returns"
@@ -178,10 +179,11 @@ class DescriptionPage(ScrollPage):
         self.body.addWidget(self._header)
         grid = CardGrid()
         grid.add("price", self._build_price(), x=0, y=0, w=9, h=13)
+        # The same row as the three below it, and added first, so it's above them.
+        grid.add("said", self._build_said(), x=0, y=13, w=9)
         grid.add("valuation", self._build_valuation(), x=0, y=13, w=3)
         grid.add("dividends", self._build_dividends(), x=3, y=13, w=3)
         grid.add("risk", self._build_risk(), x=6, y=13, w=3)
-        grid.add("said", self._build_said(), x=0, y=30, w=6)
         grid.add("insiders", self._build_insiders(), x=6, y=30, w=3)
         # Below the three (a card falls as far up as it can, so a deep row
         # puts these under the tallest).
@@ -241,16 +243,15 @@ class DescriptionPage(ScrollPage):
         return self._insiders_card
 
     def _build_said(self) -> Card:
-        self._said_card = Card("What you've said", "Your alerts and the decisions about it")
+        self._said_card = Card("What you've said", SAID)
         self._said = DataTable(SAID_COLUMNS, row_height=_ROW)
         self._said.balance_columns()
-        self._said.fill_column(2, 160)
+        self._said.fix_column(3, 200)
+        self._said.fill_column(2, 120)
         self._said.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self._said.row_activated.connect(self.open_said)
-        self._said_note = Note("ph.info", "info")
-        for made in (self._said, self._said_note):
-            self._said_card.body.addWidget(made)
-            made.setVisible(False)
+        self._said_card.body.addWidget(self._said)
+        self._said.setVisible(False)
         return self._said_card
 
     def _build_ticker(self, saved: dict) -> Card:
@@ -608,9 +609,8 @@ class DescriptionPage(ScrollPage):
             [[_hover(s)] * 4 for s in said])
         self._said.setMinimumHeight(min(len(said), SAID_ROWS) * _ROW + 40)
         self._said.setVisible(bool(said))
-        self._said_note.set_text(NOTHING_SAID if data.said.value is not None else
-                                 _tip(data.said.note))
-        self._said_note.setVisible(not said)
+        self._said_card.set_subtitle(SAID if said else NOTHING_SAID if data.said.value is not None
+                                     else _tip(data.said.note))
 
     def _render_profile(self, data: Description) -> None:
         filings = data.filings.value
