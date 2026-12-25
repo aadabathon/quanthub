@@ -12,7 +12,7 @@ fixing, say so, and leave it for after the routine or for a coding session.
 | | when | what |
 |---|---|---|
 | `/setup` | the first time, or to change the profile | an interview that writes the user's profile |
-| `/morning` | a trading day, before the open | the desk's health, what moved, today's events, your claims |
+| `/morning` | a trading day, before the open | the desk's health, the alerts met, what moved, today's events, your claims |
 | `/week` | once a week, on the profile's `[schedule] week_day` | the week on the desk, every voice, the record, the news, next week, the questions to settle |
 | `/consider` | before a trade | the desk on it, the user's record on trades like it, the case against, the claims recorded |
 | `/review` | after trades | each new trade against that day's desk and what the user expected |
@@ -72,7 +72,7 @@ yourself; each document names its units.
 
 | command | gives |
 |---|---|
-| `py -3.12 -m quant_hub.desk status` | **First, every time, after the profile.** Is the desk current; if not, why. A problem goes on the first line of whatever you write. |
+| `py -3.12 -m quant_hub.desk status` | **First, every time, after the profile.** Is the desk current; if not, why; and the user's alerts, met and not checked. A problem goes on the first line of whatever you write. |
 | `py -3.12 -m quant_hub.desk view [--snapshot N]` | The Desk page as data: the book, the regime, every voice's claims, proposals, papers. |
 | `py -3.12 -m quant_hub.desk changes --since YYYY-MM-DD` | What moved between two snapshots. |
 | `py -3.12 -m quant_hub.desk record` | Everyone's record: the voices, the user ("me"), you ("llm"). |
@@ -84,6 +84,9 @@ yourself; each document names its units.
 | `py -3.12 -m quant_hub.trades import-activity FILE` | The newest activity download, from `[accounts] activity_folder`. |
 | `py -3.12 -m quant_hub.trades import-positions FILE` | The newest positions export, from `[accounts] positions_folder`. Refused if it's already imported. |
 | `py -3.12 -m quant_hub.snapshot` | The daily run, normally scheduled before the open. Run it by hand only when `status` says the snapshot is behind or the book changed, and the user wants a current read. It takes a few minutes. |
+| `py -3.12 -m quant_hub.alerts list --json` | The user's alerts: each level, move or date with their reason, how far it's checked, and the distance to it. `--all` adds the ended ones. |
+| `py -3.12 -m quant_hub.alerts check` | Fetches what the alerts lack and checks them, as the daily run does. Offer it when some aren't checked. |
+| `py -3.12 -m quant_hub.alerts answer ID ANSWER --why "..."` | Records what the user did about a met one: `acted`, `kept` or `dropped`. |
 | `py -3.12 -m quant_hub.decide --list --json` | Recorded decisions and their claims. |
 | `py -3.12 -m quant_hub.decide --json FILE` | Records one (below). |
 
@@ -95,6 +98,10 @@ desk knew.
 cash earning nothing. Scores are lower-is-better, and skill above 0 beats
 the no-edge baseline. Until claims have resolved, `desk record` says "too
 early", and so should you.
+
+**Alerts are the user's.** Each is a level, a move or a date they set, with
+their reason. Set, answer or end one only when they ask, and show the exact
+line first. "Not checked" isn't "not met": say which it is.
 
 ## Downloads, by broker
 

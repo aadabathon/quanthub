@@ -4378,3 +4378,69 @@ GEHC, DOV, DRI and DLTR are the largest. 18 more turn to "n/m". P/CF covers
   quarterly ones the first. Notes dates them.
 - **XOM still has no P/CF.** It files under a new CIK, which has no annual
   report yet.
+
+## D187 — Alerts' checks (ALa), built (2026-12-24)
+
+The first of the two pull requests in D184's design
+([docs/godel-alerts-design.md](docs/godel-alerts-design.md)): the checks,
+the store, the daily run, the command, `desk status` and `/morning`. The
+page and the Windows notification are the second, ALb.
+
+**What it does:** you set a price, a day's move or a date with your reason,
+from `python -m quant_hub.alerts`. The daily run checks it first, before the
+claims and the snapshot, and `/morning` starts with what's met and what
+couldn't be checked.
+
+**How the code fits together,** in reading order:
+1. `data/alerts.py`, pure: a condition, the level across splits, which
+   sessions are due, and `replay`.
+2. `storage/alerts_store.py`: `alerts` and `alert_events` (schema v25).
+3. `services/alerts.py`: fetches the sessions, replays, keeps what's found.
+4. `alerts.py`, `snapshot.py` and `services/desk_report.py`: what you see.
+
+**The math:** with an alert set on day `b` at level `L`, session `t` is
+judged against `L × Π from/to` over the splits executed after `b`, up to
+`t`. The tests check on 200 simulated price paths that this gives the same
+days as a fixed level on split-adjusted prices.
+
+**Threading:** a check runs on its caller's thread, which is a command's
+own here. The app and the daily run are two processes on one file, so a
+check is written only if the alert is still as it was read. The one that
+finishes second writes nothing.
+
+**What it assumes:**
+- **Massive's grouped day is the session.** A ticker missing from it didn't
+  trade.
+- **The split list is complete once fetched after the close.** A gap the
+  size of a split with none listed still counts, and says so.
+- **A CIK is the company.** Funds and other tickers without one can't be
+  caught changing hands.
+
+**Decided while building:**
+1. **Sessions before today only.** An alert is "not checked" when a session
+   before today went unjudged, as `desk status` counts it. Tonight's is
+   tomorrow's run's.
+2. **The run also fills the gaps** among the last 40 sessions back to the
+   first stored. Movers' "Fetch latest" starts from the newest stored, so
+   it would otherwise step over what the run skipped.
+3. **A day with no rows is skipped only once a later session has some.**
+   Until then it may not be published yet. The check says it skipped one.
+4. **A day's move needs the session before.** Without it, the last close on
+   file could be weeks old, and its drift would read as one day's move.
+5. **A day's move can be met several times.** One answer covers them all.
+   Past its end date, it ends with that answer.
+6. **The agent's allowed commands don't change.** The design let a routine
+   run `alerts list` without asking. `desk status --json` already carries
+   the alerts, so nothing was added to `.claude/settings.json`.
+
+**Measured** on a scratch copy of a real store: the migration and start-up
+took 0.3 s, and checking three price alerts over one session 0.07 s.
+**Each session adds 1.20 MB,** about 300 MB a year, and each of the 14
+daily copies carries it: about 4 GB more of copies after a year. A usual
+day's step is two requests, 13 s; the first run, up to 41, 8½ minutes.
+**Against Massive itself,** on a new store: four alerts set with two
+requests, then two sessions checked with three, 51 s in all at the free
+plan's pace. A second check asked for nothing.
+
+**Not verified:** the scheduled daily run with alerts on, and a real split.
+The tests stand in for both.
