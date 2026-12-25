@@ -29,7 +29,7 @@ not legal advice.
 | **Coin Metrics,** community data | **Yes,** non-commercial (CC BY-NC 4.0 §2(a)) | **Yes** | **Yes** | **Not mentioned** in that license |
 | **Coinbase,** public candles | Not forbidden | **Yes,** to you only | **Yes,** but no valuations or benchmarks | **No** |
 | **Kraken,** public candles | **Unclear** | **Unclear** | **Unclear** | **Unclear** |
-| **CoinGecko** | **No:** a stored copy must be refreshed daily | not pursued | | |
+| **CoinGecko** ([API terms](https://www.coingecko.com/en/api_terms), "Data Caching and Storage") | **No:** a stored copy must be refreshed daily | not pursued | | |
 
 **Massive** ([Market Data Terms](https://massive.com/legal/market-data-terms-of-service),
 [Individuals Terms](https://massive.com/legal/individuals-terms-of-service)):
@@ -42,7 +42,7 @@ not legal advice.
 - **§5(d)** bars making an index or a reference price from it.
 - **§8, on exit:** delete the data within 30 days of the plan ending, and
   let backups expire within 90.
-- **Attribution:** none is asked for, beyond leaving its marks in place.
+- **Attribution:** none asked for, beyond leaving its marks in place.
 
 **Coin Metrics** (now Talos):
 - **The license:** its [community data page](https://kb.talostrading.com/coinmetrics/packages/coin-metrics-community-data)
@@ -71,35 +71,30 @@ extracting data, and third-party apps, without written consent. Its older
 [developer page](https://docs-legacy.kraken.com/api/docs/guides/global-intro/)
 asks for permission only for commercial use. The two don't agree.
 
-**CoinGecko** ([API terms](https://www.coingecko.com/en/api_terms), "Data
-Caching and Storage"): a kept history doesn't fit the daily refresh, and
-everything is deleted on exit.
-
 ## 3. What each really gives for free
 
 | | History | Coins | A day's data | The day ends | Limit | Key |
 |---|---|---|---|---|---|---|
 | **Massive** | 2 years | all it lists | open, high, low, close, volume | midnight UTC, by its docs | 5 a minute | yes, plus the free plan |
-| **Coin Metrics** `PriceUSD` | from 2010-07-18 (BTC), 2015-08-08 (ETH) | 993 with a current price | **one price** | midnight UTC | 10 per 6 seconds | no |
+| **Coin Metrics** `PriceUSD` | from 2010-07-18 (BTC), 2015-08-08 (ETH) | 993 with a price this week | **one price** | midnight UTC | 10 per 6 seconds | no |
 | **Coin Metrics** 16:00 New York rate | **the last 7 days only** | | one price | 16:00 New York | same | no |
 | **Coinbase** | not checked | its own pairs | candles, volume | not checked | 10 a second | no |
 | **Kraken** | the last 720 days | its own pairs | candles, volume | not checked | not checked | no |
 
 - **The Coin Metrics rows were tested** with eleven small public requests.
-- **The November sketch counted on its 16:00 New York rate.** That would
-  have matched the stocks' close exactly. But the free history is seven
-  days even at daily frequency, so it can't be the source.
-- **Massive's row is from its documentation.** No call was made: the
-  current key doesn't include this plan.
-- **Coinbase's row is from its documentation too.** Its terms count using
-  the data as agreeing to them, so it wasn't called. Nor was Kraken.
+- **An earlier sketch counted on its 16:00 New York rate,** which would
+  match the stocks' close exactly. But the free history is seven days even
+  at daily frequency, so it can't be the source.
+- **The other rows are from each source's documentation.** Massive needs
+  the plan first (question 4). Coinbase's terms count using the data as
+  agreeing to them, so it wasn't called. Nor was Kraken.
 
 ## 4. What you get, page by page
 
 | Page | Today, given crypto bars | What it needs |
 |---|---|---|
-| **Regression** | Would shift the wrong way (section 5) | The right closing time |
-| **Ratio** | Works | The data line names the two closes |
+| **Regression** | Makes no correction: it doesn't know when the day ends | The closing time (section 5) |
+| **Ratio** | Works for a coin and a stock | The two closes named on the data line; a 365-day year for two coins |
 | **Overlay** | Shows volatility 17% too low | A 365-day year |
 | **Prices** | Marks each weekend bar "stored on a closed day", and doesn't flag a missing Saturday | Every calendar day expected |
 | **Chart** | Leaves no slot for a missing Saturday | The same, with weeks of 7 days and months of 30 |
@@ -128,16 +123,12 @@ That's 19:00 in New York in winter and 20:00 in summer.
 - **One fix is needed first.** Today's table of closing times can't say
   "midnight at the end of the day". Entered as 00:00 UTC, it reads as 21
   hours *before* the stocks' close, and the rule picks the wrong
-  neighbour. `Close` gets a day offset.
+  neighbour. So `Close` gets a day offset.
 - **Measured** on made-up prices with a true β of 1.20 (two years, 200
-  runs, error about 0.02):
-
-  | No shift | The wrong neighbour | The right one |
-  |---|---|---|
-  | 1.09 | 1.09 | 1.22 |
-
-- **The cost:** β's error is about a third larger than with matching
-  closes. Weekly returns shrink the problem about five times.
+  runs, error about 0.02): 1.09 with no correction, 1.09 with the wrong
+  neighbour and 1.22 with the right one.
+- **The cost:** β's error is about a third larger than an uncorrected
+  fit's. Weekly returns shrink the problem about five times.
 - **Ratio isn't corrected.** Its two prices are 3 or 4 hours apart. For a
   coin that moves 2.8% a day, that's about 1% of noise in each day's
   ratio, and it doesn't build up.
@@ -204,7 +195,7 @@ It's one pull request.
 
 1. **Which source?**
    - **Recommended: Massive's free Currencies plan.** The clearest terms,
-     and candles with volume. It's two years, as your Massive stocks are,
+     and candles with volume. It's two years, as Massive's stock bars are,
      and the store keeps older days as they pass.
    - **Or Coin Metrics:** Bitcoin since 2010, with no key and nothing for
      you to do. Chart shows a line without volume, and you accept section

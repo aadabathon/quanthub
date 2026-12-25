@@ -326,3 +326,7 @@ Massive terms Quant Hub already follows for daily bars. It wasn't among
 the candidates checked then, because the Stocks key returned 404 for
 crypto. It belongs on that list when the crypto section is next. Nothing
 here builds it.
+
+**Since then (2026-12-24):** the sources' terms are compared, and the
+design is up for review, in
+[crypto-bars-design.md](crypto-bars-design.md). It recommends this plan.
