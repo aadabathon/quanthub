@@ -212,7 +212,7 @@ def test_the_card_shows_them_and_a_row_opens_its_page(shown):
     assert table.item(1, 1).text() == "Decision by me: MSFT +5"
     # The hover has all of the words, wrapped.
     hover = table.item(0, 2).toolTip()
-    assert hover.count("a long reason") + hover.count("a long\nreason") >= 28
+    assert " ".join(hover.split()).count("a long reason") == 30
     assert max(map(len, hover.split("\n"))) <= 100
     table.row_activated.emit(0)
     assert window._active == "Alerts"
