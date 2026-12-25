@@ -172,6 +172,7 @@ TABLE_NOTES = {
     "ipos": "Massive's IPOs: status, terms and identifiers (D173)",
     "alerts": "your alerts: the level, move or date, your reason, how far each is checked (D187)",
     "alert_events": "each time an alert was met: the session, its prices, and your answer (D187)",
+    "liabilities": "your debts: a row for each balance or change you typed, with its rate (D191)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",
