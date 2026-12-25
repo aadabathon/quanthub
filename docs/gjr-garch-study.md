@@ -174,10 +174,27 @@ score below had been computed when this was committed.
 
 ## 4. Does the test work? Simulated worlds
 
-Run before the real data, with the same code:
-- **Size.** Two forecasters with equally wrong views of the true variance,
-  in a GJR-t world. Neither is better, so the test should call a winner 5%
-  of the time.
-- **The right winner.** One century from each of the four models, with the
-  parameters above (α 0.09 where γ = 0). Each addition should help where
-  it's true, and not where it isn't.
+Run before the real data was scored, with the same code.
+
+**Size.** Two forecasters with equally wrong, persistent errors in the true
+variance, in a GJR-t world: neither is better. Over 2,800 centuries,
+five-year blocks called a winner at 5% in 4.6% of them, one-year blocks in
+6.3%, and a t-test that ignores the overlap in 30%.
+
+**The right winner.** One century from each model, with the parameters above
+(α 0.09 where γ = 0). Pooled skill in percent, ± its 95% half-width:
+
+| Truth | Asymmetry adds | Fat tails add | GJR-t against GARCH-normal, simulated |
+|---|---|---|---|
+| GARCH-normal | −0.24 ± 0.17 | 0.00 ± 0.04 | **−0.25 ± 0.19** |
+| GARCH-t | −0.09 ± 0.31 | **+1.31 ± 0.41** | +1.26 ± 0.46 |
+| GJR-normal | **+2.15 ± 0.77** | +0.06 ± 0.08 | +2.30 ± 0.85 |
+| GJR-t | **+1.43 ± 0.57** | **+1.16 ± 0.47** | +2.70 ± 0.57 |
+
+Each addition helps only where it's true. Where GARCH-normal is the truth,
+GJR-t loses a little: the price of two parameters it didn't need.
+
+The harness was also checked against the app: its GARCH(1,1) fits match
+`fit_garch11` on 40 windows of real history (log-likelihood to 1e-9), today's
+claims match `voices.py`'s, and the scores match `scoring.py`'s to rounding.
+Changing every return after a claim's day leaves that day's claim unchanged.
