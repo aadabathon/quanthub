@@ -60,7 +60,7 @@ and earns the same rate while it's in.
 
 **The card uses one year,** the voices' longest claim: `X·r`, here $361. If
 the loan would end within the year, the payments you're freed from earn
-cash's rate until then.
+cash's rate for the rest of it.
 
 ### What investing has to beat
 
@@ -121,3 +121,100 @@ On the US market since 1926 it was within 3 points of the true share.
   drops out. What matters is the debt's rate against cash's. A 3% loan with
   cash at 4% costs less than the cash earns, so waiting to pay is free. The
   same holds for a debt with no interest until a date.
+
+## 3. What a debt is
+
+| Field | | |
+|---|---|---|
+| Name | needed | your own words: "car loan" |
+| Balance, and the day it was right | needed | dollars; today by default |
+| Annual rate | needed | percent, as the lender states it |
+| Compounds | monthly | or daily, or yearly |
+| Rate is | fixed | or variable: the card then says "at today's rate" |
+| Payment a month, or the last payment's month | optional | either one gives the other |
+| No interest until | optional | a date |
+| Tax saved on interest | 0% | what your tax falls by per dollar of interest |
+| What it bought is worth | optional | a house, a car (question 1) |
+
+- **With a payment,** the balance is carried forward month by month and
+  marked: "≈ $16,538, estimated from Dec 1". Typing the real one adds a
+  dated record, and the estimate restarts from it.
+- **Without one** (a credit card, say), the balance stays as typed, with
+  its age. After 35 days, a statement and a bit, the age turns amber.
+- **A payment smaller than the interest** lets the balance grow, and the
+  card says so.
+- **A card you clear every month** isn't a debt here: it costs nothing.
+
+## 4. What the page shows
+
+A **Debts** card under Growth, with the example's made-up figures:
+
+**Net worth** $40,000 · **Debts** $20,000 · **Book ÷ net worth** 1.50× ·
+**Interest, next 12 months** $1,290
+
+| Debt | Balance | Rate | Earns if paid down | Payment | Paid off |
+|---|---|---|---|---|---|
+| Loan A | $20,000 | 7.00%, fixed | 7.23% a year | $396 | Dec 2031 |
+
+Then the comparison. You pick the debt, the amount, what you'd invest in
+(your book or SPY) and the tax on what it earns:
+
+| $5,000, after a year | Pay it down | Keep it in cash | Invest it in your book |
+|---|---|---|---|
+| Gain | +$361 | +$200 | by voice, below |
+| How sure | certain, while you'd carry the loan | certain, and still yours to use | a range |
+| Book ÷ net worth | 1.38× | 1.50× | 1.50× |
+
+| Voice | 5% to 95% of outcomes | Ends below $361 |
+|---|---|---|
+| *No drift:* `baseline`, `garch`, `gjr`, `bootstrap` | −$1,157 to +$1,505 | 67% |
+| *Claims a drift:* `regimes` | −$900 to +$2,180 | 47% |
+| *Claims a drift:* `tail` | −$1,440 to +$2,470 | 42% |
+
+> Investing matches paying down at a mean return of 7.0% a year on average,
+> and at 10.7% for your net worth to grow as fast. The book's replayed mean
+> is 12% ± 11%.
+>
+> Not counted: an employer match, tax on selling to pay, your future pay,
+> and anything you own that isn't on this page.
+
+- **Each voice gets its own row.** The four share one here because the
+  example gives them all 16%.
+- **It never says pay or invest.** Debts are listed by what paying them
+  earns, highest first, which is a fact about their rates.
+- **Cash's rate** is the page's own **Rate %**. The volatility and the mean
+  are the page's too, and the claims are the newest snapshot's, cited by
+  number.
+- **Net worth covers every account,** whichever one is selected. On the
+  example portfolio there's none, since that book isn't yours.
+- **Debts at or above what you own:** the leverage and the 10.7% have no
+  meaning then. The card says so and shows the rest.
+
+## 5. What it doesn't touch
+
+**Debts enter** the card, its command, and the export. **They enter nothing
+else:**
+- on Portfolio: Equity, weights, VaR, β, the replay, As held, Growth, Kelly
+  and the regressions;
+- What-if and the Hedge Lab;
+- the desk: its snapshots, claims, proposals and scores.
+
+All of those are about the invested book. A loan payment taken from your
+brokerage account is a withdrawal, which As held already leaves out.
+
+**A margin loan is counted once.** It depends on what your broker's file
+says:
+
+| The file | Portfolio's Equity today | The card |
+|---|---|---|
+| Shows negative cash (IBKR, the generic layout) | already less the loan | shows the loan, doesn't subtract it again |
+| Leaves it out (Fidelity), and the imported history matches the file's cash to the cent | too high by the loan | takes the loan from the history, subtracts it once |
+| Leaves it out, with no such history | too high, and nothing shows it | you type it as a margin loan; it's set aside once a file or the history shows it |
+
+The history's rule is the mirror of `cash_lines` in `models/ledger.py`: per
+account, how far settled cash and margin sit below zero. You type only the
+loan's rate, which no file gives.
+
+**Found on the way, not fixed here:** in the last two rows, Portfolio's own
+Equity is too high, so its weights and volatility are too low. The desk
+gets it right when the history matches. That needs its own change.
