@@ -178,8 +178,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   - reading paths.
 - **More voices, from models still to build:**
   - a value voice;
-  - GARCH with asymmetry and fat tails (GJR-t), once it beats GARCH(1,1)
-    out of sample;
+  - GARCH with asymmetry and fat tails (GJR-t): it beats GARCH(1,1) out of
+    sample, on volatility and falls more than returns
+    ([the study](docs/gjr-garch-study.md)). A new voice beside `garch`, on
+    the maintainer's go;
   - macro covariates for the regime models.
 - **Every lab as a lens on your book.**
 - **Option-strategy backtests** on the stored chain snapshots.
