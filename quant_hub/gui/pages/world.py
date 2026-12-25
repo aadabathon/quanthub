@@ -11,7 +11,7 @@ the futures (``data/world.py``), through ``WorldService``.
   - **Hover** a cell for where it came from, or why it's empty.
   - **Click** a heading to sort within the groups: once, reversed, then
     the list's own order.
-  - **Click** a row for This fund; **double-click** it for Prices.
+  - **Click** a row for This fund; **double-click** it for Chart.
 - **The side panel:** the session, "Fetch" and "Stop"; the year's history
   while the 52-week column waits for it; This fund; how to read the board.
 - **Fetching** runs ``WorldService.steps`` on a ``StepChain``. The
@@ -186,7 +186,7 @@ class WorldPage(ScrollPage):
         self._table.setMinimumHeight(22 * _ROW + 40)     # the legend shows at 1080
         self._table.horizontalHeader().sectionClicked.connect(self._on_heading)
         self._table.cellClicked.connect(lambda row, _c: self.pick(row))
-        self._table.cellDoubleClicked.connect(lambda row, _c: self.open_prices(row))
+        self._table.cellDoubleClicked.connect(lambda row, _c: self.open_chart(row))
         self._empty = EmptyState("ph.globe-hemisphere-west", _EMPTY_TITLE, _EMPTY_TEXT)
         self._stack.addWidget(self._table)
         self._stack.addWidget(self._empty)
@@ -440,7 +440,7 @@ class WorldPage(ScrollPage):
     def _cells(self, r: WorldRow, view: WorldView) -> tuple[list, list[str]]:
         fund, trades = r.fund, r.row.trades if r.row is not None else None
         thin = trades is not None and trades < THIN_TRADES
-        named = f"{fund.title}\n{fund.holds}\nDouble-click for its daily bars on Prices"
+        named = f"{fund.title}\n{fund.holds}\nDouble-click to open it in Chart"
         cells: list = [f"    {fund.name}", fund.ticker,
                        "—" if r.row is None else f"{r.row.close:,.2f}"]
         tips = [named, named, f"{r.why}" if r.row is None else
@@ -492,7 +492,7 @@ class WorldPage(ScrollPage):
         parts += [*caveats(fund), fund.note,
                   f"Its fee was {fund.fee:.2%} a year on {CHECKED}."]
         if not r.has_bars:
-            parts.append("No daily bars stored, so Prices can't show it: Sync it on Regression, "
+            parts.append("No daily bars stored, so Chart can't show it: Sync it on Regression, "
                          "or press Sync 1Y history on Markets.")
         self._fund_text.set_text(" ".join(p for p in parts if p))
         rows, tips = [], []
@@ -511,10 +511,10 @@ class WorldPage(ScrollPage):
         self._chart.set_panels(days, [Panel("", [Series(fund.ticker, levels)])])
 
     # ------------------------------------------------------------ shortcuts
-    def open_prices(self, row: int) -> None:
-        """Public: the Prices page on the row's fund (the design's 6)."""
+    def open_chart(self, row: int) -> None:
+        """Public: the Chart page on the row's fund (D177's design, 6)."""
         if 0 <= row < len(self._shown) and self._shown[row] is not None:
-            self._shell.navigate("Prices").select_series(self._shown[row].ticker)
+            self._shell.navigate("Chart").select_series(self._shown[row].ticker)
 
     def backfill(self) -> None:
         """Public: Movers, with its two-year backfill started."""

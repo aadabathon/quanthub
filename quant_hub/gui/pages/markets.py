@@ -223,8 +223,8 @@ class MarketsPage(ScrollPage):
         col.addSpacing(SPACE_S)
         self._sync_button = button("Sync 1Y history", icon_name="ph.download-simple",
                                    on_click=self._sync_history)
-        self._chart_button = button("Open in market explorer", icon_name="ph.chart-line-up",
-                                    on_click=self._open_in_explorer)
+        self._chart_button = button("Open in Chart", icon_name="mdi6.chart-waterfall",
+                                    on_click=self._open_chart)
         self._remove_button = button("Remove from watchlist", "ghost", "ph.trash",
                                      on_click=self._remove_selected)
         for widget in (self._sync_button, self._chart_button, self._remove_button):
@@ -452,6 +452,6 @@ class MarketsPage(ScrollPage):
 
         self._tasks.submit(work, on_done=done, on_error=failed)
 
-    def _open_in_explorer(self) -> None:
+    def _open_chart(self) -> None:
         if self._selected is not None:
-            self._shell.navigate("Dashboard").select_symbol(self._selected)
+            self._shell.navigate("Chart").select_series(self._selected)

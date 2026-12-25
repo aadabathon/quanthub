@@ -21,7 +21,7 @@ Each group follows the one above, and a row appears once:
 
 - **A page is matched by its own name,** not the words "Go to", unless
   they're typed. It shows once, as its code's row when a code found it.
-- **The Dashboard's "Chart …" commands** wait for group 8, unless the text
+- **The "Chart …" commands,** one a stored symbol, wait for group 8, unless the text
   starts with "chart": the names above already offer them.
 - **A ticker, a space, then a code or part of a page's name** lists that
   name's pages, filtered, before the rest: "msft fa", "msft hold". With
@@ -182,7 +182,7 @@ class CommandSearch(QLineEdit):
     def set_commands(self, commands: dict[str, Callable[[], None]],
                      charts: Collection[str] = ()) -> None:
         """Every command, name -> what it runs. ``charts``: the names of the
-        Dashboard's, one a stored symbol."""
+        "Chart …" ones, one a stored symbol."""
         self._commands = commands
         of_pages = {_go(page) for page, _ in self._pages}
         of_pages |= {_go(page, code) for code, page in self._codes.items()}

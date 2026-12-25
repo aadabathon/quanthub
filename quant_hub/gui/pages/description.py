@@ -88,8 +88,8 @@ VALUATION = (("market_cap", "Market cap"), ("enterprise_value", "Enterprise valu
 SHORTCUTS = (("Financials", "FA", "ph.files"), ("Earnings matrix", "EM", "ph.grid-four"),
              ("Dividends", "DVD", "ph.money"), ("Short interest", "SI", "ph.trend-down"),
              ("Filings", "CF", "ph.folder-open"), ("Insiders", "INS", "ph.users-three"),
-             ("Holders", "HDS", "ph.bank"), ("Prices", "HP", "ph.table"),
-             ("Regression", "HRA", "mdi6.chart-scatter-plot"))
+             ("Holders", "HDS", "ph.bank"), ("Chart", "G", "mdi6.chart-waterfall"),
+             ("Prices", "HP", "ph.table"), ("Regression", "HRA", "mdi6.chart-scatter-plot"))
 NOT_SHOWN = (
     "Not shown, for want of a free source: the employee count (filers rarely tag it), "
     "insider and institutional ownership as shares of the company (the Insiders card shows "
@@ -387,6 +387,7 @@ class DescriptionPage(ScrollPage):
             shortcut.setEnabled(data.ticker is not None or page in ("Financials",
                                                                     "Earnings matrix",
                                                                     "Filings", "Insiders"))
+        self._shortcuts["Chart"].setEnabled(data.closes is not None)     # its bars are stored
         filings = data.filings.value
         ten_k = next((f for f in filings.filings if f.form == "10-K"), None) \
             if filings is not None else None
@@ -702,7 +703,7 @@ class DescriptionPage(ScrollPage):
             return
         ticker = data.ticker or data.identifier
         page = self._shell.navigate(name)
-        if name == "Prices":
+        if name in ("Chart", "Prices"):
             page.select_series(ticker)
         elif name == "Regression":
             beta = data.beta.value

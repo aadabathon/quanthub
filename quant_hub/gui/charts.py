@@ -2524,4 +2524,6 @@ class CandleChart(QWidget):
                          f"<span style='color:{PALETTE.text}'>{text}</span>")
         if drawn.bars is not None and drawn.histogram is None:
             parts.append(f"<span style='color:{PALETTE.text_secondary}'>Volume</span>")
-        return "&nbsp;&nbsp;&nbsp;".join(parts)
+        # Backed by the surface, for where a line runs behind it.
+        return (f"<span style='background-color:{PALETTE.surface}'>"
+                f"{'&nbsp;&nbsp;&nbsp;'.join(parts)}</span>")

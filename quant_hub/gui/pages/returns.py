@@ -22,7 +22,6 @@ and a result whose token was superseded is dropped.
 from __future__ import annotations
 
 import logging
-from collections import Counter
 from dataclasses import dataclass
 
 from PySide6.QtWidgets import QStackedWidget
@@ -34,7 +33,7 @@ from quant_hub.data.return_distribution import (
     Window,
     analyze,
 )
-from quant_hub.data.types import PriceBasis, PriceHistory
+from quant_hub.data.types import PriceHistory
 from quant_hub.gui.charts import (
     Curve,
     CurveChart,
@@ -62,8 +61,12 @@ from quant_hub.gui.components import (
 from quant_hub.gui.pages.base import (
     PRICE_BASES,
     ScrollPage,
+    StoredByBasis,
     basis_field,
     history_note,
+    keyed_series,
+    match_series,
+    on_basis,
     saved_grid,
 )
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
@@ -147,7 +150,7 @@ class ReturnHistogramPage(ScrollPage):
         self._saved = saved
         # Series by picker key: the symbol, or "SPY · file" when the store
         # holds it from more than one source. Each maps basis -> summary.
-        self._series: dict[str, dict[PriceBasis, StoredSeriesSummary]] = {}
+        self._series: dict[str, StoredByBasis] = {}
         self._listed = False
         self._pending: str | None = None     # select_series before the list has it
         self._run: _Run | None = None
@@ -276,7 +279,7 @@ class ReturnHistogramPage(ScrollPage):
         """Public: analyze ``key``, a picker key or a plain symbol. Before
         the stored series are listed it waits for them, and one the list
         lacks lists them again: its bars may have been synced since."""
-        wanted = self._match(key)
+        wanted = match_series(self._series, key)
         if wanted is not None:
             self._series_field.select.set_current(wanted)
             return
@@ -284,24 +287,13 @@ class ReturnHistogramPage(ScrollPage):
         if self._listed:                     # else the first listing is under way
             self.refresh()
 
-    def _match(self, key: str) -> str | None:
-        """The picker key for ``key``, a key or a plain symbol."""
-        return key if key in self._series else next(
-            (k for k, by_basis in self._series.items()
-             if next(iter(by_basis.values())).symbol == key), None)
-
     # -------------------------------------------------------------- series
     def _on_series(self, summaries: list[StoredSeriesSummary]) -> None:
         self._listed = True
-        counts = Counter(symbol for symbol, _ in {(s.symbol, s.source) for s in summaries})
-        series: dict[str, dict[PriceBasis, StoredSeriesSummary]] = {}
-        for s in sorted(summaries, key=lambda s: (s.symbol, s.source)):
-            key = s.symbol if counts[s.symbol] == 1 else f"{s.symbol} · {s.source}"
-            series.setdefault(key, {})[s.basis] = s
-        self._series = series
+        self._series = series = keyed_series(summaries)
         keys = list(series)
         pending, self._pending = self._pending, None
-        wanted = self._match(pending) if pending else None
+        wanted = match_series(self._series, pending) if pending else None
         current = wanted or self._series_field.current() or self._saved.get("series")
         self._series_field.select.set_items(keys, current if current in series else None)
         if not keys:
@@ -316,12 +308,8 @@ class ReturnHistogramPage(ScrollPage):
 
     def _summary(self) -> tuple[StoredSeriesSummary, str]:
         """The chosen series on the chosen basis, or on the one stored."""
-        by_basis = self._series[self._series_field.current()]
-        wanted = PRICE_BASES[self._basis.current()]
-        if wanted in by_basis:
-            return by_basis[wanted], ""
-        other = next(iter(by_basis.values()))
-        return other, f" · {wanted.value} prices not stored, so {other.basis.value}"
+        return on_basis(self._series[self._series_field.current()],
+                        PRICE_BASES[self._basis.current()])
 
     # ------------------------------------------------------------- analyze
     def _analyze(self) -> None:

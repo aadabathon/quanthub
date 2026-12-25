@@ -142,6 +142,8 @@ class DashboardPage(ScrollPage):
 
     def _build_explorer(self) -> Card:
         card = Card("Market explorer", "Stored daily history · hover the chart for values")
+        card.add_action(button("Open in Chart", icon_name="mdi6.chart-waterfall",
+                               on_click=self.open_chart))
         controls = QHBoxLayout()
         controls.setSpacing(SPACE_M)
         self._symbol_box = Select()
@@ -286,6 +288,11 @@ class DashboardPage(ScrollPage):
         else:
             self._asked = symbol
 
+    def open_chart(self) -> None:
+        """Public: the Chart page on the explorer's symbol."""
+        if self._symbol is not None:
+            self._shell.navigate("Chart").select_series(self._symbol)
+
     def _key_for(self, wanted: str | None) -> str | None:
         if wanted in self._series_by_key:
             return wanted
@@ -314,7 +321,7 @@ class DashboardPage(ScrollPage):
         ])
         self._shell.publish_commands("symbols", {
             f"Chart {key}  ·  stored {s.summary.bar_size}": (
-                lambda k=key: self._shell.navigate("Dashboard").select_symbol(k))
+                lambda k=key: self._shell.navigate("Chart").select_series(k))
             for key, s in self._series_by_key.items()
         })
 
