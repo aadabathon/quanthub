@@ -4344,6 +4344,8 @@ def test_hmap_with_no_session_draws_the_holdings_and_reads_again_on_return(tmp_p
 def world_app(tmp_path):
     """Builds the app on a store holding ``stored`` sessions of every fund
     on World's list; ``trades`` thins them."""
+    from datetime import datetime, time
+
     from quant_hub.data.world import TICKERS
     from quant_hub.storage.market_store import MarketStore
     from quant_hub.storage.schema import prepare_store
@@ -4356,6 +4358,8 @@ def world_app(tmp_path):
         store = MarketStore(db)
         for day in stored:
             store.save_session("massive", day, fund_rows(day, tickers, trades), READ_AT)
+        if stored:                                       # as a fetch leaves them
+            store.save_splits("massive", [], datetime.combine(max(stored), time(20, 20)))
         store.close()
         made.append(create_app(AppConfig(db_path=db), argv=["test"]))
         made[-1][1].show()
