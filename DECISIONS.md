@@ -4488,3 +4488,68 @@ and joining two sources into one history.
 midnight UTC, but their sample reply starts at midnight New York. The
 three calls settle it, and the second decision is read again if they
 disagree.
+
+## D190 — Alerts' page, notification and routines (ALb), built (2026-12-24)
+
+The second and last of the two pull requests in D184's design
+([docs/godel-alerts-design.md](docs/godel-alerts-design.md)). D187 built the
+checks.
+
+**What it does:**
+- **The Alerts page** (Ctrl+K: `AL`, or "msft al" for the form on MSFT):
+  what's met, with your reason and three answers; what's watched, and how
+  far off; the form; the history; "Check now".
+- **A Windows notification** from the daily run, with the app closed.
+- **The count** of met and unchecked, beside Alerts in the sidebar and in
+  the status bar.
+- **`/consider`** offers an alert for an exit you state. **`/review`** sets
+  each met alert beside your next trade in that name.
+
+**How the code fits together,** in reading order:
+1. `services/notify.py`: asks Windows whether notifications are on, and
+   shows one, through the PowerShell that ships with Windows.
+2. `services/alerts.py`: `check` is now `plan()`, the requests, then
+   `judge()`, the check on what's stored. The daily run does both at once.
+   The page does a request a task.
+3. `gui/pages/alerts.py`: the page.
+4. `events.py`, `gui/main_window.py`, `gui/sidebar.py`,
+   `gui/status_bar.py`: the count.
+
+**Threading:** each read, write and request is a job on the one worker, so
+"Check now" holds the other pages up for one step at most. The wait
+between requests is a timer. Each session is stored as it comes, so stopping
+or closing the app loses nothing, and the next check carries on.
+
+**What it assumes:**
+- **Windows accepting a notification isn't you seeing it.** Do not disturb
+  can keep it in the notification center. The page and the run say
+  "couldn't be shown" only when Windows says so, or can't be asked.
+- **The daily run is another process,** so the window rereads the count from
+  the store every 10 minutes. It fetches nothing.
+
+**Decided while building:**
+1. **One notification a run,** naming up to three alerts, then "and N more".
+   A bad day is one message, not ten.
+2. **One that couldn't be shown is tried again** by each run until you
+   answer. "Notifies once" (D184) means once shown.
+3. **The run says when it couldn't show one,** as a note and not a failure:
+   the alert was checked, and it's in `desk status`.
+4. **No registry entry.** The design had the switch add one, so that the
+   notification says "Quant Hub". It isn't written: it says "Windows
+   PowerShell" until the maintainer chooses otherwise.
+5. **The switch is Quant Hub's own,** in its saved view state, on by default.
+   Nothing in Windows is changed.
+6. **"Nothing is checking these"** shows when no daily run is recorded since
+   the last session, the rule `desk status` uses.
+7. **A routine never suggests a level.** `/consider` offers an alert only
+   for a price, a move or a date the user gave, and adds it on their OK of
+   the exact line. It's still asked for: `.claude/settings.json` is
+   unchanged.
+
+**Rendered** at 1920 and 1280 px with Windows fonts, on a made-up store. The
+form stays beside the table at both.
+
+**Not verified:**
+- **A notification appearing.** Windows was asked, read-only, on one
+  machine: notifications are off there. The tests stand in for Windows.
+- **The scheduled daily run** showing one, or running while signed out.
