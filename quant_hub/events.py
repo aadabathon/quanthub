@@ -12,8 +12,8 @@ Thread contract:
     * ``subscribe()``    -- GUI thread only, during startup wiring.
     * ``dispatch_pending()`` -- GUI thread only (the pump).
 
-Events are frozen dataclasses keyed by their exact type. ``LogEvent`` is
-defined here; broker events live in ``quant_hub.broker.base`` next to the
+Events are frozen dataclasses keyed by their exact type. ``LogEvent`` and
+``AlertCount`` are defined here; broker events live in ``quant_hub.broker.base`` next to the
 state enum they carry.
 """
 
@@ -35,6 +35,23 @@ class LogEvent:
     level: str
     message: str
     timestamp: datetime
+
+
+@dataclass(frozen=True)
+class AlertCount:
+    """How many alerts are met and wait for your answer, and how many
+    aren't checked (AL, D190): the sidebar's count, and the status bar's."""
+
+    met: int = 0
+    not_checked: int = 0
+
+    @property
+    def text(self) -> str:
+        """"2 alerts met, 1 not checked"; "" when nothing waits."""
+        said = [f"{n} {what}" for n, what in ((self.met, "met"),
+                                              (self.not_checked, "not checked")) if n]
+        first = self.met or self.not_checked
+        return ", ".join(said).replace(" ", " alert " if first == 1 else " alerts ", 1)
 
 
 class EventBus:

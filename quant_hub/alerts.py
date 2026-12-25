@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 from datetime import date, datetime
 
@@ -47,6 +48,8 @@ from quant_hub.services.alerts import (
     missed_lines,
 )
 from quant_hub.storage.bar_store import StorageError
+
+_logger = logging.getLogger(__name__)
 
 
 def text_alert(view: AlertView) -> list[str]:
@@ -116,6 +119,33 @@ def run_lines(checked: Checked) -> tuple[list[str], list[str]]:
     if watching:
         said.append(f"alerts: {watching} watching")
     return said, [f"alerts: {problem}" for problem in checked.problems]
+
+
+def daily(core) -> tuple[list[str], list[str]]:
+    """The daily run's first step (``snapshot.py``): check, print what's
+    found, and show a notification of what's met. Returns the run's notes
+    and problems, and never raises, so the rest of the run goes ahead."""
+    alerts, notifier = getattr(core, "alerts", None), getattr(core, "notifier", None)
+    if alerts is None:
+        return [], []
+    said: list[str] = []
+    try:
+        checked = alerts.check(say=print)
+        said, problems = run_lines(checked)
+    except Exception as exc:
+        _logger.exception("alerts: not checked")
+        problems = [f"alerts not checked: {exc}"]
+    else:
+        try:
+            said += alerts.notify(checked, notifier) if notifier is not None else []
+        except Exception as exc:
+            _logger.exception("alerts: no notification")
+            problems.append(f"alerts: no notification: {exc}")
+    for line in said:
+        print(line)
+    for line in problems:
+        print(line, file=sys.stderr)
+    return said, problems
 
 
 def _parser() -> argparse.ArgumentParser:

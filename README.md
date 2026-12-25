@@ -8,7 +8,7 @@ closed forms.
 
 ![The Markov Lab: hidden volatility regimes, filtered against the true ones](docs/images/markov-lab.png)
 
-**Its 38 pages,** a line each. Each name links the page's entry in the
+**Its 39 pages,** a line each. Each name links the page's entry in the
 [user guide](docs/guide/README.md): what the page needs, which button on
 which page fetches it, and how to read what it shows. In the app, F1 or
 the **?** beside the search opens the page's entry beside it.
@@ -17,6 +17,9 @@ the **?** beside the search opens the page's entry beside it.
 - **[Desk](docs/guide/pages/book.md#desk):** every model's view of your
   book today, in dollars. Each model is a voice whose claims are scored
   against a no-edge baseline, so each earns a record.
+- **[Alerts](docs/guide/pages/book.md#alerts):** your own prices, day's
+  moves and dates, checked after each session, with your reason and what
+  you did about it.
 - **[Portfolio](docs/guide/pages/book.md#portfolio):** your imported
   positions with option-aware risk: VaR, expected shortfall, risk
   contributions, Kelly and α/β.

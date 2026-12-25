@@ -86,6 +86,7 @@ yourself; each document names its units.
 | `py -3.12 -m quant_hub.snapshot` | The daily run, normally scheduled before the open. Run it by hand only when `status` says the snapshot is behind or the book changed, and the user wants a current read. It takes a few minutes. |
 | `py -3.12 -m quant_hub.alerts list --json` | The user's alerts: each level, move or date with their reason, how far it's checked, and the distance to it. `--all` adds the ended ones. |
 | `py -3.12 -m quant_hub.alerts check` | Fetches what the alerts lack and checks them, as the daily run does. Offer it when some aren't checked. |
+| `py -3.12 -m quant_hub.alerts add "SYM close <= PRICE" --why "..."` | Sets one, in `/consider`, from an exit the user states. The other conditions are in `docs/guide/commands.md#alerts`. |
 | `py -3.12 -m quant_hub.alerts answer ID ANSWER --why "..."` | Records what the user did about a met one: `acted`, `kept` or `dropped`. |
 | `py -3.12 -m quant_hub.decide --list --json` | Recorded decisions and their claims. |
 | `py -3.12 -m quant_hub.decide --json FILE` | Records one (below). |
@@ -100,8 +101,9 @@ the no-edge baseline. Until claims have resolved, `desk record` says "too
 early", and so should you.
 
 **Alerts are the user's.** Each is a level, a move or a date they set, with
-their reason. Set, answer or end one only when they ask, and show the exact
-line first. "Not checked" isn't "not met": say which it is.
+their reason. Set, answer or end one only on their OK of the exact line.
+The level is always theirs, never one you suggest. "Not checked" isn't "not
+met": say which it is.
 
 ## Downloads, by broker
 

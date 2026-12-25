@@ -163,9 +163,10 @@ scheduled task set up like the daily run's (Windows 11):
   page both say when they're off.
 - **It carries the ticker and the condition only,** since it can show on a
   locked screen. Your reason stays in the app.
-- **The page has a switch and "Send a test".** To appear as "Quant Hub" and
-  not "Windows PowerShell", the switch adds one per-user registry entry,
-  and removes it when turned off. That part isn't tested.
+- **The page has a switch and "Send a test".** The notification says
+  "Windows PowerShell". To say "Quant Hub", Windows needs one per-user
+  registry entry. **It isn't written** (D190): that's the maintainer's
+  choice.
 - **What it can't do:** a task set to run while signed out can't show
   anything. And if the run never happens, nothing tells you until the next
   launch or `/morning`.

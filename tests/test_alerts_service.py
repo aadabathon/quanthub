@@ -21,11 +21,14 @@ from quant_hub.providers.massive import MassiveError, MassiveUnreachable
 from quant_hub.services import desk_report
 from quant_hub.services.alerts import CATCH_UP, AlertService, AlreadyMet
 from quant_hub.services.market_summary import NEW_YORK, MarketSummaryService
+from quant_hub.services.notify import Notifier
 from quant_hub.storage.alerts_store import AlertStore
 from quant_hub.storage.bar_store import StorageError
 from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.market_store import MarketStore
 from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
+from quant_hub.storage.state_store import ViewStateStore
+from test_notify import Windows
 
 # Two ordinary weeks: Monday 2 November 2026 to Friday the 13th.
 D = trading_days(date(2026, 11, 2), date(2026, 11, 13))
@@ -462,10 +465,10 @@ def test_nothing_an_alert_prints_says_what_to_do(desk, command):
 
 
 # ------------------------------------------------ the daily run, and status
-def daily_run(desk, monkeypatch, *args, broken=False):
+def daily_run(desk, monkeypatch, *args, broken=False, notifier=None):
     """The daily run around ``desk``'s alerts, its other steps stand-ins:
     the exit code, the run recorded, and the steps in order. ``broken``:
-    every other step fails."""
+    every other step fails. ``notifier`` stands in for Windows."""
     from quant_hub import snapshot
     steps, runs = [], []
     check = desk.alerts.check
@@ -488,7 +491,7 @@ def daily_run(desk, monkeypatch, *args, broken=False):
         snap = SimpleNamespace(book=book, voices=(), as_of=D[0], sha256="0" * 64)
         return SimpleNamespace(snapshot=snap, id=7, silent=(), path=None)
     core = SimpleNamespace(
-        alerts=desk.alerts, shutdown=lambda: None,
+        alerts=desk.alerts, notifier=notifier, shutdown=lambda: None,
         config=SimpleNamespace(ibkr_enabled=False),
         market_service=SimpleNamespace(default_source=lambda: "file"),
         desk=SimpleNamespace(take=take, record_run=runs.append, resolve=resolve))
@@ -549,6 +552,110 @@ def test_the_run_can_skip_them_and_says_nothing_when_there_are_none(desk, monkey
     desk.massive.calls.clear()
     code, run, steps = daily_run(desk.morning_after(D[3]), monkeypatch, "--no-alerts")
     assert steps == ["claims", "snapshot"] and desk.massive.calls == []
+
+
+def test_a_check_in_steps_finds_what_one_call_does_and_can_stop_part_way(desk):
+    desk.alerts.add("MSFT close <= 400", "why")
+    desk.morning_after(D[4])
+    fetch = desk.alerts.plan()
+    assert len(fetch.steps) == 1 + 5                        # the splits, then the sessions
+    for step in fetch.steps[:3]:
+        step.run()
+    checked = desk.alerts.judge(fetch)                      # stopped, or the app closed
+    assert checked.met == () and desk.view().alert.progress.checked == D[1]
+    assert desk.view().status == "not checked" and desk.view().missed == (D[2], D[3], D[4])
+    assert desk.view().why_missed == f"the session of {D[2]} isn't stored"
+    fetch = desk.alerts.plan()
+    assert len(fetch.steps) == 3                            # it carries on
+    for step in fetch.steps:
+        step.run()
+    ((_, event),) = desk.alerts.judge(fetch).met
+    assert event.day == D[3] and desk.alerts.plan().steps == ()
+
+
+def test_a_step_that_fails_is_the_reason_the_alert_isnt_checked(desk):
+    desk.alerts.add("MSFT close <= 400", "why")
+    desk.morning_after(D[0]).massive.fails[D[0]] = MassiveError("HTTP 500", 500)
+    fetch = desk.alerts.plan()
+    fetch.steps[0].run()
+    with pytest.raises(MassiveError):
+        fetch.steps[1].run()
+    checked = desk.alerts.judge(fetch)
+    assert checked.problems == (f"the session of {D[0]}: HTTP 500",)
+    assert "HTTP 500" in desk.view().why_missed
+
+
+# ---------------------------------------------------------- the notification
+def test_what_a_run_finds_met_is_one_notification_without_your_reason(desk, monkeypatch):
+    windows = Windows()
+    notifier = Notifier(windows, windows=True)
+    desk.massive.set("AAPL", FRIDAY, 200, 190, 191, 192, 180)
+    for level in (400, 401, 402):
+        desk.alerts.add(f"MSFT close <= {level}", "a private reason", "a private plan")
+    desk.alerts.add("AAPL day <= -4%", "another reason")
+    desk.morning_after(D[3])
+    _, run, _ = daily_run(desk, monkeypatch, notifier=notifier)
+    ((title, body),) = windows.shown
+    assert title == "4 alerts met"
+    assert body.splitlines() == ["MSFT closes at or below 400", "MSFT closes at or below 401",
+                                 "MSFT closes at or below 402", "and 1 more"]
+    assert "alerts: Windows took a notification of #1, #2, #3, #4" in run.notes
+    assert all(e.notified for v in desk.alerts.board() for e in v.unanswered)
+    daily_run(desk, monkeypatch, notifier=notifier)
+    assert len(windows.shown) == 1                          # once, though unanswered
+
+
+def test_one_that_couldnt_be_shown_is_said_and_tried_again_until_answered(desk, monkeypatch):
+    windows = Windows("DisabledForUser")
+    notifier = Notifier(windows, windows=True)
+    desk.alerts.add("MSFT close <= 400", "why")
+    _, run, _ = daily_run(desk.morning_after(D[0]), monkeypatch, notifier=notifier)
+    assert "alerts: no notification can be shown when one is met: notifications are off in Windows " \
+           "(Settings, System, Notifications)" in run.notes and run.ok      # said beforehand
+    _, run, _ = daily_run(desk.morning_after(D[3]), monkeypatch, notifier=notifier)
+    assert any("no notification could be shown of #1: notifications are off" in n
+               for n in run.notes)
+    assert desk.view().events[0].notified is False and windows.shown == []
+    windows.setting = "Enabled"
+    daily_run(desk.morning_after(D[4]), monkeypatch, notifier=notifier)
+    assert windows.shown == [["Alert met", "MSFT closes at or below 400"]]
+
+
+def test_one_answered_before_it_could_be_shown_isnt_shown_later(desk, monkeypatch):
+    windows = Windows("DisabledForUser")
+    notifier = Notifier(windows, windows=True)
+    desk.alerts.add("MSFT close <= 400", "why")
+    daily_run(desk.morning_after(D[3]), monkeypatch, notifier=notifier)
+    desk.alerts.answer(1, "acted")
+    windows.setting = "Enabled"
+    daily_run(desk.morning_after(D[4]), monkeypatch, notifier=notifier)
+    assert windows.shown == []
+
+
+def test_what_you_found_yourself_or_switched_off_needs_no_notification(desk, monkeypatch):
+    windows, state = Windows(), ViewStateStore(":memory:")
+    notifier = Notifier(windows, windows=True, state=state)
+    desk.alerts.add("MSFT close <= 400", "why")
+    desk.morning_after(D[3]).check()                        # by hand
+    daily_run(desk, monkeypatch, notifier=notifier)
+    assert windows.shown == [] and desk.view().events[0].notified is None
+    assert notifier.wanted
+    notifier.want(False)
+    assert not Notifier(windows, windows=True, state=state).wanted          # kept
+    desk.alerts.add("MSFT close <= 396", "why", if_met="wait")
+    asked = windows.asked
+    _, run, _ = daily_run(desk.morning_after(D[5]), monkeypatch, notifier=notifier)
+    assert windows.asked == asked and not any("notification" in n for n in run.notes)
+
+
+def test_a_notification_that_breaks_doesnt_lose_the_check(desk, monkeypatch):
+    def broken(checked, notifier):
+        raise StorageError("the file is locked")
+    desk.alerts.add("MSFT close <= 400", "why")
+    monkeypatch.setattr(desk.alerts, "notify", broken)
+    code, run, steps = daily_run(desk.morning_after(D[3]), monkeypatch, notifier=object())
+    assert code == 1 and run.problems == ("alerts: no notification: the file is locked",)
+    assert "alert #1 met" in run.notes[0] and "snapshot" in steps
 
 
 def test_desk_status_carries_the_met_and_the_unchecked(desk, parts, tmp_path):

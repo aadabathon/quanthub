@@ -664,11 +664,12 @@ class Field(QWidget):
 
     committed = Signal()   # Return pressed
 
-    def __init__(self, caption: str, value: str = "", width: int = FIELD_M,
+    def __init__(self, caption: str, value: str = "", width: int | None = FIELD_M,
                  placeholder: str = "", uppercase: bool = False,
                  inline: bool = False) -> None:
         """``inline`` puts the caption left of the input on one control-height
-        row (for card headers and toolbars) instead of above it."""
+        row (for card headers and toolbars) instead of above it. ``width``
+        None fills the room there is."""
         super().__init__()
         self._caption = caption
         layout = QHBoxLayout(self) if inline else QVBoxLayout(self)
@@ -676,14 +677,16 @@ class Field(QWidget):
         layout.setSpacing(SPACE_S if inline else SPACE_XS)
         layout.addWidget(label(caption, "fieldCaption"))
         self.edit = QLineEdit(value)
-        self.edit.setFixedSize(width, CONTROL_HEIGHT)
+        self.edit.setFixedHeight(CONTROL_HEIGHT)
+        if width is not None:
+            self.edit.setFixedWidth(width)
         self.edit.setPlaceholderText(placeholder)
         self.edit.returnPressed.connect(self.committed.emit)
         self.edit.textEdited.connect(lambda _t: self._mark(False))
         if uppercase:
             self.edit.textEdited.connect(self._force_upper)
         layout.addWidget(self.edit)
-        if not inline:
+        if not inline and width is not None:
             self.setFixedWidth(width)
 
     def text(self) -> str:
@@ -737,20 +740,21 @@ class Field(QWidget):
 
 
 class SelectField(QWidget):
-    """Caption above a ``Select``."""
+    """Caption above a ``Select``. ``width`` None fills the room there is."""
 
     def __init__(self, caption: str, items: Sequence[str], current: str | None = None,
-                 width: int = FIELD_M) -> None:
+                 width: int | None = FIELD_M) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACE_XS)
         layout.addWidget(label(caption, "fieldCaption"))
-        self.select = Select(min_width=width)
-        self.select.setFixedWidth(width)
+        self.select = Select(min_width=width or 0)
+        if width is not None:
+            self.select.setFixedWidth(width)
+            self.setFixedWidth(width)
         self.select.set_items(list(items), current)
         layout.addWidget(self.select)
-        self.setFixedWidth(width)
 
     def current(self) -> str:
         return self.select.current()

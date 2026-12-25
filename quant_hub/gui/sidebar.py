@@ -1,5 +1,6 @@
 """Navigation rail: brand mark, sectioned page buttons with icons (scrolling
-when the window is shorter than the list), version."""
+when the window is shorter than the list), version. A row can count what
+waits for you on its page (``set_count``: Alerts, D190)."""
 
 from __future__ import annotations
 
@@ -114,6 +115,13 @@ class Sidebar(QFrame):
         version = label(f"Quant Hub v{__version__} · read-only", "muted")
         version.setContentsMargins(SPACE_M, 0, 0, 0)
         layout.addWidget(version)
+
+    def set_count(self, name: str, count: int, why: str = "") -> None:
+        """Show ``count`` after a page's name, "" for 0, and ``why`` on
+        hover."""
+        if name in self._buttons:
+            self._buttons[name].setText(f"  {name}  ({count})" if count else f"  {name}")
+            self._buttons[name].setToolTip(why if count else "")
 
     def set_active(self, name: str) -> None:
         button = self._buttons[name]
