@@ -1,7 +1,7 @@
 # Filing compare: what a company's newest report changed — the design
 
-**Status: draft for review, 2026-12-25.** Nothing is built.
-Section 9 has the questions, section 10 what isn't verified. The numbers
+**Status: approved 2026-12-25, all as recommended** (section 9). Nothing is
+built yet. Section 10 has what isn't verified. The numbers
 come from a working prototype run on 225 real filings: the newest two
 10-Ks and three 10-Qs of 45 companies. The examples use MSFT and AAPL.
 
@@ -212,7 +212,9 @@ links, each section's state, and each change with its class, section, old
 and new text. A section that wasn't found is in it as `not_found`. When a
 report isn't stored, it says which and exits 1.
 
-## 9. Questions
+## 9. Decisions
+
+All five were approved as recommended on 2026-12-25.
 
 1. **Its own page, or part of Filings?** *Recommended:* its own, opened
    from Filings. *Or:* a tab there, with one page fewer but half the room.
