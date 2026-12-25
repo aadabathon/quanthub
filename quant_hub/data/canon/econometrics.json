@@ -171,6 +171,20 @@
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },
   {
+    "id": "bollerslev1987",
+    "title": "A Conditionally Heteroskedastic Time Series Model for Speculative Prices and Rates of Return",
+    "authors": ["Tim Bollerslev"],
+    "year": 1987,
+    "venue": "The Review of Economics and Statistics",
+    "doi": "10.2307/1925546",
+    "question": "Does changing volatility explain all of the fat tails in returns?",
+    "changed": "GARCH(1,1) with Student-t errors: single days keep fat tails of their own, beyond what changing volatility gives.",
+    "assumed": "Symmetric response to good and bad news.",
+    "lives_in": ["quant_hub/models/gjr_garch.py", "quant_hub/models/voices.py"],
+    "links": [{"to": "bollerslev1986", "kind": "generalizes"}],
+    "verified": {"via": "crossref", "checked": "2026-12-24", "matched": ["title", "first_author", "year"]}
+  },
+  {
     "id": "englegranger1987",
     "title": "Co-Integration and Error Correction: Representation, Estimation, and Testing",
     "authors": ["Robert F. Engle", "C. W. J. Granger"],
@@ -244,7 +258,7 @@
     "doi": "10.1111/j.1540-6261.1993.tb05128.x",
     "question": "Are high-volatility periods rewarded with high expected returns?",
     "changed": "GJR-GARCH adds a term for negative shocks; with it, the risk–return relation turns negative.",
-    "lives_in": [],
+    "lives_in": ["quant_hub/models/gjr_garch.py", "quant_hub/models/voices.py"],
     "links": [{"to": "bollerslev1986", "kind": "corrects"}, {"to": "nelson1991", "kind": "independent"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },

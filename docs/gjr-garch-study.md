@@ -1,7 +1,8 @@
 # Does GJR-GARCH with Student-t errors forecast better than GARCH(1,1)?
 
 **Status: tested 2026-12-24. Yes, by a rule committed before any real score.
-A new voice is proposed (section 6), and nothing is built.**
+The new voice, `gjr`, was approved and built the same day (D189), all as
+recommended in section 6.**
 
 **In short.** Over the US market, 1928 to 2026, on the two years of data the
 desk's voice sees (± is a 95% interval):

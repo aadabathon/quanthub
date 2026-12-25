@@ -105,21 +105,21 @@ class TestTheMarket:
         loaded = Snapshot.from_json(json.dumps(old))
         assert (loaded.book.market, loaded.book.market_price) == ("", None)
 
-    @pytest.mark.parametrize("voice", [B.baseline, V.garch, V.regimes, V.bootstrap])
+    @pytest.mark.parametrize("voice", [B.baseline, V.garch, V.gjr, V.regimes, V.bootstrap])
     def test_every_voice_makes_the_same_claims_about_the_market(self, voice):
         out = voice(BOOK, frame())
         book = sorted(c.key.removeprefix("book.") for c in out.claims
                       if c.target.startswith("book."))
         market = sorted(c.key.removeprefix(f"{MARKET}.") for c in out.claims
                         if c.target.startswith(f"{MARKET}."))
-        assert market == book and out.version == "2"
+        assert market == book and out.version == ("1" if voice is V.gjr else "2")
 
-    @pytest.mark.parametrize("voice", [B.baseline, V.garch, V.regimes, V.bootstrap])
+    @pytest.mark.parametrize("voice", [B.baseline, V.garch, V.gjr, V.regimes, V.bootstrap])
     def test_without_the_market_only_the_book_is_claimed(self, voice):
         out = voice(NO_MARKET, frame())
         assert not [c for c in out.claims if c.target.startswith(f"{MARKET}.")]
 
-    @pytest.mark.parametrize("voice", [V.garch, V.regimes, V.bootstrap])
+    @pytest.mark.parametrize("voice", [V.garch, V.gjr, V.regimes, V.bootstrap])
     def test_the_books_claims_dont_depend_on_the_market(self, voice):
         with_market = [c for c in voice(BOOK, frame()).claims if c.target.startswith("book.")]
         without = [c for c in voice(NO_MARKET, frame(columns=("AAA",))).claims]
