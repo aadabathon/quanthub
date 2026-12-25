@@ -205,6 +205,19 @@ def store_company(db, ticker="DEMO", cik=1234, spy=True, start="2024-01-02"):
     bars.close()
 
 
+def test_a_ticker_that_now_belongs_to_another_company_isnt_the_old_ones(tmp_path):
+    """A delisted company opened by its CIK took its old ticker's new owner's
+    closes, two companies in one ratio."""
+    db = tmp_path / "market_data.db"
+    store_company(db)
+    facts = FundamentalsStore(db)
+    svc = FundamentalsService(facts, "")
+    assert svc.filings("CIK1234").ticker == "DEMO"
+    facts.save_tickers({"DEMO": (99, "Another Corp")}, datetime(2026, 11, 28, 9, 0))
+    assert svc.filings("CIK1234").ticker is None
+    facts.close()
+
+
 def service(db, massive=None, identity=""):
     workstation = WorkstationService(BarStore(db))
     regression = RegressionService(workstation, ExternalDataService(SeriesStore(db)), None)

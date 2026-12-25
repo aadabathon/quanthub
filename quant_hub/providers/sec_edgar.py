@@ -208,13 +208,13 @@ class SecClient:
                 for row in doc.values()}
 
     def companyfacts(self, cik: int) -> dict:
-        return json.loads(self._get(FACTS_URL.format(cik=int(cik))))
+        return json.loads(self._get(FACTS_URL.format(cik=int(cik)), NO_FACTS))
 
     def submissions(self, cik: int) -> tuple[dict, list[dict]]:
         """A filer's submissions document, and each older file it names
         (``data/filings.py``): one request each, under the same policy."""
         from quant_hub.data.filings import older_files
-        doc = json.loads(self._get(SUBMISSIONS_URL.format(cik=int(cik))))
+        doc = json.loads(self._get(SUBMISSIONS_URL.format(cik=int(cik)), NO_FACTS))
         older = [json.loads(self._get(SUBMISSIONS_FILE_URL.format(name=name)))
                  for name in older_files(doc)]
         return doc, older
@@ -295,7 +295,8 @@ class SecClient:
                 self._sleep(wait)
             self._last = self._clock()
 
-    def _get(self, url: str) -> bytes:
+    def _get(self, url: str, missing: str = "") -> bytes:
+        """``missing`` is what a 404 means; by default it names the address."""
         self._wait()
         request = urllib.request.Request(url, headers={"User-Agent": self._identity,
                                                        "Accept-Encoding": "gzip"})
@@ -304,9 +305,12 @@ class SecClient:
                 data = response.read()
                 encoding = response.headers.get("Content-Encoding", "")
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise _failure(exc, "the SEC has no XBRL facts for that company (HTTP 404): it may "
-                                "not file 10-Ks, or the CIK is wrong") from exc
+            raise _failure(exc, missing or f"the SEC has nothing at {url} (HTTP 404)") from exc
         return gzip.decompress(data) if encoding == "gzip" else data
+
+
+NO_FACTS = ("the SEC has no XBRL facts for that company (HTTP 404): it may not file 10-Ks, or "
+            "the CIK is wrong")
 
 
 def _failure(exc: Exception, not_found: str) -> SecError:
