@@ -4393,6 +4393,9 @@ finishes second writes nothing.
 
 **Measured** on a scratch copy of a real store: the migration and start-up
 took 0.3 s, and checking three price alerts over one session 0.07 s.
+**Each session adds 1.20 MB,** about 300 MB a year, and each of the 14
+daily copies carries it: about 4 GB more of copies after a year. A usual
+day's step is two requests, 13 s; the first run, up to 41, 8½ minutes.
 **Against Massive itself,** on a new store: four alerts set with two
 requests, then two sessions checked with three, 51 s in all at the free
 plan's pace. A second check asked for nothing.

@@ -203,6 +203,7 @@ def test_an_ex_date_is_said_when_the_dividend_is_stored(desk):
     desk.alerts.add("MSFT close <= 400", "why")
     ((_, event),) = desk.morning_after(D[3]).check().met
     assert "the ex-date of a 9.50 USD dividend" in event.note
+    assert event.level == 400.0                            # a dividend never moves the level
 
 
 # -------------------------------------------------------------- never silent
@@ -431,7 +432,7 @@ def test_the_command_sets_lists_checks_and_answers(desk, command):
     assert code == 1 and "--if-met wait" in err
     desk.morning_after(D[3])
     code, out, _ = command("list")
-    assert "alert #1 MSFT not checked yet: 4 sessions; nothing has checked it since" in out
+    assert "alert #1 MSFT not checked since it was set: 4 sessions; nothing has checked it since" in out
     code, out, _ = command("check")
     assert code == 0
     assert "alert #1 met: MSFT close <= 400: closed at 398.00 on 2026-11-05" in out
@@ -450,7 +451,7 @@ def test_a_check_that_couldnt_finish_exits_1(desk, command):
     command("add", "MSFT close <= 400", "--why", "x")
     desk.morning_after(D[0]).massive.fails[D[0]] = MassiveUnreachable("offline")
     code, out, err = command("check")
-    assert code == 1 and "not checked yet: 1 session" in out and "offline" in err
+    assert code == 1 and "not checked since it was set: 1 session" in out and "offline" in err
 
 
 def test_nothing_an_alert_prints_says_what_to_do(desk, command):
@@ -461,17 +462,28 @@ def test_nothing_an_alert_prints_says_what_to_do(desk, command):
 
 
 # ------------------------------------------------ the daily run, and status
-def daily_run(desk, monkeypatch, *args):
+def daily_run(desk, monkeypatch, *args, broken=False):
     """The daily run around ``desk``'s alerts, its other steps stand-ins:
-    the exit code, the run recorded, and the steps in order."""
+    the exit code, the run recorded, and the steps in order. ``broken``:
+    every other step fails."""
     from quant_hub import snapshot
     steps, runs = [], []
     check = desk.alerts.check
-    monkeypatch.setattr(desk.alerts, "check",
-                        lambda say: (steps.append("alerts"), check(say))[1])
+
+    def checked(say):
+        steps.append("alerts")
+        return check(say)
+
+    def resolve():
+        steps.append("claims")
+        if broken:
+            raise RuntimeError("no claims")
+        return SimpleNamespace(stored=0, pending=(), unresolvable=0)
 
     def take(source):
         steps.append("snapshot")
+        if broken:
+            raise RuntimeError("no prices")
         book = SimpleNamespace(holdings=(), unpriced=())
         snap = SimpleNamespace(book=book, voices=(), as_of=D[0], sha256="0" * 64)
         return SimpleNamespace(snapshot=snap, id=7, silent=(), path=None)
@@ -479,11 +491,12 @@ def daily_run(desk, monkeypatch, *args):
         alerts=desk.alerts, shutdown=lambda: None,
         config=SimpleNamespace(ibkr_enabled=False),
         market_service=SimpleNamespace(default_source=lambda: "file"),
-        desk=SimpleNamespace(take=take, record_run=runs.append, resolve=lambda: (
-            steps.append("claims"), SimpleNamespace(stored=0, pending=(), unresolvable=0))[1]))
+        desk=SimpleNamespace(take=take, record_run=runs.append, resolve=resolve))
     monkeypatch.setattr(snapshot, "build_core", lambda: core)
     monkeypatch.setattr(snapshot, "extend_desk", lambda core: ([], []))
-    code = snapshot.main(["--no-backup", "--no-news", *args])
+    with monkeypatch.context() as patched:
+        patched.setattr(desk.alerts, "check", checked)
+        code = snapshot.main(["--no-backup", "--no-news", *args])
     return code, runs[0], steps
 
 
@@ -507,6 +520,26 @@ def test_an_alert_that_fails_doesnt_stop_the_snapshot(desk, monkeypatch):
     monkeypatch.setattr(desk.alerts, "check", broken)
     code, run, steps = daily_run(desk, monkeypatch)
     assert run.problems == ("alerts not checked: the file is locked",) and "snapshot" in steps
+
+
+def test_the_daily_run_twice_meets_an_alert_once_and_asks_for_nothing_new(desk, monkeypatch):
+    desk.alerts.add("MSFT close <= 400", "why")
+    desk.morning_after(D[3])
+    _, first, _ = daily_run(desk, monkeypatch)
+    desk.massive.calls.clear()
+    code, again, _ = daily_run(desk, monkeypatch)
+    assert code == 0 and desk.massive.calls == []
+    assert any("alert #1 met" in n for n in first.notes)
+    assert not any("met" in n for n in again.notes)
+    assert len(desk.view().events) == 1 and desk.view().status == MET       # still waits for you
+
+
+def test_a_failure_elsewhere_in_the_run_doesnt_hide_an_alert(desk, monkeypatch):
+    desk.alerts.add("MSFT close <= 400", "why")
+    desk.morning_after(D[3])
+    code, run, _ = daily_run(desk, monkeypatch, broken=True)
+    assert code == 1 and run.problems == ("nothing resolved: no claims", "no snapshot: no prices")
+    assert "alert #1 met: MSFT close <= 400" in run.notes[0] and desk.view().status == MET
 
 
 def test_the_run_can_skip_them_and_says_nothing_when_there_are_none(desk, monkeypatch):

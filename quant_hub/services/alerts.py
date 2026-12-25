@@ -546,7 +546,8 @@ def missed_lines(views: Iterable[AlertView]) -> list[str]:
     lines = []
     for (checked, missed, why), group in groups.items():
         which = ", ".join(f"#{v.alert.id} {v.alert.condition.ticker}".rstrip() for v in group)
-        since = f"since {checked}" if checked is not None else "yet"
+        since = (f"since {checked}" if checked is not None else
+                 "since they were set" if len(group) > 1 else "since it was set")
         count = f": {len(missed)} session{'s' if len(missed) > 1 else ''}"
         if group[0].alert.condition.kind == DATE:
             since, count = f"since {missed[0]}", ""

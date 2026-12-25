@@ -214,6 +214,8 @@ the ticker list and the splits (S3, D142).
 - **The daily run,** while you have a [price alert](#alerts), fetches the
   sessions missing among the last 40, back to the first stored, and the
   splits. One alert costs the same requests as fifty.
+- **Size:** about 1.2 MB a session, so 300 MB a year when it's fetched
+  every day. Each daily copy of the store carries it too.
 - **How far back:** two years.
 - **Fresh:** by hand, with Fetch latest; or by the daily run, while a price
   alert is on.
