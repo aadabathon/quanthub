@@ -180,7 +180,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   - what's new;
   - reading paths.
 - **More voices, from models still to build:**
-  - a value voice;
+  - a value voice: tested, and not recommended. CAPE isn't shown to improve
+    on a constant drift out of sample, and it's been behind since 1988
+    ([the study](docs/value-voice-study.md));
   - GARCH with asymmetry and fat tails (GJR-t): it beats GARCH(1,1) out of
     sample, on volatility and falls more than returns
     ([the study](docs/gjr-garch-study.md)). A new voice beside `garch`, on
