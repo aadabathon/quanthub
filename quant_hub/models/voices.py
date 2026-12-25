@@ -305,7 +305,7 @@ def gjr(book: Book, log_returns: pd.DataFrame) -> VoiceOutput:
             month = float(np.sqrt(np.mean(daily[:, :VOL_HORIZON] ** 2)))
     p = on_book.parameters
     annual = lambda sigma: f"{sigma * math.sqrt(TRADING_DAYS):.1%}"  # noqa: E731
-    why = (f"A down day raises volatility more than an up day, and single days have fat tails. "
+    why = ("A down day may raise volatility more than an up day, and single days have fat tails. "
            f"GJR-GARCH with Student-t errors on the book: tomorrow "
            f"{annual(math.sqrt(on_book.next_variance))} a year, the next 21 sessions "
            f"{annual(month)}, the long run {annual(math.sqrt(p.unconditional_variance))}. "
