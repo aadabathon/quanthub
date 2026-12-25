@@ -45,7 +45,7 @@ repeating them.
 
 ## The pages by area
 
-Quant Hub has 38 pages. An installed extension adds its own, which its
+Quant Hub has 39 pages. An installed extension adds its own, which its
 repository documents. F1 on one opens its entry when the extension names
 a file for it.
 
@@ -102,6 +102,8 @@ a file for it.
   model sandbox. It imports CSV files of daily bars.
 - **Desk:** every voice's view of your book today, in dollars, and each
   voice's record.
+- **Alerts:** your own prices, day's moves and dates, checked after each
+  session, with your reason and what you did about it.
 - **Portfolio:** your imported positions with option-aware risk.
 - **Trades:** your broker's history, replayed against your positions,
   with each round trip's timing and the returns the account had.
@@ -225,6 +227,7 @@ These find a page too (Godel Terminal's command names, `PAGE_ALIASES` in
 | `N` | News |
 | `CN` | News |
 | `NH` | News |
+| `AL` | Alerts |
 
 `WEI` opens World on its indices, `GLCO` on its commodities.
 

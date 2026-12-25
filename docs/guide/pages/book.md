@@ -1,7 +1,7 @@
 # The book
 
-The six pages about what you hold: the Dashboard, the Desk, Portfolio,
-Trades, What-if and the Hedge Lab. Each entry has five parts (the
+The seven pages about what you hold: the Dashboard, the Desk, Alerts,
+Portfolio, Trades, What-if and the Hedge Lab. Each entry has five parts (the
 [plan](../../guide-plan.md#3-a-pages-entry)): For, Needs, Using it,
 Reading it, Shows nothing?
 
@@ -214,6 +214,101 @@ earns a record, and so do your own decisions. (This was the README's
   - "no snapshot to decide on yet: take one first": take one.
   - "'`<line>`': after the target, q and five quantiles, or an event and
     its chance, e.g. >= 10% p 25%": the claim's form is wrong.
+
+## Alerts
+
+**Ctrl+K:** `AL`, its name, or a US-listed ticker and `al` ("msft al"),
+which opens the form on that ticker.
+
+**For:** your own prices, day's moves and dates, each with your reason,
+checked against every finished session. An alert says what happened, never
+what to do, and nothing here trades.
+
+**Needs:**
+- **For a price or a day's move,**
+  [every US stock's day](../data.md#every-us-stocks-day), with
+  `[massive] key`. Setting one fetches the newest session if it isn't
+  stored: up to two requests, half a minute.
+- **For a date,** nothing.
+- **To be checked every day,** the [daily
+  run](../commands.md#snapshot), scheduled. Otherwise press **Check now**.
+
+What you set is kept in [your alerts](../data.md#alerts).
+
+**Using it:**
+- **Set an alert:** the ticker, when it's met, the level, and your reason.
+  Your plan and a last day are optional. If the price is beyond the level
+  already, it asks: **Record it as met now**, or **Wait for the price to
+  come back** across the level first.
+- **Met:** say what you did. **Acted**, **Kept it**, which needs a line
+  saying why, or **Dropped**, when it no longer mattered. It stays here,
+  and at the top of every `/morning`, until you answer. A price or a date
+  ends with your answer. A day's move goes on until you stop it.
+- **Watching:** select a row, then **Change** sets another in its place,
+  or **Stop watching** ends it. Both stay in the history.
+- **History:** **Set again** fills the form from the selected row.
+- **Check now** does what the daily run does first: it fetches the sessions
+  your alerts lack, a request at a time, and shows how far it's got. The
+  other pages work meanwhile. **Stop**, or closing the app, loses nothing:
+  the next check carries on.
+- **Windows notification:** on, the daily run shows one when an alert is
+  met, with the app closed. It carries the ticker and the condition, never
+  your reason, since it can show on a locked screen. **Send a test** shows
+  a harmless one. Turn notifications on in Windows' settings first.
+- **From a terminal or an agent:** `py -3.12 -m quant_hub.alerts`
+  ([commands.md](../commands.md#alerts)). `/consider` offers to set the
+  exit you state, and `/review` sets each met alert beside your next trade
+  in that name.
+
+**Reading it:**
+- **Closes** counts the day's close, once a day. **Trades** counts its high
+  or low, so it's met sooner and more often, and many of those days don't
+  close there. **A day's move** is from the close before.
+- **It isn't live.** Massive has a session from about 20:15 New York that
+  evening, so with a run before the open you hear the next morning. Use
+  your broker's alert for a live warning.
+- **To the level** is how far the price must go from its newest stored
+  close: -9.3% is 9.3% down.
+- **"not checked"** isn't "not met". A session before today should have
+  been judged and wasn't. Hover it for why.
+- **"waits to come back"**: the price was beyond the level when you set it.
+- **A split moves the level with the price;** a dividend doesn't. After a
+  4-for-1 split, 400 is checked at 100.
+- **The count** beside Alerts in the sidebar is the met plus the not
+  checked. It's read from the store, every 10 minutes and whenever this
+  page reads them.
+- **The notification says "Windows PowerShell",** which Quant Hub shows it
+  through. "Windows took it" doesn't mean you saw it: do not disturb and a
+  locked screen can hide it. One that couldn't be shown is tried again by
+  each daily run until you answer.
+- How and why: D184, D187 and D190. The rules are in
+  [`data/alerts.py`](../../../quant_hub/data/alerts.py), the checks in
+  [`services/alerts.py`](../../../quant_hub/services/alerts.py), and the
+  notification in
+  [`services/notify.py`](../../../quant_hub/services/notify.py).
+
+**Shows nothing?**
+- "No alerts yet", "Type a ticker and a level.": you haven't set one. "No
+  alerts on" *(from the code)*: they've all ended. "Nothing else is on",
+  "The met ones wait for your answer above." *(from the code)*: answer
+  them.
+- "Price alerts need Massive's free key: [massive] key in settings.toml.
+  Dates work without it.": [add the key](../first-run.md#1-the-settings).
+- "Nothing is checking these: schedule the daily run (py -3.12 -m
+  quant_hub.snapshot), or press Check now." *(from the code)*: no daily run
+  is recorded since the last session.
+- "Alert #`<n>` `<SYM>` not checked since `<date>`: `<n>` sessions; `<why>`."
+  *(from the code)*: the reason says what to do. Mostly, press **Check
+  now**.
+- "`<SYM>` closed at `<price>` on `<date>`, so "`<alert>`" is met already."
+  *(from the code)*: record it as met, wait for the price to come back, or
+  change the level.
+- "`<SYM>` isn't in Massive's session of `<date>`. Alerts cover US-listed
+  stocks and funds: …" *(from the code)*: check the ticker.
+- "The daily run can't show one: `<why>`. A met alert still shows here, and
+  in py -3.12 -m quant_hub.desk status." *(from the code)*: usually
+  "notifications are off in Windows (Settings, System, Notifications)".
+  Turn them on there, then **Send a test**.
 
 ## Portfolio
 

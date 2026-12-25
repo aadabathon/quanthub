@@ -21,7 +21,8 @@ app is open. Schedule it once a day, before the open (the main README's
 
 **Does, in order:**
 1. checks your [alerts](#alerts), fetching the sessions they need, and
-   says which are met. With none set it does nothing;
+   says which are met, in a Windows notification too unless you turned it
+   off on [Alerts](pages/book.md#alerts). With none set it does nothing;
 2. scores every claim whose day has passed;
 3. takes today's snapshot of the book with every voice's claims, stores
    it, and writes its JSON to `desk/` beside the store;
@@ -79,6 +80,7 @@ py -3.12 -m quant_hub.desk whatif --trade "MSFT -5" --trade "AAPL -$500"
 Your own levels, day's moves and dates, each with your reason. The daily
 run checks them against each finished session, so you hear the next
 morning, not live. An alert tells you what happened, never what to do.
+They're the ones on the [Alerts page](pages/book.md#alerts).
 
 - `list [--all] [--json]`: every alert that's on: met first, then not
   checked, then watching, with how far the price is from each level.
