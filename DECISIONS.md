@@ -4444,3 +4444,47 @@ plan's pace. A second check asked for nothing.
 
 **Not verified:** the scheduled daily run with alerts on, and a real split.
 The tests stand in for both.
+
+## D188 — Crypto daily prices, designed: Massive's free Currencies plan (2026-12-24)
+
+**Approved, all as recommended:**
+[docs/crypto-bars-design.md](docs/crypto-bars-design.md). Planning only:
+no code changes. It settles the source that D137 left open.
+
+**Found,** reading each source's own terms on 2026-12-24:
+- **Massive's terms plainly allow all four uses:** storing the bars,
+  showing them to you, computing from them, and an AI agent reading the
+  results for you. They bar sharing and training models. The data goes
+  within 30 days of the plan ending.
+- **Coin Metrics' 16:00 New York rate** reaches back only seven days for
+  free. Its one price a day at midnight UTC goes back to 2010 for Bitcoin,
+  on a Creative Commons license whose version its page doesn't name.
+- **Coinbase's terms** bar any use tied to running AI. Kraken's pages
+  disagree with each other. CoinGecko's copies must be refreshed daily.
+- **The closing-time table can't say "midnight at the end of the day".**
+  Entered plainly, Regression would correct with the wrong neighbouring
+  day: 1.09 for a true β of 1.20 on made-up prices, against 1.22.
+
+**Decided** (the design's section 9):
+1. **The source is Massive's free Currencies plan:** two years of daily
+   candles with volume. The maintainer adds it to their account first.
+2. **A crypto day ends at midnight UTC,** the source's own daily bar.
+   Regression adds the next day's stock return, as R1's rule does.
+3. **It's fetched on request,** with "Sync crypto…", not by the daily run.
+4. **Three calls are allowed,** once each, when the plan is on the
+   account: BTC-USD's two years by day, two of its days by hour, and the
+   list of pairs.
+
+**Settled in the design:**
+- **Its own source name, `massive-crypto`,** so its bars can be removed
+  alone. It isn't offered under "Prices from".
+- **A year is 365 days** where the dates in use include weekends, else 252.
+- **Prices and Chart expect every calendar day** of a crypto series.
+
+**Ruled out:** intraday prices, valuing crypto holdings, alerts on crypto,
+and joining two sources into one history.
+
+**Not verified:** Massive's crypto data. Its docs say the day ends at
+midnight UTC, but their sample reply starts at midnight New York. The
+three calls settle it, and the second decision is read again if they
+disagree.
