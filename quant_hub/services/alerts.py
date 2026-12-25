@@ -560,8 +560,8 @@ class AlertService:
                 if (v.alert.id, e.day) in found or e.notified is False]
         if not owed:
             answer = notifier.ask()
-            return [] if answer.on else [f"alerts: a met one couldn't show a notification: "
-                                         f"{answer.why}"]
+            return [] if answer.on else [f"alerts: no notification can be shown when one is "
+                                         f"met: {answer.why}"]
         answer = notifier.show(*notice(list(dict.fromkeys(a.condition for a, _ in owed))))
         self._store.notified([(a.id, e.day) for a, e in owed], answer.taken)
         which = ", ".join(dict.fromkeys(f"#{a.id}" for a, _ in owed))

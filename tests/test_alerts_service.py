@@ -610,7 +610,7 @@ def test_one_that_couldnt_be_shown_is_said_and_tried_again_until_answered(desk, 
     notifier = Notifier(windows, windows=True)
     desk.alerts.add("MSFT close <= 400", "why")
     _, run, _ = daily_run(desk.morning_after(D[0]), monkeypatch, notifier=notifier)
-    assert "alerts: a met one couldn't show a notification: notifications are off in Windows " \
+    assert "alerts: no notification can be shown when one is met: notifications are off in Windows " \
            "(Settings, System, Notifications)" in run.notes and run.ok      # said beforehand
     _, run, _ = daily_run(desk.morning_after(D[3]), monkeypatch, notifier=notifier)
     assert any("no notification could be shown of #1: notifications are off" in n
