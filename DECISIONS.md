@@ -4132,6 +4132,51 @@ in the design's section 18
 4. **The page reads the store each time it's shown,** since Movers may have
    stored a session. An unchanged store costs nothing.
 
+## D183 — G (Chart), designed: one stored security as daily candles, with indicators (2026-12-24)
+
+**Approved, all as recommended:**
+[docs/godel-chart-design.md](docs/godel-chart-design.md). Planning only: no
+code changes. G is item 8 of the priority-3 plan (D137), which settled what
+it shows: daily candles with volume, a log or % axis, range presets, moving
+averages, Bollinger bands, RSI and MACD.
+
+**Found** (the design's sections 4 to 6):
+- **Software disagrees on an EMA's first value.** TradingView starts from
+  the first close, TA-Lib from the first n closes' mean. On SPY that moves
+  MACD by $1.31 at bar 34 and $0.02 at bar 90, where it's typically $5.
+- **Dividends move the indicators a little.** On SPY's last two years, RSI
+  differs by at most 1.8 points between traded and adjusted prices.
+- **Drawing only the candles in view** takes 2 ms at 5,040 bars, against 13
+  for pyqtgraph's own example (a prototype, offscreen, on made-up prices).
+
+**Decided** (the design's section 9):
+1. **It opens on** a year of traded prices, with volume and the 50- and
+   200-day simple averages. The rest is off until turned on, then
+   remembered.
+2. **Adjustable:** three averages, each simple or exponential, 2 to 400
+   bars. Bollinger (20, 2), RSI (14) and MACD (12, 26, 9) are fixed.
+3. **Days too narrow to draw** (under about 3 px) become weekly candles,
+   then monthly, and the subtitle says so. The indicators stay daily.
+4. **The wheel zooms over the chart,** a drag pans, and a double click goes
+   back to the preset. Every other chart stays view-only.
+5. **The Dashboard keeps its explorer,** with "Open in Chart". Markets',
+   World's and Ctrl+K's chart links open Chart.
+
+**Settled in the design:**
+- **Indicators run on the whole stored history,** on the basis drawn, then
+  are cut to the view. An EMA and Wilder's averages start from a plain
+  mean, and Bollinger's deviation divides by n.
+- **The axis has a slot a session.** A missing day is an empty slot, and an
+  unadjusted split is marked, not repaired (D57).
+- **The % axis** counts from the close before the first session in view, as
+  Prices does (D133), and works on a log axis too.
+- **One pull request,** on the maintainer's go.
+
+**Ruled out** (the design's section 10):
+- signals and alerts on the chart, drawing tools and intraday bars;
+- other chart styles, and a second security;
+- earnings and dividend marks, for now.
+
 ## D184 — AL (Alerts), designed: your own levels, checked every day (2026-12-24)
 
 **Approved, all as recommended:**
