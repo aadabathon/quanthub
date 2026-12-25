@@ -1,7 +1,7 @@
 # Would a value voice earn a place on the desk?
 
 **Status: tested 2026-12-24. No voice met the rule, which was committed before
-any real score. Nothing is built, and nothing is proposed (section 6).**
+any real score. The maintainer left it unbuilt, 2026-12-25 (section 6).**
 
 **In short.** Over the US market, 1926 to 2026 (± is a 95% interval):
 - **Valuation isn't shown to improve the year's forecast.** Against a constant
@@ -259,8 +259,8 @@ Its claims would differ from a constant drift's by less than the desk could
 check in a lifetime, and they've been behind since 1988.
 
 **Questions:**
-1. **Leave the value voice unbuilt?** Recommended: yes. The roadmap's line now
-   gives this result.
+1. **Leave the value voice unbuilt?** Recommended: yes. **Decided 2026-12-25:
+   yes.** The roadmap lists it as not planned.
 2. **Add a constant-drift voice as a control?** Recommended: no. `tail` makes
    that claim, and its record is running.
 3. **Should any later study of a voice with a view on direction use `tail` as an

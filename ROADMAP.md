@@ -35,7 +35,7 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   paper to the modules that implement it.
 - **Your book.** Portfolio, Trades, What-if, the Hedge Lab and Valuation,
   from your broker's exports.
-- **The desk.** Five voices (baseline, garch, regimes, bootstrap and
+- **The desk.** Six voices (baseline, garch, gjr, regimes, bootstrap and
   tail), plus any an extension adds, in a daily snapshot.
   - Once a claim's day passes, it's scored against the no-edge baseline,
     overall and by regime. Your own decisions are scored the same way.
@@ -155,6 +155,11 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
      `python -m quant_hub.alerts`, `desk status` and `/morning`;
    - **ALb (D190):** the page, the count, the Windows notification, Find,
      `/consider` and `/review`.
+5. **The last of Godel** (NOTE, HALT and CALC): designed, for review
+   ([the design](docs/godel-last-design.md)). It recommends a card on
+   Description with what you've already written about a name instead of
+   notes, a link instead of a halts page, and a calculator inside Ctrl+K.
+   It also says where all 49 commands stand.
 
 ## Waiting on something
 
@@ -183,13 +188,6 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   - what's new;
   - reading paths.
 - **More voices, from models still to build:**
-  - a value voice: tested, and not recommended. CAPE isn't shown to improve
-    on a constant drift out of sample, and it's been behind since 1988
-    ([the study](docs/value-voice-study.md));
-  - GARCH with asymmetry and fat tails (GJR-t): it beats GARCH(1,1) out of
-    sample, on volatility and falls more than returns
-    ([the study](docs/gjr-garch-study.md)). A new voice beside `garch`, on
-    the maintainer's go;
   - macro covariates for the regime models.
 - **Every lab as a lens on your book.**
 - **Option-strategy backtests** on the stored chain snapshots.
@@ -202,6 +200,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 - **Orders of any kind:** no paper or live execution, no runner. No order
   code exists (AGENTS.md hard rule 1). Trading loops belong in other
   projects, which read the desk's snapshots.
+- **A value voice.** Tested and left unbuilt: CAPE isn't shown to improve on
+  a constant drift out of sample, and it's been behind since 1988
+  ([the study](docs/value-voice-study.md)).
 - **Rule sets that grade your decisions.** Models are voices with records,
   not verdicts.
 - **A web deployment, a server or cloud infrastructure.** Quant Hub is a
