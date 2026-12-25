@@ -1,7 +1,8 @@
 r"""The Screener's figures: every listed company's size, valuation and growth (EQS).
 
 **Status: designed in** ``docs/godel-eqs-design.md`` **(D175), and built:**
-the data as EQSa (D180), the page as EQSb (D181, ``gui/pages/screener.py``).
+the data as EQSa (D180), the page as EQSb (D181, ``gui/pages/screener.py``),
+and the second way to twelve months of cash flow (D182, section 4).
 
 This module holds the pure parts: twelve trailing months from the SEC's
 frames, the check on a year's net income, the ratios, what's hidden or
@@ -82,6 +83,78 @@ They're asked for once per period end: again when the frames show a newer
 one. Until then the ratio stands on the older figures, and the row says
 how far they run.
 
+**The second way, for cash flow only** (D182). Four quarters need every
+year-to-date figure of both years, and the restatement check can refuse one
+over a small revision. Three figures can do instead. Let
+:math:`Y` be the last fiscal year, :math:`U` this year to date, ending at
+:math:`E`, and :math:`U'` the same months a year before. Then
+
+.. math:: T = Y + U - U' .
+
+*Why it's twelve months:* :math:`Y` runs from :math:`S` to :math:`S_1`, and
+:math:`U'` from :math:`S` to :math:`E'`. So :math:`R = Y - U'` is the rest of
+last year, the day after :math:`E'` to :math:`S_1`. :math:`U` starts the day
+after :math:`S_1` and ends at :math:`E`. The two join, and :math:`T = R + U`
+runs from the day after :math:`E'` to :math:`E`.
+
+*Which is used:* the way that reaches the newest day. One missing half year
+can stop the four quarters months before this one. When both end on the same
+day it's the four quarters, so the figure is Financials' own. A sum refused
+below leaves the older figure, and the row says how far that runs.
+
+*What must line up,* or there's no figure:
+
+- :math:`E` is the newest period end in the filings, so an older sum never
+  stands in for a newer one that can't be made;
+- :math:`U` starts the day after :math:`S_1` and :math:`U'` starts with
+  :math:`Y`, each within the 4 days of section 1;
+- :math:`E - E'` is 350 to 380 days. A 53rd week is inside that, and counts
+  as it does in a fiscal year. Quarters can have any length: 12 and 16
+  weeks, which D135's bounds refuse, are fine here;
+- **a changed fiscal year end** works while the new year starts where a full
+  one ended. After a stub period no year ends where :math:`U` starts, so
+  there's no figure until the first full year.
+
+*What a restatement does.* The latest version of each figure is used.
+:math:`U'` is printed again beside :math:`U`, but :math:`Y` only in the next
+annual report. So when :math:`U'` is revised by :math:`\delta`, :math:`Y`'s
+own revision :math:`\eta` isn't known yet, and :math:`T` is off by exactly
+:math:`\eta`:
+
+- cash moved between the year's own quarters: :math:`\eta = 0`, and
+  :math:`T` is exact;
+- the rest of the year didn't change: :math:`\eta = \delta`;
+- anything between: the error is at most :math:`|\delta|`.
+
+Either figure can be the revised one, or both in step, so the doubt is how
+far the rest of the year has moved since the two were last on one basis,
+
+.. math:: B = |(Y - U') - (Y_0 - U'_0)| ,
+
+with :math:`U'_0` as it stood when :math:`Y`'s value was first filed, and
+:math:`Y_0` the first year filed on or after that :math:`U'_0`. With only
+:math:`U'` revised, :math:`B = |\delta|`. **It's a bound only while**
+:math:`\eta` **is between 0 and** :math:`\delta`: a revision that reaches
+further into the year than its first months can exceed it.
+
+*The limits,* set on 10,891 past sums of 2,744 companies, each against the
+same sum once the next annual report had revised the year (2026-12-24):
+
+====================  ======  ===========  ============  ==============
+B, as a share of |T|    sums  over 1% off  over 10% off  so the figure
+====================  ======  ===========  ============  ==============
+nothing revised       10,161         1.1%          0.7%  is shown
+to 1%                    262         6.5%          2.7%  is shown
+1% to 10%                110        24.5%          4.5%  is marked
+over 10%                 155        40.0%         37.4%  is refused
+no version to check      203         5.4%          3.0%  is marked
+====================  ======  ===========  ============  ==============
+
+The error stayed within :math:`B` for 78% of the 527 revised sums. The last
+row is a company whose :math:`U'` was first filed after :math:`Y`, as in its
+first year of 10-Qs: there's nothing to compare, so the page says to check it.
+The first row is what no check can see, a year revised without warning.
+
 5. The ratios
 -------------
 With :math:`M` the market cap: P/E is :math:`M` over net income, P/S over
@@ -93,8 +166,9 @@ same tag's twelve months to a year before :math:`E`, and is positive.
 - **Banks and lenders** (SIC 6000 to 6199) have no P/S or P/CF: their
   revenue tag is mostly fees, and their cash flow moves with their loans.
 - **Figures over 400 days old** are hidden, and over 140 days marked.
-- **Marked "check":** a P/E under 2, a P/S under 0.05 or a P/B under 0.1.
-  Sorting by cheapness brings every data error to the top.
+- **Marked "check":** a P/E under 2, a P/S under 0.05 or a P/B under 0.1,
+  and a P/CF whose cash flow is in doubt (section 4). Sorting by cheapness
+  brings every data error to the top.
 - **Equity** is the balance at :math:`E`, else the newest before it.
 
 6. The filters
@@ -141,6 +215,8 @@ from quant_hub.data.statements import (
     LINES,
     QUARTER_DAYS,
     YEAR_DAYS,
+    Cell,
+    Status,
     quarterly,
     trailing_twelve_months,
     yearly,
@@ -161,6 +237,9 @@ REVENUE_SPAN, FLOW_SPAN, EQUITY_QUARTERS = (13, 4), (9, 3), 5
 JOIN_DAYS = 4
 #: A year's net income against EPS × shares (section 3).
 EPS_TOLERANCE, EPS_ROUNDING = 0.03, 0.005
+#: The second way's doubt B, as a share of the sum: over the first the figure
+#: is marked, over the second refused (section 4).
+DOUBT_MARKED, DOUBT_REFUSED = 0.01, 0.10
 #: Figures older than these many days are marked, and hidden (section 5).
 OLD_DAYS, STALE_DAYS = 140, 400
 #: Ratios under these are marked "check" (section 5).
@@ -200,7 +279,7 @@ class FilerIndustry:
 @dataclass(frozen=True)
 class Trailing:
     """A flow's twelve months to ``through``, or why there's none. Each piece
-    is a sign and the fact it's of."""
+    is a sign and the fact it's of. ``check``: it may be off (section 4)."""
 
     value: float | None
     through: date | None = None
@@ -208,6 +287,7 @@ class Trailing:
     pieces: tuple[tuple[int, FrameFact | Fact], ...] = ()
     note: str = ""
     reason: str = ""                 # one of the reasons above, when missing
+    check: bool = False
 
 
 def screen_frames(today: date) -> list[tuple[str, str, str, str]]:
@@ -246,13 +326,13 @@ def _ending(facts: Sequence[FrameFact], end: date) -> FrameFact | None:
     return next((f for f in facts if f.end == end), None)
 
 
-def _before(facts: Sequence[FrameFact], start: date) -> FrameFact | None:
+def _before(facts: Sequence[FrameFact | Filed], start: date) -> FrameFact | Filed | None:
     """The one that joins ``start``: it ends the day before, within 4 days."""
     near = [f for f in facts if abs((start - f.end).days - 1) <= JOIN_DAYS]
     return min(near, key=lambda f: abs((start - f.end).days - 1), default=None)
 
 
-def _from(facts: Sequence[FrameFact], start: date) -> FrameFact | None:
+def _from(facts: Sequence[FrameFact | Filed], start: date) -> FrameFact | Filed | None:
     """The one that starts on ``start``, within 4 days."""
     near = [f for f in facts if abs((f.start - start).days) <= JOIN_DAYS]
     return min(near, key=lambda f: abs((f.start - start).days), default=None)
@@ -371,19 +451,128 @@ def own_twelve_months(facts: Sequence[Fact], line: str) -> Trailing:
     last_year = years.periods[-1].end if years.periods else None
     last_quarter = quarters.periods[-1].end if quarters.periods else None
     if last_year is not None and (last_quarter is None or last_year >= last_quarter):
-        cell, through = years.row(line)[-1], last_year
+        cell, through, way = years.row(line)[-1], last_year, "the year as filed"
+        summed = (cell,)
     elif last_quarter is not None:
         cell, through = trailing_twelve_months(quarters, line), last_quarter
+        summed, way = quarters.row(line), "four quarters summed"
     else:
         return Trailing(None, note="its own filings have no quarter or year of it",
                         reason=NOT_IN_FILINGS)
     if cell.value is None:
         return Trailing(None, through, note=f"in its own filings, {cell.note}",
                         reason=NOT_IN_FILINGS)
-    signs = [1] * len(cell.facts)
+    note = cell.note.removeprefix("computed: ")
     return Trailing(cell.value, through, cell.facts[0].concept if cell.facts else "",
-                    tuple(zip(signs, cell.facts, strict=True)),
-                    f"from its own filings ({cell.note or 'the year as filed'})")
+                    tuple(piece for c in summed for piece in _pieces(c)),
+                    f"from its own filings, {way}" + (f", {note}" if note else ""))
+
+
+def _pieces(cell: Cell) -> tuple[tuple[int, Fact], ...]:
+    """A cell's facts, signed: a derived quarter is a longer year-to-date
+    figure less a shorter one."""
+    signs = (1, -1) if cell.status is Status.DERIVED else (1,) * len(cell.facts)
+    return tuple(zip(signs, cell.facts, strict=True))
+
+
+@dataclass(frozen=True)
+class Filed:
+    """One period's figure in a company's own filings: every version, the
+    first filed first."""
+
+    start: date
+    end: date
+    versions: tuple[Fact, ...]
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days
+
+    @property
+    def value(self) -> float:
+        return self.versions[-1].value
+
+    @property
+    def since(self) -> str:
+        """The day the value it has now was first filed."""
+        return next(f.filed for f in self.versions if f.value == self.value)
+
+    def on(self, day: str) -> Fact | None:
+        """The version that stood on ``day``."""
+        return next((f for f in reversed(self.versions) if f.filed <= day), None)
+
+
+def by_period(facts: Iterable[Fact]) -> list[Filed]:
+    """One concept's flows, each period with its versions. The period filed
+    last comes first, so of two dated a day or so apart it's the one used."""
+    versions: dict[tuple[str, str], list[Fact]] = defaultdict(list)
+    for f in sorted(facts, key=lambda f: (f.filed, f.accession)):
+        if f.start is not None:
+            versions[f.start, f.end].append(f)
+    periods = [Filed(date.fromisoformat(start), date.fromisoformat(end), tuple(found))
+               for (start, end), found in versions.items()]
+    return sorted(periods, key=lambda p: p.versions[-1].filed, reverse=True)
+
+
+def _doubt(year: Filed, ago: Filed) -> float | None:
+    """Section 4's :math:`B`, or None when the year-ago figure was first
+    filed after the year."""
+    stood = ago.on(year.since)
+    if stood is None:
+        return None
+    beside = next(f for f in year.versions if f.filed >= stood.filed)
+    return abs((year.value - ago.value) - (beside.value - stood.value))
+
+
+def year_to_date_sum(facts: Iterable[Fact]) -> Trailing:
+    """Section 4's second way, :math:`T = Y + U - U'`, at the newest period
+    end filed; or the piece that isn't there, or the doubt that refuses it."""
+    periods = by_period(facts)
+    if not periods:
+        return Trailing(None, note="nothing is filed", reason=NOT_IN_FILINGS)
+    end = max(p.end for p in periods)
+    years = [p for p in periods if YEAR_DAYS[0] <= p.days <= YEAR_DAYS[1]]
+    joined = [(p, year) for p in periods
+              if p.end == end and QUARTER_DAYS[0] <= p.days < YEAR_DAYS[0]
+              and (year := _before(years, p.start)) is not None]
+    if not joined:
+        return Trailing(None, end, note=f"no year to date to {end} starts where a fiscal year "
+                                        "ended", reason=NOT_IN_FILINGS)
+    now, year = max(joined, key=lambda pair: pair[0].days)
+    ago = _from([p for p in periods if YEAR_DAYS[0] <= (end - p.end).days <= YEAR_DAYS[1]],
+                year.start)
+    if ago is None:
+        return Trailing(None, end, note=f"no figure from {year.start} to a year before {end}",
+                        reason=NOT_IN_FILINGS)
+    value, doubt = year.value + now.value - ago.value, _doubt(year, ago)
+    note = ("from its own filings, the last fiscal year plus this year to date, less the same "
+            "months a year before")
+    if doubt is None:
+        note += ("; the year-ago figure was first filed after the year, so a revision between "
+                 "them wouldn't show")
+    elif doubt > DOUBT_REFUSED * abs(value):
+        return Trailing(None, end, note=f"last year's figures were revised by {doubt:,.0f} since "
+                        f"they were first filed, too much for a sum of {value:,.0f}",
+                        reason=NOT_IN_FILINGS)
+    elif doubt:
+        note += (f"; last year's figures were revised since, so it may be off by about "
+                 f"{doubt:,.0f} ({doubt / abs(value):.1%})")
+    return Trailing(value, end, now.versions[-1].concept,
+                    ((1, year.versions[-1]), (1, now.versions[-1]), (-1, ago.versions[-1])), note,
+                    check=doubt is None or doubt > DOUBT_MARKED * abs(value))
+
+
+def own_cash_flow(facts: Sequence[Fact]) -> Trailing:
+    """Twelve months of cash flow from the company's own facts, by whichever
+    way reaches the newest day: Financials' route when both do."""
+    first = own_twelve_months(facts, "operating_cash_flow")
+    second = year_to_date_sum(facts)
+    if second.value is not None and (first.value is None or second.through > first.through):
+        return second
+    if first.value is not None or not facts:
+        return first
+    return Trailing(None, first.through, note=f"{first.note}; and by the year to date, "
+                                              f"{second.note}", reason=NOT_IN_FILINGS)
 
 
 # ----------------------------------------------------- section 5, the ratios
@@ -486,7 +675,7 @@ def figures(facts: Mapping[str, Sequence[FrameFact]], own: Mapping[str, Sequence
     if cash.value is None and CASH_FLOW[0] in flows:
         unsettled.append(CASH_FLOW[0])
         if CASH_FLOW[0] in own:
-            cash = own_twelve_months(own[CASH_FLOW[0]], "operating_cash_flow")
+            cash = own_cash_flow(own[CASH_FLOW[0]])
         else:
             cash = Trailing(None, note="most 10-Qs report cash flow for the year to date, which "
                             "no frame has: press Fetch cash flows", reason=NEEDS_FETCH)
@@ -502,14 +691,14 @@ def _ratio(key: str, cap: MarketCap, figure: Trailing, name: str, day: date) -> 
     age = (day - figure.through).days
     if age > STALE_DAYS:
         return Value(None, STALE, f"last figures to {figure.through}")
+    source = f" ({figure.note})" if figure.note else ""
     if not figure.value > 0:
         return Value(None, NM, f"{name}, {figure.value:,.0f} to {figure.through}, is zero or "
-                               "negative")
+                               f"negative{source}")
     value = cap.value / figure.value
-    note = f"market cap ÷ {name}, {figure.value:,.0f} to {figure.through}"
-    if figure.note:
-        note += f" ({figure.note})"
-    return Value(value, "", note, ("check",) if value < CHECK_UNDER.get(key, 0.0) else ())
+    doubtful = figure.check or value < CHECK_UNDER.get(key, 0.0)
+    return Value(value, "", f"market cap ÷ {name}, {figure.value:,.0f} to {figure.through}{source}",
+                 ("check",) if doubtful else ())
 
 
 def _growth(revenue: Trailing, before: Trailing, day: date) -> Value:

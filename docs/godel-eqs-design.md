@@ -2,7 +2,8 @@
 
 **Status: approved 2026-12-23 (D175), all as recommended** (section 14).
 **Built the next day,** the data as EQSa (D180) and the page as EQSb
-(D181): what building them changed is in sections 17 and 18. EQS is item 9 of
+(D181): what building them changed is in sections 17 and 18. The second way
+to cash flow (D182) is in section 19. EQS is item 9 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), in its market
 tranche. D137 settled what it's built on: the SEC's XBRL frames for every
 filer, with S3's stored closes; filters on market cap, trailing P/E, P/S,
@@ -253,7 +254,8 @@ the few companies that tag each quarter: 862 of 5,093 in December.
 request a company, which has the year-to-date figures. D135's
 `quarterly` and `trailing_twelve_months` then do the sum with its
 restatement check, exactly as Financials does. Measured: 0.2 seconds and
-2.3 KB a request.
+2.3 KB a request. D182 added a second way, used where it reaches a newer day
+(section 19).
 
 The alternatives are the last fiscal year's figure, which section 3 shows
 is often far off, or P/CF for 10% of the names (question 1).
@@ -745,3 +747,53 @@ Built as designed (D181), with these differences:
   there, as on Movers.
 - **A keystroke takes about 50 ms** with 500 rows listed, not 16: each cell
   has its hover text. The filter itself is under a millisecond, as designed.
+
+## 19. The second way to cash flow (D182)
+
+This amends section 4.5 and question 1. The math, what must line up and the
+limits are in `data/screen.py`, section 4: `year_to_date_sum` is the sum,
+and `own_cash_flow` uses it where it reaches a newer day than D135's route,
+or that route gives nothing.
+
+**Measured 2026-12-24** on a scratch store, the session of 2026-12-03, after
+both fetches (3,442 requests, none failed):
+
+| | Before | After |
+|---|---|---|
+| Stocks with a P/CF | 2,172 | 2,251 |
+| P/CF, by cap | 84.3% | 87.0% |
+| "n/m" | 1,158 | 1,223 |
+
+**The 302 companies without a P/CF,** 81 of them $2B or more:
+
+| | Companies | $2B or more |
+|---|---|---|
+| Now have a P/CF | 55 | 28 |
+| Now have one, marked "check P/CF" | 23 | 14 |
+| Now "n/m": the cash flow is negative | 66 | 5 |
+| Refused: revised by over 10% of the sum | 34 | 2 |
+| Hidden: the figures are over 400 days old | 2 | 0 |
+| Still nothing: a figure isn't filed | 122 | 32 |
+
+**The 12 companies D180 found over 1% apart** aren't disagreements. Its list
+wasn't kept; the same comparison finds 12 again, and in all of them the
+present route's twelve months are older: DOW's run to March 2026, with
+September filed. Where both routes end on the same day, for 2,665
+companies, 2 are over 1% apart, both small with negative cash flow. In one,
+the filing tags nine months' cash flow as a quarter's, and the second way is
+the right one. In the other, last year's nine months were revised.
+
+**Why those 12 are older:**
+- **ten have a gap:** the SEC's data has no half year from this summer's
+  10-Q, so the quarters after the first can't be placed (IDA has no first
+  quarter either);
+- **ACI's** first quarter is 16 weeks, longer than D135's bounds;
+- **FDXF** is moving its year end from May to December.
+
+**So the newer sum is used,** and 17 companies' figures moved. Nothing else
+that was shown changed:
+- **the 12:** DOW's P/CF goes from 10.3 to 4.6, SMTC's from 56.1 to 45.8,
+  URI's from 13.7 to 11.7. FDXF's, 119.1, is now "n/m";
+- **FDX and AAT,** also behind, by under 1%. FDX is marked;
+- **three small ones that read "n/m"** on an older loss. CHRN and INTT now
+  have a P/CF, and NIKI is still "n/m".

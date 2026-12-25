@@ -4,7 +4,7 @@
 (D138), S1 with CF (D139), S2 with DVD and SI (D140), and DES (D141) are
 built: tranche A is done. Tranche B's S3 with MOST (D142) and HMAP (D143)
 are built. World, EQS and SECF are designed (D175 to D177); SECF (D178),
-World's board (D179) and EQS (D180, D181) are built. G is designed
+World's board (D179) and EQS (D180 to D182) are built. G is designed
 (D183).**
 Planning only: no code has changed. Each milestone needs the maintainer's go (**do not build
 ahead**, AGENTS.md hard rule 5). The examples use MSFT and AAPL; SPY
@@ -253,7 +253,7 @@ Each is end of day: the store and the desk are daily.
 8. **G.** Designed and approved (D183,
    [the design](godel-chart-design.md)).
 9. **EQS.** Designed and approved (D175,
-   [the design](godel-eqs-design.md)). **Built (D180, D181).**
+   [the design](godel-eqs-design.md)). **Built (D180 to D182).**
 10. **SECF.** Designed (D176, [the design](godel-secf-design.md)).
     **Built (D178).**
 

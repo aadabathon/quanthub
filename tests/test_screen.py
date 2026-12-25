@@ -1,6 +1,7 @@
 """The Screener's data (EQSa, D180): twelve months from frames, the check on a
 year's net income, the ratios, the filters, the parts of a zip, and the two
 fetches, on made-up frames and responses."""
+import dataclasses
 import io
 import json
 import urllib.error
@@ -21,6 +22,7 @@ from quant_hub.data.market_summary import (
     Mover,
     TickerInfo,
 )
+from quant_hub.data.screen_export import explain, write_json
 from quant_hub.data.statements import quarterly, trailing_twelve_months
 from quant_hub.providers.sec_datasets import DataSetError, industries, listing, member
 from quant_hub.providers.sec_edgar import (
@@ -226,6 +228,199 @@ def test_a_year_to_date_filers_cash_flow_needs_the_second_fetch():
     assert nothing.reason == S.NOT_IN_FILINGS and nothing.value is None
     # a filer that never tagged it isn't sent to a fetch that would find nothing
     assert S.figures({REV: frames_of(REV)}, {}).cash_flow.reason == S.NOT_TAGGED
+
+
+# --------------------------------- 6b, the second way to its cash flow (D182)
+NINE, NINE_AGO = (QUARTERS[4][0], QUARTERS[6][1]), (YEAR[0], QUARTERS[2][1])
+
+
+def filed(span, value, on, form="10-Q"):
+    return Fact("us-gaap", OCF, "USD", span[0].isoformat(), span[1].isoformat(), value, None, None,
+                form, on, f"{form}-{on}")
+
+
+def three(year=(1000.0,), ago=(600.0,), now=660.0):
+    """2025, its nine months and 2026's, and no other quarter: Q4 2025 is 400,
+    so the twelve months to September 2026 are 1,060. A second value of the
+    year is a 10-K/A's, of the nine months this year's 10-Q's."""
+    return [filed(NINE, now, "2026-11-01"),
+            *(filed(YEAR, v, on, "10-K") for v, on in zip(year, ("2026-02-20", "2026-08-20"),
+                                                          strict=False)),
+            *(filed(NINE_AGO, v, on) for v, on in zip(ago, ("2025-11-01", "2026-11-01"),
+                                                      strict=False))]
+
+
+def whole(**given):
+    """``three``, with both years' first quarters and halves: the present way
+    works unless 2025's nine months are revised, and its Q4 with them."""
+    return [*three(**given), filed(QUARTERS[0], 100.0, "2025-05-01"),
+            filed((YEAR[0], QUARTERS[1][1]), 300.0, "2025-08-01"),
+            filed(QUARTERS[4], 110.0, "2026-05-01"),
+            filed((NINE[0], QUARTERS[5][1]), 330.0, "2026-08-01")]
+
+
+def adds_up(found):
+    return sum(sign * f.value for sign, f in found.pieces) == pytest.approx(found.value)
+
+
+def test_the_year_plus_this_year_to_date_less_the_year_agos():
+    found = S.year_to_date_sum(three())
+    assert (found.value, found.through, found.concept) == (400.0 + 660.0, NINE[1], OCF)
+    assert [(sign, f.start, f.end) for sign, f in found.pieces] == [
+        (1, "2025-01-01", "2025-12-31"), (1, "2026-01-01", "2026-09-30"),
+        (-1, "2025-01-01", "2025-09-30")]
+    assert adds_up(found) and not found.check
+    assert found.note == ("from its own filings, the last fiscal year plus this year to date, less "
+                          "the same months a year before")
+    # after a first quarter or a half, too: 1,000 + 110 - 100
+    first = [filed(YEAR, 1000.0, "2026-02-20", "10-K"), filed(QUARTERS[4], 110.0, "2026-05-01"),
+             filed(QUARTERS[0], 100.0, "2025-05-01")]
+    assert S.year_to_date_sum(first).value == 1010.0
+
+
+def test_the_way_that_reaches_the_newest_day_wins_and_financials_on_a_tie():
+    revised = whole(ago=(600.0, 601.0))                       # by 1: D135's check refuses Q4
+    refused = S.own_twelve_months(revised, "operating_cash_flow")
+    assert refused.value is None and "Q4 FY2025 is missing" in refused.note
+    found = S.own_cash_flow(revised)
+    assert found == S.year_to_date_sum(revised) and found.value == 1059.0 and not found.check
+    for facts, total in ((whole(), 1060.0), (ytd_only(), 106.0), (own_quarters(OCF), 106.0)):
+        found = S.own_cash_flow(facts)
+        assert found == S.own_twelve_months(facts, "operating_cash_flow")
+        assert found.value == pytest.approx(total) and adds_up(found)
+        assert found.note == "from its own filings, four quarters summed, Q4 FY2025 to Q3 FY2026"
+    # a missing half stops the four quarters in March, so the newer sum is used
+    gap = [f for f in ytd_only() if f.end != "2026-06-30"]
+    older = S.own_twelve_months(gap, "operating_cash_flow")
+    assert (older.value, older.through) == (pytest.approx(101.0), QUARTERS[4][1])
+    found = S.own_cash_flow(gap)
+    assert (found.value, found.through) == (pytest.approx(106.0), QUARTERS[6][1])
+    assert found == S.year_to_date_sum(gap)
+    # as it is over the last fiscal year, unless a revision refuses it
+    assert S.own_cash_flow(three()).value == 1060.0
+    refused = S.own_cash_flow(three(ago=(600.0, 697.0)))
+    assert (refused.value, refused.through) == (1000.0, YEAR[1])
+    assert refused.note == "from its own filings, the year as filed"
+    # nor does an older sum replace a newer figure
+    quarters = [f for f in own_quarters(OCF) if f.end != "2026-09-30" or f.start != "2026-01-01"]
+    assert S.year_to_date_sum(quarters).value is None
+    assert S.own_cash_flow(quarters).through == QUARTERS[6][1]
+    # and it's for cash flow: net income keeps the present way alone
+    income = [dataclasses.replace(f, concept=NI) for f in revised]
+    assert S.year_to_date_sum(income).value == 1059.0
+    settled = S.figures({NI: [fact(YEAR, 0.1, "proxy"), *(fact(q, 1.0) for q in QUARTERS[4:]),
+                              *(fact(q, 1.0) for q in QUARTERS[:3])]}, {NI: income}).net_income
+    assert settled.value is None and settled.reason == S.NOT_IN_FILINGS
+
+
+def shifted(span, start=0, end=0):
+    return span[0] + timedelta(days=start), span[1] + timedelta(days=end)
+
+
+@pytest.mark.parametrize("year, now, ago, total", [
+    (YEAR, NINE, NINE_AGO, 1060.0),
+    (shifted(YEAR, end=4), NINE, shifted(NINE_AGO, 4), 1060.0),         # mistagged by 4 days
+    (YEAR, shifted(NINE, 5), NINE_AGO, None),                           # by 5
+    (YEAR, NINE, shifted(NINE_AGO, 5), None),
+    (YEAR, NINE, shifted(NINE_AGO, end=-15), 1060.0),                   # 380 days apart
+    (YEAR, NINE, shifted(NINE_AGO, end=-16), None),
+    # 53 weeks to 3 January 2026, its first 40 weeks, and 2026's first 40
+    ((date(2024, 12, 29), date(2026, 1, 3)), (date(2026, 1, 4), date(2026, 10, 10)),
+     (date(2024, 12, 29), date(2025, 10, 4)), 1060.0),
+    # quarters of 12 weeks, which D135's bounds have no half or nine months for
+    ((date(2024, 12, 29), date(2025, 12, 27)), (date(2025, 12, 28), date(2026, 9, 5)),
+     (date(2024, 12, 29), date(2025, 9, 6)), 1060.0),
+    # a year end moved from May to December: June to September follows a full year
+    ((date(2025, 6, 1), date(2026, 5, 31)), (date(2026, 6, 1), date(2026, 9, 30)),
+     (date(2025, 6, 1), date(2025, 9, 30)), 1060.0),
+    # a stub from January to June: the new year doesn't start where one ended
+    (YEAR, (date(2026, 7, 1), date(2026, 9, 30)), (date(2025, 7, 1), date(2025, 9, 30)), None),
+    # a "year" of nine months, or of fifteen
+    (shifted(YEAR, 90), NINE, shifted(NINE_AGO, 90), None),
+    (shifted(YEAR, -90), NINE, shifted(NINE_AGO, -90), None)])
+def test_the_three_periods_must_line_up(year, now, ago, total):
+    found = S.year_to_date_sum([filed(year, 1000.0, "2026-02-20", "10-K"),
+                                filed(now, 660.0, "2026-11-01"), filed(ago, 600.0, "2025-11-01")])
+    assert found.value == total and (total is not None or found.reason == S.NOT_IN_FILINGS)
+
+
+def test_a_newer_figure_that_doesnt_join_refuses_the_older_sum():
+    facts = [*three(), filed((date(2026, 10, 1), date(2026, 12, 31)), 5.0, "2027-02-01")]
+    assert S.year_to_date_sum(facts).note == ("no year to date to 2026-12-31 starts where a fiscal "
+                                              "year ended")
+    assert S.year_to_date_sum([f for f in three() if f.end != "2025-09-30"]).note == (
+        "no figure from 2025-01-01 to a year before 2026-09-30")
+    assert S.year_to_date_sum([]).value is None
+
+
+@pytest.mark.parametrize("given, total, doubt, marked", [
+    ({}, 1060.0, 0, False),
+    ({"ago": (600.0, 600.0)}, 1060.0, 0, False),                      # printed again, unchanged
+    ({"ago": (600.0, 610.0)}, 1050.0, 10, False),                     # under 1% of the sum
+    ({"ago": (600.0, 590.0)}, 1070.0, 10, False),
+    ({"ago": (600.0, 611.0)}, 1049.0, 11, True),                      # over 1%
+    ({"ago": (600.0, 696.0)}, 964.0, 96, True),                       # under 10%
+    ({"ago": (600.0, 697.0)}, None, 97, None),                        # over 10%
+    ({"year": (1000.0, 1050.0)}, 1110.0, 50, True),                   # only the year revised
+    ({"year": (1000.0, 1300.0)}, None, 300, None),
+    ({"year": (1000.0, 1300.0), "ago": (600.0, 895.0)}, 1065.0, 5, False),      # both, in step
+    ({"ago": (600.0, 640.0), "now": -1000.0}, -640.0, 40, True),      # a loss, by its size
+    ({"ago": (600.0, 640.0), "now": -360.0}, None, 40, None)])        # a sum of zero
+def test_a_revision_bounds_the_doubt(given, total, doubt, marked):
+    found = S.year_to_date_sum(three(**given))
+    assert found.value == total
+    if total is None:
+        assert f"revised by {doubt:,} since they were first filed" in found.note
+        assert found.reason == S.NOT_IN_FILINGS
+        return
+    assert found.check is marked and adds_up(found)
+    said = f"it may be off by about {doubt:,} ({doubt / abs(total):.1%})"
+    assert (said in found.note) is bool(doubt)
+
+
+def test_the_doubt_is_measured_from_one_basis():
+    # the year and its nine months revised in one filing, then printed again
+    together = [filed(YEAR, 1000.0, "2026-02-20", "10-K"), filed(YEAR, 700.0, "2026-08-10"),
+                filed(NINE_AGO, 600.0, "2025-11-01"), filed(NINE_AGO, 350.0, "2026-08-10"),
+                filed(NINE_AGO, 350.0, "2026-11-01"), filed(NINE, 660.0, "2026-11-01")]
+    found = S.year_to_date_sum(together)
+    assert found.value == 1010.0 and not found.check and "revised" not in found.note
+    # a nine months first filed after the year has nothing to be compared with
+    late = [filed(YEAR, 1000.0, "2026-02-20", "10-K"), filed(NINE_AGO, 600.0, "2026-11-01"),
+            filed(NINE, 660.0, "2026-11-01")]
+    found = S.year_to_date_sum(late)
+    assert found.value == 1060.0 and found.check
+    assert "the year-ago figure was first filed after the year" in found.note
+    # nor has one dated to the 28th last year and the 30th this year: the later is read
+    redated = [filed(shifted(NINE_AGO, end=-2), 500.0, "2025-11-01"), *late]
+    assert S.year_to_date_sum(redated) == S.year_to_date_sum(redated[::-1]) == found
+
+
+def test_the_row_marks_the_doubt_and_the_hover_and_export_name_the_way(tmp_path):
+    def row(facts):
+        return row_of(cash_flow=S.own_cash_flow(facts), cap=10_490.0)
+    marked = row(whole(ago=(600.0, 611.0)))
+    assert marked.notes == ("check P/CF",) and marked.values["pcf"].value == 10.0
+    assert explain(marked, "pcf").split("\n") == [
+        "Market cap ÷ operating cash flow, 1,049 to 2026-09-30 (from its own filings, the last "
+        "fiscal year plus this year to date, less the same months a year before; last year's "
+        "figures were revised since, so it may be off by about 11 (1.0%))",
+        "Operating cash flow:", "+ 1,000, 2025-01-01 to 2025-12-31",
+        "+ 660, 2026-01-01 to 2026-09-30", "− 611, 2025-01-01 to 2025-09-30", f"Tag: {OCF}"]
+    assert row(whole(ago=(600.0, 610.0))).notes == ()
+    # neither way: the cell says what each one lacks, and a loss is still an answer
+    refused = row(whole(ago=(600.0, 697.0))).values["pcf"]
+    assert (refused.value, refused.reason) == (None, S.NOT_IN_FILINGS)
+    assert refused.note.startswith("in its own filings, ")
+    assert "; and by the year to date, last year's figures were revised by 97 " in refused.note
+    loss = row(whole(ago=(600.0, 610.0), now=-1000.0)).values["pcf"]
+    assert loss.reason == S.NM and "the last fiscal year plus this year to date" in loss.note
+    path = write_json([marked], tmp_path / "s.json", {})
+    pcf = json.loads(path.read_text(encoding="utf-8"))["companies"][0]["values"]["pcf"]
+    assert pcf["marks"] == ["check"] and "the last fiscal year plus" in pcf["figures"][0]["note"]
+    assert [(p["sign"], p["value"], p["start"], p["end"]) for p in pcf["figures"][0]["pieces"]] == [
+        (1, 1000.0, "2025-01-01", "2025-12-31"), (1, 660.0, "2026-01-01", "2026-09-30"),
+        (-1, 611.0, "2025-01-01", "2025-09-30")]
 
 
 # ---------------------------------------------------------- 8, the ratios
