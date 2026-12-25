@@ -218,6 +218,11 @@ class AlertService:
         self._corporate = corporate_store
         self._now = now
 
+    @property
+    def has_key(self) -> bool:
+        """Whether Massive can be asked: price alerts need it."""
+        return self._market.has_key
+
     # ------------------------------------------------------------- reading
     def board(self, ended: bool = False) -> list[AlertView]:
         """The alerts: met first, then not checked, then watching, each in
@@ -616,17 +621,30 @@ def notice(conditions: list[Condition]) -> tuple[str, str]:
             "\n".join(lines))
 
 
+def counts(views: Iterable[AlertView]) -> tuple[int, int]:
+    """How many are met and wait for your answer, and how many others aren't
+    checked: what the sidebar counts."""
+    statuses = [v.status for v in views]
+    return statuses.count(MET), statuses.count("not checked")
+
+
 def met_line(alert: Alert, event: Event) -> str:
     """An alert that's met, as the run and the command say it. It's what
     happened, never what to do."""
+    head = f"alert #{alert.id} met: {alert.condition.text}"
+    return head if alert.condition.kind == DATE else f"{head}: {what_happened(alert, event)}"
+
+
+def what_happened(alert: Alert, event: Event, dated: bool = True) -> str:
+    """What the session did, or that the day came, with the day if ``dated``."""
     condition = alert.condition
     if condition.kind == DATE:
-        return f"alert #{alert.id} met: {condition.text}"
+        return "the day came" + (f", {event.day}" if dated else "")
     what = f"closed at {price(event.close)}"
     if condition.kind == TOUCH:
         what = (f"low {price(event.low)}" if condition.op == BELOW
                 else f"high {price(event.high)}") + f", {what}"
-    return (f"alert #{alert.id} met: {condition.text}: {what} on {event.day}"
+    return (what + (f" on {event.day}" if dated else "")
             + (f"; {event.note}" if event.note else ""))
 
 

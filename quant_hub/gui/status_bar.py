@@ -1,5 +1,5 @@
-"""Bottom status bar (store + IBKR state, latest log line, Logs toggle) and
-the log drawer it opens.
+"""Bottom status bar (store + IBKR state, the alerts that wait for you, the
+latest log line, Logs toggle) and the log drawer it opens.
 
 Both subscribe to bus events; the main window's pump dispatches them on the
 GUI thread, so handlers may touch widgets directly. The drawer starts closed:
@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from quant_hub.broker.base import ConnectionEvent, ConnectionState
-from quant_hub.events import EventBus, LogEvent
+from quant_hub.events import AlertCount, EventBus, LogEvent
 from quant_hub.gui.components import StatusDot, divider, label
 from quant_hub.gui.theme import PALETTE, SPACE_L, SPACE_M, SPACE_S, icon, mono_font
 from quant_hub.gui.top_bar import STATE_INK
@@ -56,6 +56,9 @@ class StatusBar(QFrame):
         layout.addWidget(self._ibkr)
         for widget in (separator, self._ibkr):      # IBKR off in settings (D34)
             widget.setVisible(ibkr_enabled)
+        self._alerts = StatusDot()                  # only when one waits (D190)
+        layout.addWidget(self._alerts)
+        self._alerts.setVisible(False)
         layout.addSpacing(SPACE_L)
         self._latest = label("", "muted")
         self._latest.setTextFormat(Qt.PlainText)
@@ -72,6 +75,7 @@ class StatusBar(QFrame):
         self._render_ibkr(initial)
         bus.subscribe(ConnectionEvent, lambda event: self._render_ibkr(event.state))
         bus.subscribe(LogEvent, self._on_log)
+        bus.subscribe(AlertCount, self._on_alerts)
 
     def set_store_state(self, text: str, ok: bool) -> None:
         self._store.set_state(text, PALETTE.good if ok else PALETTE.critical)
@@ -83,6 +87,10 @@ class StatusBar(QFrame):
 
     def _render_ibkr(self, state: ConnectionState) -> None:
         self._ibkr.set_state(f"IBKR {state.value}", STATE_INK[state])
+
+    def _on_alerts(self, count: AlertCount) -> None:
+        self._alerts.set_state(count.text, PALETTE.warning)
+        self._alerts.setVisible(bool(count.text))
 
     def _on_log(self, event: LogEvent) -> None:
         self._latest.setText(f"{event.timestamp:%H:%M:%S}  {event.message[:160]}")

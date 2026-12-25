@@ -269,7 +269,7 @@ def test_the_pages_of_each_kind():
     def pages(kind, spy=True, **more):
         return pages_for(Name("X", "Example", kind, **more), spy)
     alone = tuple(p for p in BAR_PAGES if p not in ("Regression", "Ratio"))
-    assert pages(COMPANY) == COMPANY_PAGES and len(COMPANY_PAGES) == 11
+    assert pages(COMPANY) == COMPANY_PAGES and len(COMPANY_PAGES) == 12
     assert pages(COMPANY, bars="X") == COMPANY_PAGES + BAR_PAGES
     assert pages(COMPANY, spy=False, bars="X") == COMPANY_PAGES + alone
     assert pages(FILER) == pages(SENIOR) == SEC_PAGES and len(SEC_PAGES) == 7
@@ -296,6 +296,7 @@ def test_every_page_offered_opens_on_its_name_without_the_network(named):
         "News": lambda p, t: p._tickers.text() == t,
         "Dividends": lambda p, t: p._ticker.text() == t,
         "Short interest": lambda p, t: p._ticker.text() == t,
+        "Alerts": lambda p, t: p._ticker.text() == t,
         "Chart": lambda p, t: p.bars is not None and p.bars.symbol == t,
         "Prices": lambda p, t: p.table is not None and p.table.symbol == t,
         "Return histogram": lambda p, t: p._run is not None and p._run.summary.symbol == t,
@@ -388,7 +389,7 @@ def ran(named, monkeypatch):
 def test_every_code_with_enter_opens_its_own_page(ran):
     # Today's faults: SI opened Regression, DES Desk, N Return histogram, …
     app, window, runs = ran
-    assert len(PAGE_ALIASES) == 29
+    assert len(PAGE_ALIASES) == 30
     for code, page in PAGE_ALIASES.items():
         runs.clear()
         type_in(app, window, code.lower())

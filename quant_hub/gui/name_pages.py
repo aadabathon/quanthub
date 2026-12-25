@@ -3,13 +3,13 @@
 A page is offered only when it can show that kind of name:
 
 - **A listed company:** Description, Financials, Earnings matrix,
-  Earnings, Filings, Insiders, Holders, Events, News, Dividends and Short
-  interest.
+  Earnings, Filings, Insiders, Holders, Events, News, Dividends, Short
+  interest and Alerts.
 - **A company the SEC has and Massive's list doesn't,** and a preferred,
   warrant, unit or right: the seven that read the SEC's data, for the
   company behind it.
-- **An ETF or closed-end fund:** Description, Events, News, Dividends and
-  Short interest; Filings when the SEC's company map has it, and Holders
+- **An ETF or closed-end fund:** Description, Events, News, Dividends,
+  Short interest and Alerts; Filings when the SEC's company map has it, and Holders
   when the CUSIP map does.
 - **A mutual fund's share class:** no page shows one, so its row runs
   "Fetch fund holdings…" for it.
@@ -28,6 +28,7 @@ for that name, else the first above (Description; Chart for a symbol with
 only bars; Regression for a series).
 
 Opening is the page's own opener, which reads the store and never fetches.
+Alerts opens its form on the ticker (ALb, D190).
 A company the lists dropped is opened by its CIK, since its ticker is no
 longer in the SEC's map.
 """
@@ -54,8 +55,9 @@ SPY = "SPY"
 SEC_PAGES = ("Description", "Financials", "Earnings matrix", "Earnings", "Filings", "Insiders",
              "Events")
 COMPANY_PAGES = ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",
-                 "Insiders", "Holders", "Events", "News", "Dividends", "Short interest")
-FUND_PAGES = ("Description", "Events", "News", "Dividends", "Short interest")
+                 "Insiders", "Holders", "Events", "News", "Dividends", "Short interest",
+                 "Alerts")
+FUND_PAGES = ("Description", "Events", "News", "Dividends", "Short interest", "Alerts")
 BAR_PAGES = ("Chart", "Prices", "Return histogram", "Regression", "Ratio", "Overlay",
              "Dashboard")
 FETCH_HOLDINGS = "Fetch fund holdings…"
