@@ -169,7 +169,8 @@ def text_comparison(c: Comparison) -> str:
         lines.append(f"      {'voice':<11} {'5% to 95% of outcomes':<24} ends below "
                      f"{gain(paid.gain)}")
         for drift, title in ((False, "claim no drift, on purpose, so to them no risk is ever "
-                                     "paid:"), (True, "claim a drift:")):
+                                     "paid:"), (True, "claim a drift:"),
+                             (None, "your extension's:")):
             group = [v for v in c.voices if v.drift is drift]
             lines += [f"    {title}", *map(_voice_line, group)] if group else []
         lines.append(f"    from desk snapshot #{c.snapshot}, {c.snapshot_day}. " + (

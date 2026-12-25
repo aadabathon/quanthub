@@ -260,13 +260,13 @@ def test_two_accounts_loans_dont_net_against_the_others_cash(world):
 def test_the_designs_comparison(world):
     world.hold(60_000.0)
     world.owe(ends=date(2031, 11, 1))
-    number = world.claim(regimes=(0.05, 0.16), baseline=(0.0, 0.16), garch=(0.0, 0.16),
-                         tail=(0.08, 0.2))
+    number = world.claim(mine=(0.1, 0.1), regimes=(0.05, 0.16), baseline=(0.0, 0.16),
+                         garch=(0.0, 0.16), tail=(0.08, 0.2))
     c = world.debts.compare(1, 5_000.0)
     assert c.paid.gain == pytest.approx(361.45, abs=0.01) and c.cash_gain == pytest.approx(200.0)
     assert c.threshold == pytest.approx(R) and c.plain == pytest.approx(math.log1p(R))
     assert [(v.voice, v.drift) for v in c.voices] == [
-        ("baseline", False), ("garch", False), ("regimes", True), ("tail", True)]
+        ("baseline", False), ("garch", False), ("regimes", True), ("tail", True), ("mine", None)]
     base = c.voices[0]
     assert base.below.text == "67%"
     assert (base.low, base.high) == pytest.approx((-1_157.0, 1_505.0), abs=1.0)
@@ -389,7 +389,7 @@ def test_only_the_debts_own_modules_name_them():
     root = Path(quant_hub.__file__).parent
     named = {p.relative_to(root).as_posix() for p in root.rglob("*.py")
              if NAMES_A_DEBT.search(p.read_text(encoding="utf-8"))}
-    assert named == {"core.py", "liabilities.py", "data/liabilities.py", "models/liabilities.py",
+    assert named == {"core.py", "liabilities.py", "models/liabilities.py",
                      "services/liabilities.py", "storage/schema.py", "storage/liabilities_store.py"}
     for skill in (root.parent / ".claude").rglob("*"):
         if skill.is_file():

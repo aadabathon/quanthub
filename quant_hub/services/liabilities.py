@@ -75,8 +75,10 @@ from quant_hub.storage.liabilities_store import LiabilityStore
 from quant_hub.storage.state_store import ViewStateStore
 
 YEAR_AHEAD = 252                               # sessions: the voices' longest claim
-#: The voices that claim no drift, on purpose (``models/voices.py``).
-NO_DRIFT = frozenset(("baseline", "garch", "gjr", "bootstrap"))
+#: Whether each of Quant Hub's voices claims a drift (``models/voices.py``).
+#: The driftless ones do so on purpose. An extension's voice isn't known.
+DRIFT = {"baseline": False, "garch": False, "gjr": False, "bootstrap": False,
+         "regimes": True, "tail": True}
 BOOK = "book"
 #: The layout that leaves a margin loan out of its cash (module docstring).
 LEAVES_LOANS_OUT = "Fidelity"
@@ -140,7 +142,7 @@ class VoiceSays:
     """One voice's year on the amount, after the tax you named."""
 
     voice: str
-    drift: bool                        # whether it claims one
+    drift: bool | None                 # whether it claims one; None: an extension's voice
     low: float                         # dollars, at its 5%
     high: float                        # and its 95%
     below: Chance                      # of ending below what paying down earns
@@ -348,11 +350,12 @@ class LiabilityService:
                 continue
             low, high = (amount * (r * (1.0 - tax) if r > 0.0 else r)
                          for r in (returns[0], returns[-1]))
-            says.append(VoiceSays(output.voice, output.voice not in NO_DRIFT, low, high, below))
+            says.append(VoiceSays(output.voice, DRIFT.get(output.voice), low, high, below))
         if not says:
             notes.append(f"no voice in the desk's newest snapshot claims a year of "
                          f"{'your book' if into == BOOK else into}")
-        says.sort(key=lambda v: v.drift)                  # the driftless first, else as stored
+        # The driftless first, an extension's last, and otherwise as stored.
+        says.sort(key=lambda v: (v.drift is None, bool(v.drift)))
         return tuple(says), summaries[0].id, snapshot.as_of, notes
 
     def _scored(self) -> int:
