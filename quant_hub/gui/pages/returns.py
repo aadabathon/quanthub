@@ -151,9 +151,10 @@ class ReturnHistogramPage(ScrollPage):
         # Series by picker key: the symbol, or "SPY · file" when the store
         # holds it from more than one source. Each maps basis -> summary.
         self._series: dict[str, StoredByBasis] = {}
-        self._listed = False
+        self._listed, self._listing = False, 0      # the newest listing asked for
         self._pending: str | None = None     # select_series before the list has it
         self._run: _Run | None = None
+        self._read: StoredSeriesSummary | None = None    # the series last asked for
         self._token = 0
         self._view = saved.get("view") if saved.get("view") in VIEWS else VIEWS[0]
         self._log_y = bool(saved.get("log_y", True))
@@ -258,12 +259,14 @@ class ReturnHistogramPage(ScrollPage):
 
     # ---------------------------------------------------------- lifecycle
     def on_show(self) -> None:
-        if not self._listed:
-            self.refresh()
+        if self._run is None:                # a read that failed is tried again
+            self._read = None
+        self._relist()
 
     def on_hide(self) -> None:
         self._state_store.save(_STATE_KEY, {
-            "series": self._series_field.current(), "basis": self._basis.current(),
+            "series": self._series_field.current() or self._saved.get("series"),
+            "basis": self._basis.current(),
             "window": self._window.current(), "frequency": self._frequency.current(),
             "horizon": self._horizon.text(), "kind": self._kind.current(),
             "bins": self._bins.current(), "alpha": self._alpha.current(),
@@ -272,20 +275,33 @@ class ReturnHistogramPage(ScrollPage):
 
     def refresh(self) -> None:
         """Re-read the store's list of daily series, then analyze."""
+        self._read = None
+        self._relist()
+
+    def _relist(self) -> None:
+        """List the stored series again, and read the chosen one again if its
+        bars have changed: another page or the daily run may have synced some
+        since. Its summary's dates bound the read, so an old one hides them."""
+        self._listing += 1
+        asked = self._listing
+
+        def done(summaries: list[StoredSeriesSummary]) -> None:
+            if asked == self._listing:       # else a newer one answers, a pending series too
+                self._on_series(summaries)
+
         self._tasks.submit(lambda: self._workstation.stored_series(_DAILY),
-                           on_done=self._on_series, on_error=self._on_error)
+                           on_done=done, on_error=self._on_error)
 
     def select_series(self, key: str) -> None:
         """Public: analyze ``key``, a picker key or a plain symbol. Before
-        the stored series are listed it waits for them, and one the list
-        lacks lists them again: its bars may have been synced since."""
+        the stored series are listed it waits for them. Either way they're
+        listed again: its bars may have been synced since."""
         wanted = match_series(self._series, key)
+        self._pending = key if wanted is None else None
         if wanted is not None:
             self._series_field.select.set_current(wanted)
-            return
-        self._pending = key
         if self._listed:                     # else the first listing is under way
-            self.refresh()
+            self._relist()
 
     # -------------------------------------------------------------- series
     def _on_series(self, summaries: list[StoredSeriesSummary]) -> None:
@@ -302,9 +318,14 @@ class ReturnHistogramPage(ScrollPage):
         if pending and wanted is None:
             self._header.set_status(f"{pending} isn't stored: sync it on the Regression page",
                                     error=True)
-            if self._run is not None:        # what's shown stays
-                return
-        self._analyze()
+            self._read = None                # the next visit draws what the picker says
+            if self._run is None:            # never another security in its place
+                self._show_empty(f"{pending} isn't stored",
+                                 "Sync its daily bars on the Regression page (Massive or IBKR).")
+            return                           # what's shown stays
+        summary, _note = self._summary()
+        if summary != self._read:            # else it's what's shown, or being read
+            self._analyze()
 
     def _summary(self) -> tuple[StoredSeriesSummary, str]:
         """The chosen series on the chosen basis, or on the one stored."""
@@ -319,8 +340,10 @@ class ReturnHistogramPage(ScrollPage):
             horizon = self._horizon.number(integer=True, minimum=1)
         except ValueError as exc:
             self._header.set_status(str(exc), error=True)
+            self._read = None
             return
         summary, basis_note = self._summary()
+        self._read = summary
         frequency = FREQUENCIES[self._frequency.current()]
         settings = dict(frequency=frequency, horizon=horizon,
                         kind=KINDS[self._kind.current()], window=Window(self._window.current()),
