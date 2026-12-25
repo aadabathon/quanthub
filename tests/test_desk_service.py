@@ -38,8 +38,8 @@ def test_a_snapshot_prices_every_holding_on_one_day(parts):
     assert [h.symbol for h in book.holdings] == ["AAA", "BBB"]
     assert book.unpriced == ("AAA261218P30 (an option)",)
     assert book.units_as_of is None                          # the units are older than the prices
-    assert [v.voice for v in taken.snapshot.voices] == ["baseline", "garch", "regimes",
-                                                         "bootstrap"]
+    assert [v.voice for v in taken.snapshot.voices] == ["baseline", "garch", "gjr",
+                                                         "regimes", "bootstrap"]
 
 
 def test_a_holding_without_bars_is_named_not_guessed(parts):
@@ -74,7 +74,7 @@ def test_the_export_is_the_snapshot_and_its_hash(parts):
     taken = service(parts, {"AAA": "2026-11-20", "BBB": "2026-11-20"}).take("test", NOW)
     body = json.loads(taken.path.read_text(encoding="utf-8"))
     assert body["sha256"] == taken.snapshot.sha256
-    assert body["snapshot"]["as_of"] == "2026-11-20" and len(body["snapshot"]["voices"]) == 4
+    assert body["snapshot"]["as_of"] == "2026-11-20" and len(body["snapshot"]["voices"]) == 5
     assert taken.path.name == f"desk-2026-11-20-{taken.snapshot.sha256[:8]}.json"
 
 
@@ -141,10 +141,12 @@ def test_the_desk_page_view_puts_a_stored_snapshot_in_dollars(parts):
     view = desk.view()
     assert view.id == first.id and [s.id for s in view.snapshots] == [first.id]
     assert view.comparison is not None and view.problem == ""
-    assert view.comparison.voices == ("baseline", "garch", "regimes", "bootstrap")
+    assert view.comparison.voices == ("baseline", "garch", "gjr", "regimes", "bootstrap")
     assert view.comparison.value == pytest.approx(first.snapshot.book.value)
     assert set(view.holdings) == {"AAA", "BBB"}                 # the baseline's per-holding claims
     assert [p.id for p in view.papers["garch"]] == ["bollerslev1986", "moreiramuir2017"]
+    assert [p.id for p in view.papers["gjr"]] == ["glostenjagannathanrunkle1993",
+                                                  "bollerslev1987"]
     assert [p.id for p in view.papers["baseline"]] == ["osborne1959", "samuelson1965proof"]
     assert desk.view(first.id).id == first.id
 
@@ -222,8 +224,8 @@ def test_without_the_century_the_tail_voice_says_why(parts):
     french = French(stored=False)
     taken = service(parts, ENDS, voices=(*VOICES, tail_voice(french)),
                     external=french).take("test", NOW)
-    assert [v.voice for v in taken.snapshot.voices] == ["baseline", "garch", "regimes",
-                                                         "bootstrap"]
+    assert [v.voice for v in taken.snapshot.voices] == ["baseline", "garch", "gjr",
+                                                         "regimes", "bootstrap"]
     assert taken.silent[0].startswith("tail: French's market history isn't stored")
 
 
@@ -247,8 +249,8 @@ def test_an_extensions_voice_speaks_after_the_desks_own_and_is_journaled(parts):
     desk = service(parts, ENDS)
     assert desk.extend([VoiceSpec("echo", echo, ("kelly1956",))]) == []
     taken = desk.take("test", NOW)
-    assert [v.voice for v in taken.snapshot.voices] == ["baseline", "garch", "regimes",
-                                                         "bootstrap", "echo"]
+    assert [v.voice for v in taken.snapshot.voices] == ["baseline", "garch", "gjr",
+                                                         "regimes", "bootstrap", "echo"]
     journaled = {c.voice for c in parts[1].claims_due(date.max)}
     assert "echo" in journaled
     assert [p.id for p in desk.view().papers["echo"]] == ["kelly1956"]
@@ -270,7 +272,7 @@ def test_an_extensions_bug_cant_stop_a_take(parts):
     desk.extend([VoiceSpec("broken", broken), VoiceSpec("liar", baseline),
                  VoiceSpec("nothing", lambda book, returns: None)])
     taken = desk.take("test", NOW)
-    assert len(taken.snapshot.voices) == 4                          # the desk's own spoke
+    assert len(taken.snapshot.voices) == 5                          # the desk's own spoke
     assert taken.silent == ("broken: failed (RuntimeError: a bug)",
                             "liar: spoke as 'baseline', not as itself",
                             "nothing: spoke as 'NoneType', not as itself")
@@ -386,7 +388,7 @@ def test_the_record_scores_voices_and_decisions(parts):
     desk.resolve(datetime(2026, 12, 2, 18))
     record = desk.record()
     voices = {s.voice for s in record.scored}
-    assert voices == {"baseline", "garch", "regimes", "bootstrap", "trader"}
+    assert voices == {"baseline", "garch", "gjr", "regimes", "bootstrap", "trader"}
     series = {(s.voice, s.target, s.form) for s in record.series}
     assert ("trader", "book.return", "quantiles") in series
     garch = next(s for s in record.series if s.voice == "garch" and s.target == "book.return")

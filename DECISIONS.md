@@ -4489,6 +4489,76 @@ midnight UTC, but their sample reply starts at midnight New York. The
 three calls settle it, and the second decision is read again if they
 disagree.
 
+## D189 — The gjr voice: GARCH with bad news and fat tails (2026-12-24)
+
+**Approved, all as recommended:** section 6 of
+[docs/gjr-garch-study.md](docs/gjr-garch-study.md). Over the US market since
+1928, on two years of data at a time, GJR-GARCH with Student-t errors beats
+the `garch` voice by 3.8 ± 1.5% on the desk's own scores. The gain is in
+volatility and the deepest fall, hardly in returns.
+
+**Decided:**
+1. **A new voice, `gjr`, version 1, beside `garch`.** Its record starts now.
+2. **`garch` doesn't change:** same name, version and claims, so its record
+   keeps its meaning and it stays the control.
+3. **`gjr` proposes holding.** The study tested claims, not a rule for
+   scaling risk.
+
+**How the code fits together,** in reading order:
+1. `models/gjr_garch.py`: the math, the fit, the simulated days, and
+   `GJRFit.refusal`, which says when a fit is no use.
+2. `models/voices.py`, `gjr`: fits the book and SPY, simulates 20,000 paths
+   of 252 days for each, and reads every claim off them with `path_claims`,
+   as the regimes and the bootstrap do.
+3. `services/desk.py`: one name in `VOICES`. The record, the scorecard, the
+   page and the routines read voices by name, so they needed nothing.
+
+**The same inputs give the same claims.** The fit has no randomness, and
+each target's paths come from a new generator with the desk's fixed seed.
+So the book's claims don't depend on whether SPY was priced.
+
+**What it assumes:** one set of parameters for the two years, no drift, no
+jumps, and an error that's symmetric within a day. The skew over weeks comes
+from bad days raising the days after.
+
+**Settled while building:**
+1. **Three kinds of fit make no claim:** one that didn't converge, one whose
+   persistence is above 0.9995, so it has no long-run level, and one whose
+   errors have almost no variance (ν at its floor). In the study that was
+   4.4% of days, nearly all for persistence, and `gjr` gained little there.
+   The other days alone give the same result: +3.9 ± 1.4%.
+2. **Two bounds are ordinary answers, and only noted:** α = 0, up days add
+   nothing (67% of the study's fits), and ν above 200, errors as good as
+   normal (10%). Both still beat GARCH(1,1). Refusing α = 0 would have
+   silenced the voice two days in three.
+3. **A year of history is enough,** the 250 sessions every voice asks for.
+   The study run again on 250 gives +4.1 ± 1.6%.
+4. **If only SPY's fit is unusable,** only SPY's claims are left out.
+5. **The voice states its two weaknesses each time it speaks:** its best 1 in
+   20 over 21 sessions was beaten 12.6% of the time, not 5%, and it was
+   tested on the market alone, never on a single stock or a portfolio.
+6. **The Desk page's voices table grows with the voices.** It showed five
+   rows, so the last ones needed a scroll.
+
+**Measured,** on a scratch copy of a real store:
+- **`garch` and the other four voices are unchanged:** all 80 of their
+  outputs, on the 16 stored books, are the same byte for byte.
+- **A take goes from 3.9 s to 5.0 s,** of the daily run's 30 minutes. It has
+  two targets, the book and SPY, whatever the number of holdings. A what-if,
+  two books, goes from 7.1 s to 9.3 s.
+- **The voice is the study's model:** on 160 of its days (three refused) the claims agree
+  within the simulation's noise.
+
+**What to expect:**
+- **A silent day is a problem in `desk status`,** as for any voice, and it
+  exits 1. The study's refusals came in spells: two weeks was typical, and
+  one lasted 18 months. None of the 16 stored books was refused.
+- **A what-if on a snapshot taken before this** lists `gjr` among the voices
+  that differ from the stored claims, because it wasn't there.
+
+**Not verified:** whether it helps on a portfolio or a single stock, which
+its record will show, and the scheduled daily run with it.
+
 ## D190 — Alerts' page, notification and routines (ALb), built (2026-12-24)
 
 The second and last of the two pull requests in D184's design
