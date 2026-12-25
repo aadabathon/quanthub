@@ -254,7 +254,7 @@ the few companies that tag each quarter: 862 of 5,093 in December.
 request a company, which has the year-to-date figures. D135's
 `quarterly` and `trailing_twelve_months` then do the sum with its
 restatement check, exactly as Financials does. Measured: 0.2 seconds and
-2.3 KB a request. Where that gives nothing, D182 added a second way
+2.3 KB a request. D182 added a second way, used where it reaches a newer day
 (section 19).
 
 The alternatives are the last fiscal year's figure, which section 3 shows
@@ -752,19 +752,19 @@ Built as designed (D181), with these differences:
 
 This amends section 4.5 and question 1. The math, what must line up and the
 limits are in `data/screen.py`, section 4: `year_to_date_sum` is the sum,
-and `own_cash_flow` tries it only where D135's route gives nothing.
+and `own_cash_flow` uses it where it reaches a newer day than D135's route,
+or that route gives nothing.
 
 **Measured 2026-12-24** on a scratch store, the session of 2026-12-03, after
 both fetches (3,442 requests, none failed):
 
 | | Before | After |
 |---|---|---|
-| Stocks with a P/CF | 2,172 | 2,250 |
+| Stocks with a P/CF | 2,172 | 2,251 |
 | P/CF, by cap | 84.3% | 87.0% |
-| "n/m" | 1,158 | 1,224 |
+| "n/m" | 1,158 | 1,223 |
 
-No ratio, "n/m" or sum shown before changed. **The 302 companies without a
-P/CF,** 81 of them $2B or more:
+**The 302 companies without a P/CF,** 81 of them $2B or more:
 
 | | Companies | $2B or more |
 |---|---|---|
@@ -790,5 +790,10 @@ the right one. In the other, last year's nine months were revised.
 - **ACI's** first quarter is 16 weeks, longer than D135's bounds;
 - **FDXF** is moving its year end from May to December.
 
-They still show the older figure, with "cash flow to" and its date in
-Notes, since D182 changes nothing that has a value.
+**So the newer sum is used,** and 17 companies' figures moved. Nothing else
+that was shown changed:
+- **the 12:** DOW's P/CF goes from 10.3 to 4.6, SMTC's from 56.1 to 45.8,
+  URI's from 13.7 to 11.7. FDXF's, 119.1, is now "n/m";
+- **FDX and AAT,** also behind, by under 1%. FDX is marked;
+- **three small ones that read "n/m"** on an older loss. CHRN and INTT now
+  have a P/CF, and NIKI is still "n/m".

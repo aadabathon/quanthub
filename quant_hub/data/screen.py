@@ -85,7 +85,7 @@ how far they run.
 
 **The second way, for cash flow only** (D182). Four quarters need every
 year-to-date figure of both years, and the restatement check can refuse one
-over a small revision. Where that route gives nothing, three figures do. Let
+over a small revision. Three figures can do instead. Let
 :math:`Y` be the last fiscal year, :math:`U` this year to date, ending at
 :math:`E`, and :math:`U'` the same months a year before. Then
 
@@ -96,6 +96,11 @@ over a small revision. Where that route gives nothing, three figures do. Let
 last year, the day after :math:`E'` to :math:`S_1`. :math:`U` starts the day
 after :math:`S_1` and ends at :math:`E`. The two join, and :math:`T = R + U`
 runs from the day after :math:`E'` to :math:`E`.
+
+*Which is used:* the way that reaches the newest day. One missing half year
+can stop the four quarters months before this one. When both end on the same
+day it's the four quarters, so the figure is Financials' own. A sum refused
+below leaves the older figure, and the row says how far that runs.
 
 *What must line up,* or there's no figure:
 
@@ -558,14 +563,14 @@ def year_to_date_sum(facts: Iterable[Fact]) -> Trailing:
 
 
 def own_cash_flow(facts: Sequence[Fact]) -> Trailing:
-    """Twelve months of cash flow from the company's own facts: Financials'
-    route first, and only where it gives nothing, the second way."""
+    """Twelve months of cash flow from the company's own facts, by whichever
+    way reaches the newest day: Financials' route when both do."""
     first = own_twelve_months(facts, "operating_cash_flow")
+    second = year_to_date_sum(facts)
+    if second.value is not None and (first.value is None or second.through > first.through):
+        return second
     if first.value is not None or not facts:
         return first
-    second = year_to_date_sum(facts)
-    if second.value is not None:
-        return second
     return Trailing(None, first.through, note=f"{first.note}; and by the year to date, "
                                               f"{second.note}", reason=NOT_IN_FILINGS)
 

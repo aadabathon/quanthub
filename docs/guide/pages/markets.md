@@ -394,8 +394,8 @@ P/CF, revenue growth and sector.
 - **A P/CF from a company's own filings** sums four quarters, as Financials
   does. Where a quarter can't be worked out, it's the last fiscal year plus
   this year to date, less the same months a year before. The hover says
-  which. If last year's figures were revised since by over 10% of the sum,
-  there's no P/CF.
+  which. If last year's figures were revised since by over 10% of that sum,
+  it isn't used: you see an older P/CF, dated in Notes, or none.
 - **Growth** is the last twelve months' revenue over the twelve before.
 - **The market cap** is [Movers'](#movers), "≈" included.
 - **"n/m"** is a zero or negative figure, such as a loss. **"—"** is a

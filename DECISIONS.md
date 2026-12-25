@@ -4146,8 +4146,12 @@ to date, less the same months a year before. The derivation, the periods
 that must line up and the limits are in `data/screen.py`, section 4.
 
 **Decided:**
-1. **Only as a fallback.** Financials' route stays first, and no figure it
-   gives changed. Financials doesn't change either.
+1. **The way that reaches the newest day is used,** and Financials' route
+   when both end on the same one, so the two pages agree there. The brief was
+   a fallback only, changing no figure already shown. The maintainer chose
+   the newer sum once the 12 companies below turned out to be months behind.
+   A sum refused for its revisions leaves the older figure, dated in Notes.
+   Financials itself doesn't change.
 2. **The newest version of each figure is used.** When the year-ago months
    are revised, the next annual report leaves the year alone in 60% of past
    cases, so the newest version is the exact one more often than the
@@ -4177,16 +4181,17 @@ right.
 **Measured:** 78 companies gain a P/CF, 42 of them $2B or more. LLY and PEP
 are the largest. 66 more turn from missing to "n/m". 23 of the 78 are marked,
 and 34 are refused, 2 of them $2B or more. P/CF covers 87.0% of market cap,
-from 84.3%. The tables, and the 12 companies D180 found over 1% apart, are in
+from 84.3%.
+
+**17 companies' figures moved to a newer twelve months.** They include the
+12 D180 found over 1% apart, whose older figures stopped in March or April,
+or at their last fiscal year. DOW's P/CF goes from 10.3 to 4.6, and FDXF's
+from 119.1 to "n/m". Nothing else that was shown changed. The tables are in
 the design's section 19
 ([docs/godel-eqs-design.md](docs/godel-eqs-design.md)).
 
-**Open:**
-- **An older figure beats a newer sum.** Those 12 companies' figures stop in
-  March or April, or at their last fiscal year, though the second way reaches the
-  newest quarter. Preferring the newer would change figures shown today, so
-  it's the maintainer's call. The row's Notes already date them.
-- **The second cash-flow tag isn't read.** Of the 32 companies of $2B or more
-  still without one, 13 (BDX, GEHC and XPO are the largest) file it as
-  "continuing operations", and that tag alone settles all 13. The other 19
-  have no annual figure under either tag: 17 first filed a cash flow in 2026.
+**Open: the second cash-flow tag isn't read.** Of the 32 companies of $2B or
+more still without a P/CF, 13 (BDX, GEHC and XPO are the largest) file their
+cash flow as "continuing operations", and that tag alone settles all 13. The
+other 19 have no annual figure under either tag: 17 first filed a cash flow
+in 2026.

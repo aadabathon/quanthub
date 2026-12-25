@@ -278,7 +278,7 @@ def test_the_year_plus_this_year_to_date_less_the_year_agos():
     assert S.year_to_date_sum(first).value == 1010.0
 
 
-def test_the_present_way_still_wins_and_its_pieces_add_up():
+def test_the_way_that_reaches_the_newest_day_wins_and_financials_on_a_tie():
     revised = whole(ago=(600.0, 601.0))                       # by 1: D135's check refuses Q4
     refused = S.own_twelve_months(revised, "operating_cash_flow")
     assert refused.value is None and "Q4 FY2025 is missing" in refused.note
@@ -289,10 +289,22 @@ def test_the_present_way_still_wins_and_its_pieces_add_up():
         assert found == S.own_twelve_months(facts, "operating_cash_flow")
         assert found.value == pytest.approx(total) and adds_up(found)
         assert found.note == "from its own filings, four quarters summed, Q4 FY2025 to Q3 FY2026"
-    # an older figure of the present way's isn't replaced by a newer sum
+    # a missing half stops the four quarters in March, so the newer sum is used
     gap = [f for f in ytd_only() if f.end != "2026-06-30"]
-    assert S.year_to_date_sum(gap).through == QUARTERS[6][1]
-    assert S.own_cash_flow(gap).through == QUARTERS[4][1]
+    older = S.own_twelve_months(gap, "operating_cash_flow")
+    assert (older.value, older.through) == (pytest.approx(101.0), QUARTERS[4][1])
+    found = S.own_cash_flow(gap)
+    assert (found.value, found.through) == (pytest.approx(106.0), QUARTERS[6][1])
+    assert found == S.year_to_date_sum(gap)
+    # as it is over the last fiscal year, unless a revision refuses it
+    assert S.own_cash_flow(three()).value == 1060.0
+    refused = S.own_cash_flow(three(ago=(600.0, 697.0)))
+    assert (refused.value, refused.through) == (1000.0, YEAR[1])
+    assert refused.note == "from its own filings, the year as filed"
+    # nor does an older sum replace a newer figure
+    quarters = [f for f in own_quarters(OCF) if f.end != "2026-09-30" or f.start != "2026-01-01"]
+    assert S.year_to_date_sum(quarters).value is None
+    assert S.own_cash_flow(quarters).through == QUARTERS[6][1]
     # and it's for cash flow: net income keeps the present way alone
     income = [dataclasses.replace(f, concept=NI) for f in revised]
     assert S.year_to_date_sum(income).value == 1059.0
