@@ -176,7 +176,7 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   ranked, each with its free source ([the map](docs/feature-map.md)). The
   maintainer chose **futures positioning** from the CFTC's reports to come
   first. It's designed ([the design](docs/positioning-design.md)), and
-  waits for two answers and the maintainer's go.
+  waits for one answer and the maintainer's go.
 - **Liabilities on Portfolio,** as a general section: your debts beside the
   book, and what paying one down is worth against investing. Designed, for
   review ([the design](docs/liabilities-design.md)). Two pull requests, each

@@ -1,7 +1,7 @@
 # Futures positioning: who is crowded, and who holds the other side
 
 **Status: a design, 2026-12-24, chosen on 2026-12-25 to come first** in the
-[feature map](feature-map.md). Questions 2 and 3 are open (section 9), and
+[feature map](feature-map.md). Question 3 is open (section 9), and
 nothing is built. Every figure is from the CFTC's own data, fetched on
 2026-12-24.
 
@@ -24,7 +24,7 @@ nothing is built. Every figure is from the CFTC's own data, fetched on
 ## 2. The source
 
 Two of the CFTC's [reports](https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm),
-each with options counted (question 2):
+each with options counted (question 2, answered):
 
 | | Markets | The five groups |
 |---|---|---|
@@ -176,7 +176,7 @@ last week's longs added or cut, and shorts added or covered.
 Question 1, the ranking, is answered: positioning first
 ([feature map](feature-map.md#question-1-the-ranking)).
 
-2. **Should options count?**
+2. **Should options count?** Answered 2026-12-25: yes.
    - **Recommended: yes.** The CFTC turns each option into its futures
      equivalent, as Portfolio does with yours. It's the fuller picture.
    - **Or futures only.** The usual gap is 0.4 points for the financial

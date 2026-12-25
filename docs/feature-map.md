@@ -77,4 +77,5 @@ voice.
   on data already stored. But you'd use it a few times a year, and its
   answer leans on one country's lucky century.
 
-Questions 2 and 3 are in the [design](positioning-design.md#9-the-questions).
+Question 2, answered, and question 3 are in the
+[design](positioning-design.md#9-the-questions).
