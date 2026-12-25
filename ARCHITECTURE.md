@@ -179,6 +179,8 @@ quant_hub/
 │   │                          (MinimizeResult); callers reparameterize
 │   ├── garch.py               stationary GARCH(1,1): simulation, Gaussian
 │   │                          QMLE fit, conditional variance diagnostics
+│   ├── gjr_garch.py           GJR-GARCH(1,1) with Student-t errors: ML fit
+│   │                          that says when it's no use, simulated paths (D189)
 │   ├── dcf.py                 unlevered-FCF DCF (an earlier modeler, ported):
 │   │                          projection, terminal conventions, valuation
 │   │                          date, sensitivity, multiples, margin of safety,
@@ -402,7 +404,7 @@ trades.
 
 - `data/desk.py` — the record: `Claim` (quantiles at 5/25/50/75/95%, or an event's probability, about a target's `.return`, `.vol` or `.fall` over a horizon in NYSE sessions), `Book` (priced holdings, cash, what was left out, the market's close), `Proposal`, `VoiceOutput`, `Snapshot` (canonical JSON, SHA-256), `Decision` (cites a snapshot's hash, states what it expects as claims), `Outcome` (D96, D102, D104)
 - `models/baseline.py` — the no-edge voice every other is scored against: a driftless random walk at the last 63 sessions' volatility; return quantiles, ending-down odds, realized-vol quantiles from the exact χ², the deepest fall simulated on daily closes (`deepest_falls`) (D96, D102)
-- `models/voices.py` — garch, regimes and bootstrap, each the baseline's claims with one assumption changed, about the book and the market; garch and regimes propose volatility-managed risk (D99, D102)
+- `models/voices.py` — garch, gjr, regimes and bootstrap, each the baseline's claims with one assumption changed, about the book and the market; garch and regimes propose volatility-managed risk; gjr, garch with bad news and fat tails (`models/gjr_garch.py`), reads every claim off simulated paths and proposes holding (D99, D102, D189)
 - `models/tail.py` — the tail voice: the book's β and own risk beside SPY, applied to 20,000 windows of French's market since 1926 at today's bill rate (D103)
 - `models/comparison.py` — the voices side by side: the book's claims in dollars, every shared claim lowest to highest, nothing averaged; proposals as trades, and a uniform-scale proposal read under every voice's law (D101)
 - `models/scoring.py` — what happened to each claim's target, from one adjusted series fetched at resolution; quantile, Brier and log scores; skill against the baseline, tested on non-overlapping claims only; calibration; regimes by the century's volatility terciles; head to head between any two authors on the claims both made (D104, D112)
