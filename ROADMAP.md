@@ -188,7 +188,6 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   - what's new;
   - reading paths.
 - **More voices, from models still to build:**
-  - a value voice;
   - macro covariates for the regime models.
 - **Every lab as a lens on your book.**
 - **Option-strategy backtests** on the stored chain snapshots.
@@ -201,6 +200,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 - **Orders of any kind:** no paper or live execution, no runner. No order
   code exists (AGENTS.md hard rule 1). Trading loops belong in other
   projects, which read the desk's snapshots.
+- **A value voice.** Tested and left unbuilt: CAPE isn't shown to improve on
+  a constant drift out of sample, and it's been behind since 1988
+  ([the study](docs/value-voice-study.md)).
 - **Rule sets that grade your decisions.** Models are voices with records,
   not verdicts.
 - **A web deployment, a server or cloud infrastructure.** Quant Hub is a
