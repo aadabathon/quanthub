@@ -524,3 +524,152 @@ def test_the_page_fits_1280_and_1920_px_with_windows_fonts(tmp_path):
 
 def test_a_company_the_list_dropped_isnt_offered():
     assert "Alerts" not in pages_for(Name("MSFT", "Microsoft Corp", "filer", cik=789019), False)
+
+
+# ------------------------------------------------- found by the December review
+def test_set_again_and_change_start_from_the_level_on_the_day_you_press_them(shown):
+    desk = Desk()
+    desk.massive.set("MSFT", FRIDAY, 410, 398, 99, 98)
+    desk.alerts.add("MSFT close <= 400", "why")
+    desk.alerts.add("MSFT close >= 450", "why")
+    desk.morning_after(D[0]).check()
+    desk.alerts.answer(1, "acted")                                # ended before the split
+    desk.massive.listed_splits = [Split("MSFT", D[1], 1, 4)]
+    desk.market.splits_step().run()
+    s = shown(desk)                                               # the split's own morning
+    s.page._past_table.selectRow(0)
+    s.page.set_selected_again()
+    assert s.page._level.text() == "100"
+    s.page._table.selectRow(0)
+    s.page.change_selected()
+    assert s.page._level.text() == "112.5"
+
+
+def test_a_changed_form_drops_the_question_about_the_old_level(shown):
+    s = shown()
+    s.set("MSFT", "Closes at or below", "450")
+    assert on(s.page._ask, s.page)
+    s.page._level.edit.setFocus()
+    s.page._level.edit.selectAll()
+    s.page._level.edit.insert("380")
+    s.page._level.edit.textEdited.emit("380")                     # as a key press does
+    assert not on(s.page._ask, s.page)
+    s.page._submit("wait")                                        # nothing left to answer
+    s.settle()
+    assert s.desk.alerts.board() == []
+    s.page.set_alert()
+    s.settle()
+    assert [v.alert.condition.text for v in s.desk.alerts.board()] == ["MSFT close <= 380"]
+
+
+def test_an_answer_leaves_a_day_the_page_never_showed(shown):
+    desk = Desk()
+    desk.massive.set("MSFT", FRIDAY, 410, 390, 400, 370)
+    desk.alerts.add("MSFT day <= -3%", "why")
+    desk.morning_after(D[0]).check()
+    s = shown(desk)
+    desk.morning_after(D[2]).check()                              # the daily run, meanwhile
+    s.page._met[0].buttons["acted"].click()
+    s.settle()
+    assert [[e.day for e in v.unanswered] for v in desk.alerts.board()] == [[D[2]]]
+    assert len(s.page._met) == 1
+
+
+def test_a_refused_action_shows_what_changed_and_keeps_its_reason(shown):
+    desk = Desk()
+    desk.alerts.add("MSFT close <= 400", "why")
+    s = shown(desk)
+    desk.morning_after(D[3]).check()                              # met, unseen by the page
+    s.page._table.selectRow(0)
+    s.page.end_selected()
+    s.settle()
+    assert "answer it first" in s.status and len(s.page._met) == 1
+
+
+def test_the_form_is_locked_while_an_alert_is_being_set(shown):
+    s = shown()
+    s.fill("MSFT", "Closes at or below", "400")
+    s.page.set_alert()
+    assert not s.page._level.isEnabled() and not s.page._ticker.isEnabled()
+    s.settle()
+    assert s.page._level.isEnabled() and s.page._ticker.isEnabled()
+    s.set("MSFT", "Closes at or below", "450")                    # it asks: editable again
+    assert s.page._level.isEnabled()
+
+
+def test_a_failed_read_leaves_the_buttons_on(shown, monkeypatch):
+    s = shown()
+
+    def locked(ended=False):
+        raise ValueError("database is locked")
+    monkeypatch.setattr(s.desk.alerts, "board", locked)
+    s.page._work(lambda: None, lambda _r: None, "Working…")
+    s.settle()
+    assert "database is locked" in s.status and s.page._set_button.isEnabled()
+    assert s.page._check_button.isEnabled()
+
+
+def test_check_now_says_whats_left_and_what_it_noticed(shown):
+    desk = Desk()
+    desk.massive.set("MSFT", FRIDAY, 410, 102, 103)               # no split is listed
+    desk.alerts.add("MSFT close >= 500", "why")
+    desk.massive.empty = {D[1]}
+    s = shown(desk.at(D[2]))
+    s.page.check()
+    s.settle()
+    said = s.page._progress._text.text()
+    assert "nothing newly met, 1 still not checked." in said
+    assert "the size of a" in said and "none is listed" in said
+
+
+def test_an_answer_during_a_check_leaves_the_counts_not_the_job(shown, monkeypatch):
+    """Answered while Check now ran, "Keeping your answer" stayed in the
+    header until the check ended: minutes, on a long one."""
+    desk = Desk()
+    desk.massive.set("MSFT", FRIDAY, 410, 390)
+    desk.alerts.add("MSFT close <= 395", "why")
+    desk.alerts.add("SPY date 2027-03-15", "why")
+    desk.morning_after(D[0]).check()
+    s = shown(desk)
+    assert s.status == "1 met · 1 watching"
+    monkeypatch.setattr(type(s.page._chain), "running", property(lambda _chain: True))
+    s.page.answer(1, "acted")
+    assert s.status != "1 met · 1 watching"                       # the job's own line
+    wait_for(s.app, lambda: s.tasks.process_results() or len(s.page._met) == 0)
+    assert s.status == "1 watching"
+
+
+def test_an_old_close_it_was_set_against_is_said(shown):
+    desk = Desk()
+    desk.market.fetch_session(FRIDAY)
+    s = shown(desk.at(D[0], 17))
+    s.set("MSFT", "Closes at or below", "400")
+    said = s.page._progress._text.text()
+    assert "#1 is set. The close of 2026-11-02 isn't out until 8:15 PM New York" in said
+
+
+def test_the_page_in_view_reads_itself_again_with_the_count(app_window):
+    app, window = app_window
+    page = window.open_code("AL", PAGE_ALIASES["AL"])
+    wait_for(app, lambda: len(page.views) == 2)
+    window._core.alerts_store.add(alert_of("SPY date 2027-03-15", datetime(2026, 11, 2, 9)))
+    window.count_alerts()                                         # the ten-minute timer
+    wait_for(app, lambda: len(page.views) == 3)
+
+
+def test_a_preferred_from_find_is_refused_not_turned_into_a_stock(shown):
+    s = shown()
+    s.page.show_ticker("TpC")
+    assert s.page._ticker.text() == "TpC"
+    s.set("TpC", "Closes at or below", "20")
+    assert "TpC is a preferred" in s.status and s.desk.alerts.board() == []
+
+
+def test_a_reread_with_nothing_new_leaves_the_table_and_your_choice(shown):
+    s = shown()
+    s.set("MSFT", "Closes at or below", "300")
+    s.page._table.selectRow(0)
+    cell = s.page._table.item(0, 0)
+    s.page.show_again()
+    s.settle()
+    assert s.page._table.item(0, 0) is cell and s.page._table.selected_row() == 0

@@ -191,20 +191,26 @@ class AlertStore:
                 raise StorageError(f"could not save the check of alert #{was.id}: {exc}") from exc
         return state if changed else ""
 
-    def answer(self, number: int, answer: str, why: str, at: datetime) -> int:
-        """Answer every event of the alert still without one; returns how
-        many. An alert met once ends with its answer."""
+    def answer(self, number: int, answer: str, why: str, at: datetime,
+               days: Iterable[date] | None = None) -> int:
+        """Answer every event of the alert still without one, or only those
+        on ``days``; returns how many. An alert that isn't watched any more
+        ends once nothing is left to answer."""
+        on = None if days is None else [_text(d) for d in days]
+        only = "" if on is None else f" AND day IN ({','.join('?' * len(on))})"
         with self._lock:
             try:
                 with self._conn:
                     answered = self._conn.execute(
                         "UPDATE alert_events SET answer=?, answer_why=?, answered_at=? "
-                        "WHERE alert_id=? AND answer=''",
-                        (answer, why, _text(at), number)).rowcount
+                        f"WHERE alert_id=? AND answer=''{only}",
+                        (answer, why, _text(at), number, *(on or ()))).rowcount
                     if answered:
                         self._conn.execute(
                             "UPDATE alerts SET state=?, ended_at=?, ended=? WHERE id=? AND "
-                            "state=?", (ENDED, _text(at), ANSWERED, number, MET))
+                            "state=? AND NOT EXISTS (SELECT 1 FROM alert_events WHERE "
+                            "alert_id=alerts.id AND answer='')",
+                            (ENDED, _text(at), ANSWERED, number, MET))
             except sqlite3.Error as exc:
                 raise StorageError(f"could not save the answer to #{number}: {exc}") from exc
         return answered
@@ -232,9 +238,11 @@ class AlertStore:
     # ----------------------------------------------------------- internals
     def _end(self, number: int, how: str, at: datetime) -> None:
         if not self._conn.execute(
-                "UPDATE alerts SET state=?, ended_at=?, ended=? WHERE id=? AND state=?",
+                "UPDATE alerts SET state=?, ended_at=?, ended=? WHERE id=? AND state=? AND NOT "
+                "EXISTS (SELECT 1 FROM alert_events WHERE alert_id=alerts.id AND answer='')",
                 (ENDED, _text(at), how, number, WATCHING)).rowcount:
-            raise StorageError(f"alert #{number} isn't being watched")
+            raise StorageError(f"alert #{number} isn't being watched, or was just met: answer it "
+                               "first")
 
     def _add_events(self, number: int, events: Iterable[Event]) -> None:
         self._conn.executemany(

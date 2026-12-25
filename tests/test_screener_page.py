@@ -129,6 +129,21 @@ def test_the_filters_apply_as_typed_and_the_line_counts_whats_missing(app_with):
     assert page.filters == S.Filters() and len(tickers(page)) == 2
 
 
+def test_a_box_that_cant_be_read_says_so_until_its_put_right(app_with):
+    """Choosing a sector replaced "the table still shows the last filters" with
+    a count, while the box read 5o and 10 was applied."""
+    app, window, page = app_with(stocks)
+    type_in(page, "pe", high="5o")
+    said = page._count.text()
+    assert said.endswith("The table still shows the last filters.")
+    page.set_sectors((), (page.view.screen.rows[0].group,))
+    assert page._count.text() == said
+    page._on_view(page._token, page.view)
+    assert page._count.text() == said
+    type_in(page, "pe", high="50")
+    assert "The table still shows" not in page._count.text()
+
+
 def test_growth_is_typed_in_percent_and_sectors_are_any_of_those_chosen(app_with):
     app, window, page = app_with(stocks)
     type_in(page, "growth", "-5", "12.5")

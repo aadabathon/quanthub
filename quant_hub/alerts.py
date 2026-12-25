@@ -36,7 +36,7 @@ from datetime import date, datetime
 
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
-from quant_hub.data.alerts import ANSWERS, DATE, first_session, price
+from quant_hub.data.alerts import ANSWERS, DATE, EXPIRED, Alert, first_session, price
 from quant_hub.services import desk_report
 from quant_hub.services.alerts import (
     RECORD,
@@ -52,13 +52,20 @@ from quant_hub.storage.bar_store import StorageError
 _logger = logging.getLogger(__name__)
 
 
+def unjudged(alert: Alert) -> str:
+    """That an alert reached its end date with sessions it couldn't be judged
+    in, and why, else ""."""
+    return f", and not every session was checked: {alert.problem}" if (
+        alert.ended == EXPIRED and alert.problem) else ""
+
+
 def text_alert(view: AlertView) -> list[str]:
     """One alert as ``list`` shows it: what happened or how far it is, then
     your own words."""
     alert, condition = view.alert, view.alert.condition
     head = f"  #{alert.id:<3} {condition.text}"
     if alert.state == "ended":
-        lines = [f"{head}: ended {alert.ended_at:%Y-%m-%d} ({alert.ended})"]
+        lines = [f"{head}: ended {alert.ended_at:%Y-%m-%d} ({alert.ended}){unjudged(alert)}"]
         lines += [f"       met {e.day}, {e.answer or 'not answered'}"
                   + (f": {e.answer_why}" if e.answer_why else "") for e in view.events]
     elif condition.kind == DATE:
@@ -112,6 +119,7 @@ def run_lines(checked: Checked) -> tuple[list[str], list[str]]:
     said in the notes, since ``desk status`` works that out itself."""
     said = [met_line(alert, event) for alert, event in checked.met]
     said += [f"alert #{a.id} ended: {a.condition.text}: its end date, {a.until}, has passed"
+             f"{unjudged(a)}"
              for a in checked.ended]
     said += missed_lines(checked.views)
     said += [f"alerts: {note}" for note in checked.notes]

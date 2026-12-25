@@ -115,6 +115,8 @@ _logger = logging.getLogger(__name__)
 CATCH_UP = 40
 #: Sessions in a row without a trade before a ticker looks gone.
 GONE = 5
+#: Its company's other tickers are named when they're this few: one may be the new one.
+NAMED = 3
 #: Failures in a row that stop the fetch, as in Movers' (D142).
 GIVE_UP = 3
 #: The conditions a notification names; past them it says how many more.
@@ -144,6 +146,7 @@ class AlertView:
     close_day: date | None = None
     level: float | None = None               # on the scale of ``close_day``
     distance: float | None = None
+    level_today: float | None = None         # on today's scale, to set it again from
 
     @property
     def unanswered(self) -> tuple[Event, ...]:
@@ -243,16 +246,20 @@ class AlertService:
                 view = replace(view, missed=(condition.day,),
                                why_missed="its day has come, and nothing has checked it since")
             return view
+        splits = market.splits.get(condition.ticker, ())
+        if condition.kind in LEVEL_KINDS:
+            view = replace(view, level_today=level_on(condition, alert.set_day,
+                                                      self._new_york().date(), splits))
         if alert.state == WATCHING:
-            missed = tuple(behind(alert, previous_session(self._new_york().date())))
+            missed = tuple(behind(alert, previous_session(
+                min(self._today(), self._new_york().date()))))
             view = replace(view, missed=missed, why_missed="" if not missed else (
                 alert.problem or "nothing has checked it since"))
         if alert.state != ENDED and (last := self._last_close(condition.ticker, market)):
             day, close = last
             view = replace(view, close=close, close_day=day)
             if condition.kind in LEVEL_KINDS:
-                level = level_on(condition, alert.set_day, day, market.splits.get(
-                    condition.ticker, ()))
+                level = level_on(condition, alert.set_day, day, splits)
                 view = replace(view, level=level, distance=level / close - 1.0)
         return view
 
@@ -283,14 +290,21 @@ class AlertService:
                 if self._store.save_check(alert, alert.progress, [event]):
                     met.append((alert, event))
         prices = [a for a in watching if a.condition.kind != DATE]
+        problems = list(fetch.problems)
         if prices:
             market = self._after(fetch)
             for alert in prices:
-                found, over = self._check(alert, market, notes)
+                try:
+                    found, over = self._check(alert, market, notes)
+                except Exception as exc:         # one can't lose what the others found
+                    _logger.exception("alert #%s: not checked", alert.id)
+                    problems.append(f"alert #{alert.id} ({alert.condition.text}) wasn't checked: "
+                                    f"{exc}")
+                    continue
                 met += [(alert, e) for e in found]
-                ended += [alert] if over else []
+                ended += [self._store.alert(alert.id)] if over else []    # with its problem
         return Checked(tuple(met), tuple(ended), tuple(self.board()),
-                       tuple(dict.fromkeys(notes)), tuple(fetch.problems))
+                       tuple(dict.fromkeys(notes)), tuple(problems))
 
     def _check(self, alert: Alert, market: _Market,
                notes: list[str]) -> tuple[tuple[Event, ...], bool]:
@@ -328,7 +342,7 @@ class AlertService:
         that can't, and why that one can't."""
         days = []
         newest = max(market.stored, default=None)
-        first = [previous_session(due[0])] if due and alert.condition.kind == DAY else []
+        first = [previous_session(due[0])] if due and _needs_before(alert) else []
         for day in (*first, *due):
             if day in due and (market.splits_at is None
                                or market.splits_at < datetime.combine(day, CLOSES)):
@@ -366,13 +380,18 @@ class AlertService:
             return ""
         start = checked or previous_session(first_session(alert.condition.kind, alert.set_at))
         without = [d for d in trading_days(start, looked) if d > start and d in market.stored]
+        traded = self._sessions.ticker_rows(SOURCE, ticker, without)
+        without = [d for d in without if d not in traded]
+        if not without:                          # a day's move, on its first day of trading
+            return f"{ticker} has no close before {min(traded)} to move from" if traded else ""
         if len(without) < GONE:
             return f"{ticker} has no trades on {', '.join(map(str, without))}"
         now = [t for t, i in sorted(market.tickers.items())
                if alert.cik is not None and i.cik == alert.cik and t != ticker]
+        renamed = 0 < len(now) <= NAMED and ticker not in market.tickers   # a trust lists hundreds
         return (f"{ticker} has no trades in the {len(without)} sessions to {looked}: it may be "
-                "delisted or renamed" + (f"; its company now lists {', '.join(now)}" if now
-                                         and ticker not in market.tickers else ""))
+                "delisted or renamed" + (f"; its company now lists {', '.join(now)}" if renamed
+                                         else ""))
 
     def _ex_dividend(self, ticker: str, day: date) -> str:
         """That a dividend went ex on ``day``, when it's stored: a large one
@@ -404,19 +423,21 @@ class AlertService:
             return Fetch()
         market = self._stored()
         every: set[date] = set()
-        before: set[date] = set()            # the session a day's move is from
+        before: set[date] = set()            # the session before the first due
         for alert in alerts:
             due = sessions_due(alert, market.latest)
             every.update(due)
-            if due and alert.condition.kind == DAY:
+            if due and _needs_before(alert):
                 before.add(previous_session(due[0]))
         needed = sorted((every | before) - market.stored)
         first = min(market.stored, default=market.latest)
         gaps = [d for d in reversed(trading_days(first, market.latest)[-CATCH_UP:])
                 if d not in market.stored and d not in needed]
         days = [d for d in needed + gaps if d >= self._market.plan_start()][:CATCH_UP]
-        stale = bool(every) and (market.splits_at is None or
-                                 market.splits_at < datetime.combine(max(every), CLOSES))
+        # A session stored for a gap needs its splits too: Movers and World read it.
+        last = max(every | set(days), default=None)
+        stale = last is not None and (market.splits_at is None or
+                                      market.splits_at < datetime.combine(last, CLOSES))
         return self._asked(days, stale)
 
     def _asked(self, days: Iterable[date], splits: bool) -> Fetch:
@@ -447,13 +468,16 @@ class AlertService:
     # --------------------------------------------------------------- yours
     def add(self, condition: Condition | str, why: str, plan: str = "", until: date | None = None,
             if_met: str = "", replaces: int | None = None,
-            say: Callable[[str], None] = lambda line: None) -> Alert:
+            say: Callable[[str], None] = lambda line: None,
+            warn: Callable[[str], None] | None = None) -> Alert:
         """Set an alert, with your reason. A price needs the newest session,
         so it's fetched if it isn't stored: to know the ticker, and whether
         the level is met already. Then ``AlreadyMet`` asks for ``if_met``:
         ``"record"`` keeps it as met now, and ``"wait"`` waits for the price
         to come back first. ``replaces`` is the alert whose level this
-        changes: it ends, and both stay."""
+        changes: it ends, and both stay. ``say`` gets a line a request, and
+        ``warn`` (``say`` without one) what to know of the close it was
+        compared with: not the newest, or not out yet."""
         if isinstance(condition, str):
             condition = parse(condition)
         why, plan = why.strip(), plan.strip()
@@ -477,11 +501,11 @@ class AlertService:
             first = first_session(condition.kind, alert.set_at)
             if until is not None and until < first:
                 raise ValueError(f"the first session it can be met in is {first}, after {until}")
-            alert, events = self._start(alert, if_met, say)
+            alert, events = self._start(alert, if_met, say, warn or say)
         return self._store.alert(self._store.add(alert, events))
 
-    def _start(self, alert: Alert, if_met: str,
-               say: Callable[[str], None]) -> tuple[Alert, tuple[Event, ...]]:
+    def _start(self, alert: Alert, if_met: str, say: Callable[[str], None],
+               warn: Callable[[str], None]) -> tuple[Alert, tuple[Event, ...]]:
         """A price alert against the newest session: its ticker known, its
         company noted, and what to do when it's met already."""
         condition, ticker = alert.condition, alert.condition.ticker
@@ -498,7 +522,12 @@ class AlertService:
                              + ("; ".join(problems) or "Massive has none yet"))
         newest = max(market.stored)
         for line in problems:
-            say(f"couldn't fetch {line}. Set against the session of {newest}.")
+            warn(f"couldn't fetch {line}. Set against the session of {newest}.")
+        # Between the close and the evening update, the day before's is the newest there is.
+        first = first_session(condition.kind, alert.set_at)
+        last = previous_session(first)
+        due = "" if last <= market.latest else (
+            f"the close of {last} isn't out until 8:15 PM New York")
         row = self._sessions.ticker_rows(SOURCE, ticker, [newest]).get(newest)
         info = market.tickers.get(ticker)
         if row is None and info is None:
@@ -507,11 +536,15 @@ class AlertService:
                 "and funds: not mutual funds, options, crypto, indices or foreign listings")
         alert = replace(alert, cik=info.cik if info is not None else None)
         splits = market.splits.get(ticker, ())
-        if row is None or not already_met(condition, alert.set_day, newest, row.close, splits):
-            return alert, ()
-        if not if_met:
+        met = row is not None and already_met(condition, alert.set_day, newest, row.close, splits)
+        if met and not if_met:
             raise AlreadyMet(f"{ticker} closed at {price(row.close)} on {newest}, so "
-                             f"\"{condition.words}\" is met already")
+                             f"\"{condition.words}\" is met already" + (f" ({due})" if due else ""))
+        if due and condition.kind in LEVEL_KINDS:
+            warn(f"{due}, so it was compared with the close of {newest}. The first session that "
+                 f"counts is {first}.")
+        if not met:
+            return alert, ()
         if if_met == WAIT:
             return replace(alert, progress=Progress(waiting=True)), ()
         event = Event(newest, level_on(condition, alert.set_day, newest, splits), row.open,
@@ -527,17 +560,19 @@ class AlertService:
                              f"{condition.ticker}: end it, and set this one apart")
         return old
 
-    def answer(self, number: int, answer: str, why: str = "") -> int:
+    def answer(self, number: int, answer: str, why: str = "",
+               days: Iterable[date] | None = None) -> int:
         """What you did about a met alert: ``acted``, ``kept`` (with a line
         saying why) or ``dropped``. It answers every time not yet answered,
-        and returns how many. A price or a date ends with it; a day's move
+        or only those of ``days``, the ones you were shown, and returns how
+        many. A price or a date ends with it; a day's move
         goes on until you end it."""
         alert, why = self._found(number), why.strip()
         if answer not in ANSWERS:
             raise ValueError(f"an answer is {', '.join(ANSWERS)}, not {answer!r}")
         if answer == KEPT and not why:
             raise ValueError("you kept it: say why in a line, for when you look back")
-        answered = self._store.answer(number, answer, why, self._stamp())
+        answered = self._store.answer(number, answer, why, self._stamp(), days)
         if not answered:
             raise ValueError(f"alert #{number} ({alert.condition.text}) has nothing to answer")
         return answered
@@ -594,6 +629,14 @@ class AlertService:
     def _today(self) -> date:
         """The day where you are: dates come due on it."""
         return self._now().date()
+
+
+def _needs_before(alert: Alert) -> bool:
+    """Whether the session before the first due is read too: a day's move is
+    from its close, and a new alert that waits may have been set before that
+    close came in (``data/alerts.py``, "Waiting")."""
+    return alert.condition.kind == DAY or (alert.progress.waiting
+                                           and alert.progress.looked is None)
 
 
 def _noted(step: Step, day: date | None, fetch: Fetch) -> Step:

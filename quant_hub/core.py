@@ -38,6 +38,7 @@ from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.hedge import HedgeService
 from quant_hub.services.holders import HoldersService
 from quant_hub.services.insiders import InsiderService
+from quant_hub.services.liabilities import LiabilityService
 from quant_hub.services.market_service import MarketService
 from quant_hub.services.market_summary import MarketSummaryService
 from quant_hub.services.massive_extras import ExtrasService
@@ -64,6 +65,7 @@ from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.holders_store import HoldersStore
 from quant_hub.storage.holdings_store import HoldingsStore
 from quant_hub.storage.insider_store import InsiderStore
+from quant_hub.storage.liabilities_store import LiabilityStore
 from quant_hub.storage.market_store import MarketStore
 from quant_hub.storage.news_store import NewsStore
 from quant_hub.storage.position_store import PositionStore
@@ -148,6 +150,9 @@ class Core:
     alerts: AlertService
     # The Windows notification of a met one, and your switch for it (ALb, D190).
     notifier: Notifier
+    # What you owe, beside your book (D191).
+    liability_store: LiabilityStore
+    liabilities: LiabilityService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -175,6 +180,7 @@ class Core:
             ("closing 13F store", self.holders_store.close),
             ("closing extras store", self.extras_store.close),
             ("closing alerts store", self.alerts_store.close),
+            ("closing debts store", self.liability_store.close),
         ):
             try:
                 step()
@@ -300,6 +306,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     extras_store = ExtrasStore(config.db_path)
     # Your alerts and what you did about each, same database (AL, D187).
     alerts_store = AlertStore(config.db_path)
+    # Your debts, same database (D191).
+    liability_store = LiabilityStore(config.db_path)
     # Results releases from the store; the page keeps typed dates (ER, D167).
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
@@ -355,5 +363,8 @@ def build_core(config: AppConfig | None = None) -> Core:
         alerts_store=alerts_store,
         alerts=AlertService(alerts_store, market_summary, market_store, corporate_store),
         notifier=Notifier(state=state_store),
+        liability_store=liability_store,
+        liabilities=LiabilityService(liability_store, portfolio, market_service, state_store,
+                                     activity, desk_store),
         accounts=AccountService(broker) if ibkr else None,
     )

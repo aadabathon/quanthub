@@ -98,9 +98,11 @@ positions. Everything was deleted afterwards.
 - **Spelling:** 530 of Massive's tickers write a share class, preferred,
   warrant, unit or right its own way ("BRK.B", where the SEC has
   "BRK-B"). Five rules turn all 530 into a ticker the SEC's map has.
-- **Different CIKs for one ticker:** 13. All are the same business under
-  a parent, a successor or a subsidiary, so the name shown is right
-  either way.
+- **Different CIKs for one ticker:** 13. Nearly all are the same business
+  under a parent, a successor or a subsidiary, so the name shown is right
+  either way. EP isn't: Massive has it on Kinder Morgan's CIK, and it's
+  Empire Petroleum (found 2026-12-25; `own_ciks` in
+  `data/market_summary.py` puts such a stock on its own).
 - **In both SEC maps:** 4 tickers, each a company and a fund under
   different CIKs. Massive's type says which one is listed.
 - **Rubbish rows:** 5 in the fund map, such as "N/A" and "(NWAGX)". The

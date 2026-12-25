@@ -193,9 +193,15 @@ def words(text: str) -> list[str]:
 
 
 def as_ticker(text: str) -> str:
-    """``text`` squashed when it could be a ticker, else ""."""
+    """``text`` as tickers are looked up when it could be one, else ""."""
     text = text.strip()
-    return squash(text) if _TYPED_TICKER.fullmatch(text) else ""
+    return _key(text) if _TYPED_TICKER.fullmatch(text) else ""
+
+
+def _key(ticker: str) -> str:
+    """One key for both spellings: AAC.WS and AAC-WT are "aacwt". In capitals
+    first, since Massive's lower-case letters mean something."""
+    return squash(sec_spelling(ticker.upper()))
 
 
 def starts_a_word(typed: list[str], hay: str) -> bool:
@@ -210,7 +216,7 @@ class NameIndex:
 
     def __init__(self, names: Iterable[Name] = (), series: Iterable[Series] = (),
                  any_list: bool = False) -> None:
-        rows = sorted((squash(n.label), n.label, i, n) for i, n in enumerate(names))
+        rows = sorted((_key(n.label), n.label, i, n) for i, n in enumerate(names))
         self.names: list[Name] = [n for *_, n in rows]
         self.series: list[Series] = sorted(series, key=lambda s: s.key)
         self.any_list = any_list

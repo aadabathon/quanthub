@@ -433,7 +433,9 @@ def drifted_weights(weights: Mapping[str, float], now: Mapping[str, float],
         close, old = now.get(key), then.get(key)
         if close is None or old is None or not old > 0 or not close > 0:
             continue
-        scaled = old * split_factor(splits.get(key, ()), report_day, day)
+        own = splits.get(key, ())            # a session before the report date is on its old scale
+        scaled = (old * split_factor(own, report_day, day) if day >= report_day
+                  else old / split_factor(own, day, report_day))
         growth[key] = close / scaled
     drifting = sum(weights[k] for k in growth)
     mean = (sum(weights[k] * g for k, g in growth.items()) / drifting) if drifting > 0 else 1.0

@@ -48,12 +48,14 @@ from quant_hub.data.alerts import (
     DAY,
     DROPPED,
     ENDED,
+    EXPIRED,
     KEPT,
     MET,
     REPLACED,
     TOUCH,
     Condition,
     first_session,
+    is_preferred,
     parse,
     plain,
     price,
@@ -148,6 +150,7 @@ class MetRow(QWidget):
         super().__init__()
         alert = view.alert
         self.number = alert.id
+        self.days = tuple(event.day for event in view.unanswered)    # what an answer covers
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(2)
@@ -198,7 +201,7 @@ class AlertsPage(ScrollPage):
         self._past: list[AlertView] = []
         self._met: list[MetRow] = []
         self._token = 0
-        self._read_once = False
+        self._read_once = self._drawn = False
         self._draft: tuple[Condition, str, str, date | None] | None = None
         self._replaces: int | None = None
         self._again = False
@@ -286,6 +289,7 @@ class AlertsPage(ScrollPage):
             card.body.addWidget(field)
             if isinstance(field, Field):
                 field.committed.connect(self.set_alert)
+                field.edit.textEdited.connect(lambda _t: self._drop_question())
         self._show_kind()
         row = QHBoxLayout()
         row.setSpacing(SPACE_M)
@@ -371,8 +375,15 @@ class AlertsPage(ScrollPage):
         return self._chain.running
 
     # --------------------------------------------------------------- show
-    def show(self) -> None:
-        """Public: the alerts from the store (no network)."""
+    def show_again(self) -> None:
+        """Public: ``show`` from the window's timer, except while a job of
+        yours is out: it reads them again itself when it ends."""
+        if not self._busy:
+            self.show()
+
+    def show(self, keep_status: bool = False) -> None:
+        """Public: the alerts from the store (no network). ``keep_status``
+        leaves the header's line, for an error still to be read."""
         self._token += 1
         token = self._token
 
@@ -380,18 +391,20 @@ class AlertsPage(ScrollPage):
             run = self._last_run()
             return _Read(tuple(self._service.board(ended=True)),
                          run.started_at.date() if run is not None else None)
-        self._tasks.submit(read, on_done=lambda found: self._on_read(token, found),
+        self._tasks.submit(read, on_done=lambda found: self._on_read(token, found, keep_status),
                            on_error=self._failed)
 
-    def _on_read(self, token: int, found: _Read) -> None:
+    def _on_read(self, token: int, found: _Read, keep_status: bool = False) -> None:
         if token != self._token:
             return
-        self._views = found.views
+        same = self._drawn and found.views == self._views
+        self._views, self._drawn = found.views, True
         on = [v for v in found.views if v.status != ENDED]
         self._announce(AlertCount(*counts(found.views)))
-        self._show_met([v for v in on if v.status == MET])
-        self._show_table([v for v in on if v.status != MET])
-        self._show_past()
+        if not same:                             # else the row you picked and your line stay
+            self._show_met([v for v in on if v.status == MET])
+            self._show_table([v for v in on if v.status != MET])
+            self._show_past()
         stale = found.last_run is None or found.last_run < last_session(self._now().date())
         self._nothing_note.setVisible(bool(on) and stale)
         lines = missed_lines(on)
@@ -400,7 +413,7 @@ class AlertsPage(ScrollPage):
             [line[0].upper() + line[1:] + "." for line in lines[:MISSED_SHOWN]]
             + ([f"And {more} more."] if more > 0 else [])))
         self._missed_note.setVisible(bool(lines))
-        if not self._busy and not self._chain.running:
+        if not self._busy and not keep_status:
             self._say_counts()
         self._set_buttons()
         if on and not self._read_once and self._notifier.wanted:
@@ -415,6 +428,7 @@ class AlertsPage(ScrollPage):
                                           (watching, "watching")) if n))
 
     def _failed(self, exc: Exception) -> None:
+        self._set_buttons()
         self._header.set_status(str(exc), error=True)
         _logger.warning("alerts: %s", exc)
 
@@ -478,8 +492,10 @@ class AlertsPage(ScrollPage):
         if view.alert.ended == REPLACED:
             by = [v.alert.id for v in self._views if v.alert.replaces == view.alert.id]
             return f"changed to #{by[0]}" if by else "changed"
-        return ("its last day passed" if view.alert.until and view.alert.ended == "end date"
-                else "you stopped it")
+        if view.alert.ended == EXPIRED:
+            return "its last day passed" + (f"; not every session was checked: "
+                                            f"{view.alert.problem}" if view.alert.problem else "")
+        return "you stopped it"
 
     def _set_buttons(self) -> None:
         running, free = self._chain.running, not self._busy
@@ -514,6 +530,7 @@ class AlertsPage(ScrollPage):
             self._busy = False
             self._set_buttons()
             (failed or self._failed)(exc)
+            self.show(keep_status=True)          # refused: what's shown may be old
         self._tasks.submit(job, on_done=over, on_error=wrong)
 
     def answer(self, number: int, answer: str, why: str = "") -> None:
@@ -525,7 +542,8 @@ class AlertsPage(ScrollPage):
                                                           "when you look back")), error=True)
                 row.line.edit.setFocus()
             return
-        self._work(lambda: self._service.answer(number, answer, why), lambda _n: None,
+        days = row.days if row is not None else None
+        self._work(lambda: self._service.answer(number, answer, why, days), lambda _n: None,
                    f"Keeping your answer to #{number}…")
 
     def end_selected(self) -> None:
@@ -539,15 +557,22 @@ class AlertsPage(ScrollPage):
     def show_ticker(self, ticker: str) -> None:
         """Public: the form on ``ticker`` (Find's "msft al", D176)."""
         self.clear_form()
-        self._ticker.set_text(ticker.upper())
+        # A preferred keeps its spelling, and Set refuses it: TPC isn't TpC.
+        self._ticker.set_text(ticker if is_preferred(ticker) else ticker.upper())
         self._level.edit.setFocus()
 
     def clear_form(self) -> None:
         """Public: an empty form, for a new alert."""
-        self._replaces, self._again, self._draft = None, False, None
+        self._replaces, self._again = None, False
         for field in (self._ticker, self._level, self._why, self._plan, self._until):
             field.set_text("")
         self._mode_note.setVisible(False)
+        self._drop_question()
+
+    def _drop_question(self) -> None:
+        """Forget "met already": the form no longer says what was asked about,
+        and an answer would set the old level."""
+        self._draft = None
         self._ask.setVisible(False)
 
     def change_selected(self) -> None:
@@ -579,7 +604,7 @@ class AlertsPage(ScrollPage):
         self._ticker.set_text(c.ticker)
         self._kind.select.set_current(next(name for name, (kind, op, _hint) in KINDS.items()
                                            if (kind, op) == (c.kind, c.op)))
-        level = view.level if view.level is not None else c.level    # as split since
+        level = view.level_today if view.level_today is not None else c.level    # as split since
         self._level.set_text(c.day.isoformat() if c.kind == DATE else
                              plain(abs(c.level) * 100) if c.kind == DAY else plain(level))
         self._why.set_text(alert.why)
@@ -591,6 +616,8 @@ class AlertsPage(ScrollPage):
         kind, _op, hint = KINDS[self._kind.current()]
         self._level.edit.setPlaceholderText(hint)
         self._until.setVisible(kind != DATE)
+        if self._draft is not None:
+            self._drop_question()
 
     def _read_form(self) -> tuple[Condition, str, str, date | None]:
         """The form's condition and your words; ``ValueError`` names what's
@@ -632,8 +659,11 @@ class AlertsPage(ScrollPage):
         if self._draft is None:
             return
         (condition, why, plan, until), replaces = self._draft, self._replaces
+        warned: list[str] = []
+        self._lock_form(True)                    # setting it can take half a minute
 
         def failed(exc: Exception) -> None:
+            self._lock_form(False)
             if isinstance(exc, AlreadyMet):
                 self._ask_note.set_text(f"{exc}.")
                 self._ask.setVisible(True)
@@ -642,11 +672,21 @@ class AlertsPage(ScrollPage):
                 self._failed(exc)
 
         def done(alert) -> None:
+            self._lock_form(False)
             self.clear_form()
             _logger.info("alert #%d set: %s", alert.id, alert.condition.words)
-        self._work(lambda: self._service.add(condition, why, plan, until, if_met, replaces),
+            if warned:
+                self._show_progress(f"#{alert.id} is set. " + " ".join(
+                    line[0].upper() + line[1:] for line in warned))
+        self._work(lambda: self._service.add(condition, why, plan, until, if_met, replaces,
+                                             warn=warned.append),
                    done, "Checking it against the newest session (up to half a minute if it "
                          "isn't stored)…" if condition.kind != DATE else "Setting it…", failed)
+
+    def _lock_form(self, locked: bool) -> None:
+        for field in (self._ticker, self._kind, self._level, self._why, self._plan, self._until,
+                      self._clear_button):
+            field.setEnabled(not locked)
 
     # ------------------------------------------------------------- checking
     def check(self) -> None:
@@ -677,9 +717,12 @@ class AlertsPage(ScrollPage):
             elif message.endswith("Stopped."):
                 self._show_progress("Stopped. What came is stored, and the next check carries on.")
             else:
-                self._show_progress(
+                left = len(checked.missed)
+                self._show_progress(" ".join([
                     f"Checked at {self._now():%H:%M}: "
-                    + (f"{len(checked.met)} newly met." if checked.met else "nothing newly met."))
+                    + (f"{len(checked.met)} newly met" if checked.met else "nothing newly met")
+                    + (f", {left} still not checked." if left else "."),
+                    *(f"{note}." for note in checked.notes)]))
         self._work(lambda: self._service.judge(fetch), done, "Checking…")
 
     # ------------------------------------------------------ the notification

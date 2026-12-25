@@ -12,16 +12,21 @@ and collects:
 - account-like ids: 6 to 12 digits, or masked like ``X1234``;
 - money amounts of $100 or more.
 
+It also reads the debts you typed (D191), from Quant Hub's store, opened
+for reading only: each balance, payment and worth of $100 or more, to the
+cent. One of $1,000 or more counts in whole dollars too, unless it's a
+round hundred, which any example might use.
+
 A commit that adds any of them is refused. So the list is never written
 down anywhere: it's read from your files and forgotten. Only the matching
-tokens are printed, never a row of your downloads.
+tokens are printed, never a row of your downloads or a debt's name.
 
 ``--public`` also refuses what Quant Hub's hygiene test refuses in this
 public tree: a private package's name, its plan files and rule file, and
 talk of "the" + "owner" (``tests/test_public_hygiene.py``, D113). The
 patterns are built from pieces, so this file doesn't match itself.
 
-**With no profile, or no folders in it,** there's nothing to check
+**With no profile, or no folders in it,** there are no downloads to check
 against: it says so in one line and lets the commit through. Run
 ``/setup``, or set the two folders in ``~/.quant_hub/profile.toml``.
 
@@ -39,9 +44,11 @@ from __future__ import annotations
 import csv
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tomllib
+from contextlib import closing
 from pathlib import Path
 
 GENERIC = frozenset("SPY QQQ SPX VIX TLT BIL SHV AGG IEF GLD USD CSV ETF CASH".split())
@@ -50,11 +57,28 @@ PRIVATE = re.compile("|".join([r"qh_" + "personal", r"REGIME\.md", r"\b[A-Z]{2,}
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 
 
+def settings_path() -> Path:
+    """The settings file, as Quant Hub finds it (``quant_hub/config.py``)."""
+    settings = os.environ.get("QUANT_HUB_SETTINGS")
+    return Path(settings).expanduser() if settings else Path.home() / ".quant_hub" / "settings.toml"
+
+
 def profile_path() -> Path:
     """Where Quant Hub keeps the profile: beside the settings file."""
-    settings = os.environ.get("QUANT_HUB_SETTINGS")
-    folder = Path(settings).expanduser().parent if settings else Path.home() / ".quant_hub"
-    return folder / "profile.toml"
+    return settings_path().parent / "profile.toml"
+
+
+def store_path() -> Path:
+    """The store: the settings' ``[store] path``, else the default."""
+    settings = settings_path()
+    try:
+        path = tomllib.loads(settings.read_text(encoding="utf-8")).get("store", {}).get("path")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, AttributeError):
+        path = None
+    if not isinstance(path, str) or not path.strip():
+        return Path.home() / ".quant_hub" / "market_data.db"
+    store = Path(path).expanduser()
+    return store if store.is_absolute() else (settings.parent / store).resolve()
 
 
 def download_folders(path: Path | None = None) -> list[Path]:
@@ -93,6 +117,26 @@ def collected(folders: list[Path]) -> tuple[set[str], set[str], set[str]]:
     return symbols, accounts, numbers
 
 
+def debt_amounts(store: Path) -> set[str]:
+    """The balances, payments and worths in the store's debts (module
+    docstring); none from a store without the table, as before schema v26."""
+    if not store.is_file():
+        return set()
+    try:
+        with closing(sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True)) as conn:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='liabilities'").fetchone():
+                return set()
+            rows = conn.execute("SELECT balance, payment, worth FROM liabilities").fetchall()
+    except sqlite3.Error as exc:
+        print(f"holdings scan: your debts couldn't be read, so they aren't checked: {exc}",
+              file=sys.stderr)
+        return set()
+    amounts = [x for row in rows for x in row if x is not None and x >= 100]
+    whole = {round(x) for x in amounts} | {int(x) for x in amounts}
+    return ({f"{x:.2f}" for x in amounts}
+            | {str(w) for w in whole if w >= 1000 and w % 100})
+
+
 def hits(text: str, symbols, accounts, numbers, public: bool) -> list[str]:
     """Every collected token in ``text``, and the private marks when
     ``public``."""
@@ -120,15 +164,16 @@ def main(argv: list[str]) -> int:
     public = "--public" in argv
     folders = download_folders()
     if not folders:
-        print(f"holdings scan: no download folders in {profile_path()}, so nothing to check "
+        print(f"holdings scan: no download folders in {profile_path()}, so no downloads to check "
               "against; run /setup, or set [accounts] positions_folder and activity_folder",
               file=sys.stderr)
     symbols, accounts, numbers = collected(folders)
+    numbers |= debt_amounts(store_path())
     if "--staged" in argv:
         found = hits(staged_added(), symbols, accounts, numbers, public)
         if found:
-            print("holdings scan: this commit carries what's in your downloads, or a private "
-                  "mark:", ", ".join(found), file=sys.stderr)
+            print("holdings scan: this commit carries what's in your downloads or your debts, or "
+                  "a private mark:", ", ".join(found), file=sys.stderr)
             print("Change the example or the wording, then commit again.", file=sys.stderr)
             return 1
         return 0

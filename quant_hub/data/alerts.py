@@ -70,7 +70,9 @@ The replay
   run that found it.
 - **Waiting.** A price already beyond its level when the alert is set can
   first have to come back: until a session closes on the other side, nothing
-  counts.
+  counts. An alert set between the close and Massive's evening update (8:15
+  PM) was compared with the day before's, so the first replay reads the close
+  before its first session: on the other side, the price has come back.
 - **A session the ticker didn't trade in** can't be judged. The replay goes
   past it (``Progress.looked``) without counting it as checked
   (``Progress.checked``), so the gap shows until the ticker trades again.
@@ -120,7 +122,8 @@ TOLERANCE = 1e-9                               # relative (module docstring)
 
 _TICKER = r"[A-Za-z][A-Za-z0-9./-]*"
 _PRICE = re.compile(rf"^({_TICKER})\s+(?:(close|touch|day)\s+)?(<=|>=)\s*"
-                    r"([+-]?)\$?(\d[\d,]*(?:\.\d+)?|\.\d+)\s*(%?)$", re.IGNORECASE)
+                    r"([+-]?)\$?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)\s*(%?)$", re.IGNORECASE)
+_PREFERRED = re.compile(r"[A-Z]+p[A-Z]|[A-Z]{2,}p")
 _DATE = re.compile(rf"^(?:({_TICKER})\s+)?date\s+(\d{{4}}-\d{{2}}-\d{{2}})$", re.IGNORECASE)
 FORMS = ('"MSFT close <= 400", "AAPL touch >= 300", "SPY day <= -3%" or '
          '"MSFT date 2027-03-15"')
@@ -213,8 +216,16 @@ def parse(text: str) -> Condition:
     return Condition(kind, _ticker(ticker), op, level / 100.0 if percent else level)
 
 
+def is_preferred(ticker: str) -> bool:
+    """Whether it's Massive's spelling of a preferred, "TpC". In capitals it can
+    be another company's stock."""
+    return _PREFERRED.fullmatch(ticker) is not None
+
+
 def _ticker(text: str) -> str:
     """Massive's spelling: BRK-B and BRK/B are BRK.B."""
+    if is_preferred(text):
+        raise ValueError(f"{text} is a preferred, and alerts don't cover those")
     return re.sub(r"[/-]", ".", text.upper())
 
 
@@ -361,6 +372,9 @@ def replay(condition: Condition, set_day: date, progress: Progress,
     days = [d for d, _ in sessions]
     if days != sorted(set(days)) or (days and progress.looked and days[0] <= progress.looked):
         raise ValueError("sessions are replayed once each, in order")
+    if progress.waiting and progress.looked is None and previous is not None:
+        progress = replace(progress, waiting=beyond(
+            condition.op, previous[1], level_on(condition, set_day, previous[0], splits)))
     events, warnings = [], []
     for day, row in sessions:
         progress = replace(progress, looked=day)

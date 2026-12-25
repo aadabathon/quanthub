@@ -20,6 +20,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
+import pyqtgraph as pg  # noqa: E402
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
@@ -678,3 +679,121 @@ def test_the_dashboard_and_markets_open_a_symbol_in_chart(app, window):
     markets._open_chart()
     assert window._active == "Chart"
     wait_for(app, lambda: page.bars.symbol == "AAPL")
+
+
+# -------------------------------------------------- bars synced since, and links
+NEW = trading_days(date(2026, 1, 1), date(2026, 1, 12))
+
+
+def sync(window, symbol: str) -> None:
+    window._core.store.insert_bars(InstrumentKey(symbol), "massive", "1 day", frame(NEW, 8))
+
+
+@pytest.mark.parametrize("name", ["Chart", "Prices", "Return histogram"])
+def test_bars_synced_since_show_on_the_next_visit_and_when_asked_for(app, window, name):
+    """A sync on another page left these at the last date they'd listed, with
+    nothing to say so, until the app was opened again."""
+    page = window.show_page(name)
+    wait_for(app, lambda: page._run is not None)
+    page.select_series("AAPL")
+    wait_for(app, lambda: page._run.summary.symbol == "AAPL")
+    window.show_page("Dashboard")
+    sync(window, "AAPL")
+    window.show_page(name)
+    wait_for(app, lambda: page._run.summary.last.date() == NEW[-1])
+    sync(window, "SPY")
+    page.select_series("SPY")                                # asked for, without leaving
+    wait_for(app, lambda: page._run.summary.symbol == "SPY"
+             and page._run.summary.last.date() == NEW[-1])
+    before = page._run
+    window.show_page("Dashboard")
+    window.show_page(name)
+    settle(app, 12)
+    assert page._run is before                               # nothing new, nothing rebuilt
+
+
+@pytest.mark.parametrize("name", ["Chart", "Prices", "Return histogram"])
+def test_a_link_to_a_symbol_that_isnt_stored_never_shows_another(app, window, name):
+    """World's double click on a fund with no bars opened Chart on AAPL, with
+    AAPL's ordinary status."""
+    window.show_page("Dashboard")
+    page = window.show_page(name)
+    page.select_series("EEM")
+    wait_for(app, lambda: "EEM isn't stored" in page._header._status.full_text())
+    settle(app, 12)
+    assert page._run is None and "EEM isn't stored" in page._header._status.full_text()
+    page.select_series("SPY")
+    wait_for(app, lambda: page._run is not None and page._run.summary.symbol == "SPY")
+    # from another page, with SPY drawn: what's shown stays, and the message too
+    window.show_page("Dashboard")
+    window.show_page(name).select_series("EEM")
+    wait_for(app, lambda: "EEM isn't stored" in page._header._status.full_text())
+    settle(app, 12)
+    assert page._run.summary.symbol == "SPY"
+    assert "EEM isn't stored" in page._header._status.full_text()
+
+
+def test_the_dashboard_charts_a_symbol_synced_since_its_overview(app, window):
+    dash = window.show_page("Dashboard")
+    wait_for(app, lambda: dash._symbol is not None)
+    settle(app, 30)                                          # no overview still on its way
+    sync(window, "EEM")
+    dash.select_symbol("EEM")                                # Ctrl+K, with the page in view
+    wait_for(app, lambda: dash._symbol is not None and "EEM" in dash._symbol)
+
+
+def test_the_last_of_two_links_wins(app, window):
+    page = open_on(app, window, "MSFT")
+    sync(window, "EEM")
+    page.select_series("EEM")                                # not listed yet: it waits
+    page.select_series("SPY")
+    wait_for(app, lambda: page.bars.symbol == "SPY")
+    settle(app, 30)
+    assert page.bars.symbol == "SPY"
+
+
+def test_a_length_put_right_draws_the_series_chosen_meanwhile(app, window):
+    """With a bad length in the box, choosing AAPL left MSFT drawn under it, and
+    putting the length right changed nothing."""
+    page = open_on(app, window, "MSFT")
+    _pick, bars = page._averages[0]
+    bars.set_text("1")
+    page.select_series("AAPL")
+    settle(app)
+    assert page.bars.symbol == "MSFT" and "Bars" in page._header._status.full_text()
+    bars.set_text("50")
+    page._on_averages()
+    wait_for(app, lambda: page.bars.symbol == "AAPL")
+    settle(app)
+    # and on AAPL's own year, not on MSFT's slots
+    assert page.chart.view == page.bars.window("1Y")
+
+
+def test_leaving_before_the_list_arrives_keeps_the_saved_series(app, window):
+    page = open_on(app, window, "SPY")
+    page.on_hide()
+    page._saved = window._core.state_store.load("chart")
+    page._series_field.select.set_items([], None)             # as it is before the list
+    page.on_hide()
+    assert "SPY" in window._core.state_store.load("chart")["series"]
+
+
+def test_a_band_that_passes_zero_leaves_a_gap_on_a_log_axis(chart):
+    """After a threefold day the lower band is below zero for weeks; on Log a
+    straight line bridged them."""
+    table = frame(DAYS)
+    table.iloc[120:, :4] *= 4.0
+    bars = chart_bars(PriceHistory("MSFT", "file", table, basis=PriceBasis.TRADED))
+    band = bollinger(bars.close)
+    low, high = (CandleLine(n, v) for n, v in (("Lower", band.lower),
+                                                               ("Upper", band.upper)))
+    assert (band.lower[np.isfinite(band.lower)] <= 0).any()
+    chart.set_scale(True, False)
+    chart.set_data(bars, (), (low, high), ())
+    plot = chart._drawn[0].plot
+    edge, whole = [i for i in plot.items if type(i) is pg.PlotCurveItem][:2]
+    def pieces(item):
+        return sum(len(p) > 1 for p in item.getPath().toSubpathPolygons())
+    assert pieces(edge) == 2 and pieces(whole) == 1
+    (fill,) = [i for i in plot.items if isinstance(i, pg.FillBetweenItem)]
+    assert [pieces(c) for c in fill.curves] == [2, 2]

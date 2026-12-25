@@ -2252,16 +2252,19 @@ class CandleChart(QWidget):
 
         price = self._add_pane(0, rows, 5, _LevelAxis(), self._lines)
         if self._band is not None:
-            edges = []
-            for line in self._band:
-                shown = np.isfinite(line.values)
-                edge = pg.PlotCurveItem(bars.slot[shown].astype(float),
-                                        self._y(line.values[shown]),
-                                        pen=pg.mkPen(_color(line.color, 0.7), width=1))
-                price.plot.addItem(edge)
-                edges.append(edge)
-            price.plot.addItem(pg.FillBetweenItem(
-                *edges, brush=_color(self._band[0].color, 0.10)))
+            x = bars.slot.astype(float)
+            ys = [self._y(line.values) for line in self._band]
+            for line, y in zip(self._band, ys, strict=True):
+                if np.isfinite(y).any():
+                    price.plot.addItem(pg.PlotCurveItem(
+                        x, y, connect="finite", pen=pg.mkPen(_color(line.color, 0.7), width=1)))
+            # Filled only where both edges are: the lower one can pass zero, off a log axis.
+            both = np.isfinite(ys[0]) & np.isfinite(ys[1])
+            if both.any():
+                edges = [pg.PlotCurveItem(x, np.where(both, y, np.nan), connect="finite")
+                         for y in ys]
+                price.plot.addItem(pg.FillBetweenItem(
+                    *edges, brush=_color(self._band[0].color, 0.10)))
         for slot, _text in bars.splits:
             price.plot.addItem(pg.InfiniteLine(
                 pos=slot - 0.5, angle=90, movable=False,

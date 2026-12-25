@@ -1,8 +1,10 @@
 # Debts on Portfolio: the design
 
-**Status: proposed 2026-12-24.** Nothing is built. Section 9 has three
-questions. Every money figure is made up: a $60,000 book, and a $20,000
-loan at 7% with 60 months left.
+**Status: approved 2026-12-24,** with every recommendation in section 9.
+Part one is built (D191, which lists what differs): the math, the table and
+the command. The card and the routines' switch are part two. Every money
+figure is made up: a $60,000 book, and a $20,000 loan at 7% with 60 months
+left.
 
 ## 1. In short
 

@@ -1,6 +1,6 @@
 # The commands
 
-Thirteen command lines read or keep what the app does, with no window. Each
+Fourteen command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
@@ -8,8 +8,8 @@ was read from each module's docstring and parser; the module is
 - **Text is for reading,** and `--json`, where a command has it, gives an
   agent the same numbers with every unit named.
 - **What writes:** `snapshot`, `alerts` (all but its `list`), `decide`,
-  `trades`' two imports, `export` (an archive) and `restore`. The rest only
-  read. None trades.
+  `liabilities`' `add`, `update` and `remove`, `trades`' two imports,
+  `export` (an archive) and `restore`. The rest only read. None trades.
 - `tests/test_guide.py` fails when a command, a subcommand or a flag is
   missing here.
 
@@ -128,6 +128,76 @@ They're the ones on the [Alerts page](pages/book.md#alerts).
 py -3.12 -m quant_hub.alerts add "MSFT close <= 400" --why "below here I was wrong"
 py -3.12 -m quant_hub.alerts list
 py -3.12 -m quant_hub.alerts answer 1 kept --why "the results are Tuesday"
+```
+
+## liabilities
+
+What you owe, what paying it down earns, and your net worth. It's for you
+alone: no page, routine or `desk status` reads [your debts](data.md#debts),
+and there's no `--json`. It never says pay or invest.
+
+- `list`: each debt, the one that paying down earns most on first, then
+  the total, the next 12 months' interest and your net worth.
+- `add [--margin]`: asks for a debt's figures one by one, shows what it
+  read, and keeps it once you say `y`. `--margin` is for your broker's
+  margin loan.
+- `update ID`: asks the same, and Enter keeps what's in brackets. A new
+  balance is a new dated record; anything else corrects the last one. A
+  balance of 0 means it's paid off.
+- `compare ID [--pay DOLLARS] [--into book|SPY] [--tax PERCENT]`: an amount
+  paid down, kept in cash, or invested, a year on.
+- `remove ID`: deletes a debt's records, after a backup of the store.
+
+A debt's name and figures are asked for, never typed on the command line,
+so they don't stay in your shell's history.
+
+**`compare`'s flags:**
+- `--pay`: the amount. It asks when you leave this out.
+- `--into`: where it would be invested: your `book`, the default, or `SPY`.
+- `--tax`: the tax on what investing earns, 0 by default.
+
+**Reading `list`:**
+- **`≈`, with "estimated from" a day,** means the balance was carried
+  forward from that day by its monthly payment. Type the real one with
+  `update` and the estimate restarts there. A lender that counts days can
+  differ by a few dollars.
+- **Without a payment** a balance stays as typed, with its day. After 35
+  days `list` asks for today's.
+- **Net worth** is your book, less the debts, plus what a debt bought when
+  you gave its worth. The book is Portfolio's Equity on your newest
+  positions, never the example's.
+- **A margin loan comes off once.** When your positions file shows it as
+  negative cash, or your imported history shows it and matches the file to
+  the cent, that figure is used and a balance you typed is set aside. Only
+  its rate has to come from you.
+
+**Reading `compare`:**
+- **Paying it down** earns the debt's own rate, for certain, as long as
+  you'd have carried it. A variable rate is certain only until it changes.
+  When the loan ends inside the year, the payments it frees earn cash's
+  rate, Portfolio's **Rate %**.
+- **Investing it** is each voice's one-year claim in the desk's newest
+  snapshot, in dollars, with its chance of ending below what paying down
+  earns. `under 5%` and `over 95%` are as far as a voice's claim goes. The
+  voices that claim no drift are grouped apart: to them no risk is ever
+  paid, so they always favor paying down.
+- **The two means** are what an investment needs a year: the first to match
+  paying down on average, the second for your net worth to grow as fast.
+  The second is higher because keeping a debt magnifies your book's moves.
+  Both are in the unit of Portfolio's Sizing card. The second isn't shown
+  when you owe as much as you own.
+
+**When something's missing,** it says:
+- `No debts entered. Add one to see what paying it down earns:`, and how.
+- `no positions imported: import them on Portfolio to see your net worth`.
+  The debts still show.
+- `the desk has no snapshot, so no voice has a claim: open Desk and take
+  one`. Paying down and cash still show.
+
+```
+py -3.12 -m quant_hub.liabilities add
+py -3.12 -m quant_hub.liabilities list
+py -3.12 -m quant_hub.liabilities compare 1 --pay 5000 --tax 15
 ```
 
 ## decide
