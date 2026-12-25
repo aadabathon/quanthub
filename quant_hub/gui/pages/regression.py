@@ -483,7 +483,7 @@ class RegressionPage(ScrollPage):
     def select_pair(self, target: str, regressor: str) -> None:
         """Public: fit ``target`` on ``regressor`` alone, with automatic
         shifts (the Ratio page's "Open in Regression"). Each is a picker key
-        or a symbol, its first source (Ctrl+K, D176). Applied as soon as the
+        or a symbol, its newest source (Ctrl+K, D194). Applied as soon as the
         stored series are listed, and listed again when one is missing: its
         bars may have been synced since."""
         self._pending_pair = (target, regressor)

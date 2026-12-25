@@ -209,7 +209,11 @@ from quant_hub.providers.massive_economy import LABEL as ECONOMY_LABEL
 from quant_hub.providers.massive_economy import SOURCE as ECONOMY
 from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.market_service import MarketService
-from quant_hub.services.workstation import StoredSeriesSummary, WorkstationService
+from quant_hub.services.workstation import (
+    StoredSeriesSummary,
+    WorkstationService,
+    newest_first,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -346,13 +350,15 @@ class RegressionService:
 
     # ------------------------------------------------------------- choices
     def choices(self) -> list[SeriesChoice]:
-        """Every stored daily bar series, then every daily or monthly
-        outside series."""
-        pairs = {(s.symbol, s.source) for s in self._workstation.stored_series(DAILY_BARS)}
+        """Every stored daily bar series, a symbol's newest source first
+        (``newest_first``), then every daily or monthly outside series."""
+        pairs = list(dict.fromkeys(
+            (s.symbol, s.source)
+            for s in newest_first(self._workstation.stored_series(DAILY_BARS))))
         counts = Counter(symbol for symbol, _ in pairs)
         bars = [SeriesChoice(symbol if counts[symbol] == 1 else f"{symbol} · {source}",
                              BARS, symbol, source)
-                for symbol, source in sorted(pairs)]
+                for symbol, source in pairs]
         outside = sorted(
             (SeriesChoice(outside_key(row.meta.source, row.meta.series), SERIES,
                           row.meta.series, row.meta.source, row.meta.unit, row.meta.frequency,

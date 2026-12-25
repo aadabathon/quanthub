@@ -205,8 +205,8 @@ _COINTEGRATION = (
 
 
 def stored_key(choices: dict[str, SeriesChoice], symbol: str) -> str | None:
-    """The picker key of ``symbol``'s stored daily bars (the first source
-    listed), or None when none are stored (Description's peers, X). A
+    """The picker key of ``symbol``'s stored daily bars (its newest
+    source's, D194), or None when none are stored (Description's peers, X). A
     picker key comes back as it is (Ctrl+K's outside series, D176)."""
     if symbol in choices:
         return symbol

@@ -649,6 +649,23 @@ def test_chart_and_prices_open_each_other_on_the_same_series_and_basis(app, wind
     assert page._basis.current() == "Traded"
 
 
+@pytest.mark.parametrize("name", ["Chart", "Prices", "Return histogram", "Dashboard"])
+def test_a_plain_ticker_opens_its_newest_source(app, window, name):
+    """SPY's older IBKR bars opened, first by name, with Massive's stored to
+    three weeks later. Picked by its own key, the other still opens."""
+    window._core.store.insert_bars(InstrumentKey("SPY"), "ibkr", "1 day", frame(DAYS[:-15], 6, 5.0))
+    page = window.show_page(name)
+    chosen = ((lambda: page._symbol) if name == "Dashboard"
+              else (lambda: page._run and page._run.summary.source))
+    ask = page.select_symbol if name == "Dashboard" else page.select_series
+    ask("SPY")
+    wait_for(app, lambda: "massive" in (chosen() or ""))
+    settle(app, 30)
+    assert "massive" in chosen()
+    ask("SPY · ibkr")
+    wait_for(app, lambda: "ibkr" in chosen())
+
+
 def test_the_dashboard_and_markets_open_a_symbol_in_chart(app, window):
     dash = window.show_page("Dashboard")
     wait_for(app, lambda: dash._symbol is not None)
