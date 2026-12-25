@@ -1,7 +1,8 @@
 # What other market software does that Quant Hub doesn't
 
-**Status: a proposal, 2026-12-24.** Nothing here is built or approved. The
-first one is designed in [positioning-design.md](positioning-design.md).
+**Status: a proposal, 2026-12-24.** Nothing here is built. The maintainer
+chose the first one on 2026-12-25: futures positioning, designed in
+[positioning-design.md](positioning-design.md).
 
 - **Surveyed,** from public pages only: Bloomberg, Koyfin, Finviz,
   TradingView, Barchart, StockCharts, Portfolio Visualizer, testfol,
@@ -66,6 +67,8 @@ voice.
 - **Max pain and chart replay:** neither says much about the market's state.
 
 ## Question 1: the ranking
+
+**Answered 2026-12-25: futures positioning first.** The choice was:
 
 - **Recommended: build futures positioning first.** It's the only one here
   that shows both sides of a trade. It covers markets you can't see in

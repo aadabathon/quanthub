@@ -1,9 +1,9 @@
 # Futures positioning: who is crowded, and who holds the other side
 
-**Status: a design, 2026-12-24, waiting for the maintainer's answers**
-(section 9). Nothing is built. It's first in the
-[feature map](feature-map.md). Every figure is from the CFTC's own data,
-fetched that day.
+**Status: a design, 2026-12-24, chosen on 2026-12-25 to come first** in the
+[feature map](feature-map.md). Questions 2 and 3 are open (section 9), and
+nothing is built. Every figure is from the CFTC's own data, fetched on
+2026-12-24.
 
 ## 1. In short
 
@@ -173,7 +173,8 @@ last week's longs added or cut, and shorts added or covered.
 
 ## 9. The questions
 
-Question 1, the ranking, is in the [feature map](feature-map.md#question-1-the-ranking).
+Question 1, the ranking, is answered: positioning first
+([feature map](feature-map.md#question-1-the-ranking)).
 
 2. **Should options count?**
    - **Recommended: yes.** The CFTC turns each option into its futures
