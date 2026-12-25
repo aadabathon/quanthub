@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import os
+import sys
 import time
 from datetime import date
 
@@ -59,6 +60,15 @@ def wait_for(app, condition, timeout_s: float = 10.0) -> None:
 def settle(app, rounds: int = 6) -> None:
     for _ in range(rounds):
         app.processEvents()
+
+
+@pytest.fixture(autouse=True)
+def no_error_in_a_handler(monkeypatch):
+    """Qt prints an error raised in a slot and carries on; a test must not."""
+    raised = []
+    monkeypatch.setattr(sys, "excepthook", lambda kind, exc, tb: raised.append(exc))
+    yield
+    assert not raised
 
 
 # ------------------------------------------------------------ the mouse, really
@@ -150,9 +160,19 @@ def test_an_axis_with_no_height_has_no_labels(ends):
 
 # ---------------------------------------------------------------- the chart
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def app():
     return QApplication.instance() or QApplication([])
+
+
+def destroyed(app, widget) -> None:
+    """Close and free ``widget`` now. Left to Python, a chart (which refers
+    to itself through its signals) can outlive the application, and freeing
+    it then crashes the process on its way out."""
+    widget.close()
+    widget.deleteLater()
+    app.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
 
 
 @pytest.fixture
@@ -162,7 +182,7 @@ def chart(app):
     chart.show()
     settle(app)
     yield chart
-    chart.close()
+    destroyed(app, chart)
 
 
 def draw(chart: CandleChart, table: pd.DataFrame, window: str = "All", panes: bool = False):
@@ -262,7 +282,9 @@ def test_the_readout_follows_the_mouse_across_every_pane(app, chart):
         assert "Thu Dec 04, 2025" in text and f"{row['close']:,.2f}" in text
         assert f"{row['close'] / before - 1:+.2%}" in text
         assert all(d.vline.isVisible() and d.vline.value() == slot for d in chart._drawn)
-        assert [d.hline.isVisible() for d in chart._drawn] == [i == pane for i in range(4)]
+        on = [i == pane for i in range(4)]
+        assert [d.hline.isVisible() for d in chart._drawn] == on
+        assert [d.level.isVisible() for d in chart._drawn] == on
     end = bars.stored(slot)
     assert f"{rsi(bars.close)[end]:.1f}" in chart._drawn[2].values.toPlainText()
     assert f"{macd(bars.close).histogram[end]:,.2f}" in chart._drawn[3].values.toPlainText()
@@ -285,6 +307,24 @@ def test_the_readout_stays_under_the_pointer_through_a_zoom_and_a_drag(app, char
     drag(app, chart, pos, pos + QPoint(200, 0))         # the day comes along
     assert f"{bars.days[slot]:%b %d, %Y}" in chart._readout.text()
     assert chart._drawn[0].vline.value() == slot
+
+
+def test_the_level_under_the_pointer_is_on_the_axis(app, chart):
+    draw(chart, frame(DAYS), "3M")
+    for log, percent in ((False, False), (True, True)):
+        chart.set_scale(log, percent)
+        settle(app)
+        pos = at(chart, sum(chart.view) / 2, height=0.3)
+        move(app, chart, pos)
+        price = chart._drawn[0]
+        y = price.plot.vb.mapSceneToView(chart._canvas.mapToScene(pos)).y()
+        shown = math.exp(y) if log else y
+        lines = price.level.toPlainText().split("\n")
+        assert float(lines[-1].replace(",", "")) == pytest.approx(shown, abs=0.006)
+        assert not percent or lines[0] == f"{shown / chart.base.close - 1:+,.2%}"
+        where = price.level.sceneBoundingRect()
+        assert where.left() >= price.plot.vb.sceneBoundingRect().right()   # no candle under it
+        assert where.center().y() == pytest.approx(chart._canvas.mapToScene(pos).y(), abs=1.0)
 
 
 def test_a_week_reads_as_its_week(app, chart):
@@ -331,6 +371,17 @@ def test_no_volume_no_pane_and_closes_alone_are_a_line(app, chart):
     assert "Close <b" in chart._readout.text() and "Vol" not in chart._readout.text()
 
 
+def test_a_shorter_series_is_never_read_past_its_end(chart):
+    draw(chart, frame(DAYS), "1Y")                     # slots 502 to 751
+    short = chart_bars(PriceHistory("AAPL", "file", frame(DAYS[-84:], 7)))
+    views = []
+    chart.view_changed.connect(lambda: views.append(chart.view))
+    chart.set_data(short)
+    chart.set_scale(True, True)
+    chart.show_slots(*short.window("1M"))
+    assert views and all(0 <= first <= last < 84 for first, last in views)
+
+
 def test_one_bar_sits_in_the_middle(app, chart):
     draw(chart, frame(DAYS[:1]))
     left, right = chart._edges
@@ -351,10 +402,10 @@ def test_flat_prices_still_have_an_axis(chart):
 # ------------------------------------------------------------------ the page
 
 @pytest.fixture
-def window(tmp_path):
+def window(app, tmp_path):
     # Filled once the app has made its store: a bare BarStore's file predates
     # versioning, and its migration takes one basis a series.
-    app, window = create_app(AppConfig(db_path=tmp_path / "market_data.db"), argv=["test"])
+    _app, window = create_app(AppConfig(db_path=tmp_path / "market_data.db"), argv=["test"])
     store = window._core.store
     table = frame(DAYS)
     store.insert_bars(InstrumentKey("MSFT"), "massive", "1 day", table.drop(MISSING))
@@ -367,10 +418,7 @@ def window(tmp_path):
     window.show()
     yield window
     app.aboutToQuit.emit()
-    window.close()
-    window.deleteLater()
-    app.sendPostedEvents(None, QEvent.DeferredDelete)
-    app.processEvents()
+    destroyed(app, window)
 
 
 def open_on(app, window, symbol: str = "MSFT", basis: str | None = None):
@@ -542,7 +590,7 @@ def test_the_choices_are_saved(app, window):
     assert again._log.isChecked() and again._percent.isChecked() and again._rsi.isChecked()
     assert not again._macd.isChecked()
     assert [line.name for line in again.chart._lines] == ["SMA 50", "EMA 200"]
-    again.deleteLater()
+    destroyed(app, again)
 
 
 def test_a_saved_choice_that_is_not_one_falls_back(app, window):
@@ -554,7 +602,7 @@ def test_a_saved_choice_that_is_not_one_falls_back(app, window):
     core.state_store.save("chart", {"window": "7W", "basis": "x", "averages": "no"})
     page = ChartPage(window, core.workstation, core.tasks, core.state_store)
     assert page._window == "1Y" and page._basis.current() == "Traded"
-    page.deleteLater()
+    destroyed(app, page)
 
 
 # -------------------------------------------------------------- empty states

@@ -113,7 +113,7 @@ def press_f1(widget: QWidget) -> None:
 def test_f1_opens_every_pages_entry_at_shows_nothing_when_its_empty(shell):
     app, window = shell
     names = [name for _section, items in _sections(window._core) for name, _icon, _f in items]
-    assert len(names) == 37 and {"Earnings", "IPO", "Holders", "World"} <= set(names)
+    assert len(names) == 38 and {"Earnings", "IPO", "Holders", "World"} <= set(names)
     landed, kinds = {}, {"empty": [], "showing": []}
     for name in names:
         page = window.show_page(name)
@@ -150,7 +150,7 @@ def test_every_entrys_shows_nothing_line_is_named(shell):
             named += 1
         # Only entries' lines: the files' introductions mention the part too.
         assert len(viewer._parts) == len(pages), file
-    assert named == 37
+    assert named == 38
 
 
 def test_f1_scrolls_to_the_shows_nothing_line(shell):

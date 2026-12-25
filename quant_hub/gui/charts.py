@@ -2137,6 +2137,7 @@ class _Drawn:
     plot: pg.PlotItem
     vline: pg.InfiniteLine
     hline: pg.InfiniteLine
+    level: QGraphicsTextItem          # the pointer's, on the axis
     values: QGraphicsTextItem
     lines: Sequence[CandleLine]
     histogram: CandleLine | None = None
@@ -2217,6 +2218,7 @@ class CandleChart(QWidget):
                  band: tuple[CandleLine, CandleLine] | None = None,
                  panes: Sequence[CandlePane] = ()) -> None:
         self._bars, self._lines, self._band, self._panes = bars, lines, band, panes
+        self._edges = self._fitted(*self._edges)      # a shorter series ends sooner
         self._build()
 
     def set_scale(self, log: bool, percent: bool) -> None:
@@ -2313,19 +2315,19 @@ class CandleChart(QWidget):
         box.reset.connect(lambda: self._move(*self._home))
         pen = _crosshair_pen()
         vline = pg.InfiniteLine(angle=90, pen=pen, movable=False)
-        hline = pg.InfiniteLine(
-            angle=0, pen=pen, movable=False, label="",
-            labelOpts={"position": 1.0, "color": PALETTE.text, "fill": PALETTE.border_strong,
-                       "anchors": [(1, 0.5), (1, 0.5)]})
-        hline.label.setFont(_font(_TICK_FONT_PX))
+        hline = pg.InfiniteLine(angle=0, pen=pen, movable=False)
         for item in (vline, hline):
             item.setZValue(30)
             item.setVisible(False)
             plot.addItem(item, ignoreBounds=True)
-        values = QGraphicsTextItem(box)      # over the pane, so it never re-lays out
-        values.setFont(_font(_TICK_FONT_PX))
+        # Text over the pane and its axis, outside the layout, so a new value
+        # never lays the chart out again.
+        level, values = QGraphicsTextItem(axis), QGraphicsTextItem(box)
+        for item in (level, values):
+            item.setFont(_font(_TICK_FONT_PX))
         values.setPos(2, -2)
-        drawn = _Drawn(plot, vline, hline, values, lines)
+        level.setVisible(False)
+        drawn = _Drawn(plot, vline, hline, level, values, lines)
         self._drawn.append(drawn)
         return drawn
 
@@ -2452,8 +2454,8 @@ class CandleChart(QWidget):
             (d for d in self._drawn if d.plot.vb.sceneBoundingRect().contains(pos)), None)
         if under is None:
             for drawn in self._drawn:
-                drawn.vline.setVisible(False)
-                drawn.hline.setVisible(False)
+                for item in (drawn.vline, drawn.hline, drawn.level):
+                    item.setVisible(False)
             self._show_values(None)
             return
         point = under.plot.vb.mapSceneToView(pos)
@@ -2466,18 +2468,22 @@ class CandleChart(QWidget):
             drawn.vline.setPos(x)
             drawn.vline.setVisible(True)
             drawn.hline.setVisible(drawn is under)
+            drawn.level.setVisible(drawn is under)
         under.hline.setPos(point.y())
-        under.hline.label.setFormat(f" {self._level_text(under, point.y())} ")
+        under.level.setHtml(f"<div style='background-color:{PALETTE.border_strong}; "
+                            f"color:{PALETTE.text}'>{self._level_text(under, point.y())}</div>")
+        middle = under.plot.getAxis("right").mapFromScene(pos).y()
+        under.level.setPos(2, middle - under.level.boundingRect().height() / 2)
         self._show_values(slot)
 
     def _level_text(self, drawn: _Drawn, y: float) -> str:
         """The level under the pointer: a price and, on the % axis, its
-        change from the base; elsewhere the pane's own value."""
+        change from the base above it; elsewhere the pane's own value."""
         if drawn is not self._drawn[0]:
             return compact_number(y) if drawn.bars and not drawn.histogram else f"{y:,.2f}"
         price = math.exp(y) if self._log else y
         text = f"{price:,.2f}"
-        return f"{price / self._base.close - 1:+.2%} · {text}" if self._percent else text
+        return f"{price / self._base.close - 1:+,.2%}<br>{text}" if self._percent else text
 
     def _show_values(self, slot: int | None) -> None:
         """The candle at ``slot`` in the readout, and each pane's own values;
