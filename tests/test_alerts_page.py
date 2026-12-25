@@ -622,6 +622,23 @@ def test_check_now_says_whats_left_and_what_it_noticed(shown):
     assert "the size of a" in said and "none is listed" in said
 
 
+def test_an_answer_during_a_check_leaves_the_counts_not_the_job(shown, monkeypatch):
+    """Answered while Check now ran, "Keeping your answer" stayed in the
+    header until the check ended: minutes, on a long one."""
+    desk = Desk()
+    desk.massive.set("MSFT", FRIDAY, 410, 390)
+    desk.alerts.add("MSFT close <= 395", "why")
+    desk.alerts.add("SPY date 2027-03-15", "why")
+    desk.morning_after(D[0]).check()
+    s = shown(desk)
+    assert s.status == "1 met · 1 watching"
+    monkeypatch.setattr(type(s.page._chain), "running", property(lambda _chain: True))
+    s.page.answer(1, "acted")
+    assert s.status != "1 met · 1 watching"                       # the job's own line
+    wait_for(s.app, lambda: s.tasks.process_results() or len(s.page._met) == 0)
+    assert s.status == "1 watching"
+
+
 def test_an_old_close_it_was_set_against_is_said(shown):
     desk = Desk()
     desk.market.fetch_session(FRIDAY)
