@@ -1,7 +1,8 @@
 # Godel's G (Chart): one stored security as candles, with indicators — the design
 
-**Status: approved 2026-12-24 (D183), all as recommended** (section 9).
-Planning only: no code changes. Chart is item 8 of
+**Status: approved 2026-12-24 (D183), all as recommended** (section 9),
+**and built the same day (D185).** Section 11 has what was measured and
+what differs. Chart is item 8 of
 [godel-priority-3-plan.md](godel-priority-3-plan.md) (D137), the last of
 its market tranche beside World's FX. D137 settled what it is: one stored
 security's daily bars as candles, with volume, a log or % axis, range
@@ -329,3 +330,41 @@ Approved 2026-12-24, all as recommended (D183).
 - **Earnings and dividend marks** on the candles. Events and Dividends hold
   them, and they're a natural next step if you miss them.
 - **Volume by price, or VWAP.** Both need intraday trades to be right.
+
+## 11. As built (D185)
+
+Built as approved. What the design left to check, on the finished page:
+
+| | At 1280 px | At 1920 px |
+|---|---|---|
+| Width for the candles | 888 px | 1,528 px |
+| Two years are drawn as | weeks | days |
+| A zoom step at 2 years, 501 sessions | 17 ms | 23 ms |
+| at 5 years, 1,254 | 18 ms | 24 ms |
+| at 20 years, 5,040 | 21 ms | 27 ms |
+
+These are medians with every pane on, on Windows' own renderer with the
+window kept off the screen. The slowest single step was 29 ms, against the
+33 ms target. Reading the longest series and computing its indicators takes
+0.13 s, in the background.
+
+**What differs, or was settled while building:**
+- **The lines thin to 1 px** once candles are weeks or months. Stroking
+  1.5 px lines, not drawing candles, was the main cost: a 56 ms step.
+- **What to know about the bars in view has its own line** above the chart:
+  a late start, a missing day, a split, closes only. The subtitle had no
+  room for it at 1280 px.
+- **The readout stays under the pointer** through a zoom and a pan.
+- **"stored daily bars, not live"** is in the card's subtitle, and the last
+  close, its change and its date are in the header.
+- **In Ctrl+K, a name's Chart row is its "Chart MSFT · stored 1 day"
+  command,** so the page isn't listed twice. The Dashboard stays, last.
+- **Prices, Return histogram and Chart share one copy** of the code that
+  lists the stored series and falls back to the basis stored
+  (`gui/pages/base.py`). The first two each had their own.
+- **It isn't the first chart the mouse moves,** as section 1 says. The
+  literature timeline pans and zooms too (D58).
+
+**Not checked:** how the wheel and the drag feel under a real mouse or a
+touchpad, and the speed on a high-density screen, which has more pixels to
+fill. The tests send the window real wheel, drag and hover events.

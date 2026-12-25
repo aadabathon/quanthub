@@ -4,8 +4,7 @@
 (D138), S1 with CF (D139), S2 with DVD and SI (D140), and DES (D141) are
 built: tranche A is done. Tranche B's S3 with MOST (D142) and HMAP (D143)
 are built. World, EQS and SECF are designed (D175 to D177); SECF (D178),
-World's board (D179) and EQS (D180, D181) are built. G is designed
-(D183).**
+World's board (D179), EQS (D180, D181) and G (D183, D185) are built.**
 Planning only: no code has changed. Each milestone needs the maintainer's go (**do not build
 ahead**, AGENTS.md hard rule 5). The examples use MSFT and AAPL; SPY
 stands for the market.

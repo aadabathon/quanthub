@@ -1863,7 +1863,6 @@ _TICK_PX = 44             # at least this between two levels on an axis
 _DATE_PX = 72             # and between two dates
 _BODY = 0.35              # half a body's width, in sessions
 _AXIS_PX = 66
-_THIN_PX = 1.0            # below this many pixels a session, lines are 1 px
 
 
 def _level_label(value: float, decimals: int, percent: bool) -> str:
@@ -2152,9 +2151,9 @@ class CandleChart(QWidget):
     The one chart here the mouse moves: see ``_TimeBox``. Each step refits
     every pane to what's drawn in view, and redraws the candles as days,
     weeks or months, whichever is the finest wide enough to see
-    (``unit_for``). Lines stay daily, and thin to 1 px once there are more
-    sessions than pixels: stroking the wider antialiased lines took most of
-    a 56 ms step at 5,040 bars, which thin ones bring to 13.
+    (``unit_for``). Lines stay daily, and thin to 1 px once the candles are
+    weeks or months: Qt strokes a wider antialiased line much more slowly,
+    which took most of a 56 ms step at 5,040 bars, against 13 when thin.
 
     ``set_data`` gives it the bars, the lines over the prices, an optional
     shaded band between two of them, and the panes. ``show_slots`` sets the
@@ -2383,10 +2382,9 @@ class CandleChart(QWidget):
             return
         bars, (left, right) = self._bars, self._edges
         price = self._drawn[0]
-        px = price.plot.vb.width() / (right - left)
-        self._unit = unit_for(px)
-        if (px < _THIN_PX) != self._thin:
-            self._thin = px < _THIN_PX
+        self._unit = unit_for(price.plot.vb.width() / (right - left))
+        if (self._unit != DAY) != self._thin:
+            self._thin = self._unit != DAY
             for curve, line in self._curves:
                 curve.setPen(self._pen(line))
         candles = bars.candles[self._unit]

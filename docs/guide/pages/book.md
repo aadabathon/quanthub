@@ -61,7 +61,8 @@ or not. **Import CSV…** on its Market data card stores
 
 **Using it:**
 - **Market explorer:** pick a stored symbol and a window (1M to ALL).
-  Windows end at the last stored bar, not today.
+  Windows end at the last stored bar, not today. **Open in Chart** draws
+  it as candles, with indicators.
 - **Watchlist:** every stored series; click one to chart it.
 - **Model sandbox:** GBM fitted to a year of the explorer's symbol, fanned
   forward. **Launch simulator** opens the Simulator.

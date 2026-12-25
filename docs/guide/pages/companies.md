@@ -69,8 +69,8 @@ free float and peers, and a button to each page beside it.
 - **Ticker or CIK,** then **Show** (the store) or **Fetch all** (the SEC
   and Massive first; Massive spaces its calls, so about half a minute).
 - **Open:** this company on Financials, the Earnings matrix, Dividends,
-  Short interest, Filings, Insiders, Prices or Regression (the ticker on
-  SPY). **Latest 10-K** opens it on EDGAR: its Item 1 is the business
+  Short interest, Filings, Insiders, Holders, Chart (once its daily bars
+  are stored), Prices or Regression (the ticker on SPY). **Latest 10-K** opens it on EDGAR: its Item 1 is the business
   overview.
 - **Peers:** a peer opens Ratio with this company over it. **Overlay
   all** opens Overlay with the company and its peers, up to eight.

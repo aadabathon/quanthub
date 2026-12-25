@@ -51,7 +51,8 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
     (D145–D149, D164–D167), then Massive's extras: daily short volume on
     SI, the free float and peers on DES, and IPO (D173);
   - from priority 3's market tranche: Find, a ticker or a name in Ctrl+K
-    with every page for it (D178).
+    with every page for it (D178), and Chart, daily candles with
+    indicators (D185).
 - **Data, kept locally:**
   - daily bars from CSV files, Massive or IBKR;
   - companies' SEC filings and facts, and funds' holdings;
@@ -130,10 +131,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **SECF:** designed (D176, [the design](docs/godel-secf-design.md))
      and built (D178): Ctrl+K finds a ticker or a name and lists every
      page for it.
-   - **G (Chart):** designed and approved (D183,
-     [the design](docs/godel-chart-design.md)): one stored security's
-     daily candles, with volume, averages, Bollinger bands, RSI and MACD.
-     One pull request, on the maintainer's go.
+   - **G (Chart):** designed (D183,
+     [the design](docs/godel-chart-design.md)) and built (D185): one
+     stored security's daily candles, with volume, averages, Bollinger
+     bands, RSI and MACD.
 3. **The user guide inside the app** (D163,
    [plan](docs/in-app-guide-plan.md)). The guide opens in a dock beside
    the page it describes. F1 opens the active page's entry, at "Shows

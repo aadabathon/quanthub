@@ -23,7 +23,7 @@ in brackets after it says what the page reads.
 
 | Data | Needs | Fetch it with | Read by |
 |---|---|---|---|
-| [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close, and the day's volume S3 hasn't stored), Insiders (the price beside each month), Earnings (each release's move, and SPY's), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data, Holders (the quarter's close) |
+| [Daily bars](#daily-bars) | `[massive] key`, or `[ibkr]` with TWS; CSV files need nothing | **Sync** on Regression; **Sync 1Y history** on Markets; **Import CSV…** on the Dashboard; any page whose source is `massive` or `ibkr`, when it runs | Dashboard, Markets, Chart, Prices, Return histogram, Regression, Ratio, Overlay, Description (closes, and β on SPY), Earnings matrix (the multiples), Dividends (the yields), Short interest (each report's close, and the day's volume S3 hasn't stored), Insiders (the price beside each month), Earnings (each release's move, and SPY's), Valuation (Get price), Portfolio, Trades, What-if, Hedge Lab, Desk, Options Lab, GARCH Lab, Volatility Lab, Kalman Lab, Markov Lab, Research, Data, Holders (the quarter's close) |
 | [Option-chain snapshots](#option-chain-snapshots) | `[ibkr]` with TWS; `[collect] chains` for the daily ones | **Fetch & fit** on the Volatility Lab, source `ibkr`; **Collect today's chains** on Data; **Fetch the release's chain** on Earnings | Volatility Lab (Market chain, and the premium history), Options Lab (Surface), Hedge Lab (today's shape), Earnings (the priced moves), Data |
 | [French's factors](#frenchs-factors) | nothing | **Fetch Ken French** on Data | Regression, What-if (the crash stress), Hedge Lab (the β proxy), Desk (the tail voice and the regimes), Data |
 | [FRED's series](#freds-series) | `[fred] key` | **Fetch FRED** on Data | Regression, Ratio (the dollar index), Overlay (the dollar index), Hedge Lab (the VIX), Data |
@@ -82,8 +82,9 @@ day, on two bases: as traded, and adjusted for dividends too (D38).
   history from IBKR** fetches SPX and the VIX.
 - **A page whose source is `massive` or `ibkr`** (Portfolio, Trades, the
   labs, Research, the Desk's snapshot) fetches the days it lacks when it
-  runs, and stores them (`services/cached_source.py`). Prices, Return
-  histogram, Regression, Ratio and Overlay read the store only.
+  runs, and stores them (`services/cached_source.py`). Chart,
+  Prices, Return histogram, Regression, Ratio and Overlay read the store
+  only.
 - **How far back:** Massive's free plan serves two years, a limit that
   moves forward each day. IBKR serves as deep as it has. A file holds what
   it holds.

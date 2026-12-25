@@ -25,7 +25,7 @@ Every series is either **traded** (as it traded, split-adjusted) or
 **adjusted** (for dividends too, so returns are total returns), D38
 ([`data/types.py`](../../../quant_hub/data/types.py)). Decisions before D127 are cited by number, as
 the code cites them: [DECISIONS.md](../../../DECISIONS.md) starts there.
-- **Pages that show prices** open on traded: Prices, and Overlay's
+- **Pages that show prices** open on traded: Chart, Prices, and Overlay's
   Value. Pages that compute returns open on adjusted: Return histogram,
   Overlay's Change %, Regression and Ratio. Each has a Prices choice,
   except Overlay, whose two views set it.
@@ -67,8 +67,8 @@ kind of quote it is, and what the store holds for each symbol.
 - **Source** sets where every row's quote comes from.
 - **Add** a symbol, then **Refresh**. Delete removes the selected row.
 - **Select a row** for its Details: the quote, where and when it came
-  from, the stored history, **Sync 1Y history**, **Open in market
-  explorer** (the Dashboard's chart) and **Remove from watchlist**.
+  from, the stored history, **Sync 1Y history**, **Open in Chart**
+  (once its bars are stored) and **Remove from watchlist**.
 
 **Reading it:**
 - **Mode** is the quote's kind, in IBKR's words: LIVE, DELAYED, FROZEN or
@@ -444,7 +444,7 @@ sits in its year.
 - **For the 52-week column,** the year's sessions: **Backfill two years**
   on the History card. It opens Movers and starts the backfill there. The
   year is in after some 250 requests, about 52 minutes.
-- **For a double click to show anything on Prices,** the fund's
+- **For a double click to show anything on Chart,** the fund's
   [daily bars](../data.md#daily-bars), which are stored apart: **Sync** on
   Regression.
 
@@ -457,7 +457,7 @@ sits in its year.
   paid out. A "—" says there what it needs.
 - **Click a row** for **This fund**: its index, what it stands in for,
   what it gets wrong, its fee, each change's starting close, and its
-  year as a line. **Double-click** it for Prices.
+  year as a line. **Double-click** it for Chart.
 - **Fetch** and **Stop.** The page reads the store again each time it's
   shown.
 
@@ -512,9 +512,83 @@ sits in its year.
 - "No trade on `<date>`, so there's no change from it." and "It traded in
   `<n>` of the year's `<n>` sessions." *(from the code)*: the fund itself
   didn't trade then, as a new one wouldn't have. Nothing to fetch.
-- "No daily bars stored, so Prices can't show it: Sync it on Regression,
+- "No daily bars stored, so Chart can't show it: Sync it on Regression,
   or press Sync 1Y history on Markets.": do either, then double-click the
   row.
+
+## Chart
+
+**Ctrl+K:** `G`, `GP`, or its name.
+
+**For:** one stored security's price, bar by bar: daily candles over
+volume, with moving averages, Bollinger bands, RSI and MACD.
+
+**Needs:** [daily bars](../data.md#daily-bars), stored from any source:
+**Sync** on Regression, **Sync 1Y history** on Markets, or **Import
+CSV…** on the Dashboard. It never fetches. The 200-day average needs 200
+bars, so sync two years to have it across the last one.
+
+**Using it:**
+- **The wheel** over the chart zooms about the pointer, from 10 sessions
+  to everything stored. **Drag** to pan. **Double-click** to go back to
+  the window. Off the chart, the wheel scrolls the page.
+- **Series**, **Prices** (Traded or Adjusted) and **Window** (1M to All),
+  counted back from the last stored bar.
+- **Log** gives equal percentage moves equal heights. **%** labels the
+  axis with the change since the close before the first session in view.
+  They work together.
+- **Three averages,** each simple (SMA), exponential (EMA) or off, over 2
+  to 400 bars. **Bollinger 20, 2**, **RSI 14** and **MACD 12, 26, 9** are
+  on or off, with their usual lengths.
+- **Hover** to read a bar: the line above the chart, and each pane's own
+  values at its top left. The dashed line's level is on the right.
+- **Open in Prices** has the same series and basis as a table.
+
+**Reading it:**
+- **A candle's** body runs from open to close, its wick from low to high.
+  Green closed at or above its open, red below. The change in the readout
+  is from the previous close, so a green candle can have a fall.
+- **When days are too narrow to draw,** each candle is a week, then a
+  month, and the line under the title says "weekly candles". The averages
+  and the other indicators stay daily.
+- **An empty slot** is a trading day with no stored bar: a gap in the
+  store, shown and not filled. Weekends and holidays take no room.
+- **It opens on traded prices,** where a dividend is a drop on its ex-date
+  that the indicators count. Choose Adjusted to leave dividends out of
+  them ([Price bases](#price-bases)).
+- **The indicators use every stored bar,** not only those in view. They
+  describe the closes, and nothing is marked as a buy or a sell. MACD is
+  in dollars, so its size can't be compared between securities.
+- **Another program's numbers** can differ on the first bars, where each
+  starts its averages in its own way. By 90 bars they agree to cents.
+- How and why: [D183](../../../DECISIONS.md#d183--g-chart-designed-one-stored-security-as-daily-candles-with-indicators-2026-12-24) and [D185](../../../DECISIONS.md#d185--chart-g-gp-built-2026-12-24),
+  [the design](../../godel-chart-design.md), [`data/indicators.py`](../../../quant_hub/data/indicators.py)
+  (each formula derived) and [`data/chart_bars.py`](../../../quant_hub/data/chart_bars.py).
+
+**Shows nothing?**
+- "No stored history yet" / "Sync daily bars on the Regression page
+  (Massive or IBKR), or import a CSV on the Dashboard.": no daily bars
+  are stored. Do either.
+- "No chart yet" / "Pick a stored series above." *(from the code)*: pick
+  one.
+- "SMA 200 needs 200 bars; `<n>` stored", above the chart: the line can't
+  start. Sync more history on Regression. "SMA 200 from `<date>`" is when
+  one starts inside the view.
+- "`<n>` trading days with no stored bar": sync the series again. Days
+  its source doesn't have stay empty.
+- "split-sized gap ×0.50 on `<date>` (2:1): averages across it mislead":
+  the bars before the dotted line weren't adjusted for a split. Nothing
+  is rescaled. Sync the series from Massive, whose bars are.
+- "closes only, so a line", or "`<n>` bars have only a close, drawn as
+  dashes": the file had no open, high or low.
+- "`<SYM>` · FILE · traded · adjusted prices not stored, so traded · …":
+  the series is stored on one basis only, and the chart uses it.
+- "`<SYM>` isn't stored: sync it on the Regression page", at the top:
+  another page or Ctrl+K asked for a symbol with no daily bars.
+- "Bars must be at most 400" (or "at least 2") *(from the code)*: an
+  average's length. The chart keeps the last good one.
+- "Couldn't draw the chart" or "Couldn't read the local store", with the
+  reason *(from the code)*: the reason says what failed.
 
 ## Prices
 
@@ -531,6 +605,7 @@ CSV…** on the Dashboard. It never fetches.
 - **Series**, **Prices** (Traded or Adjusted) and **Window** (1W to All,
   or Dates, with From and To).
 - **Export CSV…** and **Export JSON…** write the rows shown.
+- **Open in Chart** draws the same series and basis as candles.
 
 **Reading it:**
 - **The summary** gives the window's change from the close before it, its

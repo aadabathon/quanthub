@@ -94,7 +94,9 @@ quant_hub/
 │   │                          markers / point-only series), SmileGrid (small
 │   │                          multiples), Heatmap (sequential ramp + color bar),
 │   │                          QuantileBands (rows of 5–95% bands: the desk's
-│   │                          voices side by side, D101)
+│   │                          voices side by side, D101), CandleChart (candles
+│   │                          over volume and indicator panes, on sessions; zooms
+│   │                          and pans, D185)
 │   ├── timeline.py            TimelineChart: the literature on strand lanes
 │   │                          over a squeezed year axis, chips by level of
 │   │                          detail, links on selection; the one chart that
@@ -339,6 +341,8 @@ Layer by layer. Each module's docstring has the detail.
 - `data/earnings.py` — ER's rules: NYSE sessions from a moment to a close (the rest of today's session counted), releases (results 8-Ks, one a day) and their reactions by EVT's session rule against SPY, the history and its RMS interval (Wilson–Hilferty), priced against moved, the quarter a release reports, the two expiries after a release, and the next release (typed, or EVT's estimate with a week's margin) with the days the collector asks for (D165, D167)
 - `data/earnings_matrix.py` — EM: a metric (Godel's eleven, then the catalog; EBITDA = operating income + D&A) as a matrix of Q1–Q4 and the year by fiscal year, growth YoY or PoP (n/m from a base ≤ 0), and multiples over market cap (close × cover shares) and EV (+ debt − cash − short-term investments) at the latest close and each past year-end; CSV and JSON with provenance (D138)
 - `data/statements.py` — FA's statements from SEC facts: the catalog (three statements, concept priority lists, the DCF's shared lists), quarters reported or derived (Q2 = half − Q1 … Q4 = year − nine months) only from pieces restated together (current-since dates 0–365 days apart, in order), per-share never derived, every cell reported/derived/computed/missing with its facts; real facts under test in `tests/data/sec_facts_excerpt.json` (FA1, D135)
+- `data/indicators.py` — SMA, EMA, Bollinger bands, Wilder's RSI and MACD on an array of closes, each recursion and its seed derived; blank before its first full bar (G, D183)
+- `data/chart_bars.py` — a stored series laid out for Chart: a slot a NYSE session with missing days empty, week and month candles, the windows as slots, the close the % axis counts from, unadjusted splits; `unit_for`, the finest candle a width allows (G, D183)
 - `data/price_table.py` — HP/HCP's table: a stored series' bars over a window on the NYSE calendar (holidays named, missing days shown, never filled), each change against the previous stored close, the summary from the close before the window, CSV and JSON exports (P1, D133)
 - `models/earnings_move.py` — the move the options price for a release: two expiries after it split into the release's variance and an ordinary session's (Dubinsky, Johannes, Kaeck and Seeger 2019, in total variance and sessions), each expiry read model-free (the quote sum, its wings past the last quotes filled at the outermost implied vol in closed form, Jiang & Tian 2005, with the fill's share) and at the money, the quotes' band, the straddle, the shape, and the failures (D165, D167)
 - `models/implied_variance.py` — model-free implied variance: the fitted smile's K_var (quoted range + wings), the VIX-style quote sum and its bid/ask band, constant- maturity tenors, forward variances (D75)
@@ -439,11 +443,11 @@ really had.
 - `storage/activity_store.py` — activity_imports + activity, keyed by (row key, occurrence) with INSERT OR IGNORE (schema v11). The table isn't `trades`: an extension may own that name in the same file
 - `gui/pages/heatmap.py` — the Heatmap page (Ctrl+K: HMAP, IMAP): the treemap by sector colored in nine bins, a sector zoom, a table, the movers, "Fetch holdings"; a click opens DES (D143)
 - `gui/pages/screener.py` — the Screener page (Ctrl+K: EQS): filters applied as typed, the count line with who a missing value left out, the first 500 matches sorted by a clicked heading, saved screens in the state store, the export, the two fetches as `StepChain`s (D181)
-- `gui/pages/world.py` — the World page (Ctrl+K: WEI, GLCO, each on its view through `Page.show_code`): the board by group with tinted changes, the session and Fetch, the year's history with Movers' backfill, a card on the fund clicked; a double click opens Prices (D179)
+- `gui/pages/world.py` — the World page (Ctrl+K: WEI, GLCO, each on its view through `Page.show_code`): the board by group with tinted changes, the session and Fetch, the year's history with Movers' backfill, a card on the fund clicked; a double click opens Chart (D179, D185)
 - `gui/step_chain.py` — `StepChain`: a plan's steps one per task, a GUI timer between steps that share a spacing, stop and resume (Movers, the Heatmap; D142, D143)
 - `gui/pages/movers.py` — the Movers page (Ctrl+K: MOST): most active, gainers, losers, dollar volume for a stored session, filtered by universe, cap and count; "Fetch latest" and "Backfill two years" run a step per task, a GUI timer spacing Massive's requests; double-click opens DES (D142)
 - `gui/pages/ipos.py` — the IPO page: the offers with their terms and how each traded, filters (status, window, exchange, offer size, kind), double-click for Description, "Prospectus on EDGAR", "Fetch IPOs" (D173)
-- `gui/pages/description.py` — the Description page (Ctrl+K: DES): price, valuation (EM's Last 4Q), dividends, risk (β, short interest), profile, size; buttons open FA, EM, DVD, SI, CF, Prices and Regression on the company (`show_ticker`, `select_series`, `select_pair`) and the latest 10-K on EDGAR (D141); Massive's free float beside the filed public float, and a Peers card whose peers open Ratio, with "Overlay all" (D173)
+- `gui/pages/description.py` — the Description page (Ctrl+K: DES): price, valuation (EM's Last 4Q), dividends, risk (β, short interest), profile, size; buttons open FA, EM, DVD, SI, CF, INS, HDS, Chart, Prices and Regression on the company (`show_ticker`, `select_series`, `select_pair`) and the latest 10-K on EDGAR (D141); Massive's free float beside the filed public float, and a Peers card whose peers open Ratio, with "Overlay all" (D173)
 - `gui/pages/dividends.py` — the Dividends page (Ctrl+K: DVD): yields, growth, frequency, the yield chart, the history (D140)
 - `gui/pages/short_interest.py` — the Short interest page (Ctrl+K: SI): the latest report, the chart by settlement date, every report (D140); the daily short volume off exchange: the ratio with the settlement dates dotted, the off-exchange share, the days, D144's label (D173)
 - `gui/pages/insiders.py` — the Insiders page (Ctrl+K: INS): activity over 3, 6 and 12 months, monthly bars under the close (`charts.Bars`), every transaction and Form 144 notice, "Fetch insiders" through `StepChain` (S4a, D146)
@@ -455,6 +459,7 @@ really had.
 - `gui/pages/earnings_matrix.py` — the Earnings matrix page (Ctrl+K: EM): the metric's matrix, values or growth, a quarterly chart, the multiples table, provenance on hover, CSV and JSON (D138)
 - `gui/pages/financials.py` — the Financials page (Ctrl+K: FA): three statements, quarterly (with the trailing twelve months) or yearly, latest first, in millions; derived and computed cells lighter; every cell's provenance on hover (`DataTable.set_rows` tooltips); the ratios; CSV and JSON exports. "Show" reads the store with no network, "Fetch from SEC" fetches first (`FundamentalsService.statements`) (FA2, D136)
 - `gui/pages/overlay.py` — the Overlay page (Ctrl+K: HMS): Change % (adjusted) or Value (traded, log scale), the readout's change and price, the table over the window, colors by picker slot from `PALETTE.categorical` (eight, checked as lines); `Series.bridge` and `.detail` and `readout_columns` in `charts.py` (M1, D134)
+- `gui/pages/chart.py` — the Chart page (Ctrl+K: G, GP): one background job reads the whole series and computes its indicators; the window, zoom, Log and % only redraw. `charts.CandleChart` draws it: linked panes on an axis of sessions, days, weeks or months by the width, every pane refitted to what's in view, round labels on a log or % axis; the wheel zooms and a drag pans (D185)
 - `gui/pages/prices.py` — the Prices page (Ctrl+K: HP, HCP): the daily table newest first, the summary tiles, Traded or Adjusted, the windows or two dates, CSV and JSON export (P1, D133). `DataTable.set_rows` drops old rows before refilling, since refilling laid-out rows was quadratic (D133)
 - `gui/pages/regression.py` — the Regression page (Ctrl+K: HRA, BETA): the fit, β by sampling, the added-variable scatter, rolling β and R², diagnostics, influence, Sync history, the data line (R2, D124)
 - `gui/pages/ratio.py` — the Ratio page (Ctrl+K: GR): both legs rebased, the ratio on a log scale with causal ±1σ/±2σ bands, where it is now against a random walk's rate, its volatility and decomposition, rolling correlation, the spread and cointegration (GR2, D126), the regression card and "Open in Regression" (GR1, D125)
@@ -705,9 +710,9 @@ Key properties (decisions D17–D21):
   subclass `ScrollPage` (scroll, never clip) and reflow on resize.
 - **Charts** are pyqtgraph widgets in `charts.py`: render-only, precomputed
   inputs, view-only ranges driven by page controls, and a snapped
-  crosshair + readout as the hover layer. The one exception is
-  `timeline.py` (D58), which pans and zooms along time because 221 papers
-  don't fit one view. Matplotlib is not used in pages
+  crosshair + readout as the hover layer. Two pan and zoom
+  along time: `timeline.py` (D58), because 221 papers don't fit one view,
+  and `CandleChart` (D185), to read years of bars one at a time. Matplotlib is not used in pages
   (a future research figure may embed it via the QtAgg backend).
 - **Status colors** (good/warning/critical) mean *state* — connection
   health, signed values, check results — and are never chart series
