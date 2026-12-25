@@ -2,7 +2,8 @@ r"""The Screener's figures: every listed company's size, valuation and growth (E
 
 **Status: designed in** ``docs/godel-eqs-design.md`` **(D175), and built:**
 the data as EQSa (D180), the page as EQSb (D181, ``gui/pages/screener.py``),
-and the second way to twelve months of cash flow (D182, section 4).
+the second way to twelve months of cash flow (D182, section 4), and its
+second tag (D186, section 4).
 
 This module holds the pure parts: twelve trailing months from the SEC's
 frames, the check on a year's net income, the ratios, what's hidden or
@@ -155,6 +156,34 @@ row is a company whose :math:`U'` was first filed after :math:`Y`, as in its
 first year of 10-Qs: there's nothing to compare, so the page says to check it.
 The first row is what no check can see, a year revised without warning.
 
+**The second tag, for cash flow only** (D186). Some companies file the cash
+flow of continuing operations under a tag of its own,
+``NetCashProvidedByUsedInOperatingActivitiesContinuingOperations``, and no
+total, or one in some reports only. With :math:`C` its twelve months and :math:`D` the discontinued
+operations',
+
+.. math:: T = C + D ,
+
+and the figure used is :math:`C`. :math:`D` has a third tag, and adding it
+would be adding two tags' figures, which section 2 rules out.
+
+- *When:* only where the first tag gives nothing to show: no twelve months
+  either way, or none to within 400 days, as when a company changed tags. It
+  never replaces a figure that's shown, not even an older one.
+- *How:* the same two ways, on the second tag's figures alone. A :math:`Y` of
+  one tag less a :math:`U'` of the other would be off by :math:`D`'s part of
+  it, so the two are never added (section 2).
+- *Who is asked for it:* a company whose first tag was asked for and didn't
+  settle it, and one without a quarter or a year of the first tag in the
+  frames. Both ways need one or the other, so asking for the first would be
+  a request for nothing.
+- *How far off it is:* of the 44 companies this gave a P/CF (2026-12-24),
+  :math:`|D|` was over 1% of :math:`|C|` for 23 in their last fiscal year,
+  and over 10% for 15. So Notes says "P/CF: continuing operations", and the
+  hover text and the JSON say what's left out. It isn't marked "check": the
+  figure isn't in doubt, it covers less. While :math:`D > 0`, P/CF reads
+  higher than it would on the total.
+
 5. The ratios
 -------------
 With :math:`M` the market cap: P/E is :math:`M` over net income, P/S over
@@ -187,7 +216,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from types import MappingProxyType
 
@@ -228,8 +257,12 @@ _DEAD = ("SalesRevenueNet", "SalesRevenueGoodsNet")
 REVENUE = tuple(c for c in LINES["revenue"].concepts if c not in _DEAD)
 NET_INCOME = (INCOME_FRAME[1], INCOME_BEFORE_MINORITIES_FRAME[1])
 CASH_FLOW = LINES["operating_cash_flow"].concepts[:1]
+#: Cash flow's second tag, for the companies the first doesn't settle (section 4).
+CONTINUING = LINES["operating_cash_flow"].concepts[1]
 EQUITY = LINES["equity"].concepts
 WITH_MINORITIES = EQUITY[1]
+#: What the second tag's figure says of itself, on hover and in the JSON.
+CONTINUING_NOTE = "continuing operations only, so any discontinued ones' cash flow is left out"
 #: How many frames each figure needs (the design's section 10): growth's year
 #: before takes revenue back 13 quarters and 4 years.
 REVENUE_SPAN, FLOW_SPAN, EQUITY_QUARTERS = (13, 4), (9, 3), 5
@@ -575,6 +608,41 @@ def own_cash_flow(facts: Sequence[Fact]) -> Trailing:
                                               f"{second.note}", reason=NOT_IN_FILINGS)
 
 
+def settles(cash: Trailing, day: date) -> bool:
+    """Whether the first tag is enough on ``day``: it gives twelve months,
+    not so old that they're hidden (section 5)."""
+    return cash.value is not None and (day - cash.through).days <= STALE_DAYS
+
+
+def settled_cash_flow(own: Mapping[str, Sequence[Fact]], first: Trailing, tagged: bool,
+                      day: date) -> tuple[Trailing, tuple[str, ...]]:
+    """Twelve months of cash flow from the company's own figures by tag, and
+    the tags to ask for: the second only where the first doesn't settle it,
+    and never added to it (section 4). ``first`` is what the frames gave, and
+    ``tagged`` whether they have the first tag at all. Without a quarter or a
+    year there, its own filings have no twelve months of it either."""
+    tags = CASH_FLOW if tagged else ()
+    if tagged:
+        if CASH_FLOW[0] not in own:
+            return Trailing(None, note="most 10-Qs report cash flow for the year to date, which "
+                            "no frame has: press Fetch cash flows", reason=NEEDS_FETCH), tags
+        first = own_cash_flow(own[CASH_FLOW[0]])
+        if settles(first, day):
+            return first, tags
+    tags = (*tags, CONTINUING)
+    if CONTINUING not in own:
+        why = first.note if first.value is None else f"last figures to {first.through}"
+        return Trailing(None, first.through, note=f"{why}; its cash flow from continuing "
+                        "operations may be filed: press Fetch cash flows", reason=NEEDS_FETCH), tags
+    second = own_cash_flow(own[CONTINUING])
+    if second.value is not None and (first.value is None or second.through > first.through):
+        return replace(second, note=f"{second.note}; {CONTINUING_NOTE}"), tags
+    if first.value is not None or not own[CONTINUING]:
+        return first, tags
+    return Trailing(None, second.through, note=f"{first.note}; and its figures for continuing "
+                    "operations don't give twelve months", reason=NOT_IN_FILINGS), tags
+
+
 # ----------------------------------------------------- section 5, the ratios
 @dataclass(frozen=True)
 class Figures:
@@ -638,10 +706,10 @@ def _equity(facts: Mapping[str, Sequence[FrameFact]], end: date | None) -> Trail
                     "includes noncontrolling interests" if concept == WITH_MINORITIES else "")
 
 
-def figures(facts: Mapping[str, Sequence[FrameFact]], own: Mapping[str, Sequence[Fact]]
-            ) -> Figures:
-    """One filer's figures, from its frames' facts by tag and its own
-    figures by tag (sections 1 to 4)."""
+def figures(facts: Mapping[str, Sequence[FrameFact]], own: Mapping[str, Sequence[Fact]],
+            day: date) -> Figures:
+    """One filer's figures on ``day``, from its frames' facts by tag and its
+    own figures by tag (sections 1 to 4)."""
     flows = {c: Flow(facts[c]) for c in (*REVENUE, *NET_INCOME, *CASH_FLOW) if facts.get(c)}
     flows = {c: f for c, f in flows.items() if f.facts}
     end = max((f.end for f in flows.values()), default=None)
@@ -672,13 +740,9 @@ def figures(facts: Mapping[str, Sequence[FrameFact]], own: Mapping[str, Sequence
         if NET_INCOME[0] in own:
             income = own_twelve_months(own[NET_INCOME[0]], "net_income")
     cash = first_tag(flows, CASH_FLOW, end, "operating cash flow")
-    if cash.value is None and CASH_FLOW[0] in flows:
-        unsettled.append(CASH_FLOW[0])
-        if CASH_FLOW[0] in own:
-            cash = own_cash_flow(own[CASH_FLOW[0]])
-        else:
-            cash = Trailing(None, note="most 10-Qs report cash flow for the year to date, which "
-                            "no frame has: press Fetch cash flows", reason=NEEDS_FETCH)
+    if cash.value is None:
+        cash, tags = settled_cash_flow(own, cash, CASH_FLOW[0] in flows, day)
+        unsettled += tags
     return Figures(end, revenue, before, income, cash, equity, tuple(unsettled))
 
 
@@ -752,6 +816,8 @@ def screen_row(mover: Mover, found: Figures, industry: FilerIndustry | None, day
     if any(k in shown and used[k].concept in CONCEPT_NOTES or
            k in shown and used[k].concept == WITH_MINORITIES for k in ("pe", "pb")):
         notes.append("before minority interests")
+    if "pcf" in shown and found.cash_flow.concept == CONTINUING:
+        notes.append("P/CF: continuing operations")
     return ScreenRow(mover.ticker, mover.name, mover.cik, mover.row.close,
                      MappingProxyType(values), found, cap, sic, sic_division(sic), sic_group(sic),
                      code == BLANK_CHECK, tuple(notes))
@@ -931,7 +997,7 @@ def build(movers: Iterable[Mover], facts: Mapping[int, Mapping[str, Sequence[Fra
         if m.kind not in STOCK_TYPES or m.other:
             continue
         if m.cik not in held:
-            held[m.cik] = figures(facts.get(m.cik, {}), own.get(m.cik, {}))
+            held[m.cik] = figures(facts.get(m.cik, {}), own.get(m.cik, {}), day)
         rows.append(screen_row(m, held[m.cik], industries.get(m.cik), day))
     return Screen(rows)
 
@@ -942,14 +1008,17 @@ def own_figures_needed(screen: Screen, asked: Mapping[tuple[int, str], date]
     to), the largest companies first: a cash flow or a net income the frames
     can't settle, not yet ``asked`` for at that end, where a ratio would show
     it. A company without a market cap, or a bank's cash flow, would show
-    nothing."""
+    nothing. Cash flow's second tag waits for the first one's answer at that
+    end, which may settle it."""
     needed: dict[tuple[int, str], date] = {}
     for i in screen.order(np.arange(len(screen.rows))):
         row = screen.rows[i]
         if row.cap.value is None or row.cik is None or row.through is None:
             continue
         for concept in row.figures.unsettled:
-            if concept == CASH_FLOW[0] and row.values["pcf"].reason == BANK:
+            if concept != NET_INCOME[0] and row.values["pcf"].reason == BANK:
+                continue
+            if concept == CONTINUING and (row.cik, CASH_FLOW[0]) in needed:
                 continue
             if asked.get((row.cik, concept), date.min) < row.through:
                 needed[row.cik, concept] = row.through

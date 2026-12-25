@@ -128,7 +128,8 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **EQS:** designed (D175, [the design](docs/godel-eqs-design.md)).
      and built: the ratios, their two fetches and one market cap for the
      app (D180), then the page, saved screens and export (D181). A second
-     way to cash flow (D182) gives 78 more companies a P/CF.
+     way to cash flow (D182) gives 78 more companies a P/CF, and the
+     SEC's second cash-flow tag (D186) 44 more.
    - **SECF:** designed (D176, [the design](docs/godel-secf-design.md))
      and built (D178): Ctrl+K finds a ticker or a name and lists every
      page for it.

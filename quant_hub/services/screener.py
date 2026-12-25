@@ -15,7 +15,9 @@ holds the math.
   company and tag the frames can't settle, the largest companies first. What
   was asked for is recorded with the period end it ran to, whether or not
   anything came. So the plan resumes where it stopped, and later asks only for
-  companies with a newer quarter.
+  companies with a newer quarter. A cash flow the first tag doesn't settle
+  either is asked for under the second (D186), as the next request: only the
+  first one's answer says whether it's needed.
 
 Both are plans for ``StepChain`` (D142): stoppable, a request a task, so the
 worker stays free between them. ``fatal`` stops a chain when the SEC can't be
@@ -29,17 +31,21 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
+from quant_hub.data.fundamentals import Fact
 from quant_hub.data.market_summary import DILUTED_FRAME, EPS_FRAME
 from quant_hub.data.screen import (
     CASH_FLOW,
+    CONTINUING,
     EQUITY,
     NET_INCOME,
     REVENUE,
     Screen,
     build,
     group_facts,
+    own_cash_flow,
     own_figures_needed,
     screen_frames,
+    settles,
 )
 from quant_hub.data.statements import FORMS
 from quant_hub.providers.massive import SOURCE
@@ -67,7 +73,8 @@ NO_IDENTITY = ('The SEC\'s data needs [sec] identity = "Your Name you@example.co
 #: A company's own figures are kept this far back: two fiscal years, and the
 #: quarters since, with room for a late filer.
 OWN_DAYS = 1100
-LABELS = {CASH_FLOW[0]: "operating cash flow", NET_INCOME[0]: "net income"}
+LABELS = {CASH_FLOW[0]: "operating cash flow", NET_INCOME[0]: "net income",
+          CONTINUING: "cash flow from continuing operations"}
 
 
 @dataclass(frozen=True)
@@ -175,11 +182,22 @@ class ScreenerService:
         self._require_identity()
         view, needed = self._read()
         names = {r.cik: r.ticker for r in reversed(view.screen.rows)}
-        return [Step(f"{names[cik]}'s {LABELS[concept]}", 0.0,
-                     lambda c=cik, t=concept, e=through: self._fetch_own(c, t, e, names[c]))
-                for cik, concept, through in needed]
 
-    def _fetch_own(self, cik: int, concept: str, through: date, ticker: str) -> StepResult:
+        def step(cik: int, concept: str, through: date) -> Step:
+            what = f"{names[cik]}'s {LABELS[concept]}"
+            return Step(what, 0.0, lambda: run(cik, concept, through, what))
+
+        def run(cik: int, concept: str, through: date, what: str) -> StepResult:
+            facts = self._fetch_own(cik, concept, through)
+            # the first tag doesn't settle it: the second is the next request
+            unsettled = concept == CASH_FLOW[0] and not settles(own_cash_flow(facts), view.day)
+            return StepResult(f"{what}: {len(facts):,} figures",
+                              (step(cik, CONTINUING, through),) if unsettled else ())
+
+        return [step(cik, concept, through) for cik, concept, through in needed]
+
+    def _fetch_own(self, cik: int, concept: str, through: date) -> list[Fact]:
+        """One request: the filer's own figures for a tag, stored."""
         try:
             doc = self._market.sec_client().concept(cik, "us-gaap", concept)
         except SecNotFound:                      # it never tagged it: recorded as none
@@ -188,8 +206,8 @@ class ScreenerService:
         facts = [f for f in facts_from_concept(doc) if f.form in FORMS and f.end >= since]
         if not facts and self._store.has_company_facts(cik, concept):
             raise SecError("the SEC gave no figures, so the ones stored are kept")
-        kept = self._store.save_company_facts(cik, concept, facts, through, self._market.stamp())
-        return StepResult(f"{ticker}'s {LABELS[concept]}: {kept:,} figures")
+        self._store.save_company_facts(cik, concept, facts, through, self._market.stamp())
+        return facts
 
     def _require_identity(self) -> None:
         if not self.has_identity:
