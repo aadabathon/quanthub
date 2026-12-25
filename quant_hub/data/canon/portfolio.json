@@ -50,7 +50,7 @@
     "question": "How much should a gambler with an edge bet to grow wealth fastest?",
     "changed": "Bet to maximize expected log wealth; the growth rate equals the information rate of the gambler's private wire.",
     "assumed": "Known odds and probabilities, repeated bets, no limits on fractional betting.",
-    "lives_in": ["quant_hub/models/growth.py", "quant_hub/models/portfolio.py"],
+    "lives_in": ["quant_hub/models/growth.py", "quant_hub/models/liabilities.py", "quant_hub/models/portfolio.py"],
     "links": [{"to": "bernoulli1738", "kind": "rediscovers"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },
@@ -88,7 +88,7 @@
     "doi": "10.2307/1926560",
     "question": "How should a long-lived investor consume and invest when trading continuously?",
     "changed": "Dynamic programming in continuous time: with constant relative risk aversion, hold a constant fraction (μ − r)/(γσ²) in stocks.",
-    "lives_in": [],
+    "lives_in": ["quant_hub/models/liabilities.py"],
     "links": [{"to": "markowitz1952", "kind": "generalizes"}, {"to": "ito1951", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },

@@ -178,9 +178,13 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 ## Later, not yet ordered
 
 - **Liabilities on Portfolio,** as a general section: your debts beside the
-  book, and what paying one down is worth against investing. Designed, for
-  review ([the design](docs/liabilities-design.md)). Two pull requests, each
-  on the maintainer's go.
+  book, and what paying one down is worth against investing
+  ([the design](docs/liabilities-design.md)). Two pull requests, each on the
+  maintainer's go:
+  - **part one (D191), built:** the math, the store (schema v26) and
+    `python -m quant_hub.liabilities`;
+  - **part two:** the Debts card on Portfolio, Ctrl+K's "Debts", and the
+    profile switch, off by default, that lets the routines read them.
 - **The literature canon grows:**
   - a resolver for new papers, from Crossref, arXiv and OpenAlex, each
     terms-checked first;
