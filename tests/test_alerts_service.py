@@ -9,10 +9,12 @@ import json
 import sqlite3
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from quant_hub import alerts as cli
+from quant_hub.alerts import run_lines, text_alert
 from quant_hub.data.alerts import ENDED, MET, WATCHING, Alert, Event, Progress, parse
 from quant_hub.data.dividends import DividendRecord
 from quant_hub.data.market_summary import DayRow, Split, TickerInfo
@@ -677,3 +679,149 @@ def test_desk_status_carries_the_met_and_the_unchecked(desk, parts, tmp_path):
     assert "! alert #2 SPY not checked" in text and "alerts    1 met, 1 not checked" in text
     assert desk_report.status(service(parts, {}), None, None, datetime(2026, 11, 7, 7, 0)
                               )["alerts"] is None
+
+
+# ------------------------------------------------- found by the December review
+def test_a_split_moved_to_another_day_counts_once(desk):
+    desk.massive.set("MSFT", FRIDAY, 6, 6, 6.1, 6, 6, 6)
+    desk.massive.listed_splits = [Split("MSFT", D[1], 10, 1)]     # announced, 1 for 10
+    desk.alerts.add("MSFT close <= 5", "why")
+    assert [s.executed for s in desk.market_store.splits("massive")["MSFT"]] == [D[1]]
+    desk.massive.listed_splits = [Split("MSFT", D[8], 10, 1)]     # put off a week
+    assert desk.morning_after(D[1]).check().met == ()             # not "5 is 50.00"
+    assert [s.executed for s in desk.market_store.splits("massive")["MSFT"]] == [D[8]]
+    assert desk.view().level == pytest.approx(5.0)
+    desk.massive.listed_splits = []                               # nothing at all: kept
+    desk.morning_after(D[2]).check()
+    assert [s.executed for s in desk.market_store.splits("massive")["MSFT"]] == [D[8]]
+
+
+def test_a_failed_splits_request_doesnt_lose_the_splits_before_it(desk):
+    days = trading_days(FRIDAY, FRIDAY + timedelta(days=80))
+    desk.massive.closes["MSFT"] = {d: 410.0 if d < days[5] else 102.5 for d in days}
+    desk.alerts.add("MSFT close <= 300", "why")
+    desk.massive.listed_splits = [Split("MSFT", days[5], 1, 4)]
+    desk.massive.fails["splits"] = MassiveError("HTTP 429", 429)
+    desk.morning_after(days[36]).check()                          # the sessions come, not it
+    assert desk.market_store.sessions("massive")[-1] == days[36]
+    desk.massive.fails.clear()
+    assert desk.morning_after(days[37]).check().met == ()
+    assert desk.view().level == pytest.approx(75.0) and desk.view().status == WATCHING
+
+
+def test_a_session_fetched_for_a_gap_brings_its_splits(desk):
+    desk.market.fetch_session(FRIDAY)
+    desk.at(D[0], 17).alerts.add("MSFT close <= 300", "why")      # the splits as of Monday
+    desk.alerts.end(1)
+    desk.at(D[1], 17).alerts.add("MSFT close <= 200", "why")      # its first session is D[2]
+    desk.massive.calls.clear()
+    desk.massive.listed_splits = [Split("MSFT", D[1], 1, 4)]
+    desk.morning_after(D[1]).check()
+    assert D[1] in desk.massive.calls and "splits" in desk.massive.calls
+    assert desk.market_store.splits("massive")["MSFT"][0].executed == D[1]
+
+
+def test_set_after_the_close_a_wait_sees_the_close_that_came_in_later(desk):
+    desk.massive.set("MSFT", FRIDAY, 410, 395, 402, 405)
+    desk.market.fetch_session(FRIDAY)
+    said, warned = [], []
+    evening = desk.at(D[0], 17, 30).alerts
+    with pytest.raises(AlreadyMet, match="on 2026-10-30.*close of 2026-11-02 isn't out until"):
+        evening.add("MSFT close >= 400", "why")
+    evening.add("MSFT close >= 400", "why", if_met="wait", say=said.append, warn=warned.append)
+    assert "compared with the close of 2026-10-30" in warned[0]
+    assert "first session that counts is 2026-11-03" in warned[0]
+    # Monday closed at 395, so the price had come back: Tuesday's 402 is a crossing.
+    ((_, event),) = desk.morning_after(D[1]).check().met
+    assert (event.day, event.close) == (D[1], 402.0)
+
+
+def test_one_alert_that_cant_be_saved_doesnt_lose_the_others(desk, monkeypatch):
+    for text in ("MSFT close <= 409", "MSFT close <= 100"):
+        desk.alerts.add(text, "why")
+    save = desk.store.save_check
+
+    def locked(alert, *args, **kwargs):
+        if alert.id == 2:
+            raise StorageError("could not save: database is locked")
+        return save(alert, *args, **kwargs)
+    monkeypatch.setattr(desk.store, "save_check", locked)
+    checked = desk.morning_after(D[0]).check()
+    assert [alert.id for alert, _ in checked.met] == [1]          # so it's notified
+    assert "alert #2 (MSFT close <= 100) wasn't checked" in checked.problems[0]
+    assert "database is locked" in checked.problems[0]
+
+
+def test_an_answer_covers_the_days_you_were_shown(desk):
+    desk.massive.set("MSFT", FRIDAY, 410, 390, 400, 370)
+    desk.alerts.add("MSFT day <= -3%", "why")
+    desk.morning_after(D[0]).check()
+    seen = [e.day for e in desk.view().unanswered]
+    desk.morning_after(D[2]).check()                              # met again since
+    assert desk.alerts.answer(1, "acted", days=seen) == 1
+    assert [e.day for e in desk.view().unanswered] == [D[2]] and desk.view().status == MET
+    with pytest.raises(ValueError, match="answer it first"):
+        desk.alerts.end(1)
+    with pytest.raises(StorageError, match="just met"):           # met as you ended it
+        desk.store.end(1, "by you", desk.time.replace(tzinfo=None))
+    assert desk.alerts.answer(1, "dropped") == 1                  # the command: every one
+
+
+def test_a_past_end_date_waits_for_every_answer(desk):
+    desk.massive.set("MSFT", FRIDAY, 410, 390, 400, 370, 371)
+    desk.alerts.add("MSFT day <= -3%", "why", until=D[3])
+    desk.morning_after(D[3]).check()
+    assert desk.alerts.answer(1, "acted", days=[D[0]]) == 1
+    assert desk.view().status == MET                              # Wednesday's is still open
+    assert desk.alerts.answer(1, "acted") == 1 and desk.view().status == ENDED
+
+
+def test_an_end_date_that_passes_unjudged_says_so(desk, monkeypatch):
+    """It stopped trading, then its last day passed: "ended", with no word that
+    the last sessions were never checked."""
+    desk.alerts.add("MSFT close <= 300", "why", until=D[2])
+    desk.morning_after(D[0]).check()
+    desk.massive.closes["MSFT"] = {d: c for d, c in desk.massive.closes["MSFT"].items()
+                                   if d <= D[0]}
+    desk.massive.set("AAPL", FRIDAY, 200, 200, 200, 200)
+    checked = desk.morning_after(D[2]).check()
+    (line,) = [x for x in run_lines(checked)[0] if "ended" in x]
+    assert line == (f"alert #1 ended: MSFT close <= 300: its end date, {D[2]}, has passed, and "
+                    f"not every session was checked: MSFT has no trades on {D[1]}, {D[2]}")
+    assert "not every session was checked" in text_alert(desk.view())[0]
+
+
+def test_a_new_listings_first_day_isnt_called_a_day_without_trades(desk):
+    desk.massive.closes["AAPL"] = {D[0]: 30.0, D[1]: 20.0}
+    desk.massive.closes["MSFT"][D[0]] = 408.0
+    desk.list_tickers(TickerInfo("AAPL", "Apple", "CS", "XNAS", 320193))
+    desk.alerts.add("AAPL day <= -10%", "why")
+    desk.morning_after(D[0]).check()
+    assert desk.view().why_missed == f"AAPL has no close before {D[0]} to move from"
+    ((_, event),) = desk.morning_after(D[1]).check().met
+    assert event.day == D[1]
+
+
+@pytest.mark.parametrize("others, named", [(3, True), (4, False)])
+def test_a_stopped_funds_line_doesnt_list_its_whole_trust(desk, others, named):
+    trust = [TickerInfo(f"FUND{i}", "A Fund", "ETF", "ARCX", 7) for i in range(others)]
+    desk.list_tickers(TickerInfo("GONE", "Gone Fund", "ETF", "ARCX", 7), *trust)
+    desk.massive.set("GONE", FRIDAY, 50)
+    desk.alerts.add("GONE close <= 40", "why")
+    desk.at(D[0], 6).list_tickers(*trust)
+    for session in D[:5]:
+        desk.morning_after(session).check()
+    why = desk.view().why_missed
+    assert "it may be delisted or renamed" in why
+    assert ("its company now lists FUND0, FUND1, FUND2" in why) is named
+
+
+def test_the_last_hour_of_a_central_evening_isnt_tomorrow(desk):
+    """23:30 in Chicago is past midnight in New York, and today's session was
+    called "not checked" before its own morning run."""
+    desk.alerts.add("MSFT close <= 300", "why")
+    desk.morning_after(D[0]).check()
+    desk.time = datetime.combine(D[1], time(23, 30), ZoneInfo("America/Chicago"))
+    assert desk.view().status == WATCHING
+    desk.time = datetime.combine(D[1] + timedelta(days=1), time(0, 30), ZoneInfo("America/Chicago"))
+    assert desk.view().missed == (D[1],)                      # until the 7 AM run (D187)

@@ -174,9 +174,10 @@ class PricesPage(ScrollPage):
         saved = state_store.load(_STATE_KEY)
         self._saved = saved
         self._series: dict[str, StoredByBasis] = {}     # by picker key
-        self._listed = False
+        self._listed, self._listing = False, 0      # the newest listing asked for
         self._pending: str | None = None     # select_series before the list (DES)
         self._run: _Run | None = None
+        self._read: StoredSeriesSummary | None = None    # the series last asked for
         self._token = 0
 
         self._header = PageHeader(
@@ -261,37 +262,52 @@ class PricesPage(ScrollPage):
 
     # ---------------------------------------------------------- lifecycle
     def on_show(self) -> None:
-        if not self._listed:
-            self.refresh()
+        if self._run is None:                # a read that failed is tried again
+            self._read = None
+        self._relist()
 
     def on_hide(self) -> None:
         self._state_store.save(_STATE_KEY, {
-            "series": self._series_field.current(), "basis": self._basis.current(),
+            "series": self._series_field.current() or self._saved.get("series"),
+            "basis": self._basis.current(),
             "window": self._window.current(), "from": self._from.text(), "to": self._to.text(),
         })
 
     def refresh(self) -> None:
         """Re-read the store's list of daily series, then build the table."""
+        self._read = None
+        self._relist()
+
+    def _relist(self) -> None:
+        """List the stored series again, and read the chosen one again if its
+        bars have changed: another page or the daily run may have synced some
+        since. Its summary's dates bound the read, so an old one hides them."""
+        self._listing += 1
+        asked = self._listing
+
+        def done(summaries: list[StoredSeriesSummary]) -> None:
+            if asked == self._listing:       # else a newer one answers, a pending series too
+                self._on_series(summaries)
+
         self._tasks.submit(lambda: self._workstation.stored_series(_DAILY),
-                           on_done=self._on_series, on_error=self._on_error)
+                           on_done=done, on_error=self._on_error)
 
     def select_series(self, key: str, basis: str | None = None) -> None:
         """Public: show ``key``, a picker key or a plain symbol, on ``basis``
         ("Traded" or "Adjusted") when given. Before the stored series are
-        listed, it waits for them (the Description page's shortcut, DES),
-        and one the list lacks lists them again: its bars may have been
-        synced since (D176)."""
+        listed, it waits for them (the Description page's shortcut, DES).
+        Either way they're listed again: its bars may have been synced since
+        (D176)."""
         moved = basis in LEVEL_BASES and basis != self._basis.current()
         if moved:                            # without a build of its own
             self._basis.select.set_items(list(LEVEL_BASES), basis)
         wanted = match_series(self._series, key)
-        if wanted is None:
-            self._pending = key
-            if self._listed:                 # else the first listing is under way
-                self.refresh()
-        elif moved or wanted != self._series_field.current():
+        self._pending = key if wanted is None else None
+        if wanted is not None and (moved or wanted != self._series_field.current()):
             self._series_field.select.set_items(list(self._series), wanted)
             self._build()
+        if self._listed:                     # else the first listing is under way
+            self._relist()
 
     def open_chart(self) -> None:
         """Public: the Chart page on this series and basis."""
@@ -321,9 +337,14 @@ class PricesPage(ScrollPage):
         if pending and wanted is None:
             self._header.set_status(f"{pending} isn't stored: sync it on the Regression page",
                                     error=True)
-            if self._run is not None:        # what's shown stays
-                return
-        self._build()
+            self._read = None                # the next visit draws what the picker says
+            if self._run is None:            # never another security in its place
+                self._show_empty(f"{pending} isn't stored",
+                                 "Sync its daily bars on the Regression page (Massive or IBKR).")
+            return                           # what's shown stays
+        summary, _note = self._summary()
+        if summary != self._read:            # else it's what's shown, or being read
+            self._build()
 
     def _summary(self) -> tuple[StoredSeriesSummary, str]:
         """The chosen series on the chosen basis, or on the one stored."""
@@ -360,8 +381,10 @@ class PricesPage(ScrollPage):
             window = self._window_choice()
         except ValueError as exc:
             self._header.set_status(str(exc), error=True)
+            self._read = None
             return
         summary, basis_note = self._summary()
+        self._read = summary
         self._token += 1
         token = self._token
         self._header.set_status(f"Reading {summary.symbol}…")

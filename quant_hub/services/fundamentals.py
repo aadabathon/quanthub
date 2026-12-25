@@ -214,7 +214,9 @@ class FundamentalsService:
             raise NotStoredError(f"no SEC filing index stored for {identifier.strip().upper()}",
                                  "press Fetch from SEC")
         profile, fetched_at = stored
-        ticker = ticker or (profile.tickers[0] if profile.tickers else None) \
+        # A ticker the map now gives another company isn't this one's any more.
+        ticker = ticker or next((t for t in profile.tickers
+                                 if (self._ticker(t) or (cik,))[0] == cik), None) \
             or self._store.ticker_for(cik)
         return CompanyFilings(cik, profile, tuple(self._store.filings(cik)), fetched_at,
                               ticker, note)

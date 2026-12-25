@@ -50,6 +50,7 @@ class StepChain(QObject):
         self._max_failures = max_failures
         self._queue: deque[Step] = deque()
         self._running = self._stopping = self._pending = False
+        self._empty = ""                 # what a step asked for and didn't find
         self._done = self._total = self._failures = self._failed = 0
         self._last_failure = ""
         self._verb = ""
@@ -73,7 +74,7 @@ class StepChain(QObject):
             return False
         self._running, self._stopping, self._pending = True, False, True
         self._done = self._total = self._failures = self._failed = 0
-        self._last_failure = ""
+        self._last_failure = self._empty = ""
         self._verb = verb
         self.progress.emit(f"{verb}: planning…")
         self._tasks.submit(plan, on_done=self._begin, on_error=self._plan_failed)
@@ -112,7 +113,7 @@ class StepChain(QObject):
                 self._finish(f"Finished, but {self._failed} of {self._total} steps failed: "
                              f"{self._last_failure}", error=True)
             else:
-                self._finish("Done")
+                self._finish(f"Done, but {self._empty}" if self._empty else "Done")
             return
         step = self._queue.popleft()
         self._pending = True
@@ -124,6 +125,7 @@ class StepChain(QObject):
         self._pending = False
         self._done += 1
         self._failures = 0
+        self._empty = result.note if result.empty else self._empty
         self._queue.extendleft(reversed(result.more))
         self._total += len(result.more)
         _logger.info("%s: %s", self._verb, result.note)

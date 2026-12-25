@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from quant_hub.data.alerts import CLOSES
 from quant_hub.data.market_summary import (
     DILUTED_FRAME,
     EPS_FRAME,
@@ -57,6 +58,7 @@ from quant_hub.data.market_summary import (
     sic_division,
     sic_group,
 )
+from quant_hub.data.names import sec_spelling
 from quant_hub.data.trading_calendar import is_trading_day, last_session, trading_days
 from quant_hub.providers.massive import (
     MIN_INTERVAL_S,
@@ -86,6 +88,8 @@ SETTLED = time(20, 15)
 #: The plan's history, with two days' margin from its edge (section 6).
 PLAN_DAYS = 728
 LIST_STALE = timedelta(days=7)
+#: A ticker list shorter than this share of the stored one ended early.
+WHOLE_LIST = 0.9
 #: The wait between two Massive requests: the shared client's spacing.
 SPACING_S = MIN_INTERVAL_S
 SPLITS_BACK = timedelta(days=30)
@@ -109,10 +113,11 @@ NO_IDENTITY = ('the SEC\'s share counts need [sec] identity = "Your Name you@exa
 @dataclass(frozen=True)
 class StepResult:
     """What a step did, and any steps it found next (the ticker list's
-    next page)."""
+    next page). ``empty``: it was asked for something that isn't there yet."""
 
     note: str
     more: tuple[Step, ...] = ()
+    empty: bool = False
 
 
 @dataclass(frozen=True)
@@ -245,26 +250,41 @@ class MarketSummaryService:
         recorded."""
         rows = self._require_key().market_summary(day)
         if not rows:
-            return StepResult(f"{day}: no rows yet (not published, or no session)")
+            return StepResult(f"{day}: no rows yet (not published, or no session)",
+                              empty=True)
         kept = self._store.save_session(SOURCE, day, rows, self._stamp())
         return StepResult(f"{day}: {kept:,} stocks")
 
-    def _tickers_step(self, url: str | None, started: datetime, page: int) -> Step:
+    def _tickers_step(self, url: str | None, started: datetime, page: int, before: int = 0
+                      ) -> Step:
+        """A page of the ticker list, ``before`` rows into it. The last page
+        drops the stored tickers the list no longer has, unless too many are
+        gone for a week's delistings: then the list ended early, and all stay."""
         def run() -> StepResult:
             rows, following = self._require_key().tickers_page(url)
             self._store.save_tickers(SOURCE, rows, started)
+            got = before + len(rows)
             if following:
                 return StepResult(f"the ticker list, page {page}: {len(rows):,}",
-                                  (self._tickers_step(following, started, page + 1),))
+                                  (self._tickers_step(following, started, page + 1, got),))
+            held = len(self._store.tickers(SOURCE))
+            if got < WHOLE_LIST * held:
+                raise MassiveError(f"Massive's ticker list ended after {got:,}, and {held:,} are "
+                                   "stored, so they're all kept")
             kept = self._store.finish_tickers(SOURCE, started, self._stamp())
             return StepResult(f"the ticker list: {kept:,} tickers")
         return Step(f"the ticker list, page {page}", SPACING_S, run)
 
     def _fetch_splits(self) -> StepResult:
-        last = self.coverage().last
-        since = (last - SPLITS_BACK) if last is not None and self._store.fetched(
-            SOURCE, SPLITS) is not None else self.plan_start()
-        kept = self._store.save_splits(SOURCE, self._require_key().splits(since), self._stamp())
+        """The splits from ``SPLITS_BACK`` before the last session stored or
+        the last fetch of them, whichever is older. A failed request doesn't
+        stop the sessions after it, so counting from the sessions alone could
+        step over the splits between, for good."""
+        last, fetched = self.coverage().last, self._store.fetched(SOURCE, SPLITS)
+        since = (min(last, fetched.date()) - SPLITS_BACK
+                 if last is not None and fetched is not None else self.plan_start())
+        kept = self._store.save_splits(SOURCE, self._require_key().splits(since), self._stamp(),
+                                       since)
         return StepResult(f"the splits since {since}: {kept:,}")
 
     def _fetch_frame(self, frame: tuple[str, str, str, str], label: str) -> StepResult:
@@ -303,11 +323,14 @@ class MarketSummaryService:
         if not tickers:
             notes.append("no ticker list stored: names, types and market caps need Fetch "
                          "latest")
+        late = self.splits_note(day)
+        if late:
+            notes.append(f"{late}: press Fetch latest")
         rows = self._store.session_rows(SOURCE, day)
         cover, diluted, no_diluted = self._share_counts()
         session = Session(day, previous_day, tuple(rows), closes, tickers,
                           _counts_for(cover, day), self._store.splits(SOURCE),
-                          _counts_for(diluted, day), no_diluted)
+                          _counts_for(diluted, day), no_diluted, self._registry(tickers))
         movers = tuple(annotate(session))
         # The Screener's codes cover every filer; a stored profile has the SIC's own title.
         sectors = {cik: (sic_division(f.sic), sic_group(f.sic))
@@ -324,6 +347,23 @@ class MarketSummaryService:
         return MarketView(day, previous_day, movers, sectors, self.coverage(), tuple(stored),
                           len(self.missing_sessions()), self._store.fetched(SOURCE, TICKERS),
                           frames_fetched, "; ".join(notes))
+
+    def splits_note(self, day: date) -> str:
+        """What's wrong when the splits were last fetched before ``day``
+        closed, "" when they weren't: a failed request for them doesn't stop
+        the sessions after it. Movers, the Heatmap and World say it."""
+        at = self._store.fetched(SOURCE, SPLITS)
+        if at is not None and at >= datetime.combine(day, CLOSES):
+            return ""
+        when = "never fetched" if at is None else f"last fetched on {at:%Y-%m-%d}, before this " \
+                                                  "session closed"
+        return f"the splits were {when}, so a split since would read as a move"
+
+    def _registry(self, tickers: Iterable[str]) -> dict[str, int]:
+        """The SEC's stored company map, ticker to CIK, by Massive's tickers."""
+        held = self._fundamentals.tickers() if self._fundamentals is not None else {}
+        found = ((t, held.get(sec_spelling(t))) for t in tickers)
+        return {t: entry[0] for t, entry in found if entry is not None}
 
     def _share_counts(self) -> tuple:
         """Every filer's cover counts and checked diluted counts, and why one

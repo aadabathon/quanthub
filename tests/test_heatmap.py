@@ -131,6 +131,10 @@ def test_weights_drift_with_prices_across_a_split_and_keep_a_filed_share():
     drifted, _ = drifted_weights({"A": 0.5, "B": 0.5}, {"A": 110, "B": 90},
                                  {"A": 200, "B": 100}, split, REPORT, DAY)
     assert drifted == pytest.approx({"A": 0.55, "B": 0.45})        # 200 is 100 after 2-for-1
+    # a session before the report date: its closes are on the scale before the split
+    drifted, _ = drifted_weights({"A": 0.5, "B": 0.5}, {"A": 220, "B": 90},
+                                 {"A": 100, "B": 100}, split, DAY, REPORT)
+    assert drifted == pytest.approx({"A": 0.55, "B": 0.45})
     drifted, kept = drifted_weights({"A": 0.4, "B": 0.4, "C": 0.2}, {"A": 120, "B": 100},
                                     {"A": 100, "B": 100}, {}, REPORT, DAY)
     assert kept == 1 and drifted["C"] == pytest.approx(0.2)        # its filed share, exactly

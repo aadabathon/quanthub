@@ -2,6 +2,7 @@
 the market cap, the lists, the providers' parsing, the store, and the
 service, on fakes."""
 import sqlite3
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 
 import pytest
@@ -29,6 +30,7 @@ from quant_hub.data.market_summary import (
     dollar_volume,
     frame_facts,
     market_cap,
+    own_ciks,
     rank,
     recent_periods,
     share_classes,
@@ -92,7 +94,8 @@ def test_market_cap_across_a_split_and_why_there_is_none():
     assert market_cap(50.0, DAY, info, stale).note.startswith(
         "the latest count is from 2025-10-01, 422 days before; the frames have no diluted shares")
     assert market_cap(50.0, DAY, None, count).note == "not in the stored ticker list"
-    assert market_cap(50.0, DAY, TickerInfo("X", "X"), count).note == "no CIK in the ticker list"
+    assert market_cap(50.0, DAY, TickerInfo("X", "X"), count).note == (
+        "no CIK of its own in the ticker list")
     assert market_cap(50.0, DAY, info, None).value is None
 
 
@@ -193,6 +196,60 @@ def test_a_stand_in_whose_filing_may_count_a_forward_split_gives_no_cap():
                       diluted=quarter(1e6, date(2026, 6, 30))).value == 5e7
     # the cover's count has a date of its own
     assert market_cap(10.0, DAY, info, FrameFact(1, date(2026, 10, 20), 1e6), [soon]).value == 5e7
+
+
+def test_a_stand_in_filed_again_in_a_later_year_gives_no_cap_across_any_split_since():
+    """A frame keeps a period's last filing, so a 10-K a year later may count
+    a split long after the 100 days."""
+    info, before = TickerInfo("X", "X Corp", "CS", "XNAS", 1), date(2026, 3, 2)
+    split = [Split("X", date(2026, 6, 15), 1, 4)]
+    def cap(accession, day=DAY):
+        fact = replace(quarter(1e6, date(2025, 12, 31)), accession=accession)
+        return market_cap(10.0, day, info, None, split, diluted=fact)
+    # first filed in the next year, within the 100 days: the split came after, so it's scaled
+    assert cap("0000000001-26-000002").value == 10.0 * 4e6 and cap("").value == 10.0 * 4e6
+    again = cap("0000000001-27-000002")
+    assert again.value is None and "was filed again in 2027" in again.note
+    assert cap("0000000001-27-000002", before).value is None       # a session before the split too
+    assert cap("0000000001-26-000002", before).value == 10.0 * 1e6
+
+
+def test_a_fund_or_a_preferred_never_takes_a_companys_count():
+    def info(ticker, kind, cik, name=""):
+        return TickerInfo(ticker, name or f"{ticker} Fund", kind, "ARCX", cik)
+    listed = [info("GLD", "ETV", 1), info("LOST", "ETF", 2), info("ONE", "ETF", 3),
+              info("TWO", "ETV", 3), info("X", "CS", 4, "X Corp"), info("XpA", "PFD", 4),
+              info("XW", "WARRANT", 4), info("T", "FUND", 5, "T Trust Common Shares"),
+              info("TN", "CS", 5, "T Trust 5.625% Notes due 2042")]
+    counts = {c: FrameFact(c, date(2026, 10, 20), 1e9) for c in range(1, 6)}
+    def caps(registry):
+        rows = tuple(row(i.ticker, 10.0) for i in listed)
+        return {m.ticker: m.cap for m in annotate(Session(
+            DAY, BEFORE, rows, {}, {i.ticker: i for i in listed}, counts, registry=registry))}
+    found = caps({"GLD": 1, "LOST": 77, "ONE": 3, "TWO": 3, "X": 4, "T": 5})
+    assert {t for t, c in found.items() if c.value is not None} == {"GLD", "X", "T"}
+    assert found["TN"].note.startswith("a listed note")      # its company is typed as a fund
+    assert found["XpA"].note.startswith("a preferred") and "1 other ticker," in found["ONE"].note
+    assert "doesn't give it this CIK" in found["LOST"].note
+    assert "company map isn't stored" in caps({})["GLD"].note and caps({})["X"].value == 1e10
+
+
+def test_a_stock_on_another_companys_cik_takes_its_own_and_frees_the_owner():
+    """Massive files EP under KMI's CIK and NBN under LPX's: each pair read as two
+    classes priced apart, and EP borrowed KMI's figures."""
+    tickers = {t: TickerInfo(t, f"{t} Inc", "CS", "XNYS", cik) for t, cik in
+               (("KMI", 1), ("EP", 1), ("LPX", 2), ("NBN", 2), ("A", 3), ("B", 3), ("P", 4))}
+    registry = {"KMI": 1, "EP": 9, "LPX": 2, "A": 3, "B": 3, "P": 40}
+    own = own_ciks(tickers, registry)
+    assert {t: i.cik for t, i in own.items()} == {
+        "KMI": 1, "EP": 9, "LPX": 2, "NBN": None, "A": 3, "B": 3, "P": 4}   # P: a parent's filer
+    assert own_ciks(tickers, {}) == tickers
+    counts = {1: FrameFact(1, date(2026, 10, 20), 2e9), 9: FrameFact(9, date(2026, 10, 20), 4e7)}
+    by = {m.ticker: m for m in annotate(Session(
+        DAY, BEFORE, (row("KMI", 30.0), row("EP", 3.0), row("NBN", 90.0)), {}, tickers, counts,
+        registry=registry))}
+    assert (by["KMI"].cap.value, by["EP"].cap.value, by["EP"].cik) == (6e10, 1.2e8, 9)
+    assert by["NBN"].cap.note == "no CIK of its own in the ticker list"
 
 
 def test_a_session_uses_the_count_from_before_it_else_the_first_after():
@@ -534,7 +591,29 @@ def test_fetch_latest_refreshes_stale_lists_then_new_sessions():
     again = svc.latest_steps()                       # lists fresh, sessions stored
     assert [s.label for s in again] == ["the splits"]
     assert svc.fetch_session(date(2026, 11, 30)).note.startswith("2026-11-30: no rows yet")
+    assert svc.fetch_session(date(2026, 11, 30)).empty and not svc.fetch_session(DAY).empty
     assert date(2026, 11, 30) not in store.sessions("massive")
+
+
+def test_a_ticker_list_that_ends_early_drops_nothing():
+    """A page with no rows and no next page ended the list as if whole, and the
+    other two thirds lost their names, types and caps for a week."""
+    store = MarketStore(":memory:")
+    old = datetime(2026, 11, 1)
+    held = [TickerInfo(f"T{i}", "A Stock", "CS", "XNAS", i) for i in range(30)]
+    store.save_tickers("massive", held, old)
+    store.finish_tickers("massive", old, old)
+    massive = FakeMassive()
+    pages = {None: (held[:10], "page 2"), "page 2": ([], None)}
+    massive.tickers_page = lambda url=None: pages[url]
+    (first,) = service(store, massive).list_steps()[0].run().more
+    with pytest.raises(MassiveError, match="ended after 10, and 30 are stored, so they're all"):
+        first.run()
+    assert len(store.tickers("massive")) == 30
+    assert store.fetched("massive", "tickers") == old          # so the next fetch asks again
+    pages["page 2"] = (held[10:28], None)                      # two delisted
+    (second,) = service(store, massive).list_steps()[0].run().more
+    assert second.run().note == "the ticker list: 28 tickers"
 
 
 def test_a_frame_the_sec_doesnt_have_is_empty_unless_rows_are_stored():
@@ -589,6 +668,24 @@ def test_the_view_annotates_a_stored_session(tmp_path):
     assert view.note == "" and view.missing == 6        # 8 sessions in 10 days, 2 stored
     with pytest.raises(ValueError, match="the session of 2026-11-20 isn't stored"):
         svc.view(date(2026, 11, 20))
+
+
+def test_the_view_says_when_the_splits_are_older_than_the_session():
+    """A failed splits request doesn't stop the sessions after it, so a split
+    that day read as a crash with no word of it."""
+    store = MarketStore(":memory:")
+    for day, close in ((BEFORE, 400.0), (DAY, 100.0)):
+        store.save_session("massive", day, [row("AAPL", close)], datetime(2026, 11, 28))
+    store.save_splits("massive", [], datetime.combine(DAY, time(15, 59)))
+    note = service(store).view().note
+    assert ("the splits were last fetched on 2026-11-27, before this session closed, so a split "
+            "since would read as a move: press Fetch latest") in note
+    assert "splits" not in service(store).view(BEFORE).note
+    store.save_splits("massive", [], datetime.combine(DAY, time(16, 0)))
+    assert "splits" not in service(store).view().note
+    bare = MarketStore(":memory:")
+    bare.save_session("massive", DAY, [row("AAPL", 1.0)], datetime(2026, 11, 28))
+    assert "the splits were never fetched" in service(bare).view().note
 
 
 def test_without_a_key_an_identity_or_the_session_before():

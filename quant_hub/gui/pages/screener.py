@@ -137,6 +137,7 @@ class ScreenerPage(ScrollPage):
         self._state_store = state_store
         saved = state_store.load(_STATE_KEY)
         self._view: ScreenerView | None = None
+        self._wrong = ""                 # what a box that can't be read says
         self._filters = _saved_filters(saved.get("filters"))
         key = saved.get("sort")
         self._sort = key if key in {c[2] for c in COLUMNS if c[2]} else "cap"
@@ -371,9 +372,11 @@ class ScreenerPage(ScrollPage):
         try:
             self._filters = self._read_filters()
         except ValueError as exc:
+            self._wrong = f"{exc}. The table still shows the last filters."
             self._count.setToolTip("")
-            self._count.setText(f"{exc}. The table still shows the last filters.")
+            self._count.setText(self._wrong)
             return
+        self._wrong = ""
         self._pick_none()
         self._render()
 
@@ -390,6 +393,7 @@ class ScreenerPage(ScrollPage):
         self.set_filters(Filters())
 
     def _show_filters(self, filters: Filters) -> None:
+        self._wrong = ""
         for key, pair in self._fields.items():
             for field, end in zip(pair, filters.ranges.get(key, (None, None)), strict=True):
                 field.set_text("" if end is None else amount_text(end) if key == "cap" else
@@ -533,12 +537,12 @@ class ScreenerPage(ScrollPage):
                        f"({_minutes(view.to_fetch)}). " + why)
             self._empty.set_text("No company passes the filters", why)
             self._stack.setCurrentWidget(self._empty)
-            self._count.setText("")
+            self._count.setText(self._wrong)
             return
         text = f"{len(self._rows):,} of {len(screen.rows):,} stocks match."
         if len(self._rows) > SHOWN:
             text += f" The first {SHOWN} are listed; the export has them all."
-        self._count.setText(f"{text} {self._selection.left_out(3)}".strip())
+        self._count.setText(self._wrong or f"{text} {self._selection.left_out(3)}".strip())
         self._count.setToolTip(left_out)                 # every reason
         self._fit_columns()
         self._table.set_rows([_cells(r) for r in self._rows[:SHOWN]],

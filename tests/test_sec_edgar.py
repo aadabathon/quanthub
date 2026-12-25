@@ -272,3 +272,12 @@ def test_facts_reject_what_isnt_a_fact():
              "2025-10-31", "A")
     with pytest.raises(ValueError):
         Fact("us-gaap", "Revenues", "USD", None, "", 1.0, 2025, "FY", "10-K", "2025-10-31", "A")
+
+
+def test_an_address_that_isnt_there_isnt_blamed_on_a_company():
+    error = urllib.error.HTTPError("u", 404, "Not Found", {}, None)
+    client = SecClient(IDENTITY, opener=FakeOpener(error=error), sleep=lambda s: None)
+    with pytest.raises(SecError, match="nothing at https://www.sec.gov/data-sets"):
+        client.get("https://www.sec.gov/data-sets")
+    with pytest.raises(SecError, match="no XBRL facts for that company"):
+        client.companyfacts(1)
