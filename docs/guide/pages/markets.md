@@ -158,7 +158,9 @@ store.
     shows the whole company's cap, so don't add the two.
 - **No market cap ("—"):** ADRs, classes priced further apart, counts over
   400 days old, and a reverse split since the count's date, until a newer
-  count. **A row with none fails any cap filter.** Hover it for the reason.
+  count. Preferreds, warrants, rights and notes have none, nor does a fund
+  that shares its SEC number with others or isn't on the SEC's company map
+  under it. **A row with none fails any cap filter.** Hover it for the reason.
 - **The sector** is the SEC's SIC division.
 - Hover a cell for where it came from. The side panel's note says how
   many sessions are stored and how many are missing.
@@ -183,6 +185,10 @@ store.
 - "The session before, `<date>`, isn't stored, so there are no changes":
   Change is "—". Press **Backfill two years**, and **Stop** once it has
   that session.
+- "The splits were last fetched on `<date>`, before this session closed, so
+  a split since would read as a move: press Fetch latest": the sessions
+  arrived without the splits, so a stock that split since then shows a
+  false gain or loss. World and the Heatmap say it too.
 - "The SEC's share counts need [sec] identity = "Your Name
   you@example.com" in settings.toml, then a restart; market caps are
   missing without them": Market cap is "—". Add the identity, restart, and
@@ -406,7 +412,8 @@ P/CF, revenue growth and sector.
   above the table counts the missing ones by reason. Hover it for them all.
 - **Notes** says what to check:
   - "check P/E": under 2 (P/S under 0.05, P/B under 0.1), so low that it's
-    often a filing error;
+    often a filing error. Or it rests on a year's net income before minority
+    interests that wasn't filed with the annual report's other figures;
   - "check P/CF": last year's cash flow was revised by 1% to 10% of the sum,
     or a revision wouldn't show. Hover the P/CF for which;
   - "P/CF: continuing operations": the cash flow leaves out discontinued

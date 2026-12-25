@@ -189,7 +189,8 @@ class WorldService:
                                splits.get(fund.ticker, ()), fund.ticker in charted)
                      for fund in FUNDS)
         return WorldView(day, rows, anchors, tuple(sessions), tuple(year), len(held), year_why,
-                         reachable, len(self._market.missing_sessions()), self._note(rows, day))
+                         reachable, len(self._market.missing_sessions()),
+                         " ".join(n for n in (self._splits_note(day), self._note(rows, day)) if n))
 
     def _row(self, fund: Fund, day: date, anchors: Mapping[str, Anchor], wanted: set[date],
              year_why: str, splits: Sequence[Split], has_bars: bool) -> WorldRow:
@@ -227,6 +228,10 @@ class WorldService:
             return Move(None, a.day, why=f"No trade on {a.day}, so there's no change from it")
         return move(today.close, day, then.close, a.day, paid, splits)
 
+    def _splits_note(self, day: date) -> str:
+        late = self._market.splits_note(day)
+        return f"{late[0].upper()}{late[1:]}: press Fetch." if late else ""
+
     @staticmethod
     def _note(rows: Sequence[WorldRow], day: date) -> str:
         """What the changes leave out: distributions never fetched, or
@@ -235,7 +240,8 @@ class WorldService:
         never = sum(1 for r in rows if r.paid_through is None)
         if never == len(rows):
             return f"Changes are price only: {fix}"
+        old = [r.paid_through for r in rows if r.paid_through is not None and r.paid_through < day]
         if never:
-            return f"Changes are price only for {never} of the funds: {fix}"
-        reach = min(r.paid_through for r in rows)
-        return f"Changes are price only since {reach}: {fix}" if day > reach else ""
+            since = f", and since {min(old)} for {len(old)} more" if old else ""
+            return f"Changes are price only for {never} of the funds{since}: {fix}"
+        return f"Changes are price only since {min(old)}: {fix}" if old else ""

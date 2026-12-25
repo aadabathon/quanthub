@@ -4069,6 +4069,20 @@ def test_most_shows_the_lists_and_filters(movers_app):
     assert page._stack.currentWidget() is page._empty              # no session before it
 
 
+def test_movers_shows_a_session_another_page_stored(movers_app):
+    from datetime import date, datetime
+
+    from quant_hub.data.market_summary import DayRow
+    app, window, _db = movers_app
+    page = _movers(app, window)
+    window.show_page("Dashboard")
+    window._core.market_store.save_session(
+        "massive", date(2026, 11, 30), [DayRow("AAA", 1, 1, 1, 1, 1e6)], datetime(2026, 12, 1))
+    window.show_page("Movers")
+    wait_for(app, lambda: page.view.day == date(2026, 11, 30))
+    assert page._header._status.full_text().startswith("The session of 2026-11-30")
+
+
 def test_most_says_when_no_row_has_a_cap(movers_app):
     # G5b item 4: without [sec] identity no row has a cap, and a minimum
     # drops every row; the table says so, not only "no rows pass".
@@ -4082,6 +4096,11 @@ def test_most_says_when_no_row_has_a_cap(movers_app):
     assert page._stack.currentWidget() is page._empty
     assert page._empty._body.text().startswith("No row has a market cap: caps need [sec] "
                                                "identity.")
+    # with no ticker list the identity isn't what's missing
+    page._view = replace(page.view, tickers_fetched=None, note="no ticker list stored")
+    page._render()
+    assert page._empty._body.text() == "No ticker list stored"
+    page._view = replace(page.view, tickers_fetched=page.view.frames_fetched)
     page._min_cap.select.set_current("Any")
     page._render()
     assert page._stack.currentWidget() is page._table
