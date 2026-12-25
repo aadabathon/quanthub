@@ -13,7 +13,7 @@ teardown. The examples use MSFT, AAPL and SPY.
 | **HALT** | **No page and no feed.** Instead, a link to Nasdaq's halt search where an alert's stock didn't trade | Most halts last minutes, and a daily bar can't show them |
 | **CALC** | **Build it inside Ctrl+K,** not as a page: type `=` and a sum | It's small, and it knows your stocks' last closes. It's a convenience: if you wouldn't use it weekly, skip it |
 
-It's two small pull requests, with no new table, source or dependency.
+That's two small pull requests, with no new table, source or dependency.
 
 ## 2. NOTE
 
@@ -41,7 +41,7 @@ nothing you've ever written about MSFT. So:
 | Date | What | Your words | Now |
 |---|---|---|---|
 | Dec 24 | Alert: MSFT close <= 400 | below here I was wrong | watching |
-| Dec 2 | Decision: MSFT +5 | cloud growth is underpriced | 1 claim, resolves Dec 31 |
+| Dec 2 | Decision: MSFT +5 | cloud growth is underpriced | 1 claim, resolves Jan 4 |
 
 - **Alerts** on that ticker, ended ones too, with your answer.
 - **Decisions** that trade it or make a claim on it, yours and the agent's,
@@ -112,10 +112,11 @@ current.
 trades on Dec 22". There, the page gets a button, **"Look for a halt"**. It
 opens Nasdaq's search in your browser, where you type the ticker. The guide
 explains the codes above.
-- **Quant Hub fetches nothing,** so there are no terms to accept and
-  nothing to store.
-- **The search fits better than the feed.** The feed gives one day's halts.
-  A stock halted on Monday isn't in Thursday's, but the search finds it.
+- **Quant Hub fetches and stores nothing.** You use Nasdaq's site as anyone
+  does.
+- **The search fits better than the feed.** By Nasdaq's own example, the
+  feed holds only that day's halts, so a stock halted on Monday wouldn't be
+  in Thursday's. The search goes back a year.
 
 **If you'd rather have the page** (question 2): "Halts" (`HALT`), one
 request when you press Fetch, never on a loop. It has Godel's columns, each
@@ -136,7 +137,7 @@ stock's last close or has these formulas ready.
 row, as you type, and Enter copies it. No ticker or page starts with `=`,
 so nothing else changes. The code `CALC` types the `=` for you.
 
-| You type | The row says |
+| You type | The row says (the price is made up) |
 |---|---|
 | `=MSFT-10%` | 440.00 − 10% of 440.00 = 396.00 (MSFT closed at 440.00 on Dec 23) |
 | `=1.2%*sqrt(252)` | 0.1905, or 19.05% |
@@ -181,8 +182,10 @@ is PV + PMT·n + FV = 0. Solving for n:
 - **`annual` under a year** assumes the rest of the year repeats.
 - **`shares` assumes you get out at your exit.** A stock can open below it.
 
-**Not included:** memory, saved sums, currency conversion (World's FX) and
-taxes. `shares` works from the loss you choose, and suggests none.
+**Not included:** memory, saved sums, taxes, and currency conversion, which
+is World's FX. Whether to pay down a debt or invest is the
+[debts design](liabilities-design.md)'s question; this only does the sum.
+`shares` works from the loss you choose, and suggests none.
 
 ## 5. The build
 
