@@ -1,0 +1,615 @@
+"""The Chart page (G, D183) and the candle chart it draws on: which candles
+show, the refit after a zoom or a pan, the axes' round labels, the readout
+under a real mouse, and the page's words, choices and links.
+
+Sizes are set and no text is measured, so the runner's missing Windows fonts
+change nothing."""
+
+from __future__ import annotations
+
+import math
+import os
+import time
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
+
+from quant_hub.app import create_app  # noqa: E402
+from quant_hub.config import AppConfig  # noqa: E402
+from quant_hub.data.chart_bars import DAY, MONTH, WEEK, chart_bars  # noqa: E402
+from quant_hub.data.indicators import bollinger, macd, rsi, sma  # noqa: E402
+from quant_hub.data.price_table import price_table  # noqa: E402
+from quant_hub.data.trading_calendar import trading_days  # noqa: E402
+from quant_hub.data.types import PriceBasis, PriceHistory  # noqa: E402
+from quant_hub.gui.charts import CandleChart, CandleLine, CandlePane, level_ticks  # noqa: E402
+from quant_hub.storage.bar_store import InstrumentKey  # noqa: E402
+
+DAYS = trading_days(date(2023, 1, 3), date(2025, 12, 31))          # 752 sessions
+MISSING = pd.Timestamp("2025-12-10")
+
+
+def frame(days, seed: int = 5, scale: float = 1.0) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    close = scale * 100 * np.exp(np.cumsum(rng.normal(0.0004, 0.012, len(days))))
+    open_ = close * np.exp(rng.normal(0, 0.004, len(days)))
+    return pd.DataFrame({
+        "open": open_, "high": np.maximum(open_, close) * 1.004,
+        "low": np.minimum(open_, close) * 0.996, "close": close,
+        "volume": rng.integers(1e6, 9e6, len(days)).astype(float)},
+        index=pd.DatetimeIndex(days))
+
+
+def wait_for(app, condition, timeout_s: float = 10.0) -> None:
+    deadline = time.perf_counter() + timeout_s
+    while not condition():
+        assert time.perf_counter() < deadline, "timed out waiting for the GUI"
+        app.processEvents()
+        time.sleep(0.005)
+
+
+def settle(app, rounds: int = 6) -> None:
+    for _ in range(rounds):
+        app.processEvents()
+
+
+# ------------------------------------------------------------ the mouse, really
+
+def viewport(chart: CandleChart):
+    return chart._canvas.viewport()
+
+
+def at(chart: CandleChart, slot: float, pane: int = 0, height: float = 0.5) -> QPoint:
+    """The pixel over ``slot``, ``height`` of the way down a pane."""
+    box = chart._drawn[pane].plot.vb
+    rect = box.sceneBoundingRect()
+    x = box.mapViewToScene(QPointF(slot, 0.0)).x()
+    return chart._canvas.mapFromScene(QPointF(x, rect.top() + height * rect.height()))
+
+
+def wheel(app, chart: CandleChart, pos: QPoint, notches: int = 1) -> bool:
+    event = QWheelEvent(QPointF(pos), QPointF(viewport(chart).mapToGlobal(pos)), QPoint(),
+                        QPoint(0, 120 * notches), Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase,
+                        False)
+    app.sendEvent(viewport(chart), event)
+    settle(app)
+    return event.isAccepted()
+
+
+def mouse(app, chart: CandleChart, kind, pos: QPoint, button=Qt.NoButton,
+          buttons=Qt.NoButton) -> None:
+    app.sendEvent(viewport(chart), QMouseEvent(
+        kind, QPointF(pos), QPointF(viewport(chart).mapToGlobal(pos)), button, buttons,
+        Qt.NoModifier))
+
+
+def move(app, chart: CandleChart, pos: QPoint, buttons=Qt.NoButton) -> None:
+    time.sleep(0.012)                      # pyqtgraph takes 100 moves a second
+    mouse(app, chart, QEvent.MouseMove, pos, buttons=buttons)
+    settle(app)
+
+
+def drag(app, chart: CandleChart, start: QPoint, end: QPoint) -> None:
+    mouse(app, chart, QEvent.MouseButtonPress, start, Qt.LeftButton, Qt.LeftButton)
+    for k in range(1, 9):
+        move(app, chart, start + (end - start) * k / 8, Qt.LeftButton)
+    mouse(app, chart, QEvent.MouseButtonRelease, end, Qt.LeftButton)
+    settle(app)
+
+
+def double_click(app, chart: CandleChart, pos: QPoint) -> None:
+    """The four events Windows sends for one."""
+    for kind in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease,
+                 QEvent.MouseButtonDblClick, QEvent.MouseButtonRelease):
+        down = Qt.NoButton if kind == QEvent.MouseButtonRelease else Qt.LeftButton
+        mouse(app, chart, kind, pos, Qt.LeftButton, down)
+    settle(app)
+
+
+# ----------------------------------------------------------------- the axes
+
+def test_levels_are_round_prices_on_a_plain_axis():
+    levels, labels = level_ticks(612.0, 787.0, 380.0)
+    assert labels == ["625", "650", "675", "700", "725", "750", "775"]
+    assert levels == pytest.approx([625, 650, 675, 700, 725, 750, 775])
+    assert level_ticks(3.12, 3.31, 200.0)[1] == ["3.15", "3.20", "3.25", "3.30"]
+
+
+def test_levels_are_round_prices_on_a_log_axis_too():
+    levels, labels = level_ticks(math.log(612), math.log(787), 380.0, log=True)
+    assert labels == ["625", "650", "675", "700", "725", "750", "775"]
+    assert np.exp(levels) == pytest.approx([625, 650, 675, 700, 725, 750, 775])
+    # Twenty years: even steps would crowd at the top, so round multiples.
+    levels, labels = level_ticks(math.log(38), math.log(980), 300.0, log=True)
+    assert {"50", "100", "500"} <= set(labels) and len(labels) >= 4
+    assert np.diff(levels).min() * 300 / math.log(980 / 38) >= 44
+
+
+@pytest.mark.parametrize("log", [False, True])
+def test_the_percent_axis_relabels_the_same_heights(log):
+    draw = math.log if log else float
+    levels, labels = level_ticks(draw(90), draw(125), 400.0, log=log, base=100.0)
+    assert labels[0] == "−10%" and "0%" in labels and "20%" in labels
+    prices = np.exp(levels) if log else np.asarray(levels)
+    assert prices[labels.index("0%")] == pytest.approx(100.0)
+    assert prices[labels.index("20%")] == pytest.approx(120.0)
+
+
+@pytest.mark.parametrize("ends", [(1.0, 1.0), (2.0, 1.0), (math.nan, 1.0)])
+def test_an_axis_with_no_height_has_no_labels(ends):
+    assert level_ticks(*ends, 300.0) == ([], [])
+
+
+# ---------------------------------------------------------------- the chart
+
+@pytest.fixture
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def chart(app):
+    chart = CandleChart()
+    chart.resize(966, 640)                 # 900 px of candles: the axis takes 66
+    chart.show()
+    settle(app)
+    yield chart
+    chart.close()
+
+
+def draw(chart: CandleChart, table: pd.DataFrame, window: str = "All", panes: bool = False):
+    bars = chart_bars(PriceHistory("MSFT", "file", table, basis=PriceBasis.TRADED))
+    lines = [CandleLine("SMA 50", sma(bars.close, 50))]
+    below = []
+    if panes:
+        m = macd(bars.close)
+        below = [CandlePane([CandleLine("RSI 14", rsi(bars.close), fmt="{:.1f}")],
+                            y_range=(0, 100), references=(30, 70)),
+                 CandlePane([CandleLine("MACD", m.line), CandleLine("Signal", m.signal)],
+                            CandleLine("Histogram", m.histogram))]
+    chart.set_data(bars, lines, panes=below)
+    chart.show_slots(*bars.window(window))
+    settle(QApplication.instance())
+    return bars
+
+
+def y_range(chart: CandleChart, pane: int = 0) -> list[float]:
+    return chart._drawn[pane].plot.vb.viewRange()[1]
+
+
+def test_candles_become_weeks_then_months_as_days_narrow(chart):
+    bars = draw(chart, frame(DAYS), "1Y")
+    assert chart.unit == DAY and chart.view == bars.window("1Y")
+    chart.show_slots(*bars.window("All"))              # 752 sessions on 900 px
+    assert chart.unit == WEEK
+    long = trading_days(date(2000, 1, 3), date(2025, 12, 31))
+    bars = draw(chart, frame(long))
+    assert chart.unit == MONTH and chart.view == (0, len(long) - 1)
+    # The candles drawn are the candles in view, on their middles.
+    assert len(chart._candles._arrays[0]) == len(bars.candles[MONTH])
+
+
+def test_the_price_axis_fits_what_is_drawn_in_view(app, chart):
+    bars = draw(chart, frame(DAYS), "3M")
+    first, last = chart.view
+    shown = slice(first, last + 1)                     # no missing day: slots are bars
+    day = bars.candles[DAY]
+    average = sma(bars.close, 50)[shown]
+    low = min(day.low[shown].min(), average.min())
+    high = max(day.high[shown].max(), average.max())
+    bottom, top = y_range(chart)
+    assert bottom < low < high < top
+    assert (top - bottom) < 1.25 * (high - low)        # and no more room than that
+    before = y_range(chart)
+    wheel(app, chart, at(chart, (first + last) / 2), 3)
+    assert y_range(chart) != before
+
+
+def test_the_wheel_zooms_about_the_pointer_and_stops_at_both_ends(app, chart):
+    draw(chart, frame(DAYS), "1Y")
+    first, last = chart.view
+    slot = first + 60
+    pos = at(chart, slot)
+    assert wheel(app, chart, pos)
+    left, right = chart._edges
+    assert right - left == pytest.approx(0.8 * (last - first + 1))
+    box = chart._drawn[0].plot.vb
+    under = box.mapSceneToView(chart._canvas.mapToScene(pos)).x()
+    assert under == pytest.approx(slot, abs=1.0)       # the same day is under the pointer
+    for _ in range(30):
+        assert wheel(app, chart, pos)                  # taken at the closest zoom too
+    assert chart._edges[1] - chart._edges[0] == pytest.approx(10.0)
+    for _ in range(40):
+        assert wheel(app, chart, pos, -1)
+    assert chart.view == (0, len(DAYS) - 1)
+
+
+def test_a_drag_pans_and_a_double_click_goes_back(app, chart):
+    bars = draw(chart, frame(DAYS), "3M")
+    home = chart.view
+    middle = at(chart, sum(home) / 2)
+    drag(app, chart, middle, middle + QPoint(300, 0))
+    first, last = chart.view
+    moved = 300 * (home[1] - home[0] + 1) / 900
+    assert last - first == pytest.approx(home[1] - home[0], abs=1)
+    assert home[0] - first == pytest.approx(moved, abs=1.5)
+    drag(app, chart, middle + QPoint(300, 0), middle - QPoint(400, 0))
+    drag(app, chart, middle + QPoint(300, 0), middle - QPoint(400, 0))
+    assert chart.view[1] == len(bars.days) - 1         # never past the last bar
+    wheel(app, chart, middle, 4)
+    double_click(app, chart, middle)
+    assert chart.view == home
+
+
+def test_the_readout_follows_the_mouse_across_every_pane(app, chart):
+    table = frame(DAYS).drop(MISSING)
+    bars = draw(chart, table, "1M", panes=True)
+    assert "Wed Dec 31, 2025" in chart._readout.text()     # off the chart: the last bar
+    day = pd.Timestamp("2025-12-04")
+    slot = bars.days.get_loc(day)
+    row, before = table.loc[day], table["close"].shift(1).loc[day]
+    for pane in range(4):
+        move(app, chart, at(chart, slot, pane))
+        text = chart._readout.text()
+        assert "Thu Dec 04, 2025" in text and f"{row['close']:,.2f}" in text
+        assert f"{row['close'] / before - 1:+.2%}" in text
+        assert all(d.vline.isVisible() and d.vline.value() == slot for d in chart._drawn)
+        assert [d.hline.isVisible() for d in chart._drawn] == [i == pane for i in range(4)]
+    end = bars.stored(slot)
+    assert f"{rsi(bars.close)[end]:.1f}" in chart._drawn[2].values.toPlainText()
+    assert f"{macd(bars.close).histogram[end]:,.2f}" in chart._drawn[3].values.toPlainText()
+    move(app, chart, at(chart, bars.days.get_loc(MISSING)))
+    assert "Wed Dec 10, 2025" in chart._readout.text()
+    assert "no stored bar" in chart._readout.text()
+    app.sendEvent(chart._canvas, QEvent(QEvent.Leave))
+    settle(app)
+    assert "Wed Dec 31, 2025" in chart._readout.text()
+    assert not any(d.vline.isVisible() for d in chart._drawn)
+
+
+def test_the_readout_stays_under_the_pointer_through_a_zoom_and_a_drag(app, chart):
+    bars = draw(chart, frame(DAYS), "1Y")
+    slot = chart.view[0] + 80
+    pos = at(chart, slot)
+    move(app, chart, pos)
+    wheel(app, chart, pos, 4)
+    assert f"{bars.days[slot]:%b %d, %Y}" in chart._readout.text()
+    drag(app, chart, pos, pos + QPoint(200, 0))         # the day comes along
+    assert f"{bars.days[slot]:%b %d, %Y}" in chart._readout.text()
+    assert chart._drawn[0].vline.value() == slot
+
+
+def test_a_week_reads_as_its_week(app, chart):
+    bars = draw(chart, frame(DAYS), "All")
+    week = bars.candles[WEEK]
+    i = len(week) // 2
+    move(app, chart, at(chart, week.center[i]))
+    text = chart._readout.text()
+    assert f"Week of {bars.days[week.first[i]]:%b %d, %Y}" in text
+    assert f"{week.high[i]:,.2f}" in text and f"{week.close[i] / week.close[i - 1] - 1:+.2%}" in text
+
+
+def test_log_redraws_and_percent_only_relabels(chart):
+    bars = draw(chart, frame(DAYS), "6M")
+    plain, view = y_range(chart), chart.view
+    chart.set_scale(False, True)
+    assert y_range(chart) == plain and chart.view == view
+    assert chart.base == bars.base(view[0]) and not chart.base.in_view
+    chart.set_scale(True, True)
+    assert chart.view == view
+    low, high = np.exp(y_range(chart))
+    day = bars.candles[DAY]
+    shown = slice(view[0], view[1] + 1)
+    assert low < day.low[shown].min() and high > day.high[shown].max()
+
+
+def test_a_pane_that_is_off_takes_no_room(app, chart):
+    draw(chart, frame(DAYS), "1Y")
+    settle(app)
+    assert len(chart._drawn) == 2
+    alone = chart._drawn[0].plot.vb.height()
+    draw(chart, frame(DAYS), "1Y", panes=True)
+    settle(app)
+    assert len(chart._drawn) == 4 and chart._drawn[0].plot.vb.height() < alone
+    assert y_range(chart, 2) == [0, 100]
+    # One date axis, under the last pane.
+    assert [d.plot.getAxis("bottom").isVisible() for d in chart._drawn] == [False] * 3 + [True]
+
+
+def test_no_volume_no_pane_and_closes_alone_are_a_line(app, chart):
+    closes = frame(DAYS)[["close"]]
+    draw(chart, closes, "3M")
+    assert len(chart._drawn) == 1 and chart._candles is None
+    assert "Close <b" in chart._readout.text() and "Vol" not in chart._readout.text()
+
+
+def test_one_bar_sits_in_the_middle(app, chart):
+    draw(chart, frame(DAYS[:1]))
+    left, right = chart._edges
+    assert (left + right) / 2 == pytest.approx(0.0) and right - left == pytest.approx(10.0)
+    wheel(app, chart, QPoint(300, 200), 2)
+    wheel(app, chart, QPoint(300, 200), -5)
+    assert chart.view == (0, 0) and chart._edges == (left, right)
+
+
+def test_flat_prices_still_have_an_axis(chart):
+    table = pd.DataFrame({c: np.full(60, 50.0) for c in ("open", "high", "low", "close")},
+                         index=pd.DatetimeIndex(DAYS[:60]))
+    draw(chart, table)
+    bottom, top = y_range(chart)
+    assert bottom < 50.0 < top
+
+
+# ------------------------------------------------------------------ the page
+
+@pytest.fixture
+def window(tmp_path):
+    # Filled once the app has made its store: a bare BarStore's file predates
+    # versioning, and its migration takes one basis a series.
+    app, window = create_app(AppConfig(db_path=tmp_path / "market_data.db"), argv=["test"])
+    store = window._core.store
+    table = frame(DAYS)
+    store.insert_bars(InstrumentKey("MSFT"), "massive", "1 day", table.drop(MISSING))
+    adjusted = table * [0.97, 0.97, 0.97, 0.97, 1.0]
+    store.insert_bars(InstrumentKey("MSFT"), "massive", "1 day", adjusted.drop(MISSING),
+                      PriceBasis.ADJUSTED)
+    store.insert_bars(InstrumentKey("SPY"), "massive", "1 day", frame(DAYS, 6, 5.0))
+    store.insert_bars(InstrumentKey("AAPL"), "massive", "1 day", frame(DAYS[-84:], 7))
+    window.resize(1280, 900)
+    window.show()
+    yield window
+    app.aboutToQuit.emit()
+    window.close()
+    window.deleteLater()
+    app.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
+
+
+def open_on(app, window, symbol: str = "MSFT", basis: str | None = None):
+    page = window.show_page("Chart")
+    page.select_series(symbol, basis)
+    wait_for(app, lambda: page.bars is not None and page.bars.symbol == symbol
+             and "Reading" not in page._header._status.full_text())
+    settle(app)
+    return page
+
+
+def subtitle(page) -> str:
+    return page._card.subtitle.full_text()
+
+
+def test_the_page_opens_on_a_year_of_traded_prices_with_two_averages(app, window):
+    page = open_on(app, window)
+    assert page.bars.basis == "traded" and page.chart.view == page.bars.window("1Y")
+    assert [line.name for line in page.chart._lines] == ["SMA 50", "SMA 200"]
+    assert page.chart._panes == [] and page.chart._band is None
+    # The averages use the whole store, so they cover the year's first day.
+    end = page.bars.stored(page.chart.view[0])
+    assert np.isfinite(page.chart._lines[1].values[end])
+    close = page.bars.close
+    assert page._header._status.full_text() == (
+        f"MSFT {close[-1]:,.2f} · {close[-1] / close[-2] - 1:+.2%} · Dec 31, 2025")
+    assert subtitle(page) == ("MSFT · MASSIVE · traded · Jan 02, 2025 – Dec 31, 2025 · "
+                              "stored daily bars, not live")
+    assert page._notes.full_text() == "1 trading day with no stored bar"
+
+
+def test_the_wheel_over_the_chart_leaves_the_page_where_it_is(app, window):
+    page = open_on(app, window)
+    window.resize(1280, 700)
+    settle(app)
+    bar = page.findChild(QScrollArea).verticalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(40)
+    settle(app)
+    before = page.chart.view
+    middle = at(page.chart, sum(before) / 2)
+    for _ in range(25):                                # on past the closest zoom
+        assert wheel(app, page.chart, middle)
+    assert bar.value() == 40 and page.chart.view != before
+
+
+def test_the_percent_base_is_the_one_prices_counts_from(app, window):
+    page = open_on(app, window)
+    page._percent.setChecked(True)
+    page._on_window("1M")
+    history = PriceHistory("MSFT", "massive", frame(DAYS).drop(MISSING), basis=PriceBasis.TRADED)
+    summary = price_table(history, "1M").summary
+    base, close = page.chart.base, page.bars.close[-1]
+    assert close / base.close - 1 == pytest.approx(summary.change_pct)
+    assert (f" · % from {base.close:,.2f} on {base.day:%b %d, %Y}, dividends left out · "
+            in subtitle(page))
+    page._on_window("All")                             # nothing stored before it
+    assert "% from the first close, " in subtitle(page) and "weekly candles" in subtitle(page)
+
+
+def test_adjusted_and_the_basis_that_is_not_stored(app, window):
+    page = open_on(app, window, "MSFT", "Adjusted")
+    assert page.bars.basis == "adjusted"
+    page._percent.setChecked(True)
+    assert "dividends counted" in subtitle(page)
+    page = open_on(app, window, "SPY")
+    assert page.bars.basis == "traded" and subtitle(page).startswith(
+        "SPY · MASSIVE · traded · adjusted prices not stored, so traded · ")
+
+
+def test_an_indicator_keeps_the_zoom_and_uses_the_basis_drawn(app, window):
+    page = open_on(app, window, "MSFT", "Adjusted")
+    middle = at(page.chart, sum(page.chart.view) / 2)
+    wheel(app, page.chart, middle, 3)
+    view = page.chart.view
+    for control in (page._bands, page._rsi, page._macd):
+        control.setChecked(True)
+    settle(app)
+    assert page.chart.view == view and len(page.chart._drawn) == 4
+    lower, upper = page.chart._band
+    np.testing.assert_allclose(lower.values, bollinger(page.bars.close).lower)
+    np.testing.assert_allclose(page.chart._panes[0].lines[0].values, rsi(page.bars.close))
+    assert upper.values[-1] > lower.values[-1]
+
+
+def test_an_average_changes_without_moving_the_view(app, window):
+    page = open_on(app, window)
+    wheel(app, page.chart, at(page.chart, sum(page.chart.view) / 2), 3)
+    view = page.chart.view
+    pick, bars = page._averages[2]
+    pick.select.set_current("EMA")
+    wait_for(app, lambda: [line.name for line in page.chart._lines]
+             == ["SMA 50", "SMA 200", "EMA 20"])
+    bars.edit.setText("9")
+    bars.edit.editingFinished.emit()
+    wait_for(app, lambda: page.chart._lines[-1].name == "EMA 9")
+    assert page.chart.view == view
+    token = page._token
+    bars.edit.editingFinished.emit()                   # leaving the field, nothing changed
+    assert page._token == token
+
+
+@pytest.mark.parametrize("typed", ["1", "401", "2.5", "x", ""])
+def test_a_length_that_is_not_one_says_so_and_changes_nothing(app, window, typed):
+    page = open_on(app, window)
+    _pick, bars = page._averages[0]
+    bars.edit.setText(typed)
+    bars.edit.editingFinished.emit()
+    settle(app)
+    assert page._header._status.full_text().startswith("Bars must be")
+    assert [line.name for line in page.chart._lines] == ["SMA 50", "SMA 200"]
+
+
+def test_a_line_that_cannot_start_says_why(app, window):
+    page = open_on(app, window, "AAPL")                # 84 bars
+    first = page.bars.days[49]
+    assert page._notes.full_text() == (f"SMA 50 from {first:%b %d, %Y} · "
+                                       "SMA 200 needs 200 bars; 84 stored")
+    page._macd.setChecked(True)
+    assert "MACD from " in page._notes.full_text()
+
+
+def test_an_unadjusted_split_is_named_while_it_is_in_view(app, window):
+    days = DAYS[-200:]
+    table = frame(days, 8)
+    halved = table.copy()
+    halved.iloc[150:, :4] /= 2.0
+    window._core.store.insert_bars(InstrumentKey("OLD"), "ibkr", "1 day", halved)
+    page = open_on(app, window, "OLD")
+    day = pd.Timestamp(days[150])
+    assert page._notes.full_text().startswith("split-sized gap ×0.5")
+    assert f"on {day:%b %d, %Y} (2:1): averages across it mislead" in page._notes.full_text()
+    page._on_window("1M")
+    assert "split" not in page._notes.full_text()
+
+
+def test_closes_alone_say_they_are_a_line(app, window):
+    window._core.store.insert_bars(InstrumentKey("CSV"), "file", "1 day",
+                                   frame(DAYS)[["close"]])
+    page = open_on(app, window, "CSV")
+    assert "closes only, so a line" in page._notes.full_text()
+
+
+def test_a_newer_choice_replaces_an_older_answer(app, window):
+    page = open_on(app, window)
+    page.select_series("SPY")
+    page.select_series("AAPL")
+    wait_for(app, lambda: page.bars.symbol == "AAPL")
+    for _ in range(20):
+        settle(app)
+        time.sleep(0.005)
+    assert page.bars.symbol == "AAPL" and page._header._status.full_text().startswith("AAPL ")
+
+
+def test_the_choices_are_saved(app, window):
+    page = open_on(app, window, "SPY")
+    page._on_window("6M")
+    for control in (page._log, page._percent, page._rsi):
+        control.setChecked(True)
+    page._averages[1][0].select.set_current("EMA")
+    window.show_page("Dashboard")                      # hides the page, which saves it
+    page.on_hide()
+    from quant_hub.gui.pages.chart import ChartPage
+    core = window._core
+    again = ChartPage(window, core.workstation, core.tasks, core.state_store)
+    again.on_show()
+    wait_for(app, lambda: again.bars is not None)
+    assert again.bars.symbol == "SPY" and again._window == "6M"
+    assert again._log.isChecked() and again._percent.isChecked() and again._rsi.isChecked()
+    assert not again._macd.isChecked()
+    assert [line.name for line in again.chart._lines] == ["SMA 50", "EMA 200"]
+    again.deleteLater()
+
+
+def test_a_saved_choice_that_is_not_one_falls_back(app, window):
+    from quant_hub.gui.pages.chart import DEFAULT_AVERAGES, ChartPage, _saved_averages
+    assert _saved_averages({}) == list(DEFAULT_AVERAGES)
+    assert _saved_averages({"averages": [["EMA", "9"], ["WMA", "5"], ["SMA", "9999"]]}) == [
+        ("EMA", 9), DEFAULT_AVERAGES[1], DEFAULT_AVERAGES[2]]
+    core = window._core
+    core.state_store.save("chart", {"window": "7W", "basis": "x", "averages": "no"})
+    page = ChartPage(window, core.workstation, core.tasks, core.state_store)
+    assert page._window == "1Y" and page._basis.current() == "Traded"
+    page.deleteLater()
+
+
+# -------------------------------------------------------------- empty states
+
+def test_an_empty_store_and_a_series_that_is_not_there(app, window, tmp_path, monkeypatch):
+    page = window.show_page("Chart")
+    page._on_series([])
+    assert page._empty.isVisibleTo(page) and page.bars is None
+    assert subtitle(page) == "Stored daily bars · not live"
+    page = open_on(app, window)
+    page.select_series("ZZZZ")
+    wait_for(app, lambda: "ZZZZ isn't stored" in page._header._status.full_text())
+    assert page.bars.symbol == "MSFT"                  # what's shown stays
+
+    def broken(*_args):
+        raise OSError("disk I/O error")
+    monkeypatch.setattr(window._core.workstation, "history", broken)
+    page.select_series("SPY")
+    wait_for(app, lambda: page._empty.isVisibleTo(page))
+    assert page._header._status.full_text() == "disk I/O error" and page.bars is None
+
+
+# --------------------------------------------------------------------- links
+
+def test_g_and_gp_open_the_page(window):
+    for code in ("G", "GP"):
+        window.show_page("Dashboard")
+        window._top.search._commands[f"{code}: go to Chart"]()
+        assert window._active == "Chart"
+
+
+def test_chart_and_prices_open_each_other_on_the_same_series_and_basis(app, window):
+    page = open_on(app, window, "MSFT", "Adjusted")
+    page.open_prices()
+    assert window._active == "Prices"
+    prices = window._pages["Prices"]
+    wait_for(app, lambda: prices.table is not None and prices.table.symbol == "MSFT")
+    assert prices._basis.current() == "Adjusted" and prices._run.summary.basis.value == "adjusted"
+    prices.select_series("MSFT", "Traded")
+    wait_for(app, lambda: prices._run.summary.basis.value == "traded")
+    prices.open_chart()
+    assert window._active == "Chart"
+    wait_for(app, lambda: page.bars.basis == "traded")
+    assert page._basis.current() == "Traded"
+
+
+def test_the_dashboard_and_markets_open_a_symbol_in_chart(app, window):
+    dash = window.show_page("Dashboard")
+    wait_for(app, lambda: dash._symbol is not None)
+    dash.select_symbol("SPY")
+    dash.open_chart()
+    page = window._pages["Chart"]
+    wait_for(app, lambda: page.bars is not None and page.bars.symbol == "SPY")
+    markets = window.show_page("Markets")
+    markets._selected = "AAPL"
+    markets._open_chart()
+    assert window._active == "Chart"
+    wait_for(app, lambda: page.bars.symbol == "AAPL")

@@ -757,15 +757,16 @@ def test_a_short_window_scrolls_the_sidebar_instead_of_squeezing_it(qt_app):
 
 def test_command_search_navigates(qt_app):
     app, window = qt_app
-    dash = window.show_page("Dashboard")
+    window.show_page("Dashboard")                        # which lists the stored symbols
     wait_for(app, lambda: any(k.startswith("Chart AAA")
                               for k in window._top.search._commands))
     commands = window._top.search._commands
     commands["Go to Volatility Lab"]()
     assert window._active == "Volatility Lab"
     next(action for name, action in commands.items() if name.startswith("Chart AAA"))()
-    assert window._active == "Dashboard"
-    wait_for(app, lambda: dash._symbol_box.current() == "AAA")
+    assert window._active == "Chart"
+    wait_for(app, lambda: window._pages["Chart"].bars is not None)
+    assert window._pages["Chart"].bars.symbol == "AAA"
 
 
 def test_ctrl_k_fetches_ken_french_on_the_worker(qt_app, monkeypatch):
@@ -3995,6 +3996,12 @@ def test_des_shortcuts_open_each_page_on_the_company(des_app):
         assert field.text() == "MSFT"
         wait_for(app, lambda t=target, a=attribute: getattr(t, a) is not None)
     window.show_page("Description")
+    assert page._shortcuts["Chart"].isEnabled()                 # its bars are stored
+    page.open_page("Chart")
+    chart = window.show_page("Chart")
+    wait_for(app, lambda: chart.bars is not None)
+    assert chart.bars.symbol == "MSFT"
+    window.show_page("Description")
     page.open_page("Prices")
     prices = window.show_page("Prices")
     wait_for(app, lambda: prices._listed)
@@ -4442,7 +4449,7 @@ def test_world_sorts_within_the_groups(world_app):
     assert europe() == listed and page._table.horizontalHeaderItem(6).text() == "YTD ↓"
 
 
-def test_world_a_click_shows_the_fund_and_a_double_click_opens_prices(world_app):
+def test_world_a_click_shows_the_fund_and_a_double_click_opens_chart(world_app):
     from test_world import D2, D3
     app, window = world_app((D2, D3))
     page = _world(app, window)
@@ -4455,14 +4462,14 @@ def test_world_a_click_shows_the_fund_and_a_double_click_opens_prices(world_app)
     assert text.startswith("iShares MSCI Taiwan ETF: MSCI Taiwan 25/50. It stands in for the "
                            "TAIEX, a different index. In dollars, so it holds TWD's move too.")
     assert "Its fee was 0.59% a year on 2026-12-23." in text
-    assert "No daily bars stored, so Prices can't show it" in text
+    assert "No daily bars stored, so Chart can't show it" in text
     assert [page._anchors.item(r, 1).text() for r in range(4)] == [
         "2026-12-02", "2026-11-25", "2026-11-03", "2025-12-31"]
     assert page._anchors.item(0, 2).text() == "102.00"
     page._table.cellClicked.emit(_world_row(page, "SPY"), 0)
     assert "It follows the index itself." in page._fund_text._text.text()
     page._table.cellDoubleClicked.emit(_world_row(page, "SPY"), 0)
-    assert window._active == "Prices"
+    assert window._active == "Chart"
 
 
 def test_world_codes_open_their_view_and_the_backfill_runs_on_movers(world_app, monkeypatch):

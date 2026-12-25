@@ -2189,6 +2189,7 @@ class CandleChart(QWidget):
         self._drawn: list[_Drawn] = []
         self._curves: list[tuple[pg.PlotDataItem, CandleLine]] = []
         self._thin = False
+        self._pointer: QPointF | None = None        # the mouse, in the scene; None off it
         self._candles: _CandleItem | None = None
         self._canvas.scene().sigMouseMoved.connect(self._on_mouse_moved)
         self._canvas.left.connect(self._on_leave)
@@ -2415,7 +2416,7 @@ class CandleChart(QWidget):
                         floor=0.0 if drawn.bars is not None and drawn.histogram is None else None)
         for drawn in self._drawn:
             drawn.plot.setXRange(left, right, padding=0)
-        self._show_values(None)
+        self._read()
         self.view_changed.emit()
 
     @staticmethod
@@ -2436,10 +2437,26 @@ class CandleChart(QWidget):
 
     # -- hover ----------------------------------------------------------------
     def _on_mouse_moved(self, pos: QPointF) -> None:
-        under = next((d for d in self._drawn if d.plot.vb.sceneBoundingRect().contains(pos)),
-                     None)
-        if under is None or self._bars is None:
-            self._on_leave()
+        self._pointer = pos
+        self._read()
+
+    def _on_leave(self) -> None:
+        self._pointer = None
+        self._read()
+
+    def _read(self) -> None:
+        """The crosshair and the values under the pointer, wherever a move or
+        a refit has left it; the last bar in view when it's off the panes."""
+        if self._bars is None:
+            return
+        pos = self._pointer
+        under = None if pos is None else next(
+            (d for d in self._drawn if d.plot.vb.sceneBoundingRect().contains(pos)), None)
+        if under is None:
+            for drawn in self._drawn:
+                drawn.vline.setVisible(False)
+                drawn.hline.setVisible(False)
+            self._show_values(None)
             return
         point = under.plot.vb.mapSceneToView(pos)
         first, last = self.view
@@ -2454,13 +2471,6 @@ class CandleChart(QWidget):
         under.hline.setPos(point.y())
         under.hline.label.setFormat(f" {self._level_text(under, point.y())} ")
         self._show_values(slot)
-
-    def _on_leave(self) -> None:
-        for drawn in self._drawn:
-            drawn.vline.setVisible(False)
-            drawn.hline.setVisible(False)
-        if self._bars is not None:
-            self._show_values(None)
 
     def _level_text(self, drawn: _Drawn, y: float) -> str:
         """The level under the pointer: a price and, on the % axis, its

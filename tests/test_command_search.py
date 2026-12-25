@@ -179,6 +179,7 @@ def test_a_ticker_its_pages_and_the_page_in_front(named):
     assert rows[0] == "MSFT · Microsoft Corp → Financials"
     assert "MSFT: Description (DES)" in rows and "MSFT: Regression on SPY (HRA)" in rows
     assert "Chart MSFT  ·  stored 1 day" in rows or "Chart MSFT" in rows
+    assert "MSFT: Chart (G)" not in rows                 # one row for the one page
     window.show_page("Simulator")                       # takes no name: Description
     assert texts(window, "msft")[0] == "MSFT · Microsoft Corp → Description"
     window.show_page("Dashboard")                       # charts one with bars, and only one
@@ -295,6 +296,7 @@ def test_every_page_offered_opens_on_its_name_without_the_network(named):
         "News": lambda p, t: p._tickers.text() == t,
         "Dividends": lambda p, t: p._ticker.text() == t,
         "Short interest": lambda p, t: p._ticker.text() == t,
+        "Chart": lambda p, t: p.bars is not None and p.bars.symbol == t,
         "Prices": lambda p, t: p.table is not None and p.table.symbol == t,
         "Return histogram": lambda p, t: p._run is not None and p._run.summary.symbol == t,
         "Regression": lambda p, t: (p._target.current(), p._regressors[0].current()) == (t, "SPY"),
@@ -349,10 +351,11 @@ def test_the_other_kinds_open_as_their_pages_take_them(named, monkeypatch):
 
 def test_bars_synced_after_a_page_listed_its_series_open_too(named):
     app, window = named
-    for page in ("Prices", "Return histogram", "Regression", "Ratio", "Overlay", "Dashboard"):
+    for page in BAR_PAGES:
         window.show_page(page)
     wait_for(app, lambda: all(window._pages[p]._listed for p in
-                              ("Prices", "Return histogram", "Regression", "Ratio", "Overlay")))
+                              ("Chart", "Prices", "Return histogram", "Regression", "Ratio",
+                               "Overlay")))
     window._core.store.insert_bars(InstrumentKey("AAPL"), "ibkr", "1 day", frame(seed=9))
     window._top.search.focused.emit()                  # as Ctrl+K does
     wait_for(app, lambda: window._top.search._names.index.has_bars("AAPL"))
@@ -361,7 +364,8 @@ def test_bars_synced_after_a_page_listed_its_series_open_too(named):
                       ("aapl hra", lambda: window._pages["Regression"]._target.current()),
                       ("aapl gr", lambda: window._pages["Ratio"]._buy.current()),
                       ("aapl hms", lambda: window._pages["Overlay"]._pickers[0].current()),
-                      ("aapl chart", lambda: window._pages["Dashboard"]._symbol_box.current())):
+                      ("aapl g", lambda: window._pages["Chart"].bars.symbol),
+                      ("aapl dash", lambda: window._pages["Dashboard"]._symbol_box.current())):
         window._top.search.rows_for(text)[0].run()
         wait_for(app, lambda now=now: now() == "AAPL")
 
@@ -384,7 +388,7 @@ def ran(named, monkeypatch):
 def test_every_code_with_enter_opens_its_own_page(ran):
     # Today's faults: SI opened Regression, DES Desk, N Return histogram, …
     app, window, runs = ran
-    assert len(PAGE_ALIASES) == 27
+    assert len(PAGE_ALIASES) == 29
     for code, page in PAGE_ALIASES.items():
         runs.clear()
         type_in(app, window, code.lower())
@@ -537,7 +541,7 @@ def test_with_no_list_stored_the_pages_and_bars_are_still_found(tmp_path, no_net
     try:
         window.show_page("Simulator")
         rows = texts(window, "msft")
-        assert rows[0] == "MSFT → Prices"                # and nothing about today's lists
+        assert rows[0] == "MSFT → Chart"                # and nothing about today's lists
         assert rows[-1].startswith("No ticker list is stored yet: ")
         assert texts(window, "fa")[0] == "FA: go to Financials"
     finally:
