@@ -229,12 +229,20 @@ class MarketStore:
             "AND ticker=? ORDER BY day", (source, start.isoformat(), end.isoformat(), ticker))]
 
     # --------------------------------------------------------------- lists
-    def save_splits(self, source: str, splits: Iterable[Split], fetched_at: datetime) -> int:
+    def save_splits(self, source: str, splits: Iterable[Split], fetched_at: datetime,
+                    since: date | None = None) -> int:
+        """Store a fetch of the splits. ``since`` is the first day it asked
+        for: it's the whole list from there on, so a stored split it no
+        longer has was moved to another day or called off, and goes. Kept, a
+        moved one would count on both days. An empty answer removes nothing."""
         values = [(source, s.ticker, s.executed.isoformat(), s.split_from, s.split_to, s.kind)
                   for s in splits]
         with self._lock:
             try:
                 with self._conn:
+                    if since is not None and values:
+                        self._conn.execute("DELETE FROM stock_splits WHERE source=? AND "
+                                           "executed>=?", (source, since.isoformat()))
                     self._conn.executemany(
                         "INSERT OR REPLACE INTO stock_splits VALUES (?,?,?,?,?,?)", values)
                     self._record(source, SPLITS, "", fetched_at, len(values))

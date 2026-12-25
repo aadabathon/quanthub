@@ -62,6 +62,14 @@ def test_a_share_class_is_one_stock_however_its_spelled(asked):
     assert about("BF.A", desk.alerts.board(), [decision(2, [("BFB", 3.0)])], TODAY) == ()
 
 
+@pytest.mark.parametrize("asked", ["ABC.WS", "ABC-WT", "abcwt"])
+def test_a_warrant_is_one_stock_in_either_spelling(asked):
+    """As Ctrl+K finds it: Massive writes .WS and the SEC -WT."""
+    rows = [decision(3, [("ABC.WS", 1.0)]), decision(2, [("ABC-WT", 2.0)])]
+    assert len(about(asked, [], rows, TODAY)) == 2
+    assert about("ABC", [], rows, TODAY) == ()
+
+
 def test_nothing_said_and_no_ticker_are_nothing():
     assert about("MSFT", [], [], TODAY) == about(" ", [], [decision(2, [("MSFT", 1.0)])],
                                                  TODAY) == ()
@@ -103,6 +111,18 @@ def test_one_never_met_says_how_it_ended():
     desk.morning_after(D[1]).check()
     assert [stands(desk, n) for n in (1, 2, 3)] == ["changed to #2", "you stopped it",
                                                     "its last day passed"]
+
+
+def test_one_whose_last_day_passed_unchecked_says_so_on_hover():
+    """In Alerts' words: short in the row, whole on hover."""
+    desk = Desk()
+    desk.alerts.add("MSFT close <= 300", "why", until=D[1])
+    del desk.massive.closes["MSFT"][D[1]]
+    desk.massive.set("AAPL", FRIDAY, 200, 200, 200)
+    desk.morning_after(D[1]).check()
+    (said,) = about("MSFT", desk.alerts.board(ended=True), [], TODAY)
+    assert said.now == "its last day passed"
+    assert f"Not every session was checked: MSFT has no trades on {D[1]}" in said.more
 
 
 @pytest.mark.parametrize("claims, today, now", [

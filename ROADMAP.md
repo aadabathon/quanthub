@@ -181,9 +181,13 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 ## Later, not yet ordered
 
 - **Liabilities on Portfolio,** as a general section: your debts beside the
-  book, and what paying one down is worth against investing. Designed, for
-  review ([the design](docs/liabilities-design.md)). Two pull requests, each
-  on the maintainer's go.
+  book, and what paying one down is worth against investing
+  ([the design](docs/liabilities-design.md)). Two pull requests, each on the
+  maintainer's go:
+  - **part one (D191), built:** the math, the store (schema v26) and
+    `python -m quant_hub.liabilities`;
+  - **part two:** the Debts card on Portfolio, Ctrl+K's "Debts", and the
+    profile switch, off by default, that lets the routines read them.
 - **The literature canon grows:**
   - a resolver for new papers, from Crossref, arXiv and OpenAlex, each
     terms-checked first;
@@ -191,7 +195,6 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   - what's new;
   - reading paths.
 - **More voices, from models still to build:**
-  - a value voice;
   - macro covariates for the regime models.
 - **Every lab as a lens on your book.**
 - **Option-strategy backtests** on the stored chain snapshots.
@@ -204,6 +207,9 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 - **Orders of any kind:** no paper or live execution, no runner. No order
   code exists (AGENTS.md hard rule 1). Trading loops belong in other
   projects, which read the desk's snapshots.
+- **A value voice.** Tested and left unbuilt: CAPE isn't shown to improve on
+  a constant drift out of sample, and it's been behind since 1988
+  ([the study](docs/value-voice-study.md)).
 - **Rule sets that grade your decisions.** Models are voices with records,
   not verdicts.
 - **A web deployment, a server or cloud infrastructure.** Quant Hub is a

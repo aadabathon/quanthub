@@ -9,14 +9,16 @@ import math
 import shutil
 import sqlite3
 import zipfile
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from quant_hub.config import AppConfig, load_config
 from quant_hub.core import build_core
+from quant_hub.data.liabilities import Liability
 
 KEY = "madeup0key0123456789abcdef"      # a made-up key, never a real one
 NOW = datetime(2026, 11, 30, 7, 5, 12)
+DEBT = Liability("Loan A", date(2026, 11, 1), 20_000.0, 0.07, NOW, payment=396.02)
 VALUES = [(1, 0.1, "plain", 2**62),
           (2, 1e-300, 'a "quoted", comma', -7),
           (3, 2 / 3, "two\nlines\r\nand β", 0),
@@ -25,11 +27,13 @@ VALUES = [(1, 0.1, "plain", 2**62),
 
 
 def make_store(db: Path) -> None:
-    """Every table a new store has, plus our own: values that are hard to
-    write exactly, a keyed table filled out of order, one with no key at
-    all, and one field past the csv module's 128 KB default (a desk
-    snapshot's JSON can be that long)."""
-    build_core(AppConfig(db_path=db, ibkr_enabled=False, extensions_enabled=False)).shutdown()
+    """Every table a new store has, a made-up debt (D191), plus tables of
+    our own: values that are hard to write exactly, a keyed table filled out
+    of order, one with no key at all, and one field past the csv module's
+    128 KB default (a desk snapshot's JSON can be that long)."""
+    core = build_core(AppConfig(db_path=db, ibkr_enabled=False, extensions_enabled=False))
+    core.liability_store.add(DEBT)
+    core.shutdown()
     conn = sqlite3.connect(str(db))
     with conn:
         conn.execute("CREATE TABLE extra (id INTEGER PRIMARY KEY, r REAL, s TEXT, n INTEGER)")

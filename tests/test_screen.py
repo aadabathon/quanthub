@@ -186,9 +186,28 @@ def test_a_proxys_year_a_thousand_off_waits_for_the_companys_own_facts():
 
 
 def test_profit_before_minorities_stands_in_and_says_so():
-    found = figures_of({PL: frames_of(PL)}, {}).net_income
+    found = figures_of({PL: frames_of(PL), OCF: frames_of(OCF)}, {}).net_income
     assert (found.value, found.concept, found.note) == (106.0, PL,
                                                         "includes noncontrolling interests")
+    assert not found.check
+
+
+def test_a_proxys_profit_before_minorities_vouches_for_nothing_eps_denies():
+    """A proxy can tag both, a thousand off: P/E read 5,000 where 4.5 is right."""
+    facts = {NI: frames_of(NI, 0.1, "proxy"), PL: frames_of(PL, 0.1, "proxy"),
+             REV: frames_of(REV), OCF: frames_of(OCF)}
+    eps = {EPS: [fact(YEAR, 2.0)], SHARES: [fact(YEAR, 50.0)]}
+    found = figures_of(facts | eps, {}).net_income
+    assert found.reason == S.NEEDS_FETCH
+    # with no EPS to ask, it's the only witness there is
+    assert figures_of(facts, {}).net_income.concept == NI
+    # alone, it's used and marked, unless the annual report's own
+    alone = {c: f for c, f in facts.items() if c != NI}
+    assert figures_of(alone, {}).net_income.check
+    assert not figures_of(alone | {PL: frames_of(PL)}, {}).net_income.check
+    row = row_of(net_income=figures_of(alone, {}).net_income)
+    assert "check P/E" in row.notes
+    assert "filed apart from the annual report's cash flow" in row.values["pe"].note
 
 
 # ------------------------------------------- 5, the recorded excerpt (D135)
@@ -383,6 +402,19 @@ def test_a_revision_bounds_the_doubt(given, total, doubt, marked):
     assert found.check is marked and adds_up(found)
     said = f"it may be off by about {doubt:,} ({doubt / abs(total):.1%})"
     assert (said in found.note) is bool(doubt)
+
+
+def test_a_period_filed_again_from_a_day_later_is_the_one_read():
+    """The year-ago nine months, 600, filed again as 900 from January 2: the sum
+    took the old 600, which starts on the year's own day, and said nothing."""
+    facts = [filed(YEAR, 1000.0, "2026-02-20", "10-K"), filed(NINE_AGO, 600.0, "2025-11-01"),
+             filed(NINE, 660.0, "2026-11-01"),
+             filed(shifted(NINE_AGO, start=1), 900.0, "2026-11-01")]
+    found = S.year_to_date_sum(facts)
+    assert found.value == 760.0 and found.check and "first filed after the year" in found.note
+    # the year too
+    again = [*facts[1:3], facts[0], filed(shifted(YEAR, start=1), 1100.0, "2026-06-01", "10-K/A")]
+    assert S.year_to_date_sum(again).value == 1160.0
 
 
 def test_the_doubt_is_measured_from_one_basis():
@@ -593,6 +625,16 @@ def test_old_figures_are_dated_and_stale_ones_hidden():
     # a ratio on figures older than the rest says how far they run
     behind = row_of(cash_flow=trailing(80.0, QUARTERS[5][1]))
     assert behind.notes == (f"cash flow to {QUARTERS[5][1]}",)
+
+
+def test_an_old_balance_with_no_other_figures_is_dated_too():
+    facts = {S.EQUITY[0]: [FrameFact(1, date(2025, 12, 31), 250.0)]}
+    found = figures_of(facts, {})
+    assert found.through is None and found.equity.value == 250.0
+    price = MarketCap(1000.0, "")
+    mover = Mover(DayRow("MSFT", 1, 1, 1, 1.0, 1), "Microsoft", "CS", None, 1.0, price, 1)
+    row = S.screen_row(mover, found, None, DAY)
+    assert row.values["pb"].value == 4.0 and row.notes == ("to 2025-12-31",)
 
 
 def test_equity_is_the_balance_at_the_end_else_the_newest_before():
@@ -880,6 +922,32 @@ def test_a_newer_quarter_asks_again_and_a_failure_keeps_whats_stored():
     fake.missing = False
     step.run()
     assert svc.cash_flow_steps() == []
+
+
+def test_a_first_tag_whose_figures_are_all_too_old_is_recorded_as_none():
+    """The company changed tags years ago: every fetch failed on the first tag,
+    so the second was never asked for again."""
+    store, fake = stocked(), FakeSec()
+    svc = service(store, fake)
+    store.save_company_facts(1, OCF, ytd_only(), date(2026, 9, 30), datetime(2026, 11, 27))
+    assert store.has_company_facts(1, OCF)
+    assert svc._fetch_own(1, OCF, date(2030, 9, 30)) == []           # raised before
+    assert not store.has_company_facts(1, OCF)
+
+
+def test_the_screen_says_when_movers_fetched_the_net_income_alone():
+    store, fake = stocked(), FakeSec()
+    svc = service(store, fake)
+    run_all(svc.fundamentals_steps())
+    assert svc.view().note == ""
+    later = service(store, fake, datetime(2026, 12, 7, 21, 0, tzinfo=NEW_YORK))
+    movers = [s for s in later._market.list_steps() if "SEC" in s.label]
+    assert movers and run_all(movers)
+    assert ("the net income is newer than the other figures, from 2026-11-27, so ratios may be "
+            "missing for companies that have reported since: press Fetch fundamentals"
+            ) in later.view().note
+    run_all(later.fundamentals_steps())
+    assert later.view().note == ""
 
 
 def test_the_second_tag_is_asked_for_after_the_first_and_only_if_it_must():

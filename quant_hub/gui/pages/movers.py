@@ -108,7 +108,6 @@ class MoversPage(ScrollPage):
         self._view: MarketView | None = None
         self._shown: list[Mover] = []
         self._token = 0
-        self._shown_once = False
         # The fetch chain (section 6): one request per task.
         self._chain = StepChain(tasks, fatal, self, spacing_scale)
         self._chain.progress.connect(self._progress_text)
@@ -210,9 +209,7 @@ class MoversPage(ScrollPage):
 
     # ---------------------------------------------------------- lifecycle
     def on_show(self) -> None:
-        if not self._shown_once:
-            self._shown_once = True
-            self.show()
+        self.show()          # another page or the daily run may have stored a session
 
     def on_hide(self) -> None:
         self._state_store.save(_STATE_KEY, {
@@ -334,7 +331,8 @@ class MoversPage(ScrollPage):
         if self._shown:
             self._stack.setCurrentWidget(self._table)
             return
-        if (self._min_cap.current() != "Any" and view.movers
+        if (self._min_cap.current() != "Any" and view.movers and not self._service.has_identity
+                and view.tickers_fetched is not None
                 and all(m.cap.value is None for m in view.movers)):
             # Without [sec] identity no row has a cap, so the minimum drops them all.
             why = ("No row has a market cap: caps need [sec] identity. Set Minimum market cap "

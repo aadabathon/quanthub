@@ -2,18 +2,21 @@
 what they hold, and refuse a commit that adds any of it.
 
 Every download here is made up, in ``tmp_path``: symbols like ``FAKEA``,
-masked ids, odd amounts. No test reads a real profile or real downloads.
+masked ids, odd amounts. No test reads a real profile, downloads or store.
 """
 
 import ast
 import importlib.util
 import subprocess
 import sys
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
 import quant_hub
+from quant_hub.data.liabilities import Liability
+from quant_hub.storage.liabilities_store import LiabilityStore
 
 REPO = Path(quant_hub.__file__).resolve().parent.parent
 TOOL = REPO / "tools" / "holdings_scan.py"
@@ -32,6 +35,8 @@ ACTIVITY = ("Run Date,Account,Action,Symbol,Amount\n"
 def home(tmp_path: Path, monkeypatch, folders: bool = True) -> Path:
     """A profile beside a settings file, and its two download folders."""
     monkeypatch.setenv("QUANT_HUB_SETTINGS", str(tmp_path / "settings.toml"))
+    (tmp_path / "settings.toml").write_text(
+        f'[store]\npath = "{(tmp_path / "none.db").as_posix()}"\n', encoding="utf-8")
     (tmp_path / "downloads" / "port").mkdir(parents=True)
     (tmp_path / "downloads" / "activity").mkdir()
     (tmp_path / "downloads" / "port" / "positions.csv").write_text(POSITIONS, encoding="utf-8")
@@ -126,8 +131,35 @@ def test_the_hook_runs_the_tool_on_the_staged_change():
     assert ".githooks/* text eol=lf" in (REPO / ".gitattributes").read_text(encoding="utf-8")
 
 
-def test_a_stray_carriage_return_doesnt_switch_a_check_off(monkeypatch, capsys):
-    monkeypatch.setattr(scan, "download_folders", list)
+def test_your_debts_amounts_are_caught_and_the_store_is_only_read(tmp_path, monkeypatch, capsys):
+    home(tmp_path, monkeypatch, folders=False)
+    assert scan.debt_amounts(scan.store_path()) == set()          # no store yet
+    (tmp_path / "settings.toml").write_text('[store]\npath = "data/made up.db"\n',
+                                            encoding="utf-8")
+    db = tmp_path / "data" / "made up.db"
+    assert scan.store_path() == db.resolve() and scan.debt_amounts(db) == set()
+    LiabilityStore(db).close()
+    assert scan.debt_amounts(db) == set()
+    store = LiabilityStore(db)
+    store.add(Liability("Loan Zebra", date(2026, 11, 1), 18_432.71, 0.07,
+                        datetime(2026, 11, 1), payment=396.02, worth=15_000.0))
+    store.close()
+    before = db.read_bytes()
+    assert scan.debt_amounts(db) == {"18432.71", "18433", "18432", "396.02", "15000.00"}
+    for text, code in (("a loan of $18,432.71", 1), ("about 18,433 left", 1),
+                       ("$396.02 a month", 1), ("a $15,000 car", 0), ("$20,000 at 7%", 0)):
+        monkeypatch.setattr(scan, "staged_added", lambda text=text: text)
+        assert scan.main(["--staged"]) == code, text
+    said = capsys.readouterr().err
+    assert "18432.71" in said and "Zebra" not in said
+    assert db.read_bytes() == before
+    db.write_bytes(b"not a database, but long enough to be read as one" * 40)
+    assert scan.debt_amounts(db) == set()
+    assert "couldn't be read" in capsys.readouterr().err
+
+
+def test_a_stray_carriage_return_doesnt_switch_a_check_off(tmp_path, monkeypatch, capsys):
+    home(tmp_path, monkeypatch, folders=False)
     monkeypatch.setattr(scan, "staged_added", lambda: "import qh_" + "personal")
     assert scan.main(["--staged", "--public\r"]) == 1
     assert "private mark" in capsys.readouterr().err

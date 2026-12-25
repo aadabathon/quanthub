@@ -184,4 +184,7 @@ def test_restore_decrypts_an_off_machine_copy_first(tmp_path, keyring, monkeypat
     assert restore_cli.main([str(copied.path), "--home", str(drill)]) == 0
     assert "restored" in capsys.readouterr().out
     assert dump(drill / "market_data.db") == dump(config.db_path)
+    # The made-up debt went with it (D191), and only encrypted.
+    assert any("liabilities" in line and "Loan A" in line for line in dump(drill / "market_data.db"))
+    assert b"Loan A" not in copied.path.read_bytes()
     assert sorted(p.name for p in copied.path.parent.iterdir()) == [copied.path.name]

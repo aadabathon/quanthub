@@ -513,6 +513,17 @@ def test_a_sum_is_the_only_thing_its_text_finds(named):
     assert [r.run is None for r in window._top.search.rows_for("=1+1")] == [False, True]
 
 
+def test_a_close_stored_since_is_used_the_next_time_the_box_opens(named):
+    """The daily run and other pages store closes while the window is open."""
+    app, window = named
+    assert texts(window, "=MSFT*2")[0] == "10.00 = 5.00 × 2"
+    window._core.market_store.save_session(
+        "massive", DAY, [DayRow("MSFT", 6, 6, 6, 6, 1e6)], NOON + timedelta(minutes=5))
+    window._top.search.clearFocus()
+    type_in(app, window, "=MSFT*2")
+    wait_for(app, lambda: window._top.search._model.shown[0] == "12.00 = 6.00 × 2")
+
+
 def test_before_the_names_arrive_a_ticker_in_a_sum_says_to_wait(named):
     _app, window = named
     window._top.search._names = None

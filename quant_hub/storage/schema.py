@@ -80,6 +80,7 @@ Versions:
   industry codes (``sec_company_facts``, ``filer_industries``).
 * **25** (ALa, D187): your alerts, and each time one was met with your
   answer (``alerts``, ``alert_events``).
+* **26** (D191): your debts, a row for each dated record (``liabilities``).
 
 Steps are frozen: each one spells out its own SQL, never the stores'
 current schema, which keeps moving. A test holds a migrated file and a new
@@ -102,7 +103,7 @@ from quant_hub.storage.bar_store import StorageError
 
 _logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 BACKUP_DIR = "backups"
 
 _TABLE = """
@@ -324,12 +325,19 @@ def _alerts(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _liabilities(conn: sqlite3.Connection) -> None:
+    """25 -> 26: your debts (D191)."""
+    from quant_hub.storage.liabilities_store import V26_TABLES
+    for statement in V26_TABLES:
+        conn.execute(statement)
+
+
 _STEPS: dict[int, Callable[[sqlite3.Connection], None]] = {
     0: _adopt, 1: _price_basis, 2: _research, 3: _fundamentals, 4: _valuations, 5: _reserved,
     6: _series, 7: _holdings, 8: _security_ids, 9: _snapshot_hashes, 10: _activity,
     11: _desk, 12: _outcomes, 13: _runs, 14: _submissions, 15: _corporate, 16: _market,
     17: _cusips, 18: _insiders, 19: _insider_datasets, 20: _news, 21: _holders, 22: _extras,
-    23: _screener, 24: _alerts,
+    23: _screener, 24: _alerts, 25: _liabilities,
 }
 
 

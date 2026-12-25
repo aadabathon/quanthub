@@ -305,6 +305,12 @@ def test_closes_are_found_by_either_spelling_and_the_newest_wins():
     assert [closes(t).price for t in ("BF.B", "bf.b", "bfb", "BF-B")] == [30] * 4
     assert closes("ABCpD").price == 25 and closes("ABCPD").price == closes("abcpd").price == 90
     assert closes("xyzpa").price == 26 and closes("OLD").price == 5 and closes("nope") is None
+    # A warrant in either list's spelling is one stock, and a small r isn't a right's.
+    either = Closes([Close("ABC.WS", 1, day - timedelta(1)), Close("ABC-WT", 2, day),
+                     Close("CAR", 80, day), Close("TpC", 21, day), Close("TPC", 50, day)])
+    assert [either(t).price for t in ("ABC.WS", "abc.ws", "ABC-WT", "abcwt")] == [2] * 4
+    assert either("car").price == 80 and either("ABC") is None
+    assert (either("TpC").price, either("TPC").price, either("tpc").price) == (21, 50, 50)
     # Two that differ by a small letter, typed as neither: not a guess.
     unsure = Closes([Close("ABCpD", 25, day), Close("ABcPD", 90, day)])
     assert unsure("abcpd") is None

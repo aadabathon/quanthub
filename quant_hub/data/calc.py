@@ -79,9 +79,10 @@ sign, and level payments change sign at most twice. So:
 -------------
 A ticker is its newest stored close, as traded: never live, never fetched.
 More than ``FRESH`` finished sessions old, it's refused, because the price
-may have moved or the ticker changed hands. ``Closes`` finds it by either
-spelling. Two tickers that differ only by a small letter (a preferred's p)
-are told apart by the letters typed, or not found.
+may have moved or the ticker changed hands. ``Closes`` finds it as Ctrl+K
+finds a name (``data/names.as_ticker``): BF.B, BF-B or bfb, a warrant's .WS
+or -WT. Two that differ only by a small letter (a preferred's p, TpC and
+TPC) are told apart by the letters typed, or not found.
 """
 
 from __future__ import annotations
@@ -93,7 +94,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from quant_hub.data.alerts import price
-from quant_hub.data.names import squash
+from quant_hub.data.names import as_ticker, sec_spelling, squash
 from quant_hub.data.trading_calendar import trading_days
 
 MAX_LENGTH, MAX_DEPTH, MAX_EXPONENT = 200, 20, 100_000
@@ -123,7 +124,7 @@ class Closes:
     def __init__(self, closes: Iterable[Close] = ()) -> None:
         self._exact: dict[str, Close] = {}
         for close in closes:
-            key = _letters(close.ticker)
+            key = sec_spelling(close.ticker)         # one stock, whichever list spelled it
             if key not in self._exact or close.day > self._exact[key].day:
                 self._exact[key] = close
         self._any: dict[str, Close | None] = {}
@@ -135,12 +136,8 @@ class Closes:
         return len(self._exact)
 
     def __call__(self, name: str) -> Close | None:
-        key = _letters(name)
-        return self._exact.get(key) or self._exact.get(key.upper()) or self._any.get(squash(name))
-
-
-def _letters(ticker: str) -> str:
-    return "".join(c for c in ticker if c.isalnum())
+        return (self._exact.get(sec_spelling(name)) or self._exact.get(sec_spelling(name.upper()))
+                or self._any.get(as_ticker(name)))
 
 
 @dataclass(frozen=True)
