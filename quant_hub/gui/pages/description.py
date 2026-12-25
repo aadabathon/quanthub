@@ -11,7 +11,9 @@ by ``DescriptionService``.
     a year's chart;
   - **Valuation:** EM's "Last 4Q" column;
   - **Dividends:** DVD's yields, the payout ratio, the dates;
-  - **Risk:** β on SPY (two years, weekly) and the latest short interest.
+  - **Risk:** β on SPY (two years, weekly) and the latest short interest;
+  - **What you've said:** your alerts on it and the decisions about it
+    (D192). A row opens the page that keeps it; nothing is changed here.
 - **The side column:** the ticker, the SEC's profile, the cover page's
   size beside Massive's free float, shortcuts to the pages beside this one,
   the peers, and what no free source gives.
@@ -32,10 +34,11 @@ Threading: each lookup is a TaskRunner job with a token.
 from __future__ import annotations
 
 import logging
+import textwrap
 from collections.abc import Callable
 
 import pandas as pd
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton, QStackedWidget
 
@@ -69,6 +72,7 @@ from quant_hub.gui.pages.earnings_matrix import ratio_text
 from quant_hub.gui.pages.financials import provenance
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M, SPACE_S
 from quant_hub.services.description import Description, DescriptionService
+from quant_hub.services.said import Said
 from quant_hub.storage.state_store import ViewStateStore
 from quant_hub.tasks import TaskRunner
 
@@ -97,6 +101,9 @@ NOT_SHOWN = (
     "overview is the 10-K's Item 1: “Latest 10-K” opens it. The 5-year average yield isn't "
     "computed yet, though Massive serves the dividends it needs.")
 _MISSING = "—"
+SAID_COLUMNS = [("Day", "left"), ("What", "left"), ("Your words", "left"), ("Now", "left")]
+SAID_ROWS = 6                 # shown at once; more scroll
+NOTHING_SAID = "Nothing yet. Set an alert, or record a decision."
 PEERS_PER_ROW = 3
 PEERS_SOURCE = "From Massive: related through news coverage and returns"
 
@@ -144,6 +151,12 @@ def _cell_value(cell: Cell, text: str):
     return text
 
 
+def _hover(said: Said) -> str:
+    """All of what was said, wrapped: the card cuts long words short."""
+    return "\n".join(line for text in (said.what, said.words, said.now, *said.more.split("\n"))
+                     for line in textwrap.wrap(text, 100))
+
+
 class DescriptionPage(ScrollPage):
     def __init__(self, shell: Shell, service: DescriptionService, tasks: TaskRunner,
                  state_store: ViewStateStore) -> None:
@@ -168,6 +181,7 @@ class DescriptionPage(ScrollPage):
         grid.add("valuation", self._build_valuation(), x=0, y=13, w=3)
         grid.add("dividends", self._build_dividends(), x=3, y=13, w=3)
         grid.add("risk", self._build_risk(), x=6, y=13, w=3)
+        grid.add("said", self._build_said(), x=0, y=30, w=6)
         grid.add("insiders", self._build_insiders(), x=6, y=30, w=3)
         # Below the three (a card falls as far up as it can, so a deep row
         # puts these under the tallest).
@@ -225,6 +239,19 @@ class DescriptionPage(ScrollPage):
     def _build_insiders(self) -> Card:
         self._insiders_card, self._insiders = self._figures("Insiders", 7)
         return self._insiders_card
+
+    def _build_said(self) -> Card:
+        self._said_card = Card("What you've said", "Your alerts and the decisions about it")
+        self._said = DataTable(SAID_COLUMNS, row_height=_ROW)
+        self._said.balance_columns()
+        self._said.fill_column(2, 160)
+        self._said.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self._said.row_activated.connect(self.open_said)
+        self._said_note = Note("ph.info", "info")
+        for made in (self._said, self._said_note):
+            self._said_card.body.addWidget(made)
+            made.setVisible(False)
+        return self._said_card
 
     def _build_ticker(self, saved: dict) -> Card:
         card = Card("Company", "A ticker or CIK, as stored")
@@ -380,6 +407,7 @@ class DescriptionPage(ScrollPage):
         self._render_dividends(data)
         self._render_risk(data)
         self._render_insiders(data)
+        self._render_said(data)
         self._render_profile(data)
         self._render_size(data)
         self._render_peers(data)
@@ -572,6 +600,18 @@ class DescriptionPage(ScrollPage):
         self._insiders_card.set_subtitle(f"Open market, 6 months to {t.end:%b %d, %Y}")
         self._insiders.set_rows(rows, tips)
 
+    def _render_said(self, data: Description) -> None:
+        """Your alerts and the decisions about it, newest first (D192)."""
+        said = data.said.value or ()
+        self._said.set_rows(
+            [[s.at.date().isoformat(), s.what, s.words or "—", s.now] for s in said],
+            [[_hover(s)] * 4 for s in said])
+        self._said.setMinimumHeight(min(len(said), SAID_ROWS) * _ROW + 40)
+        self._said.setVisible(bool(said))
+        self._said_note.set_text(NOTHING_SAID if data.said.value is not None else
+                                 _tip(data.said.note))
+        self._said_note.setVisible(not said)
+
     def _render_profile(self, data: Description) -> None:
         filings = data.filings.value
         if filings is None:
@@ -694,6 +734,12 @@ class DescriptionPage(ScrollPage):
         company = data.ticker or data.identifier
         self._shell.navigate("Overlay").select_tickers(
             [company, *data.peers.value.tickers][:MAX_SERIES])
+
+    def open_said(self, row: int) -> None:
+        """Public: the page that keeps what row ``row`` says."""
+        said = self._data.said.value if self._data is not None else None
+        if said and 0 <= row < len(said):
+            self._shell.navigate(said[row].source)
 
     # ------------------------------------------------------------ shortcuts
     def open_page(self, name: str) -> None:

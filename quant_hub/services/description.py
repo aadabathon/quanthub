@@ -8,6 +8,8 @@ description gathers, each read on its own (``data/description.py``).
   dividends, then the short interest; and through ``ExtrasService`` (X,
   D171): the free float (refetched when a week old) and the peers
   (refetched when 30 days old).
+- **What you've said** is your alerts on the ticker and the decisions about
+  it (``services/said.py``, D192), from the store on either button.
 - **The closes** are the ticker's stored closes as quoted
   (``WorkstationService.quoted_closes``).
 - **β** is the Regression service's fit of the ticker on SPY: two years
@@ -59,7 +61,10 @@ from quant_hub.services.regression import (
     RegressorSpec,
     SeriesChoice,
 )
+from quant_hub.services.said import Said
 from quant_hub.services.workstation import WorkstationService
+from quant_hub.storage.bar_store import StorageError
+from quant_hub.storage.desk_store import DeskStoreError
 
 _logger = logging.getLogger(__name__)
 
@@ -70,6 +75,7 @@ BENCHMARK = "SPY"
 BETA_WINDOW, BETA_FREQUENCY = "2Y", Frequency.WEEK
 STATEMENT_QUARTERS = 4          # the trailing twelve months (the service keeps 4 more)
 _FAILURES = (ValueError, SecError, MassiveError)
+_UNREADABLE = (ValueError, StorageError, DeskStoreError)      # what you've said
 
 
 @dataclass(frozen=True)
@@ -115,6 +121,7 @@ class Description:
     insiders: Part[CompanyInsiders] = Part(None, "")      # S4a, D146: the store only
     free_float: Part[FloatData] = Part(None, "")          # X, D171
     peers: Part[PeersData] = Part(None, "")               # X, D171
+    said: Part[tuple[Said, ...]] = Part(None, "")         # D192: the store only
 
     @property
     def company(self) -> str:
@@ -130,8 +137,10 @@ class DescriptionService:
     def __init__(self, fundamentals: FundamentalsService, corporate: CorporateActionsService,
                  workstation: WorkstationService, regression: RegressionService,
                  insiders: InsiderService | None = None,
-                 extras: ExtrasService | None = None) -> None:
+                 extras: ExtrasService | None = None,
+                 said: Callable[[str], tuple[Said, ...]] | None = None) -> None:
         self._fundamentals = fundamentals
+        self._said = said
         self._extras = extras
         self._insiders = insiders
         self._corporate = corporate
@@ -163,7 +172,7 @@ class DescriptionService:
         ticker = _ticker(ident, statements.value, filings.value)
         if ticker is None:
             why = "no ticker for this company: look it up by ticker"
-            dividends = short_interest = beta = free_float = peers = Part(None, why)
+            dividends = short_interest = beta = free_float = peers = said = Part(None, why)
             closes, closes_note = None, why
         else:
             fetch = refresh and self._corporate.has_key
@@ -174,11 +183,13 @@ class DescriptionService:
             closes, closes_note = self._workstation.quoted_closes(ticker)
             beta = _part(lambda: self.beta(ticker))
             free_float, peers = self._extras_parts(ticker, fetch, skipped)
+            said = (Part((), "") if self._said is None else
+                    _part(lambda: self._said(ticker), _UNREADABLE))
         # Insiders come from the store only: fetching them is INS's chain (D146).
         insiders = (_part(lambda: self._insiders.load(ident)) if self._insiders is not None
                     else Part(None, "insiders aren't available here"))
         return Description(ident, ticker, statements, filings, dividends, short_interest, beta,
-                           closes, closes_note, insiders, free_float, peers)
+                           closes, closes_note, insiders, free_float, peers, said)
 
     def _extras_parts(self, ticker: str, fetch: bool,
                       skipped: str) -> tuple[Part[FloatData], Part[PeersData]]:
@@ -238,10 +249,10 @@ class DescriptionService:
 FETCH_ALL = "press Fetch all"
 
 
-def _part(load: Callable[[], T]) -> Part[T]:
+def _part(load: Callable[[], T], failures: tuple[type[Exception], ...] = _FAILURES) -> Part[T]:
     try:
         return Part(load())
-    except _FAILURES as exc:
+    except failures as exc:
         _logger.info("description: %s", exc)
         return Part(None, exc.fixed_by(FETCH_ALL) if isinstance(exc, NotStoredError)
                     else str(exc))
