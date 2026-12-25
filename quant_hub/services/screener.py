@@ -58,7 +58,12 @@ from quant_hub.providers.sec_datasets import (
     member,
 )
 from quant_hub.providers.sec_edgar import SecError, SecNotFound, facts_from_concept
-from quant_hub.services.market_summary import MarketSummaryService, Step, StepResult
+from quant_hub.services.market_summary import (
+    LIST_STALE,
+    MarketSummaryService,
+    Step,
+    StepResult,
+)
 from quant_hub.services.not_stored import NotStoredError
 from quant_hub.storage.market_store import (
     DATA_SETS,
@@ -140,6 +145,14 @@ class ScreenerService:
         if missing:
             notes.append(f"{len(missing)} of the {len(wanted)} frames were never fetched, so some "
                          "figures are missing: press Fetch fundamentals")
+        # Movers fetches the net income's frames alone, and its newest quarter ends the
+        # twelve months for every figure.
+        at = {income: [held[k][0] for k in wanted if k in held
+                       and (k.split("/")[1] in NET_INCOME) is income] for income in (True, False)}
+        if at[True] and at[False] and max(at[True]) - min(at[False]) > LIST_STALE:
+            notes.append(f"the net income is newer than the other figures, from "
+                         f"{min(at[False]):%Y-%m-%d}, so ratios may be missing for companies that "
+                         "have reported since: press Fetch fundamentals")
         codes = self._store.fetches(SEC, INDUSTRIES)
         if not codes:
             notes.append("no industry codes stored, so no sectors, and banks aren't told apart: "
@@ -203,8 +216,9 @@ class ScreenerService:
         except SecNotFound:                      # it never tagged it: recorded as none
             doc = {}
         since = (through - timedelta(days=OWN_DAYS)).isoformat()
-        facts = [f for f in facts_from_concept(doc) if f.form in FORMS and f.end >= since]
-        if not facts and self._store.has_company_facts(cik, concept):
+        filed = [f for f in facts_from_concept(doc) if f.form in FORMS]
+        facts = [f for f in filed if f.end >= since]     # all too old: it uses another tag now
+        if not filed and self._store.has_company_facts(cik, concept):
             raise SecError("the SEC gave no figures, so the ones stored are kept")
         self._store.save_company_facts(cik, concept, facts, through, self._market.stamp())
         return facts
