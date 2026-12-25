@@ -1,14 +1,15 @@
 # The commands
 
-Twelve command lines read or keep what the app does, with no window. Each
+Thirteen command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
 
 - **Text is for reading,** and `--json`, where a command has it, gives an
   agent the same numbers with every unit named.
-- **What writes:** `snapshot`, `decide`, `trades`' two imports, `export`
-  (an archive) and `restore`. The rest only read. None trades.
+- **What writes:** `snapshot`, `alerts` (all but its `list`), `decide`,
+  `trades`' two imports, `export` (an archive) and `restore`. The rest only
+  read. None trades.
 - `tests/test_guide.py` fails when a command, a subcommand or a flag is
   missing here.
 
@@ -19,13 +20,15 @@ app is open. Schedule it once a day, before the open (the main README's
 "Getting started").
 
 **Does, in order:**
-1. scores every claim whose day has passed;
-2. takes today's snapshot of the book with every voice's claims, stores
+1. checks your [alerts](#alerts), fetching the sessions they need, and
+   says which are met. With none set it does nothing;
+2. scores every claim whose day has passed;
+3. takes today's snapshot of the book with every voice's claims, stores
    it, and writes its JSON to `desk/` beside the store;
-3. fetches the held names' news since the newest stored;
-4. copies the store to `[backup] folder`, keeping the newest
+4. fetches the held names' news since the newest stored;
+5. copies the store to `[backup] folder`, keeping the newest
    `[backup] keep`;
-5. with `[backup] offsite` set, makes the encrypted copy off the machine.
+6. with `[backup] offsite` set, makes the encrypted copy off the machine.
 
 It prints where each went, and stores what it did, which `desk status`
 reads. A step that fails doesn't stop the later ones, and the run then
@@ -37,6 +40,7 @@ exits 1.
   imported files.
 - `--no-backup`: skip both copies of the store.
 - `--no-news`: skip the news.
+- `--no-alerts`: skip the alerts.
 
 ```
 py -3.12 -m quant_hub.snapshot
@@ -48,8 +52,8 @@ Reads the desk, as the Desk page shows it. Every subcommand takes
 `--json`.
 
 - `status`: whether the desk is current: the last daily run, the
-  snapshot's age, the book's export and history, the backups and the
-  record. It exits 1 when something is wrong, and says what first.
+  snapshot's age, the book's export and history, the backups, the record,
+  and your alerts: the met, and the ones not checked. It exits 1 when something is wrong, and says what first.
 - `view [--snapshot N]`: a snapshot (the newest by default): the book,
   the regime, every voice's claims in fractions and dollars, where they
   agree and disagree, each proposal and its reasons.
@@ -68,6 +72,60 @@ Reads the desk, as the Desk page shows it. Every subcommand takes
 py -3.12 -m quant_hub.desk status
 py -3.12 -m quant_hub.desk changes --since 2026-11-20
 py -3.12 -m quant_hub.desk whatif --trade "MSFT -5" --trade "AAPL -$500"
+```
+
+## alerts
+
+Your own levels, day's moves and dates, each with your reason. The daily
+run checks them against each finished session, so you hear the next
+morning, not live. An alert tells you what happened, never what to do.
+
+- `list [--all] [--json]`: every alert that's on: met first, then not
+  checked, then watching, with how far the price is from each level.
+  `--all` adds the ended ones. It only reads.
+- `check`: fetches the sessions the alerts need and checks them, as the
+  daily run does. It exits 1 when something couldn't be checked.
+- `add "CONDITION" --why "..."`: sets one.
+- `answer ID acted|kept|dropped [--why "..."]`: what you did about a met
+  one. `kept` needs a `--why`. A price or a date ends with your answer; a
+  day's move goes on until you end it.
+- `end ID`: stops watching one.
+
+**The conditions:**
+
+| you type | it's met when |
+|---|---|
+| `"MSFT close <= 400"` | a session closes at or below 400 |
+| `"AAPL touch >= 300"` | a session's high reaches 300 |
+| `"SPY day <= -3%"` | the close is 3% or more below the close before |
+| `"MSFT date 2027-03-15"` | the day comes. Nothing is fetched |
+
+**`add`'s flags:**
+- `--why`: your reason, shown when it's met. It's needed.
+- `--plan`: what you plan to do then.
+- `--until YYYY-MM-DD`: the last day it can be met.
+- `--if-met record|wait`: when the price is beyond the level already:
+  `record` keeps it as met now, `wait` waits for the price to come back
+  first. Without it, `add` says so and sets nothing.
+- `--replaces ID`: the alert whose level this changes. That one ends, and
+  both stay in the record.
+
+**Reading it:**
+- **Met** stays until you answer.
+- **Not checked** isn't "not met". A session before today should have been
+  judged and wasn't, and the line says why: no run, no key, a failed fetch,
+  no trades, or a ticker that now belongs to another company.
+- **A level follows splits.** After a 4-for-1 split, 400 is checked at 100.
+  A dividend doesn't move it; a met alert says when that day was an
+  ex-date, if the dividend is stored.
+- **Which tickers:** US-listed stocks and funds, the ones in
+  [every US stock's day](data.md#every-us-stocks-day). Prices need
+  `[massive] key`; dates don't.
+
+```
+py -3.12 -m quant_hub.alerts add "MSFT close <= 400" --why "below here I was wrong"
+py -3.12 -m quant_hub.alerts list
+py -3.12 -m quant_hub.alerts answer 1 kept --why "the results are Tuesday"
 ```
 
 ## decide

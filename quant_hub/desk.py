@@ -10,8 +10,9 @@
 
 * ``status``: whether the desk is current: the last daily run, the newest
   snapshot's age, the book's export and history, the backup, the copy off
-  the machine (D123), the record. It exits 1 when anything is wrong, and
-  says what first.
+  the machine (D123), the record, and your alerts (D187): which are met and
+  which couldn't be checked. It exits 1 when anything is wrong, and says
+  what first.
 * ``view``: the Desk page as data: the book, the regime, every voice's
   claims in fractions and dollars, where they agree and disagree, each
   proposal, each voice's why and papers.
@@ -140,6 +141,10 @@ def text_status(doc: dict) -> str:
         lines.append(f"offsite   {o['newest']}, {o['sessions_old']} session"
                      f"{'s' if o['sessions_old'] != 1 else ''} old, {o['archives']} in "
                      f"{o['folder']}")
+    if doc.get("alerts"):
+        a = doc["alerts"]
+        lines.append(f"alerts    {len(a['met'])} met, {len(a['not_checked'])} not checked, "
+                     f"{a['watching']} watching")
     rec = doc["record"]
     lines.append(f"record    {rec['resolved']} resolved, {rec['unresolvable']} unresolvable, "
                  f"{rec['scored']} claims scored" +
@@ -328,9 +333,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "status":
             config = core.config
             folder = (config.backup_folder or Path(config.db_path).parent / "backups" / "daily")
+            alerts = getattr(core, "alerts", None)
             doc = report.status(desk, getattr(core, "activity", None), Path(folder), now,
                                 offsite=getattr(config, "backup_offsite", None),
-                                check_offsite=True)
+                                check_offsite=True,
+                                alerts=None if alerts is None else alerts.board())
             render = text_status
         elif args.command == "view":
             view = desk.view(args.snapshot)

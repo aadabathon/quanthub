@@ -113,7 +113,8 @@ def test_a_file_from_before_versioning_is_backed_up_then_adopted(tmp_path):
         (21, "2026-10-15T19:30:05", str(result.backup)),
         (22, "2026-10-15T19:30:05", str(result.backup)),
         (23, "2026-10-15T19:30:05", str(result.backup)),
-        (24, "2026-10-15T19:30:05", str(result.backup))]
+        (24, "2026-10-15T19:30:05", str(result.backup)),
+        (25, "2026-10-15T19:30:05", str(result.backup))]
     assert rows(db, "SELECT COUNT(*) FROM bars") == [(count,)]
     # Up to date now: the next start changes nothing and copies nothing.
     again = prepare_store(db, clock)

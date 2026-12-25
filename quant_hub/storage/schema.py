@@ -78,6 +78,8 @@ Versions:
 * **24** (EQSa, D180): ``sec_frames`` gains ``start``, a flow's first day,
   and the Screener's two tables appear: filers' own figures and their
   industry codes (``sec_company_facts``, ``filer_industries``).
+* **25** (ALa, D187): your alerts, and each time one was met with your
+  answer (``alerts``, ``alert_events``).
 
 Steps are frozen: each one spells out its own SQL, never the stores'
 current schema, which keeps moving. A test holds a migrated file and a new
@@ -100,7 +102,7 @@ from quant_hub.storage.bar_store import StorageError
 
 _logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 BACKUP_DIR = "backups"
 
 _TABLE = """
@@ -315,12 +317,19 @@ def _screener(conn: sqlite3.Connection) -> None:
     add_v24(conn)
 
 
+def _alerts(conn: sqlite3.Connection) -> None:
+    """24 -> 25: alerts, their events and your answers (ALa, D187)."""
+    from quant_hub.storage.alerts_store import V25_TABLES
+    for statement in V25_TABLES:
+        conn.execute(statement)
+
+
 _STEPS: dict[int, Callable[[sqlite3.Connection], None]] = {
     0: _adopt, 1: _price_basis, 2: _research, 3: _fundamentals, 4: _valuations, 5: _reserved,
     6: _series, 7: _holdings, 8: _security_ids, 9: _snapshot_hashes, 10: _activity,
     11: _desk, 12: _outcomes, 13: _runs, 14: _submissions, 15: _corporate, 16: _market,
     17: _cusips, 18: _insiders, 19: _insider_datasets, 20: _news, 21: _holders, 22: _extras,
-    23: _screener,
+    23: _screener, 24: _alerts,
 }
 
 

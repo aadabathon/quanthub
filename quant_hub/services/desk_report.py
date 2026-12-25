@@ -79,6 +79,9 @@ Status
   from here.
 * **The record:** what's resolved, what can't be, when the next claim is
   due.
+* **Your alerts** (D187): each that's met and not answered is a note, with
+  your reason in the data. One that couldn't be checked is a problem, since
+  its silence would read as "not met" (``services/alerts.py``).
 
 **The last session** is the newest trading day before today: the newest
 close a morning run can price. A snapshot as of today (IBKR after the
@@ -112,12 +115,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from quant_hub.data.alerts import DATE, DAY, first_session
 from quant_hub.data.archive import archive_time
 from quant_hub.data.desk import LEVELS, MARKET, Claim, Decision, Run, Snapshot
 from quant_hub.data.literature import CanonPaper
 from quant_hub.data.trading_calendar import is_trading_day, trading_days
 from quant_hub.models import scoring
 from quant_hub.models import tail as tail_model
+from quant_hub.services.alerts import AlertView, met_line, missed_lines
 from quant_hub.storage.desk_store import SnapshotSummary
 
 SCHEMA = 1
@@ -134,6 +139,15 @@ UNITS = {
     "score": "lower is better; skill = 1 - sum(score)/sum(baseline's), above 0 beats "
              "the baseline; p two-sided, non-overlapping claims only",
     "numbers": "rounded to 7 significant figures",
+}
+ALERT_UNITS = {
+    "_usd": "dollars, as traded",
+    "level_usd": "on the scale of the day it was set; level_now_usd on close_day's, after splits",
+    "move": "a day's move from the close before, a fraction: -0.03 is a 3% fall",
+    "distance": "from the newest stored close to the level, a fraction of the close",
+    "status": "met: waiting for an answer; not checked: missed_sessions should have been judged "
+              "and weren't; watching; ended",
+    "times": "New York's",
 }
 DIGITS = 7
 # The claims on the book the text tables show, in this order: (target,
@@ -520,13 +534,50 @@ def decisions(rows: Sequence[tuple[Decision, SnapshotSummary | None]], now: date
     return document("decisions", now, decisions=out)
 
 
+# ------------------------------------------------------------------ alerts
+def alert(v: AlertView) -> dict:
+    """One alert as data (``services/alerts.py``), with every time it was
+    met, newest first, and your answers. ``why`` and ``plan`` are your own
+    words."""
+    a, c = v.alert, v.alert.condition
+    price_kind = c.kind != DATE
+    return {
+        "id": a.id, "status": v.status, "condition": c.text, "words": c.words,
+        "ticker": c.ticker or None, "kind": c.kind,
+        "level_usd": c.level if price_kind and c.kind != DAY else None,
+        "move": c.level if c.kind == DAY else None, "date": _day(c.day),
+        "why": a.why, "plan": a.plan or None, "set_at": a.set_at.isoformat(),
+        "until": _day(a.until),
+        "first_session": _day(first_session(c.kind, a.set_at)) if price_kind else None,
+        "checked_through": _day(a.progress.checked), "waiting": a.progress.waiting,
+        "missed_sessions": [_day(d) for d in v.missed], "why_missed": v.why_missed or None,
+        "close_usd": v.close, "close_day": _day(v.close_day), "level_now_usd": v.level,
+        "distance": v.distance, "replaces": a.replaces,
+        "ended_at": a.ended_at.isoformat() if a.ended_at else None, "ended": a.ended or None,
+        "events": [{"day": _day(e.day), "level_usd": e.level, "open_usd": e.open,
+                    "high_usd": e.high, "low_usd": e.low, "close_usd": e.close,
+                    "note": e.note or None,
+                    "found_at": e.found_at.isoformat() if e.found_at else None,
+                    "answer": e.answer or None, "answer_why": e.answer_why or None,
+                    "answered_at": e.answered_at.isoformat() if e.answered_at else None}
+                   for e in reversed(v.events)]}
+
+
+def alerts(views: Sequence[AlertView], now: datetime) -> dict:
+    """``AlertService.board``'s alerts as data: met first, then not checked,
+    then watching."""
+    return document("alerts", now, ALERT_UNITS, alerts=[alert(v) for v in views])
+
+
 # ------------------------------------------------------------------ status
 def status(desk, activity, backup_folder: Path | None, now: datetime, *,
-           offsite: Path | None = None, check_offsite: bool = False) -> dict:
+           offsite: Path | None = None, check_offsite: bool = False,
+           alerts: Sequence[AlertView] | None = None) -> dict:
     """Whether the desk is current, and if not, why (module docstring).
     ``desk`` is the ``DeskService``, ``activity`` the ``ActivityService``
     (None without one). ``check_offsite``: report on ``offsite``, the
-    ``[backup] offsite`` folder, or say none is set."""
+    ``[backup] offsite`` folder, or say none is set. ``alerts`` is
+    ``AlertService.board``'s."""
     problems: list[str] = []
     notes: list[str] = []
     today = now.date()
@@ -651,6 +702,15 @@ def status(desk, activity, backup_folder: Path | None, now: datetime, *,
                            "made_at": made.isoformat(), "sessions_old": age,
                            "archives": len(copies)}
 
+    alerts_out = None
+    if alerts is not None:
+        problems += missed_lines(alerts)
+        notes += [met_line(v.alert, e) for v in alerts for e in v.unanswered]
+        alerts_out = {"met": [alert(v) for v in alerts if v.unanswered],
+                      "not_checked": [alert(v) for v in alerts if v.missed],
+                      "watching": sum(v.status == "watching" for v in alerts),
+                      "units": dict(ALERT_UNITS)}
+
     rec = desk.record()
     record_out = {"resolved": rec.resolved, "unresolvable": rec.unresolvable,
                   "scored": len(rec.scored), "next_due": _day(rec.next_due)}
@@ -658,4 +718,4 @@ def status(desk, activity, backup_folder: Path | None, now: datetime, *,
                     last_session=last.isoformat(),
                     run=run(last_run) if last_run else None, snapshot=snap_out, book=book_out,
                     history=history_out, backup=backup_out, offsite=offsite_out,
-                    record=record_out)
+                    record=record_out, alerts=alerts_out)

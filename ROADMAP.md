@@ -151,9 +151,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    [the design](docs/godel-alerts-design.md)). Your own levels, day's
    moves and dates, checked by the daily run, with a reason on each and a
    record of what you did. Two pull requests, each on the maintainer's go:
-   - **ALa:** the checks, the store, the daily run, the command, `desk
-     status` and `/morning`;
-   - **ALb:** the page, the notification, Find, `/consider` and `/review`.
+   - **ALa is built (D187):** the checks, the store (schema v25), the daily
+     run, `python -m quant_hub.alerts`, `desk status` and `/morning`;
+   - **ALb,** next: the page, the notification, Find, `/consider` and
+     `/review`.
 
 ## Waiting on something
 
@@ -164,8 +165,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 - **A merger-arbitrage voice** (D128,
   [plan](docs/merger-arbitrage-plan.md)) needs the maintainer's review of
   its decisions.
-- **Crypto daily bars** need a source whose terms allow keeping them
-  (priority 3's plan, section 9).
+- **Crypto daily prices:** designed (D188,
+  [the design](docs/crypto-bars-design.md)). It waits for Massive's free
+  Currencies plan, as World's FX does, then three calls that confirm it,
+  and the maintainer's go.
 
 ## Later, not yet ordered
 

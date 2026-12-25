@@ -170,6 +170,8 @@ TABLE_NOTES = {
     "free_floats": "Massive's free float per ticker, a row per effective date (D173)",
     "related_tickers": "Massive's related tickers per ticker, in its order (D173)",
     "ipos": "Massive's IPOs: status, terms and identifiers (D173)",
+    "alerts": "your alerts: the level, move or date, your reason, how far each is checked (D187)",
+    "alert_events": "each time an alert was met: the session, its prices, and your answer (D187)",
     "sec_tickers": "the SEC's ticker map (D47)",
     "security_ids": "held symbols' ISINs (D66)",
     "valuations": "saved valuations (D48)",
