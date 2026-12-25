@@ -131,6 +131,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **SECF:** designed (D176, [the design](docs/godel-secf-design.md))
      and built (D178): Ctrl+K finds a ticker or a name and lists every
      page for it.
+   - **G (Chart):** designed and approved (D183,
+     [the design](docs/godel-chart-design.md)): one stored security's
+     daily candles, with volume, averages, Bollinger bands, RSI and MACD.
+     One pull request, on the maintainer's go.
 3. **The user guide inside the app** (D163,
    [plan](docs/in-app-guide-plan.md)). The guide opens in a dock beside
    the page it describes. F1 opens the active page's entry, at "Shows
@@ -141,6 +145,13 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **H2,** F1 and each page's entry: built (D168);
    - **H3,** an extension's own entry: built (D169). The in-app guide is
      done.
+4. **Alerts** (Godel's AL): designed (D184,
+   [the design](docs/godel-alerts-design.md)). Your own levels, day's
+   moves and dates, checked by the daily run, with a reason on each and a
+   record of what you did. Two pull requests, each on the maintainer's go:
+   - **ALa:** the checks, the store, the daily run, the command, `desk
+     status` and `/morning`;
+   - **ALb:** the page, the notification, Find, `/consider` and `/review`.
 
 ## Waiting on something
 

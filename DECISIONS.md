@@ -4195,3 +4195,100 @@ more still without a P/CF, 13 (BDX, GEHC and XPO are the largest) file their
 cash flow as "continuing operations", and that tag alone settles all 13. The
 other 19 have no annual figure under either tag: 17 first filed a cash flow
 in 2026.
+
+## D183 — G (Chart), designed: one stored security as daily candles, with indicators (2026-12-24)
+
+**Approved, all as recommended:**
+[docs/godel-chart-design.md](docs/godel-chart-design.md). Planning only: no
+code changes. G is item 8 of the priority-3 plan (D137), which settled what
+it shows: daily candles with volume, a log or % axis, range presets, moving
+averages, Bollinger bands, RSI and MACD.
+
+**Found** (the design's sections 4 to 6):
+- **Software disagrees on an EMA's first value.** TradingView starts from
+  the first close, TA-Lib from the first n closes' mean. On SPY that moves
+  MACD by $1.31 at bar 34 and $0.02 at bar 90, where it's typically $5.
+- **Dividends move the indicators a little.** On SPY's last two years, RSI
+  differs by at most 1.8 points between traded and adjusted prices.
+- **Drawing only the candles in view** takes 2 ms at 5,040 bars, against 13
+  for pyqtgraph's own example (a prototype, offscreen, on made-up prices).
+
+**Decided** (the design's section 9):
+1. **It opens on** a year of traded prices, with volume and the 50- and
+   200-day simple averages. The rest is off until turned on, then
+   remembered.
+2. **Adjustable:** three averages, each simple or exponential, 2 to 400
+   bars. Bollinger (20, 2), RSI (14) and MACD (12, 26, 9) are fixed.
+3. **Days too narrow to draw** (under about 3 px) become weekly candles,
+   then monthly, and the subtitle says so. The indicators stay daily.
+4. **The wheel zooms over the chart,** a drag pans, and a double click goes
+   back to the preset. Every other chart stays view-only.
+5. **The Dashboard keeps its explorer,** with "Open in Chart". Markets',
+   World's and Ctrl+K's chart links open Chart.
+
+**Settled in the design:**
+- **Indicators run on the whole stored history,** on the basis drawn, then
+  are cut to the view. An EMA and Wilder's averages start from a plain
+  mean, and Bollinger's deviation divides by n.
+- **The axis has a slot a session.** A missing day is an empty slot, and an
+  unadjusted split is marked, not repaired (D57).
+- **The % axis** counts from the close before the first session in view, as
+  Prices does (D133), and works on a log axis too.
+- **One pull request,** on the maintainer's go.
+
+**Ruled out** (the design's section 10):
+- signals and alerts on the chart, drawing tools and intraday bars;
+- other chart styles, and a second security;
+- earnings and dividend marks, for now.
+
+## D184 — AL (Alerts), designed: your own levels, checked every day (2026-12-24)
+
+**Approved, all as recommended:**
+[docs/godel-alerts-design.md](docs/godel-alerts-design.md). Planning only:
+no code changes. The priority-4 plan (D144) had left AL out because the
+desk is daily. This adds it, on that daily clock.
+
+**Found:**
+- **The free data makes it a morning-after alert.** A day's bar comes from
+  8:15 PM New York, and its high and low say a level was touched, not when.
+- **Nothing fetches the market summary on a schedule.** It comes only from
+  a button on Movers or World.
+- **A Windows notification can be sent from the scheduled run with no new
+  dependency,** but Windows accepts one without an error even when
+  notifications are off, and delivers nothing.
+- **Closed and touched differ.** On SPY since August 2021, with a level 5%
+  below each day's close, 48% of first touches also closed below that day.
+
+**Decided** (the design's section 10):
+1. **The first conditions:** a price, a day's move and a date.
+2. **A price alert means the close** unless you say touched.
+3. **With the app closed, a Windows notification.** The run asks Windows
+   first, and says when notifications are off.
+4. **A met alert notifies once, then stays** on the page and in `/morning`
+   until you answer: acted, kept it (with a reason), or dropped.
+5. **A routine may add an alert** from an exit you state in `/consider`,
+   on your OK of the exact line.
+6. **No live checks** through TWS.
+
+**Settled in the design:**
+- **Three states:** watching, met, not checked. An alert that couldn't be
+  checked says so and since when, and `desk status` calls it a problem.
+- **The daily run fetches the splits and each new session** while a price
+  or move alert is on, as its first step: two requests, and 1.2 MB a
+  session in the store and in each copy of it.
+- **Levels are prices as traded** (D38), on the scale of the day they were
+  set, moved by splits (D142's rule) and not by dividends.
+- **One event a crossing,** dated by its session. A changed level is a new
+  alert, and both stay in the record.
+- **Two pull requests,** each on the maintainer's go: ALa (the checks, the
+  store, the run, the command) and ALb (the page, the notification, Find
+  and the routines).
+
+**Ruled out:**
+- orders, and any word on what to do;
+- email, text messages and push services;
+- alerts a model sets;
+- a process that watches all day, and any automatic reconnect.
+
+**Later, if wanted:** a fall from a high, a moving-average cross, and
+volume against its average, which need each ticker's own history.
