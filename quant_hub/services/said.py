@@ -9,9 +9,9 @@ came from, your words, and how it stands now.
 - **A decision** that trades the ticker (or an option on it), or makes a
   claim on it, with its author. One about the whole book isn't here.
 
-**The same stock** is the same letters and digits (``data/names.squash``),
+**The same stock** is the one Ctrl+K would find (``data/names.as_ticker``),
 so a share class is one stock whether it's written with a dot, a dash or
-neither. A company that changed its ticker is two: what you said under the
+neither, and a warrant is in either spelling. A company that changed its ticker is two: what you said under the
 old one shows under the old one.
 
 **The times** are as each was kept: New York's for an alert, this
@@ -27,7 +27,7 @@ from datetime import date, datetime
 
 from quant_hub.data.alerts import ACTED, DROPPED, ENDED, KEPT, WATCHING, Event
 from quant_hub.data.desk import Claim, Decision, resolves_on
-from quant_hub.data.names import squash
+from quant_hub.data.names import as_ticker
 from quant_hub.importers.positions_csv import parse_option_symbol
 from quant_hub.services.alerts import AlertView, how_it_ended, what_happened
 from quant_hub.storage.desk_store import SnapshotSummary
@@ -51,15 +51,16 @@ def about(ticker: str, alerts: Iterable[AlertView],
           decisions: Iterable[tuple[Decision, SnapshotSummary | None]],
           today: date) -> tuple[Said, ...]:
     """Everything said about ``ticker``, newest first (module docstring)."""
-    wanted = squash(ticker)
+    wanted = as_ticker(ticker)
     if not wanted:
         return ()
     alerts = list(alerts)
-    found = [_alert(v, alerts) for v in alerts if squash(v.alert.condition.ticker) == wanted]
+    found = [_alert(v, alerts) for v in alerts
+             if as_ticker(v.alert.condition.ticker) == wanted]
     for decision, snapshot in decisions:
-        trades = [(s, units) for s, units in decision.trades if squash(_stock(s)) == wanted]
+        trades = [(s, units) for s, units in decision.trades if as_ticker(_stock(s)) == wanted]
         claims = [c for c in decision.expects
-                  if squash(c.target.rpartition(".")[0]) == wanted]
+                  if as_ticker(c.target.rpartition(".")[0]) == wanted]
         if trades or claims:
             found.append(_decision(decision, snapshot, trades, claims, today))
     return tuple(sorted(found, key=lambda said: said.at, reverse=True))
@@ -79,8 +80,12 @@ def _alert(view: AlertView, alerts: Sequence[AlertView]) -> Said:
         more.append(f"Your plan: {alert.plan}")
     more += [f"{e.day}: {what_happened(alert, e, dated=False)}"
              + (f". You: {_answer(e)}" if e.answer else "") for e in view.events]
+    now = _stands(view, alerts)
+    if view.status == ENDED and not view.events:     # as in Alerts' table: the rest on hover
+        now, _, rest = now.partition("; ")
+        more += [rest[0].upper() + rest[1:]] if rest else []
     return Said(alert.set_at, ALERTS, f"Alert #{alert.id}: {alert.condition.words}", alert.why,
-                _stands(view, alerts), "\n".join(more))
+                now, "\n".join(more))
 
 
 def _stands(view: AlertView, alerts: Sequence[AlertView]) -> str:

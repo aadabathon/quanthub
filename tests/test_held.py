@@ -11,7 +11,7 @@ import pytest
 from quant_hub.data.activity import Kind, Transaction
 from quant_hub.data.positions import Holding, Position, PositionSnapshot
 from quant_hub.models import held as H
-from quant_hub.models.ledger import cash_lines, reconcile
+from quant_hub.models.ledger import cash_lines, margin_lines, reconcile
 
 
 def row(day, kind, amount, symbol="", quantity=0.0, price=None, settle=None, account="M",
@@ -56,6 +56,17 @@ class TestTheCashLines:
                        self.D(2026, 6, 2)),                                # on margin
                    row(self.D(2026, 6, 1), Kind.DEPOSIT, 250.0, account="C", typ="Cash")]
         assert cash_lines(history, set(), self.D(2026, 6, 5)) == pytest.approx(250.0)
+
+    def test_margin_lines_is_what_cash_lines_leaves_out(self):
+        # A is $1,500 below zero, B $400 above: one doesn't net the other (D191).
+        history = [row(self.D(2026, 6, 1), Kind.DEPOSIT, 8_500.0, account="A"),
+                   row(self.D(2026, 6, 3), Kind.BUY, -10_000.0, "XYZ", 100, 100.0,
+                       self.D(2026, 6, 4), account="A"),
+                   row(self.D(2026, 6, 1), Kind.DEPOSIT, 400.0, account="B")]
+        day = self.D(2026, 6, 10)
+        assert margin_lines(history, set(), day) == pytest.approx(1_500.0)
+        assert cash_lines(history, set(), day) == pytest.approx(400.0)
+        assert margin_lines(history, set(), self.D(2026, 6, 3)) == 0.0          # not settled yet
 
     def test_the_replay_passes_or_fails_cash_to_the_cent(self):
         history = [row(self.D(2026, 6, 1), Kind.DEPOSIT, 500.0),

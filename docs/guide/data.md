@@ -52,6 +52,7 @@ in brackets after it says what the page reads.
 | [Transaction history](#transaction-history) | your broker's history export | **Import history…** on Trades | Trades, Portfolio (returns as held), Desk |
 | [Desk snapshots and decisions](#desk-snapshots-and-decisions) | positions, and bars from the run's source | **Take a snapshot now** and **Record decision** on the Desk; the daily run | Desk, News (the held names), Description (what you've said) |
 | [Alerts](#alerts) | `[massive] key` for prices; dates need nothing | **Set the alert** on Alerts, or the `alerts` command; checked by the daily run and **Check now** | Alerts, Description (what you've said) |
+| [Debts](#debts) | nothing | the [`liabilities`](commands.md#liabilities) command: `add` and `update` | (no page yet, only that command) |
 | [Saved valuations](#saved-valuations) | nothing | **Save valuation** on Valuation | Valuation |
 | [What-if's saved sets](#what-ifs-saved-sets) | nothing | **Save typed** on What-if | What-if |
 | [Research runs and papers](#research-runs-and-papers) | nothing | **Run**, **Run grid** and **Import PDFs…** on Research | Research |
@@ -489,7 +490,33 @@ time one was met with what you did about it (AL, D184, D187).
 - **Kept:** all of them, ended ones too. The level is as you typed it, and
   the splits since are applied when it's checked.
 
+### Debts
+
+What you owe, as you type it: each debt's name, balance and the day it was
+right, its rate, and if you like its monthly payment and what it bought is
+worth (D191).
+- **Typed with** `py -3.12 -m quant_hub.liabilities add`
+  ([the command](commands.md#liabilities)). Nothing is fetched from a
+  lender, and Quant Hub never asks for a login or an account number. A name
+  with four digits in a row, a year aside, is refused.
+- **Read by** that command alone. No debt enters Portfolio's figures, the
+  desk's book, a claim, a score, `desk status` or a routine. No request
+  carries one, and no log line holds its name or a figure.
+- **Kept:** every record, by the day you typed it. The last one typed is
+  what holds.
+- **Fresh:** a debt with a payment is carried forward each month, and marked
+  as an estimate with the day it's from. One without a payment stays as you
+  typed it, so update it each month.
+- **Copies:** the [export](#exporting-everything) and
+  [the store's copies](#the-stores-copies) carry your debts, as they do
+  your positions, and aren't encrypted; the copy sent off this machine is.
+  Removing a debt deletes its records after a backup, and that backup and
+  older copies keep them until you delete those.
+- **The commit guard** (`tools/holdings_scan.py`) reads these amounts too,
+  so a commit can't carry one.
+
 ### Saved valuations
+
 
 Each saved valuation, kept as it was, with a fingerprint of the filings
 it used (W6).

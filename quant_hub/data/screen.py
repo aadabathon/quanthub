@@ -63,7 +63,8 @@ net income after the 10-K does, sometimes a thousand or a million times
 off. So a year's ``NetIncomeLoss`` :math:`I` is used only when either holds:
 
 1. **it's the annual report's:** its accession number is the one behind the
-   year's cash flow, revenue or ``ProfitLoss``;
+   year's cash flow, revenue or ``ProfitLoss``. A proxy can carry
+   ``ProfitLoss`` too, so on its word alone EPS must not disagree;
 2. **it agrees with EPS.** With :math:`e` the year's diluted EPS and
    :math:`N` its diluted shares, both the 10-K's,
 
@@ -72,7 +73,9 @@ off. So a year's ``NetIncomeLoss`` :math:`I` is used only when either holds:
    the last term being half a cent a share, the EPS's rounding.
 
 Otherwise P/E waits for the company's own 10-K and 10-Q figures, the
-second fetch.
+second fetch. A year of ``ProfitLoss`` can't be set against EPS, which is
+after minority interests. So a P/E that rests on one whose accession number
+isn't the cash flow's or revenue's is marked to check.
 
 4. The company's own figures
 ----------------------------
@@ -458,13 +461,15 @@ def net_income(flows: Mapping[str, Flow], end: date, eps: Mapping[tuple, float],
     it. ``eps`` and ``shares`` are the filer's by (start, end)."""
     flow = flows.get(NET_INCOME[0])
     if flow is None:
-        return first_tag(flows, NET_INCOME, end, "net income")
-    beside = [f for c in (*CASH_FLOW, *REVENUE, NET_INCOME[1]) if c in flows
-              for f in flows[c].years]
+        return _vouched(first_tag(flows, NET_INCOME, end, "net income"), flows)
+    beside = _annual(flows)
+    before_minorities = flows[NET_INCOME[1]].years if NET_INCOME[1] in flows else ()
     checked = flow
     for year in flow.years:
         span = (year.start, year.end)
-        if not income_accepted(year, (f for f in beside if (f.start, f.end) == span),
+        known = eps.get(span) is not None and (shares.get(span) or 0.0) > 0
+        companions = beside if known else [*beside, *before_minorities]
+        if not income_accepted(year, (f for f in companions if (f.start, f.end) == span),
                                eps.get(span), shares.get(span)):
             checked = checked.without(year)
     found = twelve_months(checked, end)
@@ -472,7 +477,27 @@ def net_income(flows: Mapping[str, Flow], end: date, eps: Mapping[tuple, float],
         return Trailing(None, note="the year's net income in the frames isn't the annual "
                         "report's and doesn't agree with EPS: press Fetch cash flows, which "
                         "reads the company's own filings", reason=NEEDS_FETCH)
-    return first_tag({**flows, NET_INCOME[0]: checked}, NET_INCOME, end, "net income")
+    return _vouched(first_tag({**flows, NET_INCOME[0]: checked}, NET_INCOME, end, "net income"),
+                    flows)
+
+
+def _annual(flows: Mapping[str, Flow]) -> list[FrameFact]:
+    """The years of cash flow and revenue, which only an annual report has."""
+    return [f for c in (*CASH_FLOW, *REVENUE) if c in flows for f in flows[c].years]
+
+
+def _vouched(income: Trailing, flows: Mapping[str, Flow]) -> Trailing:
+    """``income``, marked to check when it rests on a ``ProfitLoss`` year
+    that no annual figure shares its accession number with (section 3)."""
+    if income.value is None or income.concept != NET_INCOME[1]:
+        return income
+    filed = {(f.start, f.end, f.accession) for f in _annual(flows)}
+    alone = any(YEAR_DAYS[0] <= f.days <= YEAR_DAYS[1]
+                and (not f.accession or (f.start, f.end, f.accession) not in filed)
+                for _, f in income.pieces)
+    return income if not alone else replace(
+        income, check=True, note=f"{income.note}; its year was filed apart from the annual "
+                                 "report's cash flow and revenue")
 
 
 # ------------------------------------------------ section 4, its own figures
@@ -537,7 +562,8 @@ class Filed:
 
 def by_period(facts: Iterable[Fact]) -> list[Filed]:
     """One concept's flows, each period with its versions. The period filed
-    last comes first, so of two dated a day or so apart it's the one used."""
+    last comes first, so of two dated a day or so apart it's the one used
+    (``_latest``)."""
     versions: dict[tuple[str, str], list[Fact]] = defaultdict(list)
     for f in sorted(facts, key=lambda f: (f.filed, f.accession)):
         if f.start is not None:
@@ -545,6 +571,13 @@ def by_period(facts: Iterable[Fact]) -> list[Filed]:
     periods = [Filed(date.fromisoformat(start), date.fromisoformat(end), tuple(found))
                for (start, end), found in versions.items()]
     return sorted(periods, key=lambda p: p.versions[-1].filed, reverse=True)
+
+
+def _latest(periods: Sequence[Filed], near: Filed | None) -> Filed | None:
+    """The last filed of the periods dated within a day or so of ``near``:
+    a company may date the same months a day apart when it files them again."""
+    return near and next(p for p in periods if abs((p.start - near.start).days) <= JOIN_DAYS
+                         and abs((p.end - near.end).days) <= JOIN_DAYS)
 
 
 def _doubt(year: Filed, ago: Filed) -> float | None:
@@ -567,13 +600,13 @@ def year_to_date_sum(facts: Iterable[Fact]) -> Trailing:
     years = [p for p in periods if YEAR_DAYS[0] <= p.days <= YEAR_DAYS[1]]
     joined = [(p, year) for p in periods
               if p.end == end and QUARTER_DAYS[0] <= p.days < YEAR_DAYS[0]
-              and (year := _before(years, p.start)) is not None]
+              and (year := _latest(years, _before(years, p.start))) is not None]
     if not joined:
         return Trailing(None, end, note=f"no year to date to {end} starts where a fiscal year "
                                         "ended", reason=NOT_IN_FILINGS)
     now, year = max(joined, key=lambda pair: pair[0].days)
-    ago = _from([p for p in periods if YEAR_DAYS[0] <= (end - p.end).days <= YEAR_DAYS[1]],
-                year.start)
+    before = [p for p in periods if YEAR_DAYS[0] <= (end - p.end).days <= YEAR_DAYS[1]]
+    ago = _latest(before, _from(before, year.start))
     if ago is None:
         return Trailing(None, end, note=f"no figure from {year.start} to a year before {end}",
                         reason=NOT_IN_FILINGS)
@@ -808,8 +841,9 @@ def screen_row(mover: Mover, found: Figures, industry: FilerIndustry | None, day
         notes.append("REIT")
     used = {"pe": found.net_income, "ps": found.revenue, "pb": found.equity,
             "pcf": found.cash_flow}
-    if found.through is not None and shown and (day - found.through).days > OLD_DAYS:
-        notes.append(f"to {found.through}")
+    through = found.through or found.equity.through      # a company with a balance alone
+    if through is not None and shown and (day - through).days > OLD_DAYS:
+        notes.append(f"to {through}")
     names = {"pe": "net income", "pb": "equity", "pcf": "cash flow"}
     notes += [f"{names[k]} to {used[k].through}" for k in names
               if k in shown and found.through is not None and used[k].through < found.through]

@@ -222,13 +222,26 @@ def test_already_beyond_waits_for_the_price_to_come_back():
     assert already_met(below, SET, SET, 395.0, ()) and not already_met(below, SET, SET, 401.0, ())
     waiting = Progress(waiting=True)
     rows = [row(395), row(390), row(405), row(406), row(399)]
-    found = run("MSFT close <= 400", rows, progress=waiting)
+    beyond = (SET, 395.0)                             # the close it was set against
+    found = run("MSFT close <= 400", rows, progress=waiting, previous=beyond)
     assert [e.day for e in found.events] == [WEEK[4]] and not found.progress.waiting
-    assert run("MSFT close <= 400", rows[:2], progress=waiting).progress == Progress(
-        WEEK[1], WEEK[1], True)
+    assert run("MSFT close <= 400", rows[:2], progress=waiting, previous=beyond
+               ).progress == Progress(WEEK[1], WEEK[1], True)
     # A touch comes back on a close too, and that session itself doesn't count.
-    found = run("MSFT touch <= 400", [row(405, low=390), row(404, low=399)], progress=waiting)
+    found = run("MSFT touch <= 400", [row(405, low=390), row(404, low=399)], progress=waiting,
+                previous=beyond)
     assert [e.day for e in found.events] == [WEEK[1]]
+
+
+def test_a_close_that_came_in_after_it_was_set_can_be_the_price_coming_back():
+    # Set after the close and before Massive has it, so against the day before's.
+    waiting = Progress(waiting=True)
+    found = run("MSFT close <= 400", [row(399)], progress=waiting, previous=(SET, 405.0))
+    assert [e.day for e in found.events] == [WEEK[0]]
+    # Only the first replay asks: later ones have their own sessions to go by.
+    later = Progress(WEEK[0], WEEK[0], True)
+    assert run("MSFT close <= 400", [row(399)], progress=later, previous=(WEEK[0], 405.0),
+               days=WEEK[1:]).events == ()
 
 
 def test_already_met_puts_the_close_on_the_scale_of_the_day_its_set():
@@ -282,3 +295,23 @@ def test_what_is_due_what_is_behind_and_when_it_ends():
     done = Alert(alert.condition, alert.set_at, "why", until=date(2026, 11, 8),
                  progress=Progress(WEEK[4], WEEK[4]))
     assert expired(done) and sessions_due(done, date(2026, 11, 20)) == []
+
+
+@pytest.mark.parametrize("typed, level", [("1,250.50", 1250.5), ("$1,250", 1250.0),
+                                          ("3500", 3500.0), (".5", 0.5)])
+def test_a_comma_is_only_between_thousands(typed, level):
+    assert parse(f"MSFT close <= {typed}").level == level
+
+
+@pytest.mark.parametrize("typed", ["3,5", "10,00", "0,5", "1,2500", "1250,50"])
+def test_a_decimal_comma_is_refused_not_read_as_ten_times_more(typed):
+    with pytest.raises(ValueError, match="can't read"):
+        parse(f"MSFT close <= {typed}")
+
+
+def test_a_preferred_isnt_read_as_the_stock_its_capitals_spell():
+    for typed in ("TpC", "BCpC", "XYZp"):
+        with pytest.raises(ValueError, match=f"{typed} is a preferred"):
+            parse(f"{typed} close <= 20")
+    for typed in ("msft", "Msft", "MSFT", "App", "SPY"):
+        assert parse(f"{typed} close <= 20").ticker == typed.upper()

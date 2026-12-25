@@ -434,3 +434,16 @@ def test_fetching_the_lists_is_two_requests_and_needs_an_identity(stored):
     with pytest.raises(SecError, match=r"\[sec\] identity"):
         service(identity="").fetch_lists()
     assert sec.calls == ["companies", "funds"]
+
+
+def test_a_warrant_is_found_as_movers_shows_it():
+    """Both spellings find it: "AAC.WS" found nothing, "AAC-WT" did."""
+    warrant = info("AAC.WS", "Example Warrants", "WARRANT")
+    for lists in ({"massive": [warrant], "companies": {}}, {"massive": [],
+                  "companies": {"AAC-WT": (1, "Example Warrants")}}):
+        idx = build(**lists)
+        for typed in ("AAC.WS", "aac.ws", "AAC-WT", "aacwt"):
+            assert only(idx, typed).name == "Example Warrants", typed
+    # a lower-case "r" at the end is a letter, not a right
+    idx = build(massive=[info("CAR", "Avis"), info("CARI", "Cari")])
+    assert tickers(idx.exact("car")) == ["CAR"]

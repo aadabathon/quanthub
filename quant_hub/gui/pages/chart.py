@@ -164,9 +164,10 @@ class ChartPage(ScrollPage):
         saved = state_store.load(_STATE_KEY)
         self._saved = saved
         self._series: dict[str, StoredByBasis] = {}     # by picker key
-        self._listed = False
+        self._listed, self._listing = False, 0      # the newest listing asked for
         self._pending: str | None = None     # select_series before the list arrives
         self._run: _Run | None = None
+        self._read: StoredSeriesSummary | None = None    # the series last asked for
         self._token = 0
         window = saved.get("window")
         self._window = window if window in WINDOWS else "1Y"
@@ -273,12 +274,14 @@ class ChartPage(ScrollPage):
 
     # ---------------------------------------------------------- lifecycle
     def on_show(self) -> None:
-        if not self._listed:
-            self.refresh()
+        if self._run is None:                # a read that failed is tried again
+            self._read = None
+        self._relist()
 
     def on_hide(self) -> None:
         self._state_store.save(_STATE_KEY, {
-            "series": self._series_field.current(), "basis": self._basis.current(),
+            "series": self._series_field.current() or self._saved.get("series"),
+            "basis": self._basis.current(),
             "window": self._window, "log": self._log.isChecked(),
             "percent": self._percent.isChecked(),
             "averages": [[pick.current(), bars.text()] for pick, bars in self._averages],
@@ -288,24 +291,37 @@ class ChartPage(ScrollPage):
 
     def refresh(self) -> None:
         """Re-read the store's list of daily series, then draw the chosen one."""
+        self._read = None
+        self._relist()
+
+    def _relist(self) -> None:
+        """List the stored series again, and read the chosen one again if its
+        bars have changed: another page or the daily run may have synced some
+        since. Its summary's dates bound the read, so an old one hides them."""
+        self._listing += 1
+        asked = self._listing
+
+        def done(summaries: list[StoredSeriesSummary]) -> None:
+            if asked == self._listing:       # else a newer one answers, a pending series too
+                self._on_series(summaries)
+
         self._tasks.submit(lambda: self._workstation.stored_series(_DAILY),
-                           on_done=self._on_series, on_error=self._on_error)
+                           on_done=done, on_error=self._on_error)
 
     def select_series(self, key: str, basis: str | None = None) -> None:
         """Public: chart ``key``, a picker key or a plain symbol, on ``basis``
         ("Traded" or "Adjusted") when given. Before the stored series are
-        listed it waits for them, and one the list lacks lists them again:
-        its bars may have been synced since (D176)."""
+        listed it waits for them. Either way they're listed again: its bars
+        may have been synced since (D176)."""
         if basis in LEVEL_BASES:
             self._basis.select.set_items(list(LEVEL_BASES), basis)   # no build of its own
         wanted = match_series(self._series, key)
-        if wanted is None:
-            self._pending = key
-            if self._listed:                 # else the first listing is under way
-                self.refresh()
-            return
-        self._series_field.select.set_items(list(self._series), wanted)
-        self._build()
+        self._pending = key if wanted is None else None
+        if wanted is not None:
+            self._series_field.select.set_items(list(self._series), wanted)
+            self._build()
+        if self._listed:                     # else the first listing is under way
+            self._relist()
 
     def open_prices(self) -> None:
         """Public: the Prices page on this series and basis."""
@@ -339,9 +355,15 @@ class ChartPage(ScrollPage):
         if pending and wanted is None:
             self._header.set_status(f"{pending} isn't stored: sync it on the Regression page",
                                     error=True)
-            if self._run is not None:        # what's shown stays
-                return
-        self._build()
+            self._read = None                # the next visit draws what the picker says
+            if self._run is None:            # never another security in its place
+                self._show_empty(f"{pending} isn't stored",
+                                 "Sync its daily bars on the Regression page (Massive or IBKR).")
+            return                           # what's shown stays
+        summary, _note = on_basis(self._series[self._series_field.current()],
+                                  LEVEL_BASES[self._basis.current()])
+        if summary != self._read:            # else it's what's shown, or being read
+            self._build()
 
     # ------------------------------------------------------------- choices
     def _average_texts(self) -> list[tuple[str, str]]:
@@ -393,10 +415,12 @@ class ChartPage(ScrollPage):
             averages = self._chosen_averages()
         except ValueError as exc:
             self._header.set_status(str(exc), error=True)
+            self._applied = self._read = None    # so a length put right builds
             return
         self._applied = self._average_texts()
         summary, basis_note = on_basis(self._series[self._series_field.current()],
                                        LEVEL_BASES[self._basis.current()])
+        self._read = summary
         self._token += 1
         token = self._token
         self._header.set_status(f"Reading {summary.symbol}…")
@@ -414,7 +438,8 @@ class ChartPage(ScrollPage):
     def _on_done(self, token: int, run: _Run, keep_view: bool) -> None:
         if token != self._token:
             return   # superseded by a newer choice
-        kept = keep_view and self._run is not None
+        # The view is in slots, so it only fits the same series from the same day.
+        kept = keep_view and self._run is not None and _slots_of(self._run) == _slots_of(run)
         self._run = run
         self._draw()
         self._stack.setCurrentWidget(self._chart)
@@ -518,6 +543,12 @@ class ChartPage(ScrollPage):
         self._chart.clear()
         self._card.set_subtitle("Stored daily bars · not live")
         self._notes.set_full_text(" ")
+
+
+def _slots_of(run: _Run) -> tuple:
+    """What a slot number means in ``run``: the series, and its first day."""
+    s = run.summary
+    return s.symbol, s.source, s.basis, run.bars.days[0]
 
 
 def _saved_averages(saved: dict) -> list[tuple[str, int]]:

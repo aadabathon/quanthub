@@ -96,6 +96,10 @@ over the ticker's splits executed after :math:`p`, up to and including
     until the next count. A filing restates its share figures for a split
     that came before it was filed, and a frame has no filing date, so the
     count may be on either scale.
+  - **Filed again in a later year,** it may count any split since. A frame
+    keeps a period's last filing, whose year is in its accession number.
+    When that's a year after the 100 days, a split between the period's end
+    and the end of that year leaves no cap, whichever session is shown.
 - **Which count, for a session.** The newest dated on or before it, else
   the first after it: the frames go back five quarters, and Movers can
   show a session two years old. A count from after the session is scaled
@@ -111,6 +115,14 @@ over the ticker's splits executed after :math:`p`, up to and including
     cover's count may be one class or all of them.
   - **Classes priced further apart have none:** one share isn't worth one
     share.
+- **Tickers that aren't stock.** The filer's count is of its own shares.
+  A preferred, a structured product, a warrant, a right or an exchange-traded
+  note never has a cap from it. A fund or a unit has one only when it's its
+  CIK's one ticker (notes and preferreds aside), and the SEC's company map
+  gives it the same CIK: Massive puts some funds under a stranger's.
+- **A stock under another company's CIK.** When the SEC's map puts another
+  listed stock under Massive's CIK, and not this one, this one takes the
+  map's CIK, or none when the map doesn't have it.
 - **No market cap** (with the reason on hover) when:
   - the ticker has no CIK, or its filer has neither count;
   - **it's an ADR** (``ADRC``): the count is of ordinary shares, not
@@ -181,8 +193,8 @@ every page's work behind it. So:
   - **A session not yet published,** returned with no rows, isn't
     recorded, so it's fetched next time.
   - **The lists are refreshed first when stale:** the ticker list after
-    7 days, splits since 30 days before the last stored, and the SEC
-    frames after 7 days. The ticker list is 12 Massive calls, about 2.5
+    7 days, splits since 30 days before the last stored or the last fetch
+    of them, whichever is older, and the SEC frames after 7 days. The ticker list is 12 Massive calls, about 2.5
     minutes. The splits are one call, and the frames are five SEC calls.
 - **"Backfill two years"** fetches every missing session in the plan's two
   years, newest first. It's about 500 calls and 105 minutes.
@@ -342,7 +354,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from quant_hub.data.dividends import Figure
@@ -377,6 +389,9 @@ CLASS_PRICE_RATIO = 1.5
 #: A filing's figures may already count a split this many days after its
 #: period: the longest a 10-K takes to be filed, with its extension (section 3).
 FILING_DAYS = 100
+#: Listed things a company's share count doesn't count (section 3).
+NOT_SHARES = {"PFD": "a preferred", "SP": "a structured product", "WARRANT": "a warrant",
+              "RIGHT": "a right", "ETN": "an exchange-traded note"}
 #: What a stand-in's or a two-class cap is marked with.
 DILUTED_MARK = "diluted shares"
 #: Among one company's several tickers, a name like these isn't a share class.
@@ -558,17 +573,62 @@ def share_classes(tickers: Mapping[str, TickerInfo]
     """Each filer's share classes, by ticker, and the tickers that are its
     notes and preferreds (section 3)."""
     listed: dict[int, list[TickerInfo]] = defaultdict(list)
+    funds = set()                        # a trust typed as a fund lists notes of its own too
     for info in tickers.values():
         if info.cik is not None and info.type in STOCK_TYPES:
             listed[info.cik].append(info)
+        elif info.cik is not None and info.type not in NOT_SHARES:
+            funds.add(info.cik)
     classes, others = {}, set()
     for cik, infos in listed.items():
         # An ADR's "depositary" is its ordinary shares', and it has its own reason.
         other = {i.ticker for i in infos if named_as_other(i.name)
-                 and i.type not in ADR_TYPES} if len(infos) > 1 else set()
+                 and i.type not in ADR_TYPES} if len(infos) > 1 or cik in funds else set()
         classes[cik] = tuple(sorted(i.ticker for i in infos if i.ticker not in other))
         others |= other
     return classes, frozenset(others)
+
+
+def own_ciks(tickers: Mapping[str, TickerInfo], registry: Mapping[str, int]
+             ) -> dict[str, TickerInfo]:
+    """The ticker list with each stock on its own company's CIK (section 3).
+
+    ``registry`` is the SEC's company map, by Massive's tickers. Only a
+    stock whose CIK the map gives to another listed stock, and not to it,
+    is moved: elsewhere the two lists differ over one business's filers."""
+    owners = {info.cik for info in tickers.values() if info.cik is not None
+              and info.type in STOCK_TYPES and registry.get(info.ticker) == info.cik}
+    return {ticker: replace(info, cik=registry.get(ticker))
+            if (info.type in STOCK_TYPES and info.cik in owners
+                and registry.get(ticker) != info.cik and not named_as_other(info.name)) else info
+            for ticker, info in tickers.items()}
+
+
+def not_its_shares(tickers: Mapping[str, TickerInfo], registry: Mapping[str, int]
+                   ) -> dict[str, str]:
+    """Why its CIK's share count isn't of this ticker's own shares, for
+    each one outside ``STOCK_TYPES`` that has a CIK (section 3)."""
+    listed: dict[int, int] = defaultdict(int)
+    for info in tickers.values():
+        if info.cik is not None and info.type not in NOT_SHARES and not named_as_other(info.name):
+            listed[info.cik] += 1
+    why = {}
+    for ticker, info in tickers.items():
+        if info.cik is None or info.type in STOCK_TYPES:
+            continue
+        others = listed[info.cik] - (not named_as_other(info.name))
+        if info.type in NOT_SHARES:
+            why[ticker] = f"{NOT_SHARES[info.type]}: the SEC's count is of the company's shares"
+        elif others:
+            why[ticker] = (f"its CIK has {others} other ticker{'s' * (others > 1)}, so the SEC's "
+                           "count may not be this one's")
+        elif not registry:
+            why[ticker] = ("the SEC's company map isn't stored, so nothing confirms that its CIK "
+                           "is its own")
+        elif registry.get(ticker) != info.cik:
+            why[ticker] = ("the SEC's company map doesn't give it this CIK, so the count may be "
+                           "another company's")
+    return why
 
 
 # ------------------------------------------------------------- section 2
@@ -637,25 +697,44 @@ def _unusable(count: FrameFact, day: date, splits: Sequence[Split]) -> str:
 
 def _either_scale(diluted: FrameFact, day: date, splits: Sequence[Split]) -> str:
     """Why a stand-in's scale isn't known: a forward split so soon after its
-    period that the filing may already count it (section 3). "" when it is."""
-    last = min(max(day, diluted.end), diluted.end + timedelta(days=FILING_DAYS))
+    period that the filing may already count it, or any split before a later
+    year's filing of it (section 3). "" when it is."""
+    first_filed = diluted.end + timedelta(days=FILING_DAYS)
+    year = accession_year(diluted.accession)
+    if year is not None and year > first_filed.year:
+        since = [s for s in splits if diluted.end < s.executed <= date(year, 12, 31)]
+        return "" if not since else (
+            f"the period to {diluted.end} was filed again in {year}, so the filing may already "
+            f"count the {since[0].split_to:g}-for-{since[0].split_from:g} split on "
+            f"{since[0].executed}")
+    last = min(max(day, diluted.end), first_filed)
     soon = [s for s in splits if diluted.end < s.executed <= last and s.split_to > s.split_from]
     return "" if not soon else (
         f"a {soon[0].split_to:g}-for-{soon[0].split_from:g} split on {soon[0].executed} came "
         f"soon after their period, to {diluted.end}, so the filing may already count it")
 
 
+def accession_year(accession: str) -> int | None:
+    """The year in an SEC accession number, 0000789019-26-000012's 2026."""
+    parts = accession.split("-")
+    if len(parts) != 3 or len(parts[1]) != 2 or not parts[1].isdigit():
+        return None
+    year = int(parts[1])
+    return year + (1900 if year >= 90 else 2000)
+
+
 def market_cap(close: float, day: date, info: TickerInfo | None, count: FrameFact | None,
                splits: Sequence[Split] = (), classes: Mapping[str, float | None] | None = None,
-               diluted: FrameFact | None = None, no_diluted: str = "", other: bool = False
-               ) -> MarketCap:
+               diluted: FrameFact | None = None, no_diluted: str = "", other: bool = False,
+               not_shares: str = "") -> MarketCap:
     """The close times the filer's count on the session's scale, or why
     not (section 3).
 
     ``count`` is the cover page's and ``diluted`` the checked stand-in
     (``no_diluted`` says why there's none). ``classes`` are the closes in
     the session of the filer's share classes, by ticker, None for one that
-    didn't trade. ``other`` marks a listed note or preferred."""
+    didn't trade. ``other`` marks a listed note or preferred, and
+    ``not_shares`` is ``not_its_shares``' reason."""
     classes = classes or {}
     if info is None:
         return MarketCap(None, "not in the stored ticker list")
@@ -663,7 +742,9 @@ def market_cap(close: float, day: date, info: TickerInfo | None, count: FrameFac
         return MarketCap(None, "an ADR: the SEC's count is of ordinary shares, and the ADS "
                                "ratio isn't in the data")
     if info.cik is None:
-        return MarketCap(None, "no CIK in the ticker list")
+        return MarketCap(None, "no CIK of its own in the ticker list")
+    if not_shares:
+        return MarketCap(None, not_shares)
     if other:
         return MarketCap(None, "a listed note or preferred, by its name: not one of the "
                                "company's shares")
@@ -759,16 +840,19 @@ class Session:
     splits: Mapping[str, tuple[Split, ...]] = field(repr=False, default_factory=dict)
     diluted: Mapping[int, FrameFact] = field(repr=False, default_factory=dict)
     no_diluted: Mapping[int, str] = field(repr=False, default_factory=dict)
+    registry: Mapping[str, int] = field(repr=False, default_factory=dict)   # the SEC's map
 
 
 def annotate(session: Session) -> list[Mover]:
     """Every row with its change, dollar volume and market cap (sections
     2 and 3), in the rows' order."""
-    classes, others = share_classes(session.tickers)
+    tickers = own_ciks(session.tickers, session.registry)
+    not_shares = not_its_shares(tickers, session.registry)
+    classes, others = share_classes(tickers)
     closes = {row.ticker: row.close for row in session.rows}
     out = []
     for row in session.rows:
-        info = session.tickers.get(row.ticker)
+        info = tickers.get(row.ticker)
         splits = session.splits.get(row.ticker, ())
         cik = info.cik if info is not None else None
         out.append(Mover(
@@ -780,7 +864,7 @@ def annotate(session: Session) -> list[Mover]:
                        {t: closes.get(t) for t in classes.get(cik, ())}
                        if info is not None and info.type in STOCK_TYPES else None,
                        session.diluted.get(cik), session.no_diluted.get(cik, ""),
-                       row.ticker in others),
+                       row.ticker in others, not_shares.get(row.ticker, "")),
             cik, row.ticker in others))
     return out
 

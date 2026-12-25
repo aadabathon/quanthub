@@ -415,7 +415,11 @@ class MainWindow(QMainWindow):
 
     def count_alerts(self) -> None:
         """Count the alerts that wait for you, on the worker, from the store
-        (D190)."""
+        (D190). The Alerts page in view reads itself again and announces the
+        count, or it would go on showing what the daily run has changed."""
+        if "Alerts" in self._workspace.shown():
+            self._pages["Alerts"].show_again()
+            return
         self._core.tasks.submit(
             self._core.alerts.board,
             on_done=lambda views: self._core.bus.publish(AlertCount(*counts(views))),

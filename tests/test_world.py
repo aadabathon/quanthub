@@ -3,7 +3,7 @@ distributions, the 52-week position, the colors, section 4's numbers by
 simulation, the one-call distributions, the fetch plan and the command."""
 import json
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import numpy as np
@@ -319,6 +319,8 @@ class Rig:
         self.market = MarketStore(path)
         for d in stored:
             self.market.save_session("massive", d, fund_rows(d), READ_AT)
+        if stored:                                       # as a fetch leaves them
+            self.market.save_splits("massive", [], datetime.combine(max(stored), time(20, 20)))
         self.corporate = CorporateStore(path)
         self.bars = BarStore(path)
         self.massive = massive
@@ -460,6 +462,21 @@ def test_the_note_says_how_far_the_distributions_reach(rig):
     fresh = rig(None, stored=(D2, D3))
     fresh.corporate.save_dividends("massive", "SPY", [], datetime(2026, 12, 19, 12), D2)
     assert fresh.service.view().note.startswith("Changes are price only for 50 of the funds: ")
+    # the funds never fetched don't hide the ones fetched before the session
+    late = rig(None, stored=trading_days(date(2026, 12, 14), T))
+    late.corporate.save_dividends("massive", "SPY", [], datetime(2026, 12, 19, 12), D2)
+    assert late.service.view().note.startswith(
+        "Changes are price only for 50 of the funds, and since 2026-12-19 for 1 more: ")
+
+
+def test_the_note_says_when_the_splits_are_older_than_the_session(rig):
+    first = date(2026, 12, 14)
+    r = rig(None, stored=trading_days(first, T))
+    r.market.save_splits("massive", [], datetime.combine(first, time(20, 20)))
+    assert r.service.view().note.startswith(
+        f"The splits were last fetched on {first}, before this session closed, so a split since "
+        "would read as a move: press Fetch. Changes are price only: ")
+    assert r.service.view(first).note.startswith("Changes are price only")
 
 
 def test_a_fetch_knows_ex_dates_through_the_latest_complete_session():

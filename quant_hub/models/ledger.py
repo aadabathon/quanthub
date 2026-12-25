@@ -177,6 +177,20 @@ def cash_lines(transactions: Iterable[Transaction], cash_funds: set[str], day: d
     none (it buys or sells the cash line itself), and no line below zero
     (a margin loan); summed over accounts. The short type's cash never
     shows."""
+    return sum(max(0.0, b) for b in _settled_cash(transactions, cash_funds, day).values())
+
+
+def margin_lines(transactions: Iterable[Transaction], cash_funds: set[str], day: date) -> float:
+    """What ``cash_lines`` leaves out, as a positive number (D191): how far
+    each account's settled cash and margin sit below zero on ``day``, summed
+    over accounts. That's the margin loan an export without one is hiding,
+    when the history reproduces the export's cash to the cent."""
+    return sum(max(0.0, -b) for b in _settled_cash(transactions, cash_funds, day).values())
+
+
+def _settled_cash(transactions: Iterable[Transaction], cash_funds: set[str],
+                  day: date) -> dict[str, float]:
+    """Each account's settled cash and margin on ``day`` (``cash_lines``)."""
     balance: dict[str, float] = defaultdict(float)
     for t in transactions:
         if (t.settle_date or t.trade_date) > day or t.cash_type == "short":
@@ -184,7 +198,7 @@ def cash_lines(transactions: Iterable[Transaction], cash_funds: set[str], day: d
         if t.quantity != 0 and t.symbol in cash_funds:
             continue
         balance[t.account] += t.amount
-    return sum(max(0.0, b) for b in balance.values())
+    return balance
 
 
 def reconcile(transactions: Iterable[Transaction],

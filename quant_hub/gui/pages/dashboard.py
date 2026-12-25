@@ -281,12 +281,13 @@ class DashboardPage(ScrollPage):
     def select_symbol(self, symbol: str) -> None:
         """Public: chart ``symbol``, an explorer key or a plain symbol (used by
         the Ctrl+K search). One not listed yet is charted once the page's
-        overview arrives, which every visit reads again (D176)."""
+        overview arrives: it's read again, since the bars may be new (D176)."""
         key = self._key_for(symbol)
         if key is not None:
             self._symbol_box.set_current(key)
         else:
             self._asked = symbol
+            self.refresh()
 
     def open_chart(self) -> None:
         """Public: the Chart page on the explorer's symbol."""
