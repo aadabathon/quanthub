@@ -38,6 +38,7 @@ from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.hedge import HedgeService
 from quant_hub.services.holders import HoldersService
 from quant_hub.services.insiders import InsiderService
+from quant_hub.services.liabilities import LiabilityService
 from quant_hub.services.market_service import MarketService
 from quant_hub.services.market_summary import MarketSummaryService
 from quant_hub.services.massive_extras import ExtrasService
@@ -147,9 +148,11 @@ class Core:
     # Your own levels, day's moves and dates, checked daily (AL, D187).
     alerts_store: AlertStore
     alerts: AlertService
-    liability_store: LiabilityStore
     # The Windows notification of a met one, and your switch for it (ALb, D190).
     notifier: Notifier
+    # What you owe, beside your book (D191).
+    liability_store: LiabilityStore
+    liabilities: LiabilityService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -358,8 +361,10 @@ def build_core(config: AppConfig | None = None) -> Core:
         world=WorldService(market_summary, market_store, corporate, workstation),
         screener=ScreenerService(market_summary, market_store),
         alerts_store=alerts_store,
-        liability_store=liability_store,
         alerts=AlertService(alerts_store, market_summary, market_store, corporate_store),
         notifier=Notifier(state=state_store),
+        liability_store=liability_store,
+        liabilities=LiabilityService(liability_store, portfolio, market_service, state_store,
+                                     activity, desk_store),
         accounts=AccountService(broker) if ibkr else None,
     )
