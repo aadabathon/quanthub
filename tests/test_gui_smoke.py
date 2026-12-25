@@ -3079,6 +3079,7 @@ def test_the_desk_page_shows_the_voices_side_by_side(qt_app):
     assert [page._band_table.item(r, 0).text() for r in range(5)] == [
         "baseline", "garch", "gjr", "regimes", "bootstrap"]
     assert page._band_table.item(0, 6).text() == ""             # the baseline against itself
+    assert page._band_table.verticalScrollBar().maximum() == 0  # every voice in view (D189)
     # The book's worst, median, best, two chances, the fall, volatility; the market's the same.
     assert page._agree.rowCount() == 14
     assert page._agree.item(3, 0).text() == "Falls 10% at some point in 21 (~−$250)"

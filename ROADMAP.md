@@ -35,7 +35,7 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   paper to the modules that implement it.
 - **Your book.** Portfolio, Trades, What-if, the Hedge Lab and Valuation,
   from your broker's exports.
-- **The desk.** Five voices (baseline, garch, regimes, bootstrap and
+- **The desk.** Six voices (baseline, garch, gjr, regimes, bootstrap and
   tail), plus any an extension adds, in a daily snapshot.
   - Once a claim's day passes, it's scored against the no-edge baseline,
     overall and by regime. Your own decisions are scored the same way.

@@ -232,7 +232,7 @@ class TestWhenAFitIsNoUse:
     def test_ordinary_bounds_are_noted_not_refused(self):
         fit = self.fit(alpha=0.0, nu=400.0)
         assert fit.refusal == ""
-        assert len(fit.notes) == 2 and "up days" in fit.notes[0] and "normal" in fit.notes[1]
+        assert fit.notes == ("alpha at 0", "nu above 200")
 
     def test_one_iteration_doesnt_converge(self):
         fit = fit_gjr(simulate_gjr(TRUTH, 300, seed=2).returns, max_iterations=1)

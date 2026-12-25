@@ -144,16 +144,26 @@ earns a record, and so do your own decisions. (This was the README's
   your history), priced on the last day every holding has a close, with
   SPY beside it, and every voice's claims. It's canonical JSON with a
   SHA-256, stored once.
-- **The voices,** each differing from the baseline in one assumption:
+- **The voices,** each differing from the baseline in one assumption, and
+  gjr from garch in two:
 
   | Voice | What it assumes |
   |---|---|
   | baseline | no edge: a driftless random walk at recent volatility; every other voice is scored against it |
   | garch | volatility clusters (GARCH(1,1)); proposes less risk when the next month looks rougher than usual |
+  | gjr | as garch, but a down day raises volatility more than an up day, and single days have fat tails (GJR-GARCH with Student-t errors); proposes holding |
   | regimes | the market has states (a hidden Markov model), each with its own drift |
   | bootstrap | the tails are what they've been: history resampled in blocks |
   | tail | the next year is one of the market's last hundred, scaled by your book's β |
 
+- **gjr's known weaknesses.** Its best 1 in 20 over 21 sessions is too
+  low: in [its study](../../gjr-garch-study.md) the US market beat that
+  line about 1 time in 8. And it was tested on that market only, never on
+  a single stock or a portfolio.
+- **gjr can go silent.** When its fit has no long-run level or didn't
+  converge, it makes no claim that day, and `desk status` says why. In its
+  study that was 1 day in 23, usually for about two weeks at a time, once
+  for 18 months.
 - **The voices, side by side:** each voice's 90% range (the thin line),
   middle half (the bar) and median (the tick) for the book in dollars, and
   its worst 1 in 20 against the baseline's.
@@ -170,10 +180,11 @@ earns a record, and so do your own decisions. (This was the README's
   band line: an honest voice crosses 5, 25, 50, 75 and 95%.
 - **Regimes** are the market's 63-session volatility at each snapshot
   against the century's thirds.
-- How and why: D1, D2, D2b, D2c, D3, D4, D96 and D108, cited by number as
+- How and why: D1, D2, D2b, D2c, D3, D4, D96, D108 and D189, cited by number as
   the code cites them. The voices' math is in
   [`models/baseline.py`](../../../quant_hub/models/baseline.py),
-  [`models/voices.py`](../../../quant_hub/models/voices.py) and
+  [`models/voices.py`](../../../quant_hub/models/voices.py),
+  [`models/gjr_garch.py`](../../../quant_hub/models/gjr_garch.py) and
   [`models/tail.py`](../../../quant_hub/models/tail.py); the dollars in
   [`models/comparison.py`](../../../quant_hub/models/comparison.py); the
   scoring in [`models/scoring.py`](../../../quant_hub/models/scoring.py);

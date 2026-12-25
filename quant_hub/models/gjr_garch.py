@@ -92,9 +92,9 @@ up days add nothing (two thirds of the study's fits), and a large
 Assumptions and units
 ---------------------
 Equally spaced decimal log returns, finite, at least ``MIN_OBSERVATIONS``.
-Parameters are per period. The errors are symmetric: the market's own still
-have a longer left tail than the t's. No jumps, and one set of parameters
-for the whole sample.
+Parameters are per period. Each day's error is symmetric, so any skew within
+a single day is missed. No jumps, and one set of parameters for the whole
+sample.
 """
 
 from __future__ import annotations
@@ -199,9 +199,9 @@ class GJRFit:
         """The ordinary bounds this fit sits on (module docstring)."""
         out = []
         if self.parameters.alpha < _ALPHA_ZERO:
-            out.append("up days add nothing to variance (alpha at zero)")
+            out.append("alpha at 0")
         if self.parameters.nu > _NU_NORMAL:
-            out.append(f"the errors are as good as normal (nu above {_NU_NORMAL:.0f})")
+            out.append(f"nu above {_NU_NORMAL:.0f}")
         return tuple(out)
 
 
