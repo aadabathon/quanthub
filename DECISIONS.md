@@ -4784,8 +4784,7 @@ returns, break-evens and how many shares a loss allows.
 - **Five sessions is the oldest close used.** Older, the price may have
   moved or the ticker may be another company's. The number is a judgment.
 - **The newest close is the right one,** whichever source it's from: a
-  market session or a stored series. Description reads it so too. Chart and
-  Prices open a symbol's first source by name, which can be an older one.
+  market session or a stored series. Description reads it so too.
 - **A percent after + or − is of what's before it,** as on a pocket
   calculator. The row spells it out.
 
@@ -4811,7 +4810,7 @@ returns, break-evens and how many shares a loss allows.
   `rate` finds the same roots as numpy's polynomial solver in 1,500 cases.
 - **The searches:** 451 without a `=`, on a copy of a real store, give the
   same rows as before. Opening the box takes as long as it did, 6 to 8 ms.
-  Reading the names again takes the worker 20 ms more.
+  Reading the names again takes the worker 15 to 60 ms more.
 - **Rendered** at 1920 and 1280 px with Windows fonts.
 
 **Not included:** memory, saved sums, taxes and currencies.
