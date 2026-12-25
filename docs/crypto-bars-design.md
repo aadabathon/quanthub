@@ -1,8 +1,9 @@
 # Crypto daily prices: the source, and the design
 
-**Status: proposed 2026-12-24, for the maintainer's review.** Nothing is
-built. Section 9 has four questions, the source first. The examples use
-BTC-USD, MSFT, AAPL and SPY.
+**Status: approved 2026-12-24 (D188), all as recommended** (section 9).
+Nothing is built. The build waits for the maintainer's go, and for
+Massive's free Currencies plan on their account. The examples use BTC-USD,
+MSFT, AAPL and SPY.
 
 ## 1. In short
 
@@ -191,7 +192,7 @@ It's one pull request.
 - Finding a coin by name ("bitcoin"), and pairs not priced in dollars.
 - Joining two sources into one longer history.
 
-## 9. The questions
+## 9. The questions (approved, each as recommended)
 
 1. **Which source?**
    - **Recommended: Massive's free Currencies plan.** The clearest terms,
