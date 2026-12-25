@@ -147,15 +147,16 @@ score below had been computed when this was committed.
   the events); QLIKE, `RV/V − ln(RV/V) − 1`, at 1, 5, 21 and 63 days; how
   often the 1% and 5% quantiles were crossed at 1, 5 and 21 days.
 - **The error bars.** Claims made days apart overlap, and share one
-  volatility. So each calendar year's mean difference is one observation,
-  and the test is a plain t over about 98 years. Yearly claims use
-  five-year blocks. Section 4 checks its size.
-- **GJR-t beats today's voice if all three hold** at 500 sessions:
+  volatility. So the mean difference over each **five calendar years** is one
+  observation, and the test is a plain t over about 20 of them. (Change 1.)
+- **GJR-t beats GARCH(1,1) if all three hold** at 500 sessions, against
+  today's voice **and against GARCH-normal, simulated** (change 2):
   1. its pooled skill is above zero, p < 0.05, two-sided;
   2. it's above zero in both halves, to 1976 and from 1977;
   3. none of the six claims is worse at p < 0.05 after Holm's correction.
-- **It's worth building if** it also gains at least **1%** pooled. That's a
-  judgment: a smaller gain wouldn't change a claim enough to act on.
+- **It's worth building if** it also gains at least **1%** pooled over
+  GARCH-normal, simulated. That's a judgment: a smaller gain wouldn't change
+  a claim enough to act on.
 - **Which addition helps:** the asymmetry's effect is the average of GJR-n −
   GARCH-n and GJR-t − GARCH-t, and the tails' that of GARCH-t − GARCH-n and
   GJR-t − GJR-n, all simulated. If one gives at least 80% of GJR-t's gain,
@@ -163,6 +164,13 @@ score below had been computed when this was committed.
 - **By period:** each decade, and calm, middling and stormy days by the
   desk's own rule (the last 63 sessions' volatility against the century's
   terciles). These describe where a gain comes from. They don't decide.
+
+**Two changes, made after the simulated worlds and before any real score:**
+1. *Five-year blocks, not one-year.* With no difference to find, one-year
+   blocks called a winner 6.3% of the time and five-year ones 4.6%.
+2. *GARCH-normal, simulated, as a second opponent.* In a simulated world,
+   reading today's fit off its own paths gained 12% on the volatility claim
+   with no change of model. GJR-t could have passed on that alone.
 
 ## 4. Does the test work? Simulated worlds
 
