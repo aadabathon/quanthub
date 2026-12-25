@@ -177,7 +177,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   first, **futures positioning** from the CFTC's reports, is designed
   ([the design](docs/positioning-design.md)). Both wait for the
   maintainer's answers.
-- **Liabilities on Portfolio,** as a general section.
+- **Liabilities on Portfolio,** as a general section: your debts beside the
+  book, and what paying one down is worth against investing. Designed, for
+  review ([the design](docs/liabilities-design.md)). Two pull requests, each
+  on the maintainer's go.
 - **The literature canon grows:**
   - a resolver for new papers, from Crossref, arXiv and OpenAlex, each
     terms-checked first;
