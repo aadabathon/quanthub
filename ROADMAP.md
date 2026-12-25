@@ -165,8 +165,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 - **A merger-arbitrage voice** (D128,
   [plan](docs/merger-arbitrage-plan.md)) needs the maintainer's review of
   its decisions.
-- **Crypto daily bars** need a source whose terms allow keeping them
-  (priority 3's plan, section 9).
+- **Crypto daily prices:** designed (D188,
+  [the design](docs/crypto-bars-design.md)). It waits for Massive's free
+  Currencies plan, as World's FX does, then three calls that confirm it,
+  and the maintainer's go.
 
 ## Later, not yet ordered
 
@@ -179,8 +181,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   - reading paths.
 - **More voices, from models still to build:**
   - a value voice;
-  - GARCH with asymmetry and fat tails (GJR-t), once it beats GARCH(1,1)
-    out of sample;
+  - GARCH with asymmetry and fat tails (GJR-t): it beats GARCH(1,1) out of
+    sample, on volatility and falls more than returns
+    ([the study](docs/gjr-garch-study.md)). A new voice beside `garch`, on
+    the maintainer's go;
   - macro covariates for the regime models.
 - **Every lab as a lens on your book.**
 - **Option-strategy backtests** on the stored chain snapshots.
