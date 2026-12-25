@@ -368,7 +368,7 @@ P/CF, revenue growth and sector.
   then **Fetch fundamentals** on this page, about 30 s.
 - **For P/CF, and P/E for some companies,** their
   [own cash flows](../data.md#companies-own-cash-flows): **Fetch cash
-  flows** on this page, about 11 minutes the first time. The largest
+  flows** on this page, about 12 minutes the first time. The largest
   companies come first. **Stop** stops after the request running now, and
   the next press resumes.
 
@@ -396,6 +396,9 @@ P/CF, revenue growth and sector.
   this year to date, less the same months a year before. The hover says
   which. If last year's figures were revised since by over 10% of that sum,
   it isn't used: you see an older P/CF, dated in Notes, or none.
+- **Some companies file only continuing operations' cash flow,** without
+  what they're selling or have sold. Where there's no total, the P/CF uses
+  that, and Notes says so. It can be far from the total.
 - **Growth** is the last twelve months' revenue over the twelve before.
 - **The market cap** is [Movers'](#movers), "≈" included.
 - **"n/m"** is a zero or negative figure, such as a loss. **"—"** is a
@@ -406,6 +409,8 @@ P/CF, revenue growth and sector.
     often a filing error;
   - "check P/CF": last year's cash flow was revised by 1% to 10% of the sum,
     or a revision wouldn't show. Hover the P/CF for which;
+  - "P/CF: continuing operations": the cash flow leaves out discontinued
+    operations;
   - "to `<date>`": figures over 140 days old. Over 400, they're hidden;
   - "2 classes": each listed class shows the whole company;
   - "REIT": depreciation understates what a property earns.
@@ -413,7 +418,7 @@ P/CF, revenue growth and sector.
   Blank-check companies are hidden unless you tick their box.
 - **It isn't a backtest.** The figures are today's, some revised since, and
   companies delisted since are gone.
-- How: [D175](../../../DECISIONS.md#d175--eqs-screener-designed-every-listed-company-filtered-on-size-valuation-and-growth-2026-12-23), [D180](../../../DECISIONS.md#d180--the-screeners-data-eqsa-built-and-one-market-cap-for-the-app-2026-12-24), [D181](../../../DECISIONS.md#d181--the-screener-page-eqsb-built-2026-12-24) and [D182](../../../DECISIONS.md#d182--the-screeners-second-way-to-twelve-months-of-cash-flow-2026-12-24), [`data/screen.py`](../../../quant_hub/data/screen.py).
+- How: [D175](../../../DECISIONS.md#d175--eqs-screener-designed-every-listed-company-filtered-on-size-valuation-and-growth-2026-12-23), [D180](../../../DECISIONS.md#d180--the-screeners-data-eqsa-built-and-one-market-cap-for-the-app-2026-12-24), [D181](../../../DECISIONS.md#d181--the-screener-page-eqsb-built-2026-12-24), [D182](../../../DECISIONS.md#d182--the-screeners-second-way-to-twelve-months-of-cash-flow-2026-12-24) and [D186](../../../DECISIONS.md#d186--the-screener-reads-cash-flows-second-tag-2026-12-24), [`data/screen.py`](../../../quant_hub/data/screen.py).
 
 **Shows nothing?**
 - "No session stored" / "Press Fetch latest on Movers.": press **Fetch

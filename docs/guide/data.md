@@ -257,8 +257,10 @@ company that files with the SEC, by quarter and year (EQS, D180).
 Operating cash flow, and for some companies net income, from their own
 filings, where the frames can't give twelve months (EQS, D180). Most
 quarterly reports give cash flow for the year to date, which no frame has.
-- **From:** the SEC, with `[sec] identity`, one request a figure: 3,442
-  the first time, about 11 minutes. It can be stopped, and resumes.
+Where a company's cash flow doesn't add up to twelve months, or it files
+none, its continuing operations' is asked for too (D186).
+- **From:** the SEC, with `[sec] identity`, one request a figure: 3,724
+  the first time, about 12 minutes. It can be stopped, and resumes.
 - **Kept:** about three years, 10 MB.
 - **Fresh:** by hand. A press asks only for companies with a newer quarter.
 
