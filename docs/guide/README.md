@@ -45,7 +45,7 @@ repeating them.
 
 ## The pages by area
 
-Quant Hub has 37 pages. An installed extension adds its own, which its
+Quant Hub has 38 pages. An installed extension adds its own, which its
 repository documents. F1 on one opens its entry when the extension names
 a file for it.
 
@@ -62,6 +62,8 @@ a file for it.
   growth and sector.
 - **World:** countries, regions and commodities through US-listed funds:
   each one's change over a day, a week, a month and the year.
+- **Chart:** one stored security's daily candles, with volume, averages,
+  Bollinger bands, RSI and MACD.
 - **Prices:** one stored security's daily bars as a table, newest first.
 - **Return histogram:** one stored security's returns against a normal,
   with the latest move's percentile.
@@ -194,6 +196,8 @@ These find a page too (Godel Terminal's command names, `PAGE_ALIASES` in
 
 | Code | Page |
 |---|---|
+| `G` | Chart |
+| `GP` | Chart |
 | `HP` | Prices |
 | `HCP` | Prices |
 | `HRH` | Return histogram |

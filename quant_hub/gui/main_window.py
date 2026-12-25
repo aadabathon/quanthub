@@ -510,7 +510,7 @@ class MainWindow(QMainWindow):
         merged: Commands = {}
         for group in self._commands.values():
             merged |= group
-        # The Dashboard's "Chart …" commands, which a name's pages offer too.
+        # The "Chart …" commands, one a stored symbol, which a name's pages offer too.
         charts = self._commands.get("symbols", {})
         self._name_pages.charts = tuple(charts)
         self._top.search.set_commands(merged, charts)

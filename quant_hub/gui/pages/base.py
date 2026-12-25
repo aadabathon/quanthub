@@ -10,7 +10,8 @@ at once.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
@@ -21,6 +22,10 @@ from quant_hub.data.types import PriceBasis, PriceHistory
 from quant_hub.gui.components import CardGrid, SelectField
 from quant_hub.gui.theme import SPACE_L, SPACE_XL
 
+# The series summary is the shape WorkstationService returns; the GUI may not
+# import the bar store itself (tests/test_layering.py).
+from quant_hub.services.workstation import StoredSeriesSummary
+
 Commands = dict[str, Callable[[], None]]
 
 # Live recalculation waits this long after the last keystroke: long enough
@@ -30,6 +35,8 @@ LIVE_DELAY_MS = 150
 
 
 PRICE_BASES = {"Adjusted": PriceBasis.ADJUSTED, "Traded": PriceBasis.TRADED}
+#: Traded first: a page of price levels (Prices, Chart) opens on them as quoted (D38).
+LEVEL_BASES = {"Traded": PriceBasis.TRADED, "Adjusted": PriceBasis.ADJUSTED}
 
 
 def history_note(history: PriceHistory) -> str:
@@ -122,6 +129,38 @@ def basis_field(saved: dict, width: int) -> SelectField:
     field.setToolTip("Adjusted: for splits and dividends, so returns are total returns, "
                      "right for return math. Traded: the prices as they traded.")
     return field
+
+
+#: One stored series on each basis the store has it.
+StoredByBasis = dict[PriceBasis, StoredSeriesSummary]
+
+
+def keyed_series(summaries: Iterable[StoredSeriesSummary]) -> dict[str, StoredByBasis]:
+    """The stored series by picker key: the symbol, or "SPY · file" when the
+    store holds it from more than one source."""
+    summaries = list(summaries)
+    counts = Counter(symbol for symbol, _ in {(s.symbol, s.source) for s in summaries})
+    series: dict[str, StoredByBasis] = {}
+    for s in sorted(summaries, key=lambda s: (s.symbol, s.source)):
+        key = s.symbol if counts[s.symbol] == 1 else f"{s.symbol} · {s.source}"
+        series.setdefault(key, {})[s.basis] = s
+    return series
+
+
+def match_series(series: dict[str, StoredByBasis], key: str) -> str | None:
+    """The picker key for ``key``, a picker key or a plain symbol."""
+    return key if key in series else next(
+        (k for k, by_basis in series.items()
+         if next(iter(by_basis.values())).symbol == key), None)
+
+
+def on_basis(by_basis: StoredByBasis, wanted: PriceBasis) -> tuple[StoredSeriesSummary, str]:
+    """A series on ``wanted``, or on the one basis stored (D38), with what
+    the page then says about it: "" when it's the one wanted."""
+    if wanted in by_basis:
+        return by_basis[wanted], ""
+    other = next(iter(by_basis.values()))
+    return other, f" · {wanted.value} prices not stored, so {other.basis.value}"
 
 
 def saved_grid(grid: CardGrid, store, key: str) -> CardGrid:

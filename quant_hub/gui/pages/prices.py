@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import logging
 import math
-from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -40,7 +39,6 @@ from quant_hub.data.price_table import (
     write_csv,
     write_json,
 )
-from quant_hub.data.types import PriceBasis
 from quant_hub.gui.components import (
     Card,
     CardGrid,
@@ -57,7 +55,16 @@ from quant_hub.gui.components import (
     form_grid,
     metric_row,
 )
-from quant_hub.gui.pages.base import ScrollPage, saved_grid
+from quant_hub.gui.pages.base import (
+    LEVEL_BASES,
+    ScrollPage,
+    Shell,
+    StoredByBasis,
+    keyed_series,
+    match_series,
+    on_basis,
+    saved_grid,
+)
 from quant_hub.gui.theme import PALETTE, SIDE_PANEL_WIDTH, SPACE_L, SPACE_M
 
 # The series summary is the shape WorkstationService takes and returns; the
@@ -72,8 +79,6 @@ _STATE_KEY = "prices"
 _DAILY = "1 day"
 _DATES = "Dates"
 WINDOW_CHOICES = [*WINDOWS, _DATES]
-# Traded first: a table of levels opens on the prices as quoted (D38).
-BASES = {"Traded": PriceBasis.TRADED, "Adjusted": PriceBasis.ADJUSTED}
 COLUMNS = [("Date", "left"), ("Open", "right"), ("High", "right"), ("Low", "right"),
            ("Close", "right"), ("Volume", "right"), ("Change", "right"),
            ("Change %", "right"), ("Note", "left")]
@@ -159,17 +164,16 @@ class _Run:
 
 
 class PricesPage(ScrollPage):
-    def __init__(self, workstation: WorkstationService, tasks: TaskRunner,
+    def __init__(self, shell: Shell, workstation: WorkstationService, tasks: TaskRunner,
                  state_store: ViewStateStore) -> None:
         super().__init__()
+        self._shell = shell
         self._workstation = workstation
         self._tasks = tasks
         self._state_store = state_store
         saved = state_store.load(_STATE_KEY)
         self._saved = saved
-        # Series by picker key: the symbol, or "SPY · file" when the store
-        # holds it from more than one source. Each maps basis -> summary.
-        self._series: dict[str, dict[PriceBasis, StoredSeriesSummary]] = {}
+        self._series: dict[str, StoredByBasis] = {}     # by picker key
         self._listed = False
         self._pending: str | None = None     # select_series before the list (DES)
         self._run: _Run | None = None
@@ -203,6 +207,8 @@ class PricesPage(ScrollPage):
 
     def _build_table(self) -> Card:
         self._table_card = Card("Daily bars", "")
+        self._table_card.add_action(button("Open in Chart", icon_name="mdi6.chart-waterfall",
+                                           on_click=self.open_chart))
         self._stack = QStackedWidget()
         self._grid_table = DataTable(COLUMNS, row_height=30)
         self._grid_table.balance_columns()
@@ -219,8 +225,8 @@ class PricesPage(ScrollPage):
         card.add_action(MenuButton([("Refresh series", self.refresh)]))
         self._series_field = SelectField("Series", [], None, _FULL)
         basis = saved.get("basis")
-        self._basis = SelectField("Prices", list(BASES), basis if basis in BASES else "Traded",
-                                  _HALF)
+        self._basis = SelectField("Prices", list(LEVEL_BASES),
+                                  basis if basis in LEVEL_BASES else "Traded", _HALF)
         self._basis.setToolTip("Traded: the prices as quoted. Adjusted: for splits and "
                                "dividends, so the changes are total returns.")
         window = saved.get("window")
@@ -269,24 +275,29 @@ class PricesPage(ScrollPage):
         self._tasks.submit(lambda: self._workstation.stored_series(_DAILY),
                            on_done=self._on_series, on_error=self._on_error)
 
-    def select_series(self, key: str) -> None:
-        """Public: show ``key``, a picker key or a plain symbol. Before the
-        stored series are listed, it waits for them (the Description page's
-        shortcut, DES), and one the list lacks lists them again: its bars
-        may have been synced since (D176)."""
-        wanted = self._match(key)
-        if wanted is not None:
-            self._series_field.select.set_current(wanted)
-            return
-        self._pending = key
-        if self._listed:                     # else the first listing is under way
-            self.refresh()
+    def select_series(self, key: str, basis: str | None = None) -> None:
+        """Public: show ``key``, a picker key or a plain symbol, on ``basis``
+        ("Traded" or "Adjusted") when given. Before the stored series are
+        listed, it waits for them (the Description page's shortcut, DES),
+        and one the list lacks lists them again: its bars may have been
+        synced since (D176)."""
+        moved = basis in LEVEL_BASES and basis != self._basis.current()
+        if moved:                            # without a build of its own
+            self._basis.select.set_items(list(LEVEL_BASES), basis)
+        wanted = match_series(self._series, key)
+        if wanted is None:
+            self._pending = key
+            if self._listed:                 # else the first listing is under way
+                self.refresh()
+        elif moved or wanted != self._series_field.current():
+            self._series_field.select.set_items(list(self._series), wanted)
+            self._build()
 
-    def _match(self, key: str) -> str | None:
-        """The picker key for ``key``, a key or a plain symbol."""
-        return key if key in self._series else next(
-            (k for k, by_basis in self._series.items()
-             if next(iter(by_basis.values())).symbol == key), None)
+    def open_chart(self) -> None:
+        """Public: the Chart page on this series and basis."""
+        if self._series_field.current() in self._series:
+            self._shell.navigate("Chart").select_series(self._series_field.current(),
+                                                        self._basis.current())
 
     @property
     def table(self) -> PriceTable | None:
@@ -296,15 +307,10 @@ class PricesPage(ScrollPage):
     # -------------------------------------------------------------- series
     def _on_series(self, summaries: list[StoredSeriesSummary]) -> None:
         self._listed = True
-        counts = Counter(symbol for symbol, _ in {(s.symbol, s.source) for s in summaries})
-        series: dict[str, dict[PriceBasis, StoredSeriesSummary]] = {}
-        for s in sorted(summaries, key=lambda s: (s.symbol, s.source)):
-            key = s.symbol if counts[s.symbol] == 1 else f"{s.symbol} · {s.source}"
-            series.setdefault(key, {})[s.basis] = s
-        self._series = series
+        self._series = series = keyed_series(summaries)
         keys = list(series)
         pending, self._pending = self._pending, None
-        wanted = self._match(pending) if pending else None
+        wanted = match_series(self._series, pending) if pending else None
         current = wanted or self._series_field.current() or self._saved.get("series")
         self._series_field.select.set_items(keys, current if current in series else None)
         if not keys:
@@ -321,12 +327,8 @@ class PricesPage(ScrollPage):
 
     def _summary(self) -> tuple[StoredSeriesSummary, str]:
         """The chosen series on the chosen basis, or on the one stored."""
-        by_basis = self._series[self._series_field.current()]
-        wanted = BASES[self._basis.current()]
-        if wanted in by_basis:
-            return by_basis[wanted], ""
-        other = next(iter(by_basis.values()))
-        return other, f" · {wanted.value} prices not stored, so {other.basis.value}"
+        return on_basis(self._series[self._series_field.current()],
+                        LEVEL_BASES[self._basis.current()])
 
     # --------------------------------------------------------------- build
     def _on_window(self) -> None:

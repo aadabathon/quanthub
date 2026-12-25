@@ -4292,3 +4292,47 @@ desk is daily. This adds it, on that daily clock.
 
 **Later, if wanted:** a fall from a high, a moving-average cross, and
 volume against its average, which need each ticker's own history.
+
+## D185 — Chart (G, GP), built (2026-12-24)
+
+D183's design, built as approved in one pull request. What was measured and
+what differs is in its section 11
+([docs/godel-chart-design.md](docs/godel-chart-design.md)).
+
+**What it does:**
+- **The Chart page** (Ctrl+K G, GP): one stored security's daily candles
+  over volume, with three averages, Bollinger bands, RSI and MACD. The
+  wheel zooms, a drag pans, and a double click goes back to the window.
+- **The links:** World's double click, Markets' button, the Dashboard's
+  new one, Description's, Prices' and Ctrl+K's "Chart MSFT" open it.
+- **No new dependency, table or fetch.** It reads the store only.
+
+**How the code fits together,** in reading order:
+1. `data/indicators.py`: each formula derived, on an array of closes.
+2. `data/chart_bars.py`: bars on slots, and weeks and months from days.
+3. `gui/charts.py`'s `CandleChart`: every wheel notch, drag, window and
+   resize ends in `_refit`. It picks the candle's unit, hands the candles
+   in view to their item, and fits each pane.
+4. `gui/pages/chart.py`: the inputs, one background job, and the words.
+
+**What it assumes:**
+- **A stored bar is one NYSE session.** A bar on a closed day gets its own
+  slot. Before 1998 the calendar isn't modelled, so a gap there is unseen.
+- **Bars are in order, one a day,** as the store guarantees.
+- **The source adjusted for splits.** Massive and IBKR do. A gap that looks
+  like an unadjusted one is marked, never repaired (D57).
+- **The indicators count stored bars,** so one after a missing day treats
+  its two neighbours as adjacent.
+
+**Decided while building:**
+1. **Lines are 1 px over weekly and monthly candles,** 1.5 px over daily
+   ones. Qt strokes the wider line much more slowly, which made a step 56 ms.
+2. **A refit reads the bar under the pointer again,** rather than the last.
+3. **One copy of the series-picking code** for Prices, Return histogram and
+   Chart, in `gui/pages/base.py`.
+
+**Measured** on the finished page, with every pane on: a zoom step takes 17
+to 27 ms from two years to twenty, at 1280 and 1920 px.
+
+**Not verified:** the feel of the wheel and the drag under a real mouse, and
+the speed on a high-density screen.

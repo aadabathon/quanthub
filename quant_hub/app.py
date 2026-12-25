@@ -29,6 +29,7 @@ from quant_hub.extensions import (
 )
 from quant_hub.gui.app_icon import APP_USER_MODEL_ID, app_icon
 from quant_hub.gui.main_window import MainWindow, PageSections
+from quant_hub.gui.pages.chart import ChartPage
 from quant_hub.gui.pages.company_events import EventsPage
 from quant_hub.gui.pages.dashboard import DashboardPage
 from quant_hub.gui.pages.data import DataPage
@@ -105,8 +106,10 @@ def _sections(core: Core, book: BookSource | None = None,
         shell, core.screener, core.tasks, core.state_store))
     world = ("World", "ph.globe-hemisphere-west", lambda shell: WorldPage(
         shell, core.world, core.tasks, core.state_store))
-    prices = ("Prices", "ph.table", lambda _shell: PricesPage(
-        core.workstation, core.tasks, core.state_store))
+    chart = ("Chart", "mdi6.chart-waterfall", lambda shell: ChartPage(
+        shell, core.workstation, core.tasks, core.state_store))
+    prices = ("Prices", "ph.table", lambda shell: PricesPage(
+        shell, core.workstation, core.tasks, core.state_store))
     returns = ("Return histogram", "mdi6.chart-histogram", lambda _shell: ReturnHistogramPage(
         core.workstation, core.tasks, core.state_store))
     regression = ("Regression", "mdi6.chart-scatter-plot", lambda _shell: RegressionPage(
@@ -181,7 +184,7 @@ def _sections(core: Core, book: BookSource | None = None,
     research = ("Research", "ph.file-text", lambda _shell: ResearchPage(
         core.research, core.market_service, core.tasks, core.state_store))
     return [
-        (None, [dashboard, desk, markets, movers, ipo, heatmap, screener, world, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
+        (None, [dashboard, desk, markets, movers, ipo, heatmap, screener, world, chart, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
                 valuation, description, financials, earnings, releases, filings, dividends,
                 short_interest, insiders, holders, events, news,
                 simulator, options]),
@@ -190,8 +193,8 @@ def _sections(core: Core, book: BookSource | None = None,
 
 
 #: Terminal mnemonics Ctrl+K also finds a page by (Godel's command names).
-PAGE_ALIASES = {"HP": "Prices", "HCP": "Prices", "HRH": "Return histogram",
-                "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
+PAGE_ALIASES = {"G": "Chart", "GP": "Chart", "HP": "Prices", "HCP": "Prices",
+                "HRH": "Return histogram", "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
                 "FA": "Financials", "EM": "Earnings matrix",
                 "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
                 "DES": "Description", "MOST": "Movers", "HMAP": "Heatmap",

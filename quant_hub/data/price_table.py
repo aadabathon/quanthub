@@ -91,6 +91,7 @@ _OFFSETS: dict[str, pd.DateOffset] = {
     "3M": pd.DateOffset(months=3),
     "6M": pd.DateOffset(months=6),
     "1Y": pd.DateOffset(years=1),
+    "2Y": pd.DateOffset(years=2),        # the Chart page's (G), not one of WINDOWS
     "5Y": pd.DateOffset(years=5),
 }
 
@@ -177,7 +178,7 @@ def window_bounds(window: str | tuple[date, date], first: date, last: date) -> t
             raise ValueError(f"the window starts ({start:%Y-%m-%d}) after it ends "
                              f"({end:%Y-%m-%d})")
         return start, end
-    if window not in WINDOWS:
+    if window not in (*_OFFSETS, "YTD", "All"):
         raise ValueError(f"unknown window {window!r}; expected one of {WINDOWS} or two dates")
     if window == "All":
         return first, last

@@ -93,8 +93,8 @@ measured on 2026-12-18, adds about 118 MiB.
   shows its tiles, colored by the latest session. The Heatmap's weights
   move with each price since the fund's report date, which needs a session
   in the week up to it (Backfill, in section 5).
-- **6** fills Prices, Return histogram, Regression, Ratio and Overlay for
-  those symbols, and the closes for the Earnings matrix's multiples,
+- **6** fills Chart, Prices, Return histogram, Regression, Ratio and
+  Overlay for those symbols, and the closes for the Earnings matrix's multiples,
   Description's β on SPY, and the yields on Dividends.
 - **7** fills Financials and the Earnings matrix (its **Show** needs no
   fetch of its own). **8** fills Filings.

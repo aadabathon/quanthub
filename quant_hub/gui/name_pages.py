@@ -13,8 +13,8 @@ A page is offered only when it can show that kind of name:
   when the CUSIP map does.
 - **A mutual fund's share class:** no page shows one, so its row runs
   "Fetch fund holdings…" for it.
-- **Any name with daily bars stored:** also Prices, Return histogram,
-  Regression on SPY, Ratio over SPY, Overlay, and the Dashboard's chart.
+- **Any name with daily bars stored:** also Chart, Prices, Return
+  histogram, Regression on SPY, Ratio over SPY, Overlay and the Dashboard.
   Without its bars, or SPY's, one last row says where to sync them, and
   opens that page.
 - **An outside series:** Regression on SPY; Ratio over SPY and Overlay when
@@ -24,7 +24,7 @@ A page is offered only when it can show that kind of name:
 Regression and Ratio need SPY's bars too, and SPY isn't set against itself.
 
 **The page a name's own row opens** is the one in front when it's offered
-for that name, else the first above (Description; Prices for a symbol with
+for that name, else the first above (Description; Chart for a symbol with
 only bars; Regression for a series).
 
 Opening is the page's own opener, which reads the store and never fetches.
@@ -56,7 +56,8 @@ SEC_PAGES = ("Description", "Financials", "Earnings matrix", "Earnings", "Filing
 COMPANY_PAGES = ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",
                  "Insiders", "Holders", "Events", "News", "Dividends", "Short interest")
 FUND_PAGES = ("Description", "Events", "News", "Dividends", "Short interest")
-BAR_PAGES = ("Prices", "Return histogram", "Regression", "Ratio", "Overlay", "Dashboard")
+BAR_PAGES = ("Chart", "Prices", "Return histogram", "Regression", "Ratio", "Overlay",
+             "Dashboard")
 FETCH_HOLDINGS = "Fetch fund holdings…"
 _AGAINST = {"Regression": f"Regression on {SPY}", "Ratio": f"Ratio over {SPY}"}
 
@@ -117,7 +118,7 @@ class NamePages:
         for code, page in codes.items():
             self._codes.setdefault(page, []).append(code)
         self._spy = False
-        self.charts: Iterable[str] = ()      # the Dashboard's own commands, by name
+        self.charts: Iterable[str] = ()      # the "Chart …" commands, by name
 
     def set_index(self, index: NameIndex) -> None:
         self._spy = index.has_bars(SPY)
@@ -170,8 +171,6 @@ class NamePages:
         if not typed:
             return 0
         said, name = " ".join(typed), " ".join(words(_AGAINST.get(page, page)))
-        if page == "Dashboard":
-            name = f"chart {name}"
         codes = [c.lower() for c in self._codes.get(page, ())]
         if said in codes or said == page.lower():
             return 0
@@ -189,7 +188,7 @@ class NamePages:
         title = _AGAINST.get(page, page)
         code = next(iter(self._codes.get(page, ())), "")
         text = f"{label}: {title}" + (f" ({code})" if code else "")
-        if page == "Dashboard":
+        if page == "Chart":              # one row with its own command
             text = next((c for c in self.charts
                          if c.startswith((f"Chart {item.bars}  ·", f"Chart {item.bars} · "))),
                         f"Chart {item.bars}")
