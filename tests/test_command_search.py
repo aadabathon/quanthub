@@ -503,7 +503,7 @@ def test_a_sum_is_the_only_thing_its_text_finds(named):
     assert texts(window, " = 1.2%*sqrt(252)") == [
         "0.1905, or 19.05% = 1.2% × sqrt(252)", "Enter copies 0.190494094397"]
     assert " ".join(texts(window, "=zzzz*2")) == (          # over two rows when it's long
-        "No close is stored for ZZZZ: fetch the latest on Movers, or type its price")
+        "No recent close is stored for ZZZZ: fetch the latest on Movers, or type its price")
     assert texts(window, "=2+") == ["The sum isn't finished"]
     assert texts(window, "=7") == ["7", "Enter copies 7"]
     both = texts(window, "=rate(8, -300, 1000, 1200)")

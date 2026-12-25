@@ -339,7 +339,7 @@ class _Parser:
         if close is None:
             if name.lower() in FUNCTIONS:
                 raise CalcError(FUNCTIONS[name.lower()].usage(name.lower()))
-            raise CalcError(f"No close is stored for {name.upper()}: fetch the latest on Movers, "
+            raise CalcError(f"No recent close is stored for {name.upper()}: fetch the latest on Movers, "
                             "or type its price")
         behind = sessions_behind(close.day, self.today)
         if behind > FRESH:

@@ -77,7 +77,7 @@ def test_random_sums_agree_with_python():
     ("foo(2)", "No function foo"), ("pmt", "pmt(rate, periods, pv, [fv], [type])"),
     ("pmt(", "the payment a period"), ("sqrt()", "sqrt(x): the square root"),
     ("sqrt(1,2)", "sqrt(x)"), ("sqrt(2 3)", "Can't read “3” there"), ("2;3", "Can't read “;”"),
-    ("__import__('os')", "Can't read “_”"), ("MSFT.close", "No close is stored for MSFT.CLOSE"),
+    ("__import__('os')", "Can't read “_”"), ("MSFT.close", "No recent close is stored for MSFT.CLOSE"),
     ("().__class__", "Can't read “.”"), ("()", "missing before “)”"), ("[1]", "Can't read “[”"), ("\u0663", "Can't read"),
     ("lambda:0", "Can't read “:”"), ("exec(1)", "No function exec"), ("eval(1)", "No function eval"),
 ])
@@ -285,8 +285,8 @@ def test_a_ticker_is_its_close_with_its_day():
 
 
 def test_an_unknown_ticker_and_an_old_close_give_no_number():
-    assert refused("ZZZZ*2") == ("No close is stored for ZZZZ: fetch the latest on Movers, or type "
-                                 "its price")
+    assert refused("ZZZZ*2") == ("No recent close is stored for ZZZZ: fetch the latest on Movers, "
+                                 "or type its price")
     assert refused("AAPL*2") == ("AAPL's newest stored close is 15 sessions old (300.00 on "
                                  "2026-12-02): fetch the latest on Movers, or type its price")
     # Five finished sessions behind is the last that's used. Neither holiday

@@ -161,8 +161,8 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
    - **What you've said (D192):** built. A card on Description with your
      alerts and decisions on a stock, instead of notes, and a link to
      Nasdaq's halt search on Alerts, instead of a halts page;
-   - **CALC (D193):** next. A calculator inside Ctrl+K that knows your
-     stocks' last closes.
+   - **CALC (D193):** built. A calculator inside Ctrl+K that knows your
+     stocks' last closes: type `=MSFT-10%`.
 
 ## Waiting on something
 

@@ -1,9 +1,10 @@
 # The last of Godel: NOTE, HALT and CALC
 
 **Status: approved 2026-12-24, all as recommended** (section 7). The card
-and the halt link are built (D192). CALC is next (D193). These are the last of Godel's commands that Quant Hub
-could still rebuild. Section 6 says where all 49 stand, which closes the
-teardown. The examples use MSFT, AAPL and SPY.
+and the halt link are built (D192), and so is CALC (D193). These are the
+last of Godel's commands that Quant Hub could still rebuild. Section 6 says
+where all 49 stand, which closes the teardown. The examples use MSFT, AAPL
+and SPY.
 
 ## 1. In short
 
