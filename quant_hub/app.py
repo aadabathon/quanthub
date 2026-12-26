@@ -40,6 +40,7 @@ from quant_hub.gui.pages.desk import DeskPage
 from quant_hub.gui.pages.dividends import DividendsPage
 from quant_hub.gui.pages.earnings import EarningsPage
 from quant_hub.gui.pages.earnings_matrix import EarningsMatrixPage
+from quant_hub.gui.pages.filing_compare import FilingComparePage
 from quant_hub.gui.pages.filings import FilingsPage
 from quant_hub.gui.pages.financials import FinancialsPage
 from quant_hub.gui.pages.garch_lab import GARCHLabPage
@@ -159,8 +160,12 @@ def _sections(core: Core, book: BookSource | None = None,
         core.tasks, core.state_store))
     financials = ("Financials", "ph.files", lambda _shell: FinancialsPage(
         core.fundamentals, core.tasks, core.state_store))
-    filings = ("Filings", "ph.folder-open", lambda _shell: FilingsPage(
-        core.fundamentals, core.tasks, core.state_store))
+    filings = ("Filings", "ph.folder-open", lambda shell: FilingsPage(
+        core.fundamentals, core.tasks, core.state_store,
+        compare=lambda company, accession: shell.navigate(
+            "Filing compare").compare_report(company, accession)))
+    filing_compare = ("Filing compare", "mdi6.file-compare", lambda _shell: FilingComparePage(
+        core.filing_compare, core.tasks, core.state_store))
     dividends = ("Dividends", "ph.money", lambda _shell: DividendsPage(
         core.corporate, core.tasks, core.state_store))
     short_interest = ("Short interest", "ph.trend-down", lambda _shell: ShortInterestPage(
@@ -193,7 +198,7 @@ def _sections(core: Core, book: BookSource | None = None,
         core.research, core.market_service, core.tasks, core.state_store))
     return [
         (None, [dashboard, desk, alerts, markets, movers, ipo, heatmap, screener, world, chart, prices, returns, regression, ratio, overlay, data, portfolio, trades, whatif, hedge_lab,
-                valuation, description, financials, earnings, releases, filings, dividends,
+                valuation, description, financials, earnings, releases, filings, filing_compare, dividends,
                 short_interest, insiders, holders, events, news,
                 simulator, options]),
         ("Research", [garch, vol_lab, kalman, markov, research]),
@@ -204,7 +209,7 @@ def _sections(core: Core, book: BookSource | None = None,
 PAGE_ALIASES = {"G": "Chart", "GP": "Chart", "HP": "Prices", "HCP": "Prices",
                 "HRH": "Return histogram", "HRA": "Regression", "BETA": "Regression", "GR": "Ratio", "HMS": "Overlay",
                 "FA": "Financials", "EM": "Earnings matrix",
-                "CF": "Filings", "DVD": "Dividends", "SI": "Short interest",
+                "CF": "Filings", "FC": "Filing compare", "DVD": "Dividends", "SI": "Short interest",
                 "DES": "Description", "MOST": "Movers", "HMAP": "Heatmap",
                 "IMAP": "Heatmap", "EQS": "Screener", "WEI": "World", "GLCO": "World",
                 "INS": "Insiders", "HDS": "Holders", "EVT": "Events",

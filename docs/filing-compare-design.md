@@ -1,7 +1,6 @@
 # Filing compare: what a company's newest report changed — the design
 
-**Status: approved 2026-12-25 (section 9). The reader, the store and the
-command are built (D196); the page is next.**
+**Status: built 2026-12-25 (D196),** as approved (section 9).
 [D196](../DECISIONS.md#d196--filing-compare-what-a-companys-newest-report-changed-fc-2026-12-25)
 has what changed on the way and the finished code's own numbers. Those below
 come from a working prototype run on 225 real filings: the newest two
@@ -235,7 +234,7 @@ All five were approved as recommended on 2026-12-25.
 
 ## 10. Not verified when this was written
 
-The three fixes have been tried since, and all are kept (D196).
+The three fixes and the links have been tried since, and all work (D196).
 
 - **No person has checked any of this.** The readers were models, and where
   "real" ends and "trivial" begins is their judgement.
