@@ -2,11 +2,12 @@
 (Checked once against every date in Ken French's daily file, 1998-2026: an
 exact match, 7,230 days. That data isn't committed, so this file uses the
 published lists.)"""
-from datetime import date
+from datetime import date, time
 
 import pytest
 
 from quant_hub.data.trading_calendar import (
+    closes_at,
     easter,
     holidays,
     is_trading_day,
@@ -55,6 +56,30 @@ def test_juneteenth_starts_in_2022_and_special_closures_are_kept():
                                           (2038, date(2038, 4, 25)), (2285, date(2285, 3, 22))])
 def test_easter_including_its_latest_and_earliest_dates(year, sunday):
     assert easter(year) == sunday
+
+
+# The NYSE's published early closings, 13:00 New York.
+EARLY = {
+    2024: days(2024, (7, 3), (11, 29), (12, 24)),
+    2025: days(2025, (7, 3), (11, 28), (12, 24)),
+    2026: days(2026, (11, 27), (12, 24)),            # July 3 is the holiday, observed
+    2027: days(2027, (11, 26)),                      # December 24 is the holiday, observed
+    2028: days(2028, (7, 3), (11, 24)),              # December 24 is a Sunday
+}
+
+
+@pytest.mark.parametrize("year", sorted(EARLY))
+def test_the_rules_reproduce_the_published_early_closes(year):
+    sessions = trading_days(date(year, 1, 1), date(year, 12, 31))
+    assert {d for d in sessions if closes_at(d) == time(13, 0)} == EARLY[year]
+    assert {closes_at(d) for d in sessions} == {time(13, 0), time(16, 0)}
+
+
+def test_a_closed_day_has_no_close_and_older_early_closes_arent_modeled():
+    with pytest.raises(ValueError, match="closed on 2026-12-25"):
+        closes_at(date(2026, 12, 25))
+    with pytest.raises(ValueError, match="from 2013"):
+        closes_at(date(2012, 7, 3))
 
 
 def test_weekends_endpoints_and_unmodeled_years():

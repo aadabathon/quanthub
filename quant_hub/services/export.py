@@ -126,6 +126,8 @@ TABLE_NOTES = {
     "instruments": "the instruments bars belong to: symbol, type, exchange, currency (D17)",
     "option_chains": "option chain snapshots: symbol, time, spot, rate (D33, D63)",
     "option_quotes": "each chain snapshot's quotes (D33)",
+    "chain_runs": "each scheduled option-chain run: when, what was due, collected and failed "
+                  "(D195)",
     "position_snapshots": "each positions export imported, with its file's hash (D74)",
     "positions": "each positions export's lines: what was held, its price and basis",
     "refreshes": "when each series of bars was last refreshed (D38)",

@@ -49,19 +49,24 @@ happens.
 "(observed)" when the rule moved it off its date, for tables that show the
 calendar (the Prices page).
 
-**Not modeled:** early closes (13:00 New York on some days around July 4,
-Thanksgiving and Christmas). A day that closes early is still a trading
-day.
+**Early closes** (``closes_at``, D195): the NYSE closes at 13:00 New York
+instead of 16:00 on three days, when they're trading days: July 3, the
+Friday after Thanksgiving, and December 24. Each is still a trading day.
+When July 4 or Christmas falls on a Saturday, the day before is the
+observed holiday, so it isn't one. Applied from 2013: before then the
+exchange also closed early on other days (July 5, 2002; December 26, 2003).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from functools import cache
 from types import MappingProxyType
 
 FIRST_YEAR = 1998
+EARLY_CLOSE_FROM = 2013
+CLOSE, EARLY_CLOSE = time(16, 0), time(13, 0)      # New York
 SPECIAL_CLOSURE_NAMES: Mapping[date, str] = MappingProxyType({
     date(2001, 9, 11): "September 11 attacks",
     date(2001, 9, 12): "September 11 attacks",
@@ -146,6 +151,17 @@ def holidays(year: int) -> frozenset[date]:
 
 def is_trading_day(day: date) -> bool:
     return day.weekday() < 5 and day not in holidays(day.year)
+
+
+def closes_at(day: date) -> time:
+    """When the NYSE closes on the trading day ``day``, New York time."""
+    if not is_trading_day(day):
+        raise ValueError(f"the NYSE is closed on {day}")
+    if day.year < EARLY_CLOSE_FROM:
+        raise ValueError(f"early closes are modeled from {EARLY_CLOSE_FROM}, not {day.year}")
+    after_thanksgiving = _nth_weekday(day.year, 11, 3, 4) + timedelta(days=1)
+    early = (day.month, day.day) in ((7, 3), (12, 24)) or day == after_thanksgiving
+    return EARLY_CLOSE if early else CLOSE
 
 
 def last_session(day: date) -> date:

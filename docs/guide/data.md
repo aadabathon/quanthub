@@ -127,15 +127,19 @@ Each fetch of an option chain is kept as a dated snapshot, quotes and all
 - **Fetched by:**
   - **Fetch & fit** on the Volatility Lab, with its chain source `ibkr`;
   - **Collect today's chains** on Data, for each symbol in `[collect]
-    chains` not yet snapshotted today;
-  - the same collection, on its own, the first time TWS connects after
-    09:45 New York on a trading day (D63). For a symbol whose next results
-    release is within three weeks, it also asks for the expiries right
-    after the release (D167);
+    chains` not yet snapshotted in the window that's open;
+  - the same collection, on its own, when TWS connects after 09:45 New
+    York on a trading day (D63);
+  - [`python -m quant_hub.chains`](commands.md#chains), the same
+    collection on a schedule, without the app (D195);
+  - for a symbol whose next results release is within three weeks, all
+    three also ask for the expiries right after the release (D167);
   - **Fetch the release's chain** on Earnings, for one company.
 - **How far back:** from your first snapshot. Nothing is backfilled, and
-  a day the app didn't connect is missing.
-- **Fresh:** once a trading day, while the app connects to TWS.
+  a day nothing collected is missing. `desk status` names the ones missing
+  from the last five sessions.
+- **Fresh:** up to twice a trading day: at midday, and in the last 45
+  minutes before the close.
 - The source `stored` serves the newest snapshot without a connection.
 
 ## Outside series

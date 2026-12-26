@@ -10,8 +10,9 @@
 
 * ``status``: whether the desk is current: the last daily run, the newest
   snapshot's age, the book's export and history, the backup, the copy off
-  the machine (D123), the record, and your alerts (D187): which are met and
-  which couldn't be checked. It exits 1 when anything is wrong, and says
+  the machine (D123), the record, your alerts (D187): which are met and
+  which couldn't be checked, and the watched option chains (D195): which
+  sessions lack them. It exits 1 when anything is wrong, and says
   what first.
 * ``view``: the Desk page as data: the book, the regime, every voice's
   claims in fractions and dollars, where they agree and disagree, each
@@ -145,6 +146,11 @@ def text_status(doc: dict) -> str:
         a = doc["alerts"]
         lines.append(f"alerts    {len(a['met'])} met, {len(a['not_checked'])} not checked, "
                      f"{a['watching']} watching")
+    if doc.get("chains"):
+        c = doc["chains"]
+        lines.append(f"chains    {len(c['watchlist'])} watched, "
+                     + (f"{c['complete']} of the last {c['sessions']} sessions complete"
+                        if c["sessions"] else "no finished session stored yet"))
     rec = doc["record"]
     lines.append(f"record    {rec['resolved']} resolved, {rec['unresolvable']} unresolvable, "
                  f"{rec['scored']} claims scored" +
@@ -334,10 +340,12 @@ def main(argv: list[str] | None = None) -> int:
             config = core.config
             folder = (config.backup_folder or Path(config.db_path).parent / "backups" / "daily")
             alerts = getattr(core, "alerts", None)
+            collector = getattr(core, "chain_collector", None)
             doc = report.status(desk, getattr(core, "activity", None), Path(folder), now,
                                 offsite=getattr(config, "backup_offsite", None),
                                 check_offsite=True,
-                                alerts=None if alerts is None else alerts.board())
+                                alerts=None if alerts is None else alerts.board(),
+                                chains=None if collector is None else collector.coverage())
             render = text_status
         elif args.command == "view":
             view = desk.view(args.snapshot)

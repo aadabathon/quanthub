@@ -1,5 +1,5 @@
 """Filing compare's store, service and command (FC, D196), on a made-up filer:
-schema v27 on older files, which reports are compared, what a fetch asks
+schema v28 on older files, which reports are compared, what a fetch asks
 for, and what a script gets."""
 
 import csv
@@ -45,7 +45,7 @@ from quant_hub.services.not_stored import NotStoredError
 from quant_hub.services.restore import plan_restore, restore
 from quant_hub.storage import schema
 from quant_hub.storage.bar_store import StorageError
-from quant_hub.storage.filing_texts_store import V27_TABLES, FilingTextStore
+from quant_hub.storage.filing_texts_store import V28_TABLES, FilingTextStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.schema import SCHEMA_VERSION, prepare_store
 from test_schema import clock, rows, seeded_store
@@ -96,8 +96,8 @@ def test_a_damaged_row_or_file_says_so(store, tmp_path):
             broken()
 
 
-# -------------------------------------------------------------- schema v27
-@pytest.mark.parametrize("version", [0, 1, 9, 19, 23, 26])
+# -------------------------------------------------------------- schema v28
+@pytest.mark.parametrize("version", [0, 1, 9, 19, 23, 26, 27])
 def test_an_older_file_gains_the_table_and_keeps_every_row(tmp_path, monkeypatch, version):
     old, new = tmp_path / "old" / "market_data.db", tmp_path / "new.db"
     old.parent.mkdir()
@@ -115,7 +115,7 @@ def test_an_older_file_gains_the_table_and_keeps_every_row(tmp_path, monkeypatch
     prepare_store(new, clock)
     FilingTextStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name='filing_texts'"
-    assert rows(old, sql) == rows(new, sql) and len(V27_TABLES) == len(rows(old, sql)) == 1
+    assert rows(old, sql) == rows(new, sql) and len(V28_TABLES) == len(rows(old, sql)) == 1
     after = dump(old)
     if version == SCHEMA_VERSION - 1:                             # this step alone
         assert set(before) <= set(after)

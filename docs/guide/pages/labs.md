@@ -267,8 +267,9 @@ GARCH's forecast and the volatility realized: the variance premium.
   prices, not `<SYM>`'s. Pick massive, ibkr or file in Compare with
   history.", above its numbers.
 - **Premium history:** a market chain's stored snapshots, at least two
-  days of them. **Collect today's chains** on Data, or the collection
-  when TWS connects, takes one a day.
+  days of them, and each day's first is read. **Collect today's chains** on
+  Data, the collection when TWS connects, or the scheduled
+  [`chains`](../commands.md#chains) takes them.
 
 **Using it:**
 - **Chain:** **Synthetic**, with the chain (spot, rate, dividend,

@@ -21,8 +21,9 @@ file is easy to find and edit. What a user can set (D34):
   how to set it.
 * ``[extensions] enabled``: installed packages that add pages are found at
   startup (``extensions.py``, D86). Turned off, the app runs without them.
-* ``[collect] chains``: symbols whose option chain is snapshotted once a
-  trading day, when TWS connects after the open (D63). Empty, nothing is
+* ``[collect] chains``: symbols whose option chain is snapshotted at midday
+  and near the close of each trading day, when TWS connects or by the
+  scheduled ``python -m quant_hub.chains`` (D63, D195). Empty, nothing is
   collected.
 * ``[export] include``: folders an export takes along with the store and
   this file's folder (D121), such as your broker downloads or an agent's
@@ -107,7 +108,7 @@ class AppConfig:
     # Installed packages that add pages, found at startup (D86).
     extensions_enabled: bool = True
 
-    # Symbols whose chain is snapshotted once a trading day (D63).
+    # Symbols whose chain is snapshotted each trading day (D63, D195).
     collect_chains: tuple[str, ...] = ()
 
     # Folders an export takes too (D121).
@@ -183,8 +184,9 @@ client_id = 17
 enabled = true
 
 [collect]
-# Option chains snapshotted once a trading day, the first time TWS connects
-# after the open, with a wide strike band. Each takes about a minute.
+# Option chains snapshotted each trading day, at midday and again near the
+# close: when TWS connects, or by python -m quant_hub.chains on a schedule.
+# Each has a wide strike band and takes about a minute.
 # chains = ["SPX", "SPY"]
 
 [export]
