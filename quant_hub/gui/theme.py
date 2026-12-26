@@ -445,10 +445,27 @@ QLabel[role="metricHint"] {{ color: {p.muted}; font-size: 11px; }}
 QPlainTextEdit#log {{ background: transparent; border: none; color: {p.text_secondary};
     selection-background-color: {p.accent}; }}
 
+/* ---- Filing compare's text (D196): reading_style colors the changes ---- */
+QTextBrowser[role="reading"] {{ background: transparent; border: none;
+    selection-background-color: {p.accent}; }}
+
 /* ---- the user guide (D166): style_document styles what it shows ------- */
 QTextBrowser[role="guide"] {{ background: {p.surface}; border: none; border-top: 1px solid {p.border};
     selection-background-color: {p.accent}; }}
 """
+
+
+def reading_style() -> str:
+    """The styles of a filing's text beside another's (Filing compare, D196).
+    A change has a mark besides its color: underlined when new, struck
+    through when dropped."""
+    p = PALETTE
+    return (f"p {{ color: {p.text}; margin: 0 0 {SPACE_S}px 0; }}"
+            f".caption {{ color: {p.muted}; }} .aside {{ color: {p.muted}; }}"
+            f".new {{ color: {p.good}; background-color: {p.good_soft}; "
+            "text-decoration: underline; }"
+            f".gone {{ color: {p.critical}; background-color: {p.critical_soft}; "
+            "text-decoration: line-through; }")
 
 
 def apply_theme(app: QApplication) -> None:

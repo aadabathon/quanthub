@@ -1,8 +1,8 @@
 # Companies
 
-The twelve pages about the companies behind the tickers: Description,
-Financials, the Earnings matrix, Earnings, Filings, Dividends, Short
-interest, Insiders, Holders, Events, News and Valuation. Each entry has five parts (the
+The thirteen pages about the companies behind the tickers: Description,
+Financials, the Earnings matrix, Earnings, Filings, Filing compare,
+Dividends, Short interest, Insiders, Holders, Events, News and Valuation. Each entry has five parts (the
 [plan](../../guide-plan.md#3-a-pages-entry)): For, Needs, Using it,
 Reading it, Shows nothing?
 
@@ -459,6 +459,8 @@ index.
   the last** (1, 5 or 10 years).
 - **Double-click a filing,** or **Open on EDGAR**, for its main document;
   **Open the index** lists every document in it.
+- **Compare** opens [Filing compare](#filing-compare) on the 10-K or 10-Q
+  selected.
 - **Export CSV…** writes the filings shown, with their EDGAR addresses.
 
 **Reading it:**
@@ -486,6 +488,77 @@ index.
 - "refresh failed (`<reason>`); serving the copy fetched `<date>`"
   *(from the code)*: the fetch failed, and the page shows the stored
   index.
+
+## Filing compare
+
+**Ctrl+K:** `FC`, or its name.
+
+**For:** what a company's 10-K changed against last year's, or its 10-Q
+against last quarter's: each paragraph added, dropped or reworded.
+
+**Needs:** [reports' text](../data.md#reports-text) and the company's
+[filing index](../data.md#companies-profiles-and-filings): `[sec]
+identity`, then **Fetch from SEC** on this page. It took 5 s for MSFT's five
+reports.
+
+**Using it:**
+- **Ticker or CIK,** then **Show** (the store) or **Fetch from SEC** (the
+  index, then the reports that aren't stored). **Stop** ends a fetch after
+  the report it's on.
+- **Report:** the newest first; pick an older one to compare that. **Compare**
+  on [Filings](#filings) opens the one selected there.
+- **Click a change** to read it below: the new words underlined, and the old
+  text with its dropped words struck through. **In context** adds the
+  paragraphs around it.
+- **Click a section** to narrow the list, and **All sections** to widen it.
+  **Most changed** or **As filed** orders it.
+- **Click a count** under Counted, not listed, to read its sentences.
+- **Open on SEC.gov** opens the report, at the section when its contents
+  table links to it.
+
+**Reading it:**
+- **Words:** `+35 −12` is 35 words added and 12 dropped. Most changed comes
+  first, which is a rough guide to what matters and no more.
+- **Sections:** how many paragraphs changed in each. "not found", in amber,
+  means the program missed its heading. Its text is still compared, under
+  the section before it.
+- **Counted, not listed:** sentences where only a figure or a date changed,
+  that moved, that were cut differently, or that an earlier report already
+  said. The figures that moved outside the accounts, such as a headcount,
+  have a row of their own.
+- **A 10-Q is checked against three reports:** last quarter's, the same
+  quarter's a year ago and the last 10-K, so what comes back each season
+  isn't listed as new.
+- **It compares words, not tables,** and doesn't say what a change means.
+  Amendments (10-K/A, 10-Q/A) are named and not compared.
+- How and why: [D196](../../../DECISIONS.md#d196--filing-compare-what-a-companys-newest-report-changed-fc-2026-12-25),
+  [`data/filing_compare.py`](../../../quant_hub/data/filing_compare.py).
+
+**Shows nothing?**
+- "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+- "Nothing to compare yet", with the reason:
+  - "`<SYM>` isn't in the stored SEC ticker map: Fetch from SEC updates
+    it, or use the CIK": press **Fetch from SEC**, or type the CIK.
+  - "no SEC filing index stored for `<SYM>`: press Fetch from SEC": press
+    it.
+  - "the text of `<SYM>`'s `<reports>` isn't stored: press Fetch from
+    SEC": press it.
+  - "`<company>` has filed no 10-K or 10-Q" *(from the code)*: a fund, or a
+    foreign company that files a 20-F, which isn't compared.
+  - "no earlier report under this filer" *(from the code)*: its first
+    report, or an earlier one is under another CIK.
+  - "Fetching `<SYM>`: Stopped at" or "Finished, but" *(from the code)*:
+    the fetch failed, with the reason. What was stored is compared if it's
+    enough, and the reason shows under Company.
+- "No paragraph changed", or "No paragraph changed in `<section>`" /
+  "Sentences where only a figure or a date changed are under Counted, not
+  listed.": nothing to list there. Click **All sections**.
+- "Fetching reports needs your SEC identity: add [sec] identity = "Your
+  Name you@example.com" to settings.toml and restart. Stored reports show
+  without it.": the note while the identity is missing.
+- "The `<reports>` isn't stored, so more may show as new than is. Fetch from
+  SEC gets what can be read." *(from the code)*: the note when a 10-Q is
+  missing one of the two reports it's also checked against.
 
 ## Dividends
 

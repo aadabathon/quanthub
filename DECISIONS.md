@@ -4868,8 +4868,8 @@ Sentences where only a figure or a date changed are counted apart.
 4. `storage/filing_texts_store.py` keeps the labelled text (schema v27,
    `filing_texts`), and `services/filing_compare.py` picks the reports and
    fetches what's missing.
-5. `python -m quant_hub.filing_compare` prints the result from the store.
-   The page comes next, in a pull request of its own.
+5. The page (`gui/pages/filing_compare.py`), "Compare" on Filings, and
+   `python -m quant_hub.filing_compare`.
 
 **The design's three fixes, all kept.** Each was written on the design's 45
 companies, frozen, then measured on 16 others it had never seen (32
@@ -4911,8 +4911,8 @@ comparisons). "Flagged" is a sentence listed as added, dropped or reworded.
 - **The company's own last report is the right comparison.** Reports filed
   under an earlier registrant aren't looked for.
 - **A 10-Q repeats itself by season,** so text already in the year-ago 10-Q
-  or the last 10-K is counted, not listed. If either isn't stored, the
-  result says so.
+  or the last 10-K is counted, not listed. If either isn't stored, the page
+  says more may show as new than is.
 - **More words changed means more worth reading.** That's a rough order, not
   a judgement of what matters. The design's section 5 has how rough.
 
@@ -4923,10 +4923,12 @@ comparisons). "Flagged" is a sentence listed as added, dropped or reworded.
    11 MB, not the design's 7.5.
 2. **A better reader reads again.** Each row has its reader's version, and
    one from another version counts as not stored.
-3. **A contents row without a link has none.** The prototype gave it the next
+3. **The change sits in the list's card.** In a card of its own, a 1280 px
+   window put the side column between the two.
+4. **A contents row without a link has none.** The prototype gave it the next
    row's, at times another section's: 10 wrong of 1,981 links on 305
    reports.
-4. **Dropped sentences stay with their paragraph** when its other sentences
+5. **Dropped sentences stay with their paragraph** when its other sentences
    were only cut differently.
 
 **Checked:**
@@ -4936,6 +4938,9 @@ comparisons). "Flagged" is a sentence listed as added, dropped or reworded.
   and seven for the second, then only the index on a second press. Each
   comparison took half a second or less. On the 61 companies tried, 0.2 to
   3.2 seconds.
+- **Four section links on SEC.gov,** in MSFT's and AAPL's reports, open at
+  the section.
+- **Rendered** at 1920 and 1280 px with Windows fonts.
 
 **Not included:** comparing tables, a line in the daily run about new
 reports, and foreign filers (20-F, 6-K).

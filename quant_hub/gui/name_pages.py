@@ -3,10 +3,10 @@
 A page is offered only when it can show that kind of name:
 
 - **A listed company:** Description, Financials, Earnings matrix,
-  Earnings, Filings, Insiders, Holders, Events, News, Dividends, Short
-  interest and Alerts.
+  Earnings, Filings, Filing compare, Insiders, Holders, Events, News,
+  Dividends, Short interest and Alerts.
 - **A company the SEC has and Massive's list doesn't,** and a preferred,
-  warrant, unit or right: the seven that read the SEC's data, for the
+  warrant, unit or right: the eight that read the SEC's data, for the
   company behind it.
 - **An ETF or closed-end fund:** Description, Events, News, Dividends,
   Short interest and Alerts; Filings when the SEC's company map has it, and Holders
@@ -52,10 +52,10 @@ from quant_hub.data.names import (
 from quant_hub.gui.pages.base import Page
 
 SPY = "SPY"
-SEC_PAGES = ("Description", "Financials", "Earnings matrix", "Earnings", "Filings", "Insiders",
-             "Events")
+SEC_PAGES = ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",
+             "Filing compare", "Insiders", "Events")
 COMPANY_PAGES = ("Description", "Financials", "Earnings matrix", "Earnings", "Filings",
-                 "Insiders", "Holders", "Events", "News", "Dividends", "Short interest",
+                 "Filing compare", "Insiders", "Holders", "Events", "News", "Dividends", "Short interest",
                  "Alerts")
 FUND_PAGES = ("Description", "Events", "News", "Dividends", "Short interest", "Alerts")
 BAR_PAGES = ("Chart", "Prices", "Return histogram", "Regression", "Ratio", "Overlay",
