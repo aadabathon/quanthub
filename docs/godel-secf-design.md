@@ -240,8 +240,8 @@ opener (`show_ticker`, `select_series`, `select_pair`,
 - **Holders** is offered for every listed company. The CUSIP map covers
   about 500 names so far (D170), and for the others the page says how to
   add them.
-- **Two sources for one symbol:** the pages get the first source listed,
-  as from Description's peers (D171).
+- **Two sources for one symbol:** the pages get the one whose bars reach
+  latest (D194). As built, they got the first by name.
 - **Outside series that aren't daily or monthly** open the Data page:
   Regression's pickers don't list them.
 - **Not offered:** Valuation, because opening a company there can fetch

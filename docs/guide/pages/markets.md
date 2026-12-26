@@ -31,6 +31,10 @@ the code cites them: [DECISIONS.md](../../../DECISIONS.md) starts there.
   except Overlay, whose two views set it.
 - **A series stored on one basis only** is used on that one, and the page
   says so: "adjusted prices not stored, so traded".
+- **A symbol stored from two sources** is listed as "SPY · massive" and
+  "SPY · ibkr". Opened by its ticker, from Ctrl+K or another page, it's
+  the one whose bars reach latest, even when the other goes back further.
+  To use the other, pick it in the page's list (D194).
 - **The GARCH, Kalman and Markov Labs** have the same choice, adjusted
   by default, and use a series stored traded only as traded, saying so
   too (D162). **Research** refuses it: on traded prices its P&L would

@@ -7,11 +7,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from quant_hub.data.types import PriceHistory
+from quant_hub.data.types import PriceBasis, PriceHistory
 from quant_hub.services.workstation import (
     FAN_PERCENTILES,
     WorkstationService,
     gbm_forecast,
+    newest_first,
 )
 from quant_hub.storage.bar_store import BarStore, InstrumentKey
 
@@ -36,6 +37,29 @@ def store(tmp_path):
                       bars(pd.DatetimeIndex(["2024-03-01"]), np.array([50.0])))
     yield store
     store.close()
+
+
+def test_a_symbols_newest_source_is_listed_first(store):
+    """IBKR's bars stopped weeks before Massive's, and SPY opened on them."""
+    dates = pd.bdate_range("2024-01-02", periods=60)
+    for symbol, source, days, basis in (
+            ("SPY", "ibkr", dates[:40], PriceBasis.TRADED),
+            ("SPY", "ibkr", dates[:40], PriceBasis.ADJUSTED),
+            ("SPY", "massive", dates[20:], PriceBasis.TRADED),
+            ("SPY", "massive", dates[20:50], PriceBasis.ADJUSTED),
+            ("MSFT", "massive", dates[20:], PriceBasis.TRADED),       # the same last day
+            ("MSFT", "ibkr", dates, PriceBasis.TRADED)):
+        store.insert_bars(InstrumentKey(symbol), source, DAILY,
+                          bars(days, np.linspace(90, 100, len(days))), basis)
+    service = WorkstationService(store)
+    listed = [(s.symbol, s.source, s.basis.value) for s in newest_first(service.stored_series())]
+    assert listed == [
+        ("AAA", "ibkr", "traded"), ("MSFT", "ibkr", "traded"), ("MSFT", "massive", "traded"),
+        ("ONE", "ibkr", "traded"), ("SPY", "massive", "traded"), ("SPY", "massive", "adjusted"),
+        ("SPY", "ibkr", "traded"), ("SPY", "ibkr", "adjusted")]
+    assert [(s.symbol, s.summary.source) for s in service.overview().series] == [
+        ("AAA", "ibkr"), ("MSFT", "ibkr"), ("MSFT", "massive"), ("ONE", "ibkr"),
+        ("SPY", "massive"), ("SPY", "ibkr")]
 
 
 def summary_for(service, symbol):

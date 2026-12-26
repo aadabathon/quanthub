@@ -90,6 +90,20 @@ def spy(svc):
 
 
 # ---------------------------------------------------------------- choices
+def test_a_symbols_newest_source_is_the_one_a_plain_ticker_means(service):
+    """stored_key takes the first listed: Regression's pairs, Ratio, Overlay."""
+    from quant_hub.gui.pages.ratio import stored_key
+    bars = service._workstation._store
+    closes = np.linspace(100, 110, len(DAYS) - 5)
+    old = pd.DataFrame({"open": closes, "high": closes, "low": closes, "close": closes,
+                        "volume": np.full(len(closes), 1e6)}, index=DAYS[:-5])
+    bars.insert_bars(InstrumentKey("QQQ"), "ibkr", "1 day", old, PriceBasis.ADJUSTED)
+    keys = {c.key: c for c in service.choices()}
+    assert list(keys)[:3] == ["MSFT", "QQQ · massive", "QQQ · ibkr"]
+    assert stored_key(keys, "QQQ") == "QQQ · massive"
+    assert stored_key(keys, "QQQ · ibkr") == "QQQ · ibkr"             # picked, it stays
+
+
 def test_choices_list_bars_then_outside_series(service):
     keys = [c.key for c in service.choices()]
     assert keys[:4] == ["MSFT", "QQQ", "SPY · file", "SPY · massive"]

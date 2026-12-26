@@ -33,6 +33,7 @@ fitted model, not a prediction.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -112,7 +113,7 @@ class WorkstationService:
 
     def overview(self, spark_window: str = "1Y") -> WorkstationOverview:
         snapshots = []
-        for summary in _one_per_series(self._store.summary()):
+        for summary in _one_per_series(newest_first(self._store.summary())):
             frame = self._frame(summary, spark_window)
             closes = frame["close"].dropna().to_numpy(dtype=float)
             if len(closes) == 0:
@@ -195,6 +196,18 @@ class WorkstationService:
             InstrumentKey(summary.symbol), summary.source, summary.bar_size,
             start, summary.last, summary.basis,
         )
+
+
+def newest_first(summaries: Iterable[StoredSeriesSummary]) -> list[StoredSeriesSummary]:
+    """By symbol, and within one the source whose bars reach the latest day
+    first: a page asked for a plain symbol opens the first one listed (D194).
+    Sources that reach the same day stay in the order of their names."""
+    summaries = list(summaries)
+    last: dict[tuple[str, str], int] = {}
+    for s in summaries:
+        key = (s.symbol, s.source)
+        last[key] = max(last.get(key, 0), s.last.toordinal())
+    return sorted(summaries, key=lambda s: (s.symbol, -last[s.symbol, s.source], s.source))
 
 
 def _one_per_series(summaries: list[StoredSeriesSummary]) -> list[StoredSeriesSummary]:
