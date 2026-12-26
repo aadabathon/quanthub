@@ -16,6 +16,9 @@ read the last `*-morning.md` in `~/.quant_hub/agent/`, if there is one.
      few minutes.
    - If the book is behind the user's last trades, say so: those trades
      aren't in the numbers.
+   - If a note says option chains are missing or their last run failed, give
+     it one clause with the reason, such as TWS not running. A missed day
+     can't be filled in; the next run is today's.
 2. **Alerts:** `status`'s `alerts` part. These come before anything else
    in the brief.
    - **Met:** each one, with what happened and the user's own `why` and

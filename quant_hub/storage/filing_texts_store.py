@@ -15,7 +15,7 @@ the reader that read it, when it was fetched, and the text itself
   third more room, and keeps an export's promise that every table reads back
   exactly from its CSV (``storage/export.py``), which bytes wouldn't.
 
-A 10-K takes about 160 KB here and a 10-Q 60. Schema v27
+A 10-K takes about 160 KB here and a 10-Q 60. Schema v28
 (``storage/schema.py``) adds the table to older files, after the backup.
 Every public method holds the connection lock, as the other stores do.
 """
@@ -37,8 +37,8 @@ from quant_hub.storage.bar_store import StorageError
 
 _TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
-# Frozen v27 definition, also used by the 26 -> 27 migration.
-V27_TABLES = (
+# Frozen v28 definition, also used by the 27 -> 28 migration.
+V28_TABLES = (
     "CREATE TABLE IF NOT EXISTS filing_texts (accession TEXT PRIMARY KEY, "
     "reader INTEGER NOT NULL, fetched_at TEXT NOT NULL, text TEXT NOT NULL)",
 )
@@ -54,7 +54,7 @@ class FilingTextStore:
         try:
             self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
             with self._conn:
-                for statement in V27_TABLES:
+                for statement in V28_TABLES:
                     self._conn.execute(statement)
         except sqlite3.Error as exc:
             raise StorageError(f"could not open the filing texts: {exc}") from exc

@@ -274,7 +274,8 @@ def test_every_page_in_a_written_area_has_an_entry_in_five_parts():
 
 
 def test_the_commands_page_has_every_command_subcommand_and_flag(capsys):
-    assert len(COMMAND_LINES) == 15 and {"alerts", "filing_compare", "holders", "liabilities", "world"} <= set(COMMAND_LINES)
+    assert len(COMMAND_LINES) == 16 and {"alerts", "chains", "filing_compare", "holders", "liabilities",
+                                         "world"} <= set(COMMAND_LINES)
     entries = sections(COMMANDS.read_text(encoding="utf-8"))
     for name in COMMAND_LINES:
         assert name in entries, f"docs/guide/commands.md has no section for quant_hub.{name}"

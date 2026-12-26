@@ -195,7 +195,7 @@ components fits at 1280 and 1920 px.
 
 ## 7. Storage and fetching
 
-- **Schema v27** (debts plan v26): one table, `filing_texts`, with the
+- **Schema v28:** one table, `filing_texts`, with the
   accession number, the parser's version, when it was fetched, and the
   labelled blocks, compressed. The comparison is computed each time.
 - **Size, compressed:** a 10-K averages 118 KB (the largest 321) and a 10-Q
