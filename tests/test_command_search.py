@@ -9,6 +9,7 @@ import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -493,7 +494,11 @@ def last_close(window, ticker):
     return window._top.search._names.closes(ticker)
 
 
-def test_a_sum_is_the_only_thing_its_text_finds(named):
+def test_a_sum_is_the_only_thing_its_text_finds(named, monkeypatch):
+    # The box's today is this file's, though a run can cross midnight: a day
+    # later the close is "1 session ago".
+    monkeypatch.setattr("quant_hub.gui.command_search.date",
+                        SimpleNamespace(today=lambda: NOON.date()))
     _app, window = named
     close = last_close(window, "MSFT")
     assert (close.price, close.day) == (5.0, DAY)            # the session's, as traded

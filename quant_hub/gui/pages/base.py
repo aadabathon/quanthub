@@ -24,7 +24,7 @@ from quant_hub.gui.theme import SPACE_L, SPACE_XL
 
 # The series summary is the shape WorkstationService returns; the GUI may not
 # import the bar store itself (tests/test_layering.py).
-from quant_hub.services.workstation import StoredSeriesSummary
+from quant_hub.services.workstation import StoredSeriesSummary, newest_first
 
 Commands = dict[str, Callable[[], None]]
 
@@ -137,18 +137,20 @@ StoredByBasis = dict[PriceBasis, StoredSeriesSummary]
 
 def keyed_series(summaries: Iterable[StoredSeriesSummary]) -> dict[str, StoredByBasis]:
     """The stored series by picker key: the symbol, or "SPY · file" when the
-    store holds it from more than one source."""
+    store holds it from more than one source, the newest first
+    (``newest_first``)."""
     summaries = list(summaries)
     counts = Counter(symbol for symbol, _ in {(s.symbol, s.source) for s in summaries})
     series: dict[str, StoredByBasis] = {}
-    for s in sorted(summaries, key=lambda s: (s.symbol, s.source)):
+    for s in newest_first(summaries):
         key = s.symbol if counts[s.symbol] == 1 else f"{s.symbol} · {s.source}"
         series.setdefault(key, {})[s.basis] = s
     return series
 
 
 def match_series(series: dict[str, StoredByBasis], key: str) -> str | None:
-    """The picker key for ``key``, a picker key or a plain symbol."""
+    """The picker key for ``key``, a picker key or a plain symbol, which
+    is its newest source's."""
     return key if key in series else next(
         (k for k, by_basis in series.items()
          if next(iter(by_basis.values())).symbol == key), None)

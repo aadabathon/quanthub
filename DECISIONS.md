@@ -4814,3 +4814,35 @@ returns, break-evens and how many shares a loss allows.
 - **Rendered** at 1920 and 1280 px with Windows fonts.
 
 **Not included:** memory, saved sums, taxes and currencies.
+
+## D194 — A plain ticker opens its newest source (2026-12-25)
+
+**Asked** after the review of everything since #92 (PR #117), which left it
+for the maintainer. It changes D176's "Two sources for one symbol: the pages
+get the first source listed".
+
+**Why.** The first by name is IBKR. Where Massive's bars are stored too, they
+usually reach later, so SPY opened on bars that stopped weeks before the
+store's newest. The page showed the date and the source, so it was old, not
+mislabelled. D138's rule, "whichever source reaches latest", was already the
+one for the Earnings matrix, Dividends, Short interest and Description's β:
+the same company could be read from one source there and another on Chart.
+
+**Now** `newest_first` (`services/workstation.py`) orders the stored series:
+by symbol, then the source reaching the latest day. The pages still take the
+first listed, so it holds for Chart, Prices, Return histogram, Regression,
+Ratio, Overlay, the Dashboard and Ctrl+K's own row.
+- **The day decides, not the hour.** Two sources that reach the same day stay
+  in the order of their names, as before.
+- **A source you pick stays picked,** and so does the one a page saved.
+
+**The cost:**
+- **Less history by default.** Massive's free plan serves two years, and IBKR
+  may hold more, so "5Y" and "All" can be shorter. The longer one is in the
+  list.
+- **The basis isn't weighed.** If the newest source has no adjusted prices, a
+  page that computes returns uses its traded ones and says so (D38), even
+  when the older source has adjusted ones.
+
+**Ruled out:** joining two sources into one series, whose scales and
+corrections differ; and choosing by length, which would open old bars again.
