@@ -4757,3 +4757,60 @@ before, so the card sits below the Open card.
 
 **Not verified:** Nasdaq's search page from the app. The link was tested
 with a stand-in for the browser.
+
+## D193 — CALC, a sum in Ctrl+K, built (2026-12-25)
+
+Godel's CALC, by [the last of Godel's design](docs/godel-last-design.md),
+section 4, approved on 2026-12-24. It's the last of Godel's commands Quant
+Hub rebuilds.
+
+**What it does.** Text that starts with `=` is a sum: `=MSFT-10%` gives
+396.00 on a close of 440.00, and says which day's close it is. Enter copies
+the number. `CALC` types the `=` and lists the functions, which cover loans,
+returns, break-evens and how many shares a loss allows.
+
+**How the code fits together,** in reading order:
+1. `data/calc.py`, new and pure: the grammar and its parser, the percent
+   rules, the formulas, and `calculate(text, close_of, today)`. The math is
+   in its docstring.
+2. `services/names.py`: the closes come with the names, on the worker.
+   `BarStore.last_closes` and `MarketStore.last_closes` read them.
+3. `gui/command_search.py`: `rows_for` hands text with a `=` to the
+   calculator before it searches anything.
+
+**What it assumes:**
+- **The last stored close is close enough** for a sum. It's never live, so
+  the row gives its day and how many sessions ago that was.
+- **Five sessions is the oldest close used.** Older, the price may have
+  moved or the ticker may be another company's. The number is a judgment.
+- **The newest close is the right one,** whichever source it's from: a
+  market session or a stored series. Description reads it so too.
+- **A percent after + or − is of what's before it,** as on a pocket
+  calculator. The row spells it out.
+
+**Decided while building:**
+1. **It never runs text as Python.** A sum has at most 200 characters, 20
+   levels and exponents to 100,000, and works in ordinary decimals, so none
+   can take long.
+2. **What could be read two ways is refused,** with both ways to write it:
+   `rate(…)*12 - 5%`, a price less `regain(20%)`, and `200,000` inside a
+   function.
+3. **A bar synced while its day was still open isn't a close.** The store
+   keeps such bars, and its coverage stops the day before. On a copy of a
+   real store, six series ended in one.
+4. **`rate` gives both answers when two fit.** Payments change sign at most
+   twice, so there are never more (Descartes' rule).
+5. **`CALC` is a row only for that whole word,** since a company has that
+   ticker too. Its row comes second, as with any page's code.
+6. **The answer comes first in its row,** so a long sum is cut at its end.
+   The design had it last.
+
+**Checked:**
+- **The formulas:** 4,000 random loans solve the identity to 13 digits, and
+  `rate` finds the same roots as numpy's polynomial solver in 1,500 cases.
+- **The searches:** 451 without a `=`, on a copy of a real store, give the
+  same rows as before. Opening the box takes as long as it did, 6 to 8 ms.
+  Reading the names again takes the worker 15 to 60 ms more.
+- **Rendered** at 1920 and 1280 px with Windows fonts.
+
+**Not included:** memory, saved sums, taxes and currencies.

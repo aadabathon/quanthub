@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
@@ -129,6 +129,11 @@ class WorkstationService:
         basis themselves (D38: return math reads adjusted prices). Only
         ``bar_size`` when given."""
         return [s for s in self._store.summary() if bar_size is None or s.bar_size == bar_size]
+
+    def last_closes(self, before: date) -> list[tuple[str, str, date, float]]:
+        """Every symbol's newest traded daily close by source, from finished
+        sessions before ``before``: ``(symbol, source, day, close)``."""
+        return self._store.last_closes("1 day", before)
 
     def quoted_closes(self, ticker: str | None) -> tuple[pd.Series | None, str]:
         """A ticker's stored daily closes as quoted (the traded basis, D38),

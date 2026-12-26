@@ -29,7 +29,9 @@ from quant_hub.data.names import (
     sec_spelling,
     words,
 )
+from quant_hub.data.ranges import DateRange
 from quant_hub.data.series import FetchedSeries, SeriesMeta
+from quant_hub.data.types import PriceBasis
 from quant_hub.providers.sec_edgar import SecError
 from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.fund_holdings import FundHoldingsService
@@ -414,6 +416,64 @@ def test_each_changed_stamp_builds_a_new_list_and_an_unchanged_one_doesnt(stored
     (cape,), (gdp,) = found.index.exact_series("cape"), found.index.exact_series("gdp")
     assert (cape.key, cape.regular) == ("Shiller \u00b7 cape", True)
     assert (gdp.key, gdp.regular, gdp.price) == ("FRED \u00b7 gdp", False, True)
+
+
+def test_the_closes_come_with_the_names_the_newest_as_traded(stored):
+    """CALC's closes (D193): from the sessions or the daily bars, whichever
+    is later, and never from a bar synced during its own session."""
+    stores, service, _sec = stored
+    names = service()
+    noon = datetime.combine(TODAY, datetime.min.time()) + timedelta(hours=12)
+    first, before, last = (
+        d.date() for d in pd.bdate_range(end=TODAY - timedelta(days=1), periods=3))
+
+    def session(day, **closes):
+        stores.market.save_session("massive", day, [
+            DayRow(ticker, close, close, close, close, 100.0)
+            for ticker, close in closes.items()], noon)
+
+    def bars(symbol, close, source="ibkr", basis=PriceBasis.TRADED, end=last):
+        data = frame(end)
+        data[["open", "high", "low", "close"]] = close
+        stores.bars.insert_bars(InstrumentKey(symbol), source, "1 day", data, basis)
+
+    def covered(symbol, until):
+        start, end = pd.Timestamp(first) - timedelta(days=9), pd.Timestamp(until)
+        stores.bars.add_coverage(InstrumentKey(symbol), "ibkr", "1 day", DateRange(start, end))
+
+    def newest(symbol):
+        close = closes(symbol)
+        return close.price, close.day
+
+    session(first, MSFT=11.0, GONE=3.0)
+    session(before, MSFT=12.0)
+    bars("SPY", 700.0)
+    covered("SPY", last)
+    closes = names.refresh().closes
+    assert newest("MSFT") == (12.0, before) and newest("SPY") == (700.0, last)
+    assert newest("GONE") == (3.0, first)                  # it hasn't traded since
+    assert names.refresh() is None
+
+    bars("MSFT", 13.0)                                     # synced while the last day was open
+    covered("MSFT", before)
+    bars("MSFT", 99.0, basis=PriceBasis.ADJUSTED)
+    closes = names.refresh().closes
+    assert newest("MSFT") == (12.0, before)
+    covered("MSFT", last)                                  # and again once it was over
+    closes = names.refresh().closes
+    assert newest("MSFT") == (13.0, last)
+
+    # From two sources the one reaching latest, as Description reads them.
+    bars("AAPL", 21.0, source="ibkr", end=before)
+    bars("AAPL", 22.0, source="massive")
+    closes = names.refresh().closes
+    shown, _note = WorkstationService(stores.bars).quoted_closes("AAPL")
+    assert newest("AAPL") == (22.0, last) == (shown.iloc[-1], shown.index[-1].date())
+
+    bars("FILED", 8.0, source="file")                      # a file records no coverage
+    bars("NOW", 9.0, source="file", end=TODAY)             # today's bar may be unfinished
+    closes = names.refresh().closes
+    assert newest("FILED") == (8.0, last) and closes("NOW").day < TODAY
 
 
 def test_only_daily_bars_count(stored):

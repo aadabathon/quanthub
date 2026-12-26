@@ -55,7 +55,7 @@ import logging
 import sqlite3
 import threading
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -357,6 +357,32 @@ class BarStore:
             )
             for sym, src, size, basis, n, first, last in rows
         ]
+
+    def last_closes(self, bar_size: str, before: date) -> list[tuple[str, str, date, float]]:
+        """Each symbol's newest traded close by source, as ``(symbol, source,
+        day, close)``, from finished sessions before ``before`` (CALC, D193).
+
+        A bar synced during its own session is provisional, and coverage
+        stops the day before (``services/cached_source.py``), so a bar past
+        its coverage is left out. A source that records none, a file's, is
+        taken as it is."""
+        with self._lock:
+            try:
+                rows = self._conn.execute(
+                    "SELECT i.symbol, b.source, MAX(b.ts), b.close"   # SQLite: the MAX row's close
+                    " FROM bars b JOIN instruments i ON i.id = b.instrument_id"
+                    " LEFT JOIN (SELECT instrument_id, source, MAX(end_ts) AS until FROM coverage"
+                    "   WHERE bar_size=? GROUP BY instrument_id, source) c"
+                    "   ON c.instrument_id = b.instrument_id AND c.source = b.source"
+                    " WHERE b.bar_size=? AND b.basis='traded' AND b.ts < ?"
+                    " AND (c.until IS NULL OR substr(b.ts, 1, 10) <= c.until)"
+                    " GROUP BY b.instrument_id, b.source ORDER BY i.symbol, b.source",
+                    (bar_size, bar_size, before.isoformat()),
+                ).fetchall()
+            except sqlite3.Error as exc:
+                raise StorageError(f"last closes query failed: {exc}") from exc
+        return [(symbol, source, date.fromisoformat(ts[:10]), close)
+                for symbol, source, ts, close in rows]
 
     # --------------------------------------------------------------- coverage
     def coverage(

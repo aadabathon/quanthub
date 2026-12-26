@@ -6,6 +6,7 @@ A made-up store, headless, and no network: any request fails the test.
 
 import os
 import time
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -19,11 +20,12 @@ pytest.importorskip("pyqtgraph")
 pytest.importorskip("qtawesome")
 
 from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics  # noqa: E402
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics, QGuiApplication  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from quant_hub.app import PAGE_ALIASES, create_app  # noqa: E402
 from quant_hub.config import AppConfig  # noqa: E402
+from quant_hub.data.calc import Close, Closes  # noqa: E402
 from quant_hub.data.market_summary import DayRow, TickerInfo  # noqa: E402
 from quant_hub.data.names import (  # noqa: E402
     BARS,
@@ -484,6 +486,170 @@ def test_esc_closes_the_list_and_enter_goes_by_the_text(ran):
     type_in(app, window, "msft zz")                     # a row that only says something
     press(app, window, Qt.Key_Return)
     assert len(runs) == 1
+
+
+# -- a sum (CALC, D193) ----------------------------------------------------
+def last_close(window, ticker):
+    return window._top.search._names.closes(ticker)
+
+
+def test_a_sum_is_the_only_thing_its_text_finds(named):
+    _app, window = named
+    close = last_close(window, "MSFT")
+    assert (close.price, close.day) == (5.0, DAY)            # the session's, as traded
+    first, *said = texts(window, "=msft-10%")
+    assert first == "4.50 = 5.00 − 10% of 5.00"
+    assert said == [f"MSFT closed at 5.00 on {DAY}", "Enter copies 4.5"]
+    assert texts(window, " = 1.2%*sqrt(252)") == [
+        "0.1905, or 19.05% = 1.2% × sqrt(252)", "Enter copies 0.190494094397"]
+    assert " ".join(texts(window, "=zzzz*2")) == (          # over two rows when it's long
+        "No recent close is stored for ZZZZ: fetch the latest on Movers, or type its price")
+    assert texts(window, "=2+") == ["The sum isn't finished"]
+    assert texts(window, "=7") == ["7", "Enter copies 7"]
+    both = texts(window, "=rate(8, -300, 1000, 1200)")
+    assert both[0].startswith("−0.1412, or −14.12% = ") and both[1].startswith("0.1232, or 12.32%")
+    assert " ".join(both[2:]) == ("Two rates fit these payments, so there are two answers "
+                                  "Enter copies -0.141241191929, or the row you highlight")
+    assert [r.run is None for r in window._top.search.rows_for("=1+1")] == [False, True]
+
+
+def test_a_close_stored_since_is_used_the_next_time_the_box_opens(named):
+    """The daily run and other pages store closes while the window is open."""
+    app, window = named
+    assert texts(window, "=MSFT*2")[0] == "10.00 = 5.00 × 2"
+    window._core.market_store.save_session(
+        "massive", DAY, [DayRow("MSFT", 6, 6, 6, 6, 1e6)], NOON + timedelta(minutes=5))
+    window._top.search.clearFocus()
+    type_in(app, window, "=MSFT*2")
+    wait_for(app, lambda: window._top.search._model.shown[0] == "12.00 = 6.00 × 2")
+
+
+def test_before_the_names_arrive_a_ticker_in_a_sum_says_to_wait(named):
+    _app, window = named
+    window._top.search._names = None
+    assert texts(window, "=MSFT*2") == ["The stored closes are still being read"]
+    assert texts(window, "=2*2")[0] == "4 = 2 × 2"
+
+
+def test_enter_copies_the_answer_and_a_message_copies_nothing(named, caplog):
+    app, window = named
+    clipboard = QGuiApplication.clipboard()
+    clipboard.setText("before")
+    search, popup = type_in(app, window, "=msft-10%")
+    assert search.text() == "=msft-10%" and popup.model().index(0, 0).data().startswith("4.50 = ")
+    with caplog.at_level("INFO"):
+        press(app, window, Qt.Key_Return)
+    assert clipboard.text() == "4.5" and "Copied 4.5" in caplog.text
+    assert search.text() == "" and not popup.isVisible()
+    type_in(app, window, "=msft-")
+    press(app, window, Qt.Key_Return)
+    assert clipboard.text() == "4.5" and search.text() == "=msft-"       # still there to finish
+    # The second of two answers, highlighted: the box keeps the sum.
+    type_in(app, window, "=rate(8,-300,1000,1200)")
+    press(app, window, Qt.Key_Down, Qt.Key_Down)
+    assert search.text() == "=rate(8,-300,1000,1200)"
+    press(app, window, Qt.Key_Return)
+    assert clipboard.text() == "0.123230618442"
+    clipboard.clear()
+
+
+def test_calc_types_the_equals_sign_and_lists_the_functions(named):
+    app, window = named
+    assert texts(window, "calc")[0] == texts(window, "CALC")[0] == "CALC: a sum, such as =MSFT-10%"
+    assert not any("CALC" in row for text in ("c", "ca", "cal", "calcu", "sum")
+                   for row in texts(window, text))
+    search, popup = type_in(app, window, "calc")
+    press(app, window, Qt.Key_Return)
+    wait_for(app, lambda: search.text() == "=" and popup.isVisible())
+    assert search.hasFocus()
+    rows = [popup.model().index(i, 0).data() for i in range(popup.model().rowCount())]
+    assert rows[0] == "Type a sum, such as MSFT-10% or 1.2%*sqrt(252)"
+    assert rows[1] == "pmt(rate, periods, pv, [fv], [type]): the payment a period"
+    press(app, window, "2*3", Qt.Key_Return)
+    assert QGuiApplication.clipboard().text() == "6"
+    # And by the mouse, which closes the list after it runs the row.
+    search, popup = type_in(app, window, "calc")
+    QTest.mouseClick(popup.viewport(), Qt.LeftButton,
+                     pos=popup.visualRect(popup.model().index(0, 0)).center())
+    wait_for(app, lambda: search.text() == "=" and popup.isVisible())
+    QGuiApplication.clipboard().clear()
+
+
+def test_a_company_with_the_ticker_calc_is_still_found(named):
+    _app, window = named
+    from quant_hub.data.names import build
+    from quant_hub.services.names import StoredNames
+    index = build([TickerInfo("CALC", "Example Medica Inc", "CS")])
+    window._top.search.set_names(StoredNames(index, "Massive 2026-12-20"))
+    rows = texts(window, "calc")
+    assert rows[0].startswith("CALC: a sum") and rows[1].startswith("CALC · Example Medica Inc")
+    assert texts(window, "calc ")[0].startswith("CALC · Example Medica Inc")
+
+
+def test_no_search_without_an_equals_sign_reaches_the_calculator(named, monkeypatch):
+    _app, window = named
+    searches = [*PAGE_ALIASES, *window._factories, "e", "s", "msft", "msft ", "msft fa", "spy*2",
+                "10%", "5+5", "brk.b", "bank of", "a=b", "chart", "fetch", "guide", "cape", "zzzz",
+                "go to", "-", "(", "", " "]
+    before = {text: texts(window, text) for text in searches}
+
+    def fail(*_a):
+        raise AssertionError("a search worked out a sum")
+    monkeypatch.setattr("quant_hub.gui.command_search.calculate", fail)
+    names = window._top.search._names
+    window._top.search._names = replace(names, closes=None)
+    assert {text: texts(window, text) for text in searches} == before
+    window._top.search._names = names
+
+
+def test_a_long_sum_keeps_its_answer_and_every_message_fits(named, request):
+    """Measured in the app's own font, as below."""
+    _app, window = named
+    search = window._top.search
+    font_file = Path(os.environ.get("WINDIR", "")) / "Fonts" / "segoeui.ttf"
+    if not font_file.is_file():
+        pytest.skip("needs Windows' Segoe UI")
+    loaded = QFontDatabase.addApplicationFont(str(font_file))
+    request.addfinalizer(lambda: QFontDatabase.removeApplicationFont(loaded))
+    font = QFont(search.popup.font())
+    font.setFamilies(QFontDatabase.applicationFontFamilies(loaded))
+    search.popup.setFont(font)
+    long = "=msft" + "+msft*2" * 20
+    (answer, *_) = search.rows_for(long)
+    search._show([answer])
+    (shown,) = search._model.shown
+    assert shown.startswith("205.00 = 5.00 + 5.00 × 2") and shown.endswith("…")
+    assert search._model.index(0, 0).data(Qt.ToolTipRole) == answer.text
+    room = search.popup.viewport().width()
+    for text in ("=", "=foo(1)", "=pmt(1%,360,200,000)", "=rate(12,-1,-1)", "=1;2", "=zzzz",
+                 "=5%*2-5%"):
+        for row in search.rows_for(text):
+            width = search.popup.fontMetrics().horizontalAdvance(row.text)
+            assert 0 < width < room, row.text
+
+
+def test_the_box_opens_and_searches_as_fast_with_every_tickers_close(named):
+    """The closes come with the names from the worker. On the GUI thread,
+    taking them and searching reads none of them, so 13,000 cost nothing."""
+    _app, window = named
+    search = window._top.search
+    many = Closes(Close(f"T{i}", 1.0 + i, DAY) for i in range(13_000))
+    names = search._names
+
+    def best(closes):
+        fresh, times = replace(names, closes=closes), []
+        for _ in range(15):
+            start = time.perf_counter()
+            search.set_names(fresh)
+            for text in ("m", "msft", "bank", "fin"):
+                search.rows_for(text)
+            times.append(time.perf_counter() - start)
+        return min(times)
+    few = best(Closes())
+    assert best(many) < 1.5 * few + 0.002
+    start = time.perf_counter()
+    assert search.rows_for("=t12999*2")[0].text.startswith("26,000.00 = ")
+    assert time.perf_counter() - start < 0.05
 
 
 # -- the lists, and what's said without them -------------------------------

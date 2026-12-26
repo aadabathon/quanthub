@@ -221,6 +221,8 @@ the ticker list and the splits (S3, D142).
 - **How far back:** two years.
 - **Fresh:** by hand, with Fetch latest; or by the daily run, while a price
   alert is on.
+- **Ctrl+K's sums use its closes** (D193): `=MSFT-10%` is on the newest one
+  stored ([the page on Ctrl+K](README.md#a-sum)).
 - **Ctrl+K reads it too** (D178): the ticker list gives it the ETFs' names
   and each ticker's type, and the newest session puts the most traded
   names first.
