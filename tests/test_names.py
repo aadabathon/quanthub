@@ -418,9 +418,11 @@ def test_each_changed_stamp_builds_a_new_list_and_an_unchanged_one_doesnt(stored
     assert (gdp.key, gdp.regular, gdp.price) == ("FRED \u00b7 gdp", False, True)
 
 
-def test_the_closes_come_with_the_names_the_newest_as_traded(stored):
+def test_the_closes_come_with_the_names_the_newest_as_traded(stored, monkeypatch):
     """CALC's closes (D193): from the sessions or the daily bars, whichever
     is later, and never from a bar synced during its own session."""
+    # The service's today is this file's, though a run can cross midnight.
+    monkeypatch.setattr("quant_hub.services.names.date", SimpleNamespace(today=lambda: TODAY))
     stores, service, _sec = stored
     names = service()
     noon = datetime.combine(TODAY, datetime.min.time()) + timedelta(hours=12)
