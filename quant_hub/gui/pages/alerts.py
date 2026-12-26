@@ -14,6 +14,8 @@ says buy or sell, and nothing here trades.
 - **The form** sets one. When the price is beyond the level already, it asks
   whether to record that as met or to wait for the price to come back.
 - **Check now** does what the daily run does.
+- **Look for a halt** shows when an alert's stock had no trades: it opens
+  Nasdaq's halt search in your browser (D192). Nothing here reads that page.
 - **The Windows notification:** your switch for it, and a test. The page
   says when Windows can't show one.
 
@@ -36,7 +38,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from quant_hub.data.alerts import (
@@ -48,10 +51,8 @@ from quant_hub.data.alerts import (
     DAY,
     DROPPED,
     ENDED,
-    EXPIRED,
     KEPT,
     MET,
-    REPLACED,
     TOUCH,
     Condition,
     first_session,
@@ -87,6 +88,7 @@ from quant_hub.services.alerts import (
     Checked,
     Fetch,
     counts,
+    how_it_ended,
     missed_lines,
     what_happened,
 )
@@ -122,6 +124,8 @@ _ANSWER_TIPS = {ACTED: "You did what you planned", KEPT: "You didn't: say why in
                 DROPPED: "It no longer mattered"}
 #: Lines of what isn't checked the side panel shows; past them, how many more.
 MISSED_SHOWN = 4
+#: Nasdaq's search of the last year's trading halts, by symbol.
+HALT_SEARCH = "https://www.nasdaqtrader.com/Trader.aspx?id=TradingHaltSearch"
 NOTHING_CHECKS = ("Nothing is checking these: schedule the daily run (py -3.12 -m "
                   "quant_hub.snapshot), or press Check now.")
 _READING = (
@@ -196,6 +200,7 @@ class AlertsPage(ScrollPage):
         self._tasks = tasks
         self._announce = announce
         self._now = now
+        self._open_url: Callable[[str], object] = lambda url: QDesktopServices.openUrl(QUrl(url))
         self._views: tuple[AlertView, ...] = ()
         self._table_views: list[AlertView] = []
         self._past: list[AlertView] = []
@@ -337,6 +342,10 @@ class AlertsPage(ScrollPage):
         for note in (self._progress, self._nothing_note, self._missed_note):
             card.body.addWidget(note)
             note.setVisible(False)
+        self._halt_button = button("Look for a halt", icon_name="ph.arrow-square-out",
+                                   on_click=self.look_for_a_halt)
+        card.body.addWidget(self._halt_button)
+        self._halt_button.setVisible(False)
         return card
 
     def _build_windows(self) -> Card:
@@ -413,6 +422,10 @@ class AlertsPage(ScrollPage):
             [line[0].upper() + line[1:] + "." for line in lines[:MISSED_SHOWN]]
             + ([f"And {more} more."] if more > 0 else [])))
         self._missed_note.setVisible(bool(lines))
+        quiet = dict.fromkeys(v.alert.condition.ticker for v in on if v.not_traded)
+        self._halt_button.setToolTip(f"Opens Nasdaq's halt search in your browser: type "
+                                     f"{' or '.join(quiet)} there")
+        self._halt_button.setVisible(bool(quiet))
         if not self._busy and not keep_status:
             self._say_counts()
         self._set_buttons()
@@ -477,7 +490,8 @@ class AlertsPage(ScrollPage):
                     rows.append((event.day, view, what_happened(alert, event, dated=False),
                                  ANSWER_NAMES[event.answer], event.answer_why))
             if alert.state == ENDED and not view.events:
-                rows.append((alert.ended_at.date(), view, self._how_it_ended(view), "", ""))
+                rows.append((alert.ended_at.date(), view, how_it_ended(view, self._views),
+                             "", ""))
         rows.sort(key=lambda r: (r[0], r[1].alert.id), reverse=True)
         self._past = [view for _day, view, *_rest in rows]
         self._past_table.set_rows(
@@ -487,15 +501,6 @@ class AlertsPage(ScrollPage):
             [["", f"Set {view.alert.set_at:%Y-%m-%d}", f"Your reason: {view.alert.why}", what, "",
               line] for _day, view, what, _you, line in rows])
         self._past_card.setVisible(bool(rows))
-
-    def _how_it_ended(self, view: AlertView) -> str:
-        if view.alert.ended == REPLACED:
-            by = [v.alert.id for v in self._views if v.alert.replaces == view.alert.id]
-            return f"changed to #{by[0]}" if by else "changed"
-        if view.alert.ended == EXPIRED:
-            return "its last day passed" + (f"; not every session was checked: "
-                                            f"{view.alert.problem}" if view.alert.problem else "")
-        return "you stopped it"
 
     def _set_buttons(self) -> None:
         running, free = self._chain.running, not self._busy
@@ -698,6 +703,10 @@ class AlertsPage(ScrollPage):
             return list(self._fetch.steps)
         if self._chain.start(plan, "Checking"):
             self._set_buttons()
+
+    def look_for_a_halt(self) -> None:
+        """Public: Nasdaq's halt search, in your own browser."""
+        self._open_url(HALT_SEARCH)
 
     def _show_progress(self, text: str) -> None:
         self._progress.set_text(text)

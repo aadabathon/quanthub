@@ -17,7 +17,7 @@ in the dock, and a link to the code or the decisions opens on GitHub.
 ## What's where
 
 - **This page:** the pages by area, how Ctrl+K finds a company or a page,
-  and every code.
+  every code, and its calculator.
 - **[first-run.md](first-run.md):** from a fresh install to every page
   showing something. The settings first, then the fetches in order, each
   with how long it took, then what can wait.
@@ -76,7 +76,7 @@ a file for it.
 
 **Companies** ([pages/companies.md](pages/companies.md))
 - **Description:** a company at a glance, with its free float and peers,
-  and a button to each page beside it.
+  what you've said about it, and a button to each page beside it.
 - **Financials:** the income statement, balance sheet and cash flow from
   the SEC filings, quarterly or yearly.
 - **Earnings matrix:** one line of the statements by quarter and year,
@@ -229,7 +229,64 @@ These find a page too (Godel Terminal's command names, `PAGE_ALIASES` in
 | `NH` | News |
 | `AL` | Alerts |
 
-`WEI` opens World on its indices, `GLCO` on its commodities.
+`WEI` opens World on its indices, `GLCO` on its commodities. `CALC` opens
+no page: it types the `=` of a sum.
+
+### A sum
+
+Text that starts with `=` is a sum (`quant_hub/data/calc.py`, D193). The
+first row is the answer, with the sum as it was read, and Enter copies the
+number. `CALC` and Enter types the `=` and lists the functions.
+
+| You type | The answer (the prices are made up) |
+|---|---|
+| `=MSFT-10%` | 396.00: 10% under MSFT's last stored close, 440.00 |
+| `=1.2%*sqrt(252)` | 0.1905, or 19.05%: a day's volatility as a year's |
+| `=shares(500, MSFT, MSFT-10%)` | 11: how many shares lose at most 500 there |
+
+- **A ticker is its newest stored close,** as traded. The row under the
+  answer says from which day. It's never live, and nothing is fetched. A
+  close more than five sessions old isn't used, nor is a day still open.
+- **After + or −, a percent is of what's before it:** 440 − 10% is 396.
+  Anywhere else 10% is 0.10, and 5% + 3% is 8%. Where it could mean either,
+  the row says how to write each.
+- **Commas:** 1,000 is fine by itself. Inside a function commas separate, so
+  write 1000.
+- **A share class takes a dot,** BF.B, since `-` subtracts here.
+- **`^` is a power,** and `sqrt`, `ln` and `exp` are there too.
+
+**The functions.** In the first five, money you receive is positive and
+money you pay is negative, as in Excel. `fv` and `type` may be left out;
+`type` is 1 when payments come at the start of each period.
+
+| You type | Gives |
+|---|---|
+| `pmt(6%/12, 360, 200000)` | −1,199.10: the payment a month |
+| `nper(9%/12, -500, 10000)` | 21.75: how many months |
+| `rate(24, -500, 10000)*12` | 18.16%: the rate a year |
+| `pv(rate, periods, payment)` | what it's worth today |
+| `fv(rate, periods, payment)` | what it's worth at the end |
+| `ear(6%, 12)` | 6.17%: a yearly rate with its monthly compounding |
+| `annual(5%, 90)` | 21.88%: 90 days' return as a year's |
+| `cagr(100, 150, 3)` | 14.47%: the growth a year over 3 years |
+| `regain(20%)` | 25%: the gain that undoes a 20% loss |
+| `hitrate(60, 40)` | 40%: the share of trades that must win to break even, when a win makes 60 and a loss costs 40 |
+| `shares(500, 440, 396)` | 11: how many shares lose 500 between 440 and 396 |
+
+**What a row can say:**
+- "No recent close is stored for `<SYM>`" and "`<SYM>`'s newest stored close is
+  `<n>` sessions old": **Fetch latest** on Movers brings every US ticker's,
+  or type the price itself.
+- "Two rates fit these payments, so there are two answers": both are right.
+  It happens when money comes in, goes out, then comes in again. Highlight
+  the second to copy it.
+- "No answer: 50.00 a period never covers the 75.00 of interest": the debt
+  only grows.
+- "The rate is 600% a period: 6 is 600%, and 6% is 0.06": a % is missing.
+- "It assumes the rest of the year repeats these days": `annual` on less
+  than a year is a guess about the rest of it.
+- "It assumes you get out at your exit, and a stock can open past it":
+  `shares` can lose more than the amount you gave.
 
 ### The commands
 

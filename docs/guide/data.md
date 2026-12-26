@@ -50,8 +50,8 @@ in brackets after it says what the page reads.
 | [News](#news) | `[massive] key` | **Fetch** and **Fetch 2 years** on News; **Fetch** on Events; the daily run | News, Events |
 | [Positions](#positions) | your broker's positions export, or `[ibkr]` | **Import…** or **From IBKR** on Portfolio | Portfolio, Trades, What-if, Hedge Lab (today's mix), Desk, Valuation (Holdings) |
 | [Transaction history](#transaction-history) | your broker's history export | **Import history…** on Trades | Trades, Portfolio (returns as held), Desk |
-| [Desk snapshots and decisions](#desk-snapshots-and-decisions) | positions, and bars from the run's source | **Take a snapshot now** and **Record decision** on the Desk; the daily run | Desk, News (the held names) |
-| [Alerts](#alerts) | `[massive] key` for prices; dates need nothing | **Set the alert** on Alerts, or the `alerts` command; checked by the daily run and **Check now** | Alerts |
+| [Desk snapshots and decisions](#desk-snapshots-and-decisions) | positions, and bars from the run's source | **Take a snapshot now** and **Record decision** on the Desk; the daily run | Desk, News (the held names), Description (what you've said) |
+| [Alerts](#alerts) | `[massive] key` for prices; dates need nothing | **Set the alert** on Alerts, or the `alerts` command; checked by the daily run and **Check now** | Alerts, Description (what you've said) |
 | [Debts](#debts) | nothing | the [`liabilities`](commands.md#liabilities) command: `add` and `update` | (no page yet, only that command) |
 | [Saved valuations](#saved-valuations) | nothing | **Save valuation** on Valuation | Valuation |
 | [What-if's saved sets](#what-ifs-saved-sets) | nothing | **Save typed** on What-if | What-if |
@@ -221,6 +221,8 @@ the ticker list and the splits (S3, D142).
 - **How far back:** two years.
 - **Fresh:** by hand, with Fetch latest; or by the daily run, while a price
   alert is on.
+- **Ctrl+K's sums use its closes** (D193): `=MSFT-10%` is on the newest one
+  stored ([the page on Ctrl+K](README.md#a-sum)).
 - **Ctrl+K reads it too** (D178): the ticker list gives it the ETFs' names
   and each ticker's type, and the newest session puts the most traded
   names first.

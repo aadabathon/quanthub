@@ -40,7 +40,8 @@ Reading it, Shows nothing?
 
 **For:** a company at a glance: its price, valuation, dividends, risk and
 six months of insiders' trades, with its SEC profile and size, Massive's
-free float and peers, and a button to each page beside it.
+free float and peers, what you've said about it, and a button to each page
+beside it.
 
 **Needs:** each card reads its own data, and shows without the rest.
 - **Valuation, Size, Profile and the payout ratio:** [companies'
@@ -58,6 +59,9 @@ free float and peers, and a button to each page beside it.
   on Regression, **Back** 2Y.
 - **Insiders:** [insiders' filings](../data.md#insiders-filings): **Fetch
   insiders** on the Insiders page. Fetch all doesn't fetch them.
+- **What you've said:** nothing to fetch. It reads [your
+  alerts](../data.md#alerts) and [your
+  decisions](../data.md#desk-snapshots-and-decisions).
 - **The free float and peers:** [free floats](../data.md#free-floats) and
   [peers](../data.md#peers): `[massive] key`, then **Fetch all**, which
   fetches them again when the free float is a week old and the peers 30
@@ -74,11 +78,18 @@ free float and peers, and a button to each page beside it.
   overview.
 - **Peers:** a peer opens Ratio with this company over it. **Overlay
   all** opens Overlay with the company and its peers, up to eight.
+- **What you've said:** hover a row for all of it, and click it to open
+  Alerts or the Desk, where it's kept. Nothing can be changed here.
 - Hover a figure for its source, or why it's missing.
 
 **Reading it:**
 - **Price:** the last close, the 52-week high and low, and the 1-year
   change, on the closes as quoted, with a year's chart.
+- **What you've said:** your alerts on this stock, ended ones too, and the
+  decisions that trade it, or an option on it, or make a claim on it. Each
+  has its day, who decided, your words, and how it stands now. A decision
+  about the whole book isn't here. "was due" means the claim's day has
+  passed; the Desk's record has its score.
 - **Valuation:** the Earnings matrix's "Last 4Q" column: the last four
   quarters at the last close.
 - **Dividends:** the yields, the frequency and the dates, as on
@@ -111,6 +122,9 @@ free float and peers, and a button to each page beside it.
 **Shows nothing?** Each card says why in its subtitle, and hovering a
 "—" says it again.
 - "No company yet" / "Enter a ticker or CIK on the right.": enter one.
+- "Nothing yet. Set an alert, or record a decision." *(from the code)*, on
+  What you've said: you have no alert on this stock and no decision about
+  it. Set one on Alerts, or record one on the Desk.
 - "`<SYM>` isn't in the stored SEC ticker map: press Fetch all, or use the
   CIK": on Valuation, Size and Insiders. Press **Fetch all**, which stores
   the map, or type the CIK.

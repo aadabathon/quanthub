@@ -1,9 +1,10 @@
 # The last of Godel: NOTE, HALT and CALC
 
-**Status: designed 2026-12-24, for the maintainer's review** (section 7).
-Nothing is built. These are the last of Godel's commands that Quant Hub
-could still rebuild. Section 6 says where all 49 stand, which closes the
-teardown. The examples use MSFT, AAPL and SPY.
+**Status: approved 2026-12-24, all as recommended** (section 7). The card
+and the halt link are built (D192), and so is CALC (D193). These are the
+last of Godel's commands that Quant Hub could still rebuild. Section 6 says
+where all 49 stand, which closes the teardown. The examples use MSFT, AAPL
+and SPY.
 
 ## 1. In short
 
@@ -212,6 +213,9 @@ commands as in November. HRH, in the app only, makes 49.
 | **Ruled out, Godel's own: 6** | TREND, WJI, CHAT, AUM, ACM, ENT | About its users and their accounts |
 
 ## 7. The questions
+
+**Answered 2026-12-24: all as recommended.** No notes, the link, and CALC
+in Ctrl+K with your stocks' last closes.
 
 1. **NOTE: what do you want?**
    - **Recommended: no notes,** and the "What you've said" card.

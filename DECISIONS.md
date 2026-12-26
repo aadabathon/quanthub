@@ -4703,6 +4703,118 @@ nothing when run again.
   by a few dollars.
 - **The command with real debts.** Every figure used was made up.
 
+## D192 — What you've said on Description, and a link for halts, built (2026-12-24)
+
+Godel's NOTE and HALT, by
+[the last of Godel's design](docs/godel-last-design.md). The maintainer
+approved that design on 2026-12-24, all as recommended: no notes, a link
+instead of a halts page, and a calculator in Ctrl+K (D193, the second pull
+request).
+
+**What it does:**
+- **"What you've said",** a card on Description under Price: your alerts on
+  the stock and the decisions about it, newest first. Each has its day,
+  where it came from, your words, and how it stands now. A row opens Alerts
+  or the Desk.
+- **"Look for a halt",** a button on Alerts. It shows only when an alert's
+  stock had no trades, and opens Nasdaq's halt search in your browser.
+
+**How the code fits together,** in reading order:
+1. `services/said.py`, new: `about(ticker, alerts, decisions, today)` picks
+   what's about the stock and words how it stands. It takes what the two
+   services already return, and has no store of its own.
+2. `services/description.py`: one more part, `said`. `app.py` hands it the
+   reading, so Description doesn't depend on the desk.
+3. `gui/pages/description.py`: the card.
+4. `services/alerts.py`: `AlertView.not_traded`, and `how_it_ended`, moved
+   from the page so both pages say it the same way.
+5. `gui/pages/alerts.py`: the button.
+
+**What it assumes:**
+- **The same stock is the one Ctrl+K would find:** a share class with a
+  dot, a dash or neither, and a warrant in either spelling. Among 13,285
+  listed tickers, two pairs differ only by a small letter for a preferred
+  share. Alerts don't cover preferreds.
+- **A renamed company is two.** What you said under the old ticker shows
+  under the old ticker.
+- **"No trades" is what the last check said.** The button follows the
+  reason kept with the alert, so it can't show before a check.
+
+**Decided while building:**
+1. **Nothing said is one line under the card's title,** so it costs little
+   room on a stock you've never mentioned.
+2. **A claim whose day has passed says "was due",** not "resolved". The
+   Desk's record knows whether it was scored.
+3. **An option's trade counts as its stock's.** The design didn't say.
+4. **A failure to read them costs only the card.** The rest of the page
+   shows, and the card says why.
+5. **Your files in the state folder aren't read.** The app doesn't know
+   they exist.
+
+**Rendered** at 1920 and 1280 px with Windows fonts, on a scratch copy of a
+store with made-up entries. At 1280 px the side column widens, as it did
+before, so the card sits below the Open card.
+
+**Not verified:** Nasdaq's search page from the app. The link was tested
+with a stand-in for the browser.
+
+## D193 — CALC, a sum in Ctrl+K, built (2026-12-25)
+
+Godel's CALC, by [the last of Godel's design](docs/godel-last-design.md),
+section 4, approved on 2026-12-24. It's the last of Godel's commands Quant
+Hub rebuilds.
+
+**What it does.** Text that starts with `=` is a sum: `=MSFT-10%` gives
+396.00 on a close of 440.00, and says which day's close it is. Enter copies
+the number. `CALC` types the `=` and lists the functions, which cover loans,
+returns, break-evens and how many shares a loss allows.
+
+**How the code fits together,** in reading order:
+1. `data/calc.py`, new and pure: the grammar and its parser, the percent
+   rules, the formulas, and `calculate(text, close_of, today)`. The math is
+   in its docstring.
+2. `services/names.py`: the closes come with the names, on the worker.
+   `BarStore.last_closes` and `MarketStore.last_closes` read them.
+3. `gui/command_search.py`: `rows_for` hands text with a `=` to the
+   calculator before it searches anything.
+
+**What it assumes:**
+- **The last stored close is close enough** for a sum. It's never live, so
+  the row gives its day and how many sessions ago that was.
+- **Five sessions is the oldest close used.** Older, the price may have
+  moved or the ticker may be another company's. The number is a judgment.
+- **The newest close is the right one,** whichever source it's from: a
+  market session or a stored series. Description reads it so too.
+- **A percent after + or − is of what's before it,** as on a pocket
+  calculator. The row spells it out.
+
+**Decided while building:**
+1. **It never runs text as Python.** A sum has at most 200 characters, 20
+   levels and exponents to 100,000, and works in ordinary decimals, so none
+   can take long.
+2. **What could be read two ways is refused,** with both ways to write it:
+   `rate(…)*12 - 5%`, a price less `regain(20%)`, and `200,000` inside a
+   function.
+3. **A bar synced while its day was still open isn't a close.** The store
+   keeps such bars, and its coverage stops the day before. On a copy of a
+   real store, six series ended in one.
+4. **`rate` gives both answers when two fit.** Payments change sign at most
+   twice, so there are never more (Descartes' rule).
+5. **`CALC` is a row only for that whole word,** since a company has that
+   ticker too. Its row comes second, as with any page's code.
+6. **The answer comes first in its row,** so a long sum is cut at its end.
+   The design had it last.
+
+**Checked:**
+- **The formulas:** 4,000 random loans solve the identity to 13 digits, and
+  `rate` finds the same roots as numpy's polynomial solver in 1,500 cases.
+- **The searches:** 451 without a `=`, on a copy of a real store, give the
+  same rows as before. Opening the box takes as long as it did, 6 to 8 ms.
+  Reading the names again takes the worker 15 to 60 ms more.
+- **Rendered** at 1920 and 1280 px with Windows fonts.
+
+**Not included:** memory, saved sums, taxes and currencies.
+
 ## D194 — A plain ticker opens its newest source (2026-12-25)
 
 **Asked** after the review of everything since #92 (PR #117), which left it
