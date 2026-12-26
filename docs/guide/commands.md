@@ -1,13 +1,13 @@
 # The commands
 
-Fourteen command lines read or keep what the app does, with no window. Each
+Fifteen command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
 
 - **Text is for reading,** and `--json`, where a command has it, gives an
   agent the same numbers with every unit named.
-- **What writes:** `snapshot`, `alerts` (all but its `list`), `decide`,
+- **What writes:** `snapshot`, `chains`, `alerts` (all but its `list`), `decide`,
   `liabilities`' `add`, `update` and `remove`, `trades`' two imports,
   `export` (an archive) and `restore`. The rest only read. None trades.
 - `tests/test_guide.py` fails when a command, a subcommand or a flag is
@@ -47,6 +47,39 @@ exits 1.
 py -3.12 -m quant_hub.snapshot
 ```
 
+## chains
+
+Takes the day's [option-chain snapshots](data.md#option-chain-snapshots)
+through TWS or IB Gateway, whether or not the app is open. An option's
+quotes can't be fetched again once the day is over, so schedule it.
+
+**Before the first run:**
+1. Name the symbols in `settings.toml`, such as
+   `[collect] chains = ["SPY", "MSFT"]`. Each takes about a minute.
+2. Have TWS or IB Gateway running and logged in, with its read-only API
+   on. You log in yourself; set its own auto restart so that it stays up.
+3. Schedule the command twice each weekday, at **11:30 and 15:45 New
+   York** (Windows Task Scheduler works, in your own time zone).
+
+**Does, in order:**
+1. finds the symbols due now. There are two windows a day, midday and near
+   the close, and each symbol is taken once in each;
+2. connects once, under `[ibkr] client_id` plus 100, so the app can stay
+   connected beside it;
+3. stores each chain as it arrives. One that fails doesn't stop the rest;
+4. disconnects, and stores what it did, which `desk status` reads.
+
+It never tries to connect twice, and stops if the connection drops or the
+market closes. It exits 1 when anything due wasn't collected. On a
+holiday, before 09:45 or after the close it does nothing, and says so. On
+a day that closes at 13:00, only the first run collects.
+
+It reads quotes and has no flags.
+
+```
+py -3.12 -m quant_hub.chains
+```
+
 ## desk
 
 Reads the desk, as the Desk page shows it. Every subcommand takes
@@ -54,7 +87,8 @@ Reads the desk, as the Desk page shows it. Every subcommand takes
 
 - `status`: whether the desk is current: the last daily run, the
   snapshot's age, the book's export and history, the backups, the record,
-  and your alerts: the met, and the ones not checked. It exits 1 when something is wrong, and says what first.
+  your alerts: the met, and the ones not checked, and the option chains
+  you collect: which of the last five sessions lack them. It exits 1 when something is wrong, and says what first.
 - `view [--snapshot N]`: a snapshot (the newest by default): the book,
   the regime, every voice's claims in fractions and dollars, where they
   agree and disagree, each proposal and its reasons.

@@ -1,10 +1,11 @@
-"""SQLite store for option-chain snapshots (D33, decision 4).
+"""SQLite store for option-chain snapshots (D33, decision 4), and the
+scheduled runs that take them (D195).
 
 IBKR has no history for expired options, so every chain the app fetches is
 kept. Over time that becomes the only option history there is: the
 foundation for ever backtesting option strategies.
 
-Schema (two tables; created idempotently on open, in the same database as
+Schema (three tables; created idempotently on open, in the same database as
 the bars, D17)
 --------------------------------------------------------------------------
 ``option_chains``
@@ -16,6 +17,10 @@ the bars, D17)
     (``seq``): type, strike, ``dte`` (relative to ``as_of``), bid, ask, and
     the provider's reference IV (NULL when none). Deleting a snapshot
     cascades to its quotes.
+``chain_runs`` (schema v27)
+    One row per scheduled run (``python -m quant_hub.chains``) that had
+    something to collect: when, the window, the symbols due and collected,
+    and what failed. Append only.
 
 Only observations are stored. Per-expiry carry is derived
 (``models/carry.py``) and recomputed on load, so an improved estimator
@@ -28,6 +33,7 @@ internal lock.
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import threading
@@ -63,6 +69,13 @@ CREATE TABLE IF NOT EXISTS option_quotes (
 );
 """
 
+# Frozen v27 definition, also used by the 26 -> 27 migration.
+V27_TABLES = (
+    "CREATE TABLE IF NOT EXISTS chain_runs (id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, "
+    "finished_at TEXT NOT NULL, period TEXT NOT NULL, due TEXT NOT NULL, "
+    "collected TEXT NOT NULL, problems TEXT NOT NULL)",
+)
+
 _TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
@@ -79,6 +92,22 @@ class ChainSnapshotSummary:
     quotes: int
 
 
+@dataclass(frozen=True)
+class ChainRun:
+    """One scheduled run (``chain_runs``). Times are local, as snapshots' are."""
+
+    started_at: datetime
+    finished_at: datetime
+    window: str
+    due: tuple[str, ...]
+    collected: tuple[str, ...] = ()
+    problems: tuple[str, ...] = ()
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+
 class ChainStore:
     """See module docstring. ``db_path`` may be ``":memory:"`` (tests)."""
 
@@ -91,6 +120,8 @@ class ChainStore:
             self._conn.execute("PRAGMA foreign_keys = ON")
             with self._conn:
                 self._conn.executescript(_SCHEMA)
+                for statement in V27_TABLES:
+                    self._conn.execute(statement)
         except sqlite3.Error as exc:
             raise ChainStoreError(f"could not open chain store at {db_path}: {exc}") from exc
         _logger.info("chain store ready: %s", db_path)
@@ -161,6 +192,36 @@ class ChainStore:
             symbol=symbol, source=source, as_of=datetime.strptime(as_of, _TIME_FORMAT),
             spot=spot, rate=rate, dividend_yield=dividend_yield,
             quotes=tuple(OptionQuote(*row) for row in quotes))
+
+    def save_run(self, run: ChainRun) -> int:
+        """Append one scheduled run; returns its id."""
+        with self._lock:
+            try:
+                with self._conn:
+                    cursor = self._conn.execute(
+                        "INSERT INTO chain_runs (started_at, finished_at, period, due, collected,"
+                        " problems) VALUES (?, ?, ?, ?, ?, ?)",
+                        (run.started_at.strftime(_TIME_FORMAT),
+                         run.finished_at.strftime(_TIME_FORMAT), run.window,
+                         *(json.dumps(list(v)) for v in (run.due, run.collected, run.problems))))
+                    return int(cursor.lastrowid)
+            except sqlite3.Error as exc:
+                raise ChainStoreError(f"could not save the run: {exc}") from exc
+
+    def runs(self, limit: int | None = None) -> list[ChainRun]:
+        """The scheduled runs, newest first; the newest ``limit`` when given."""
+        with self._lock:
+            try:
+                rows = self._conn.execute(
+                    "SELECT started_at, finished_at, period, due, collected, problems"
+                    " FROM chain_runs ORDER BY id DESC LIMIT ?",
+                    (-1 if limit is None else limit,)).fetchall()
+            except sqlite3.Error as exc:
+                raise ChainStoreError(f"could not read the runs: {exc}") from exc
+        return [ChainRun(datetime.strptime(start, _TIME_FORMAT),
+                         datetime.strptime(end, _TIME_FORMAT), window,
+                         *(tuple(json.loads(v)) for v in lists))
+                for start, end, window, *lists in rows]
 
     def latest(self, symbol: str) -> OptionChain | None:
         """The newest snapshot for ``symbol``, or None."""

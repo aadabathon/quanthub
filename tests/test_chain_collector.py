@@ -1,12 +1,19 @@
-"""Daily chain snapshots (D63): due only on trading days after 09:45 New York,
-once per symbol per day, with the wide request; failures don't stop the rest."""
-from datetime import datetime
+"""Daily chain snapshots (D63, D195): due only on trading days after 09:45 New
+York, once per symbol per window (midday, near the close), with the wide
+request; failures don't stop the rest; and which finished sessions lack them."""
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from quant_hub.data.options import OptionChain, OptionQuote
-from quant_hub.services.chain_collector import VARIANCE_REQUEST, ChainCollector
+from quant_hub.services.chain_collector import (
+    MIDDAY,
+    NEAR_CLOSE,
+    VARIANCE_REQUEST,
+    ChainCollector,
+    window,
+)
 from quant_hub.services.option_chains import ChainService
 from quant_hub.storage.chain_store import ChainStore
 
@@ -84,3 +91,64 @@ def test_no_watchlist_or_no_live_source_means_nothing_to_do():
     assert ChainCollector(ChainService([FakeSource({"now": MONDAY_10AM})], store), store,
                           [], now=lambda: MONDAY_10AM).due() == []
     store.close()
+
+
+# ------------------------------------------------------- two windows (D195)
+@pytest.mark.parametrize("now, expected", [
+    (datetime(2026, 11, 9, 9, 44, tzinfo=NY), None),
+    (datetime(2026, 11, 9, 9, 45, tzinfo=NY), MIDDAY),
+    (datetime(2026, 11, 9, 15, 14, tzinfo=NY), MIDDAY),
+    (datetime(2026, 11, 9, 15, 15, tzinfo=NY), NEAR_CLOSE),
+    (datetime(2026, 11, 9, 20, 0, tzinfo=NY), NEAR_CLOSE),
+    (datetime(2026, 12, 24, 12, 14, tzinfo=NY), MIDDAY),          # closes at 13:00
+    (datetime(2026, 12, 24, 12, 15, tzinfo=NY), NEAR_CLOSE),
+    (datetime(2026, 12, 25, 12, 0, tzinfo=NY), None),
+    (datetime(2026, 11, 9, 14, 45, tzinfo=ZoneInfo("America/Chicago")), NEAR_CLOSE),
+])
+def test_the_window_follows_new_york_and_that_days_close(now, expected):
+    assert window(now) == expected
+
+
+def test_each_window_collects_once(setup):
+    collector, _, clock, store = setup
+    collector.run()
+    clock["now"] = datetime(2026, 11, 9, 14, 0, tzinfo=NY)
+    assert collector.due() == []                                    # still midday
+    clock["now"] = datetime(2026, 11, 9, 15, 45, tzinfo=NY)
+    assert [o.ok for o in collector.run()] == [True, True]
+    assert collector.due() == [] and len(store.snapshots("SPY")) == 2
+
+
+def test_a_snapshot_from_before_the_quotes_settle_doesnt_count(setup):
+    collector, source, clock, _ = setup
+    clock["now"] = datetime(2026, 11, 9, 9, 35, tzinfo=NY)
+    collector.collect("SPY")                                        # fetched by hand
+    clock["now"] = MONDAY_10AM
+    assert collector.due() == ["SPX", "SPY"]
+    clock["now"] = datetime(2026, 11, 10, 7, 0, tzinfo=NY)
+    assert collector.coverage().never == ("SPX", "SPY")             # nor for that day
+
+
+# ------------------------------------------------------------ coverage (D195)
+def test_coverage_names_the_sessions_and_symbols_that_are_missing(setup):
+    collector, _, clock, _ = setup
+    assert collector.coverage().missing == ()                       # nothing to count yet
+    assert collector.coverage().never == ("SPX", "SPY")
+    collector.collect("SPY")                                        # Monday the 9th
+    clock["now"] = datetime(2026, 11, 11, 15, 45, tzinfo=NY)
+    collector.run()                                                 # Wednesday: both
+    clock["now"] = datetime(2026, 11, 13, 7, 0, tzinfo=NY)          # Friday, before the open
+    found = collector.coverage()
+    assert found.never == () and found.last_run is None
+    # SPX counts from Wednesday, its first; Friday isn't finished.
+    assert found.missing == ((date(2026, 11, 9), ()), (date(2026, 11, 10), ("SPY",)),
+                             (date(2026, 11, 11), ()), (date(2026, 11, 12), ("SPX", "SPY")))
+    assert found.complete == 2
+
+
+def test_coverage_keeps_to_the_last_five_sessions_across_a_holiday(setup):
+    collector, _, clock, _ = setup
+    collector.run()
+    clock["now"] = datetime(2026, 11, 30, 7, 0, tzinfo=NY)          # after Thanksgiving week
+    assert [d for d, _ in collector.coverage().missing] == [
+        date(2026, 11, d) for d in (20, 23, 24, 25, 27)]

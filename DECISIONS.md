@@ -4846,3 +4846,68 @@ Ratio, Overlay, the Dashboard and Ctrl+K's own row.
 
 **Ruled out:** joining two sources into one series, whose scales and
 corrections differ; and choosing by length, which would open old bars again.
+
+## D195 — The day's option chains on a schedule, without the app (2026-12-25)
+
+Option chains were collected only when someone opened the app and
+connected TWS (D63). Their quotes can't be fetched again later, so each day
+that didn't happen is missing. In its first 19 sessions of collecting, one
+real store got one snapshot.
+
+**What it does.** `python -m quant_hub.chains` takes the watchlist's chains
+with no window open, and a scheduler runs it twice a day. `desk status`
+says which of the last five sessions are missing, and why the last run
+failed.
+
+**How the code fits together,** in reading order:
+1. `data/trading_calendar.py`: `closes_at(day)`, 16:00 or 13:00 New York.
+2. `services/chain_collector.py`: `window(now)` names the window that's
+   open, `due` asks what it lacks, and `coverage` looks back.
+3. `chains.py`, new: `collect_once` connects, collects each due symbol and
+   says what happened; `main` builds the core and stores the run.
+4. `storage/chain_store.py`: `chain_runs`, a row per run (schema v27).
+5. `services/desk_report.py`: `chain_lines`, and `status`'s `chains` part.
+
+**A program may now connect to TWS by itself, once.** The app still never
+does, and nothing reconnects:
+- Scheduling the command is the choice to connect, made once by the user.
+- It tries one time. If TWS isn't there, or drops, the run ends and says
+  so, and the next attempt is the scheduler's next run.
+- It reads quotes. There's no order code to reach (hard rule 1).
+- Logging in to TWS stays with the user; nothing here handles it.
+
+**Two windows a day,** midday (09:45 until 45 minutes before the close)
+and near the close:
+- A missed run doesn't lose the day.
+- The app follows them too. Connecting at 10:00 and again at 15:30 now
+  stores two snapshots where it stored one.
+- What reads the history by day, the Volatility Lab's premium history,
+  already takes each day's first snapshot. So a day whose midday run failed
+  is read near the close instead, at another time of day.
+
+**What it assumes:**
+- **The early closes follow a rule:** July 3, the Friday after
+  Thanksgiving and December 24, when they're trading days. It gives the
+  NYSE's published dates for 2024 to 2028. An unscheduled one would have to
+  be added.
+- **A minute a symbol,** so about ten fit between 15:45 and the close. The
+  first real runs will measure it, and none is started after the close.
+- **Client id + 100 is free.** TWS refuses an id already in use.
+
+**Decided while building:**
+1. **A gap is a note, not a problem.** Nothing can fill it, and the desk
+   reads no chains, so `status` still exits 0.
+2. **A symbol counts from its first snapshot.** Otherwise adding one would
+   make the last five sessions look missing.
+3. **A run with nothing due isn't stored,** and doesn't connect.
+
+**Ruled out:**
+- **Retrying until TWS answers:** that's reconnecting by another name.
+- **Keeping one connection open all day:** two short ones collect the same.
+- **ThetaData's free end-of-day chains:** its terms bar archiving.
+
+**Not verified:** a run against a live TWS. The tests use a stand-in
+broker.
+
+**Not included:** volume, open interest, and whether a quote was live or
+delayed. None is stored yet.
