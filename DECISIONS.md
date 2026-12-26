@@ -4702,3 +4702,58 @@ nothing when run again.
 - **A lender's own statement.** Some count days, so an estimate can differ
   by a few dollars.
 - **The command with real debts.** Every figure used was made up.
+
+## D192 — What you've said on Description, and a link for halts, built (2026-12-24)
+
+Godel's NOTE and HALT, by
+[the last of Godel's design](docs/godel-last-design.md). The maintainer
+approved that design on 2026-12-24, all as recommended: no notes, a link
+instead of a halts page, and a calculator in Ctrl+K (D193, the second pull
+request).
+
+**What it does:**
+- **"What you've said",** a card on Description under Price: your alerts on
+  the stock and the decisions about it, newest first. Each has its day,
+  where it came from, your words, and how it stands now. A row opens Alerts
+  or the Desk.
+- **"Look for a halt",** a button on Alerts. It shows only when an alert's
+  stock had no trades, and opens Nasdaq's halt search in your browser.
+
+**How the code fits together,** in reading order:
+1. `services/said.py`, new: `about(ticker, alerts, decisions, today)` picks
+   what's about the stock and words how it stands. It takes what the two
+   services already return, and has no store of its own.
+2. `services/description.py`: one more part, `said`. `app.py` hands it the
+   reading, so Description doesn't depend on the desk.
+3. `gui/pages/description.py`: the card.
+4. `services/alerts.py`: `AlertView.not_traded`, and `how_it_ended`, moved
+   from the page so both pages say it the same way.
+5. `gui/pages/alerts.py`: the button.
+
+**What it assumes:**
+- **The same stock is the one Ctrl+K would find:** a share class with a
+  dot, a dash or neither, and a warrant in either spelling. Among 13,285
+  listed tickers, two pairs differ only by a small letter for a preferred
+  share. Alerts don't cover preferreds.
+- **A renamed company is two.** What you said under the old ticker shows
+  under the old ticker.
+- **"No trades" is what the last check said.** The button follows the
+  reason kept with the alert, so it can't show before a check.
+
+**Decided while building:**
+1. **Nothing said is one line under the card's title,** so it costs little
+   room on a stock you've never mentioned.
+2. **A claim whose day has passed says "was due",** not "resolved". The
+   Desk's record knows whether it was scored.
+3. **An option's trade counts as its stock's.** The design didn't say.
+4. **A failure to read them costs only the card.** The rest of the page
+   shows, and the card says why.
+5. **Your files in the state folder aren't read.** The app doesn't know
+   they exist.
+
+**Rendered** at 1920 and 1280 px with Windows fonts, on a scratch copy of a
+store with made-up entries. At 1280 px the side column widens, as it did
+before, so the card sits below the Open card.
+
+**Not verified:** Nasdaq's search page from the app. The link was tested
+with a stand-in for the browser.

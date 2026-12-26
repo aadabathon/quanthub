@@ -262,6 +262,9 @@ What you set is kept in [your alerts](../data.md#alerts).
   your alerts lack, a request at a time, and shows how far it's got. The
   other pages work meanwhile. **Stop**, or closing the app, loses nothing:
   the next check carries on.
+- **Look for a halt** shows when an alert's stock had no trades on a
+  session. It opens Nasdaq's halt search (nasdaqtrader.com) in your
+  browser, where you type the ticker. Quant Hub never reads that site.
 - **Windows notification:** on, the daily run shows one when an alert is
   met, with the app closed. It carries the ticker and the condition, never
   your reason, since it can show on a locked screen. **Send a test** shows
@@ -283,6 +286,16 @@ What you set is kept in [your alerts](../data.md#alerts).
 - **"not checked"** isn't "not met". A session before today should have
   been judged and wasn't. Hover it for why.
 - **"waits to come back"**: the price was beyond the level when you set it.
+- **A stock with no trades** may be halted, delisted or renamed, or nobody
+  may have traded it. Nasdaq's search gives a halt's code, which the same
+  site's "Trade Halt Codes" page spells out:
+  - **T12, H4, H9, H10, H11** can stop a stock for days: more information
+    asked of the company, a listing rule broken, late filings, suspended by
+    the SEC, or halted by another regulator;
+  - **T1, T2, T3** are news pending, news out, and the time trading
+    resumes. **M1** is a corporate action;
+  - **LUDP** and **M** are pauses of minutes after a sharp move. They
+    don't cost a stock its day.
 - **A split moves the level with the price;** a dividend doesn't. After a
   4-for-1 split, 400 is checked at 100.
 - **The count** beside Alerts in the sidebar is the met plus the not

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from datetime import date
 
 from PySide6.QtWidgets import QApplication
 
@@ -77,6 +78,7 @@ from quant_hub.services.heatmap import HeatmapService
 from quant_hub.services.overlay import OverlayService
 from quant_hub.services.ratio import RatioService
 from quant_hub.services.regression import RegressionService
+from quant_hub.services.said import about
 from quant_hub.services.whatif import WhatIfService
 
 _logger = logging.getLogger(__name__)
@@ -151,7 +153,9 @@ def _sections(core: Core, book: BookSource | None = None,
         shell, DescriptionService(core.fundamentals, core.corporate, core.workstation,
                                   RegressionService(core.workstation, core.external_data,
                                                     core.market_service), core.insiders,
-                                  core.extras),
+                                  core.extras, lambda ticker: about(
+                                      ticker, core.alerts.board(ended=True),
+                                      core.desk.decisions(), date.today())),
         core.tasks, core.state_store))
     financials = ("Financials", "ph.files", lambda _shell: FinancialsPage(
         core.fundamentals, core.tasks, core.state_store))

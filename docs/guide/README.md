@@ -76,7 +76,7 @@ a file for it.
 
 **Companies** ([pages/companies.md](pages/companies.md))
 - **Description:** a company at a glance, with its free float and peers,
-  and a button to each page beside it.
+  what you've said about it, and a button to each page beside it.
 - **Financials:** the income statement, balance sheet and cash flow from
   the SEC filings, quarterly or yearly.
 - **Earnings matrix:** one line of the statements by quarter and year,

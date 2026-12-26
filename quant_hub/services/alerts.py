@@ -74,9 +74,11 @@ from quant_hub.data.alerts import (
     DATE,
     DAY,
     ENDED,
+    EXPIRED,
     KEPT,
     LEVEL_KINDS,
     MET,
+    REPLACED,
     TOUCH,
     WATCHING,
     Alert,
@@ -115,6 +117,8 @@ _logger = logging.getLogger(__name__)
 CATCH_UP = 40
 #: Sessions in a row without a trade before a ticker looks gone.
 GONE = 5
+#: How a reason says a stock didn't trade (``AlertView.not_traded``).
+NO_TRADES = "has no trades"
 #: Its company's other tickers are named when they're this few: one may be the new one.
 NAMED = 3
 #: Failures in a row that stop the fetch, as in Movers' (D142).
@@ -151,6 +155,12 @@ class AlertView:
     @property
     def unanswered(self) -> tuple[Event, ...]:
         return tuple(e for e in self.events if not e.answer)
+
+    @property
+    def not_traded(self) -> bool:
+        """Not checked because its stock had no trades, which a halt can do
+        (D192): what the last check kept as the reason."""
+        return bool(self.missed) and NO_TRADES in self.alert.problem
 
     @property
     def status(self) -> str:
@@ -385,11 +395,11 @@ class AlertService:
         if not without:                          # a day's move, on its first day of trading
             return f"{ticker} has no close before {min(traded)} to move from" if traded else ""
         if len(without) < GONE:
-            return f"{ticker} has no trades on {', '.join(map(str, without))}"
+            return f"{ticker} {NO_TRADES} on {', '.join(map(str, without))}"
         now = [t for t, i in sorted(market.tickers.items())
                if alert.cik is not None and i.cik == alert.cik and t != ticker]
         renamed = 0 < len(now) <= NAMED and ticker not in market.tickers   # a trust lists hundreds
-        return (f"{ticker} has no trades in the {len(without)} sessions to {looked}: it may be "
+        return (f"{ticker} {NO_TRADES} in the {len(without)} sessions to {looked}: it may be "
                 "delisted or renamed" + (f"; its company now lists {', '.join(now)}" if renamed
                                          else ""))
 
@@ -689,6 +699,18 @@ def what_happened(alert: Alert, event: Event, dated: bool = True) -> str:
                 else f"high {price(event.high)}") + f", {what}"
     return (what + (f" on {event.day}" if dated else "")
             + (f"; {event.note}" if event.note else ""))
+
+
+def how_it_ended(view: AlertView, views: Iterable[AlertView]) -> str:
+    """How an alert that was never met ended. ``views`` has the one that
+    took its place, if one did."""
+    if view.alert.ended == REPLACED:
+        by = [v.alert.id for v in views if v.alert.replaces == view.alert.id]
+        return f"changed to #{by[0]}" if by else "changed"
+    if view.alert.ended == EXPIRED:
+        return "its last day passed" + (f"; not every session was checked: {view.alert.problem}"
+                                        if view.alert.problem else "")
+    return "you stopped it"
 
 
 def missed_lines(views: Iterable[AlertView]) -> list[str]:
