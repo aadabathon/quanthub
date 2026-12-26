@@ -1,9 +1,9 @@
 # Futures positioning: who is crowded, and who holds the other side
 
 **Status: a design, 2026-12-24, chosen on 2026-12-25 to come first** in the
-[feature map](feature-map.md). Question 3 is open (section 9), and
-nothing is built. Every figure is from the CFTC's own data, fetched on
-2026-12-24.
+[feature map](feature-map.md). All three questions are answered (section
+9), and nothing is built. Every figure is from the CFTC's own data, fetched
+on 2026-12-24.
 
 ## 1. In short
 
@@ -120,8 +120,9 @@ last week's longs added or cut, and shorts added or covered.
 
 - **The first Fetch** is two requests: 48,706 rows, 16 MB, about 4 seconds
   when tested. The store grows by about 7 MB, and so does each backup.
-- **After that,** it asks only for rows changed since the last fetch, about
-  50 a report. That catches the CFTC's revisions too.
+- **After that,** the daily run fetches (question 3, answered), and so does
+  Fetch when you press it. Each asks only for rows changed since the last
+  fetch, about 50 a report. That catches the CFTC's revisions too.
 - **One new table,** at the store's next free schema number: a row per
   market and report, with every figure the page shows and when the CFTC
   changed it.
@@ -181,7 +182,7 @@ Question 1, the ranking, is answered: positioning first
      equivalent, as Portfolio does with yours. It's the fuller picture.
    - **Or futures only.** The usual gap is 0.4 points for the financial
      markets and 1.5 for commodities, but 6 for gold.
-3. **What keeps it current?**
+3. **What keeps it current?** Answered 2026-12-25: the daily run.
    - **Recommended: the daily run fetches it,** two small requests, as it
      does the news. Your Saturday brief fetches Friday's report itself.
    - **Or only you do,** with Fetch.
