@@ -1,7 +1,9 @@
 # Filing compare: what a company's newest report changed — the design
 
-**Status: approved 2026-12-25, all as recommended** (section 9). Nothing is
-built yet. Section 10 has what isn't verified. The numbers
+**Status: approved 2026-12-25 (section 9). The reader, the store and the
+command are built (D196); the page is next.**
+[D196](../DECISIONS.md#d196--filing-compare-what-a-companys-newest-report-changed-fc-2026-12-25)
+has what changed on the way and the finished code's own numbers. Those below
 come from a working prototype run on 225 real filings: the newest two
 10-Ks and three 10-Qs of 45 companies. The examples use MSFT and AAPL.
 
@@ -199,6 +201,7 @@ components fits at 1280 and 1920 px.
 - **Size, compressed:** a 10-K averages 118 KB (the largest 321) and a 10-Q
   46 KB. A company's five filings are about 375 KB, so 20 companies are
   about 7.5 MB, beside a store of 37 MB. The daily copies multiply that.
+  *(As built, about a third more: D196.)*
 - **Fetching** goes through `SecClient`: up to five documents for a company,
   only when you ask, and only those not stored. Reports don't change once
   filed, so none is fetched twice. A better parser needs a new fetch.
@@ -230,7 +233,9 @@ All five were approved as recommended on 2026-12-25.
 5. **Compare the tables too?** *Recommended:* no. *Or:* list new and dropped
    row names, which would show a new segment or debt line, with more noise.
 
-## 10. Not verified, and left for the build
+## 10. Not verified when this was written
+
+The three fixes have been tried since, and all are kept (D196).
 
 - **No person has checked any of this.** The readers were models, and where
   "real" ends and "trivial" begins is their judgement.
@@ -241,4 +246,4 @@ All five were approved as recommended on 2026-12-25.
 - **Links to a section on SEC.gov** weren't clicked.
 - **Foreign filers** (20-F, 6-K) weren't tried and are out of scope.
 
-The prototype stays outside the repository.
+The prototype stayed outside the repository.
