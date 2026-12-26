@@ -86,8 +86,9 @@ def test_version_25_gains_the_table_and_keeps_every_row(tmp_path):
     after = dump(old)
     assert set(before) <= set(after)                              # no row gone or changed
     added = [line for line in after if line not in before]
-    assert len(added) == 2 and all(any(name in line for line in added)
-                                   for name in ("liabilities", "schema_migrations"))
+    # Two tables since, this one and v27's, and a row for each step.
+    assert len(added) == 4 and all(any(name in line for line in added)
+                                   for name in ("liabilities", "chain_runs", "schema_migrations"))
     prepare_store(new, clock)
     LiabilityStore(new).close()
     sql = "SELECT type, name, sql FROM sqlite_master WHERE name='liabilities'"

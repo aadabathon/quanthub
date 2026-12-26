@@ -84,6 +84,7 @@ yourself; each document names its units.
 | `py -3.12 -m quant_hub.trades import-activity FILE` | The newest activity download, from `[accounts] activity_folder`. |
 | `py -3.12 -m quant_hub.trades import-positions FILE` | The newest positions export, from `[accounts] positions_folder`. Refused if it's already imported. |
 | `py -3.12 -m quant_hub.snapshot` | The daily run, normally scheduled before the open. Run it by hand only when `status` says the snapshot is behind or the book changed, and the user wants a current read. It takes a few minutes. |
+| `py -3.12 -m quant_hub.chains` | The day's option chains, normally scheduled twice a day while TWS is logged in. Offer it during the session when `status` notes a failed run and the user has TWS open. |
 | `py -3.12 -m quant_hub.alerts list --json` | The user's alerts: each level, move or date with their reason, how far it's checked, and the distance to it. `--all` adds the ended ones. |
 | `py -3.12 -m quant_hub.alerts check` | Fetches what the alerts lack and checks them, as the daily run does. Offer it when some aren't checked. |
 | `py -3.12 -m quant_hub.alerts add "SYM close <= PRICE" --why "..."` | Sets one, in `/consider`, from an exit the user states. The other conditions are in `docs/guide/commands.md#alerts`. |

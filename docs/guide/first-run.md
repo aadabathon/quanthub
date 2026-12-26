@@ -48,7 +48,8 @@ enabled = false
   IBKR** at the top of the window connects; the app never connects on its
   own. IBKR alone brings option chains, your live accounts, and history
   deeper than two years. `[collect] chains` names the chains to snapshot
-  each trading day.
+  each trading day, and [`chains`](commands.md#chains), on a schedule,
+  takes them without the app.
 
 Keep the keys out of any repository. A mistake in the file never stops
 the app: the log names it, and that setting keeps its default.

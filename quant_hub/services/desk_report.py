@@ -83,6 +83,12 @@ Status
   your reason in the data. One that couldn't be checked is a problem, since
   its silence would read as "not met" (``services/alerts.py``).
 
+* **Option chains** (D195), when ``[collect] chains`` names any: how many
+  of the last few finished sessions have every chain, and which don't. A
+  gap is a note, not a problem: nothing can fill it, and the desk doesn't
+  read chains. So is a last scheduled run that failed, with why
+  (``services/chain_collector.py``).
+
 **The last session** is the newest trading day before today: the newest
 close a morning run can price. A snapshot as of today (IBKR after the
 close) is current.
@@ -123,6 +129,7 @@ from quant_hub.data.trading_calendar import is_trading_day, trading_days
 from quant_hub.models import scoring
 from quant_hub.models import tail as tail_model
 from quant_hub.services.alerts import AlertView, met_line, missed_lines
+from quant_hub.services.chain_collector import Coverage
 from quant_hub.storage.desk_store import SnapshotSummary
 
 SCHEMA = 1
@@ -571,14 +578,34 @@ def alerts(views: Sequence[AlertView], now: datetime) -> dict:
 
 
 # ------------------------------------------------------------------ status
+def chain_lines(chains: Coverage) -> list[str]:
+    """What's missing from the watched option chains, a line each."""
+    lines = []
+    total = len(chains.missing)
+    gaps = [f"{day} ({'all' if symbols == chains.watchlist else ', '.join(symbols)})"
+            for day, symbols in chains.missing if symbols]
+    if gaps:
+        lines.append(f"option chains: {chains.complete} of the last {total} sessions complete; "
+                     f"missing {', '.join(gaps)}. Nothing fills these in later")
+    if chains.never:
+        lines.append(f"option chains: none stored yet for {', '.join(chains.never)}")
+    last = chains.last_run
+    if last is not None and not last.ok:
+        lines.append(f"option chains: the last scheduled run ({last.started_at:%Y-%m-%d %H:%M}) "
+                     f"stored {len(last.collected)} of {len(last.due)}: "
+                     + "; ".join(last.problems))
+    return lines
+
+
 def status(desk, activity, backup_folder: Path | None, now: datetime, *,
            offsite: Path | None = None, check_offsite: bool = False,
-           alerts: Sequence[AlertView] | None = None) -> dict:
+           alerts: Sequence[AlertView] | None = None,
+           chains: Coverage | None = None) -> dict:
     """Whether the desk is current, and if not, why (module docstring).
     ``desk`` is the ``DeskService``, ``activity`` the ``ActivityService``
     (None without one). ``check_offsite``: report on ``offsite``, the
     ``[backup] offsite`` folder, or say none is set. ``alerts`` is
-    ``AlertService.board``'s."""
+    ``AlertService.board``'s, ``chains`` ``ChainCollector.coverage``'s."""
     problems: list[str] = []
     notes: list[str] = []
     today = now.date()
@@ -712,6 +739,21 @@ def status(desk, activity, backup_folder: Path | None, now: datetime, *,
                       "watching": sum(v.status == "watching" for v in alerts),
                       "units": dict(ALERT_UNITS)}
 
+    chains_out = None
+    if chains is not None and chains.watchlist:
+        notes += chain_lines(chains)
+        last_chains = chains.last_run
+        chains_out = {
+            "watchlist": list(chains.watchlist), "sessions": len(chains.missing),
+            "complete": chains.complete, "never_stored": list(chains.never),
+            "missing": [{"day": day.isoformat(), "symbols": list(symbols)}
+                        for day, symbols in chains.missing if symbols],
+            "last_run": None if last_chains is None else {
+                "started_at": last_chains.started_at.isoformat(), "ok": last_chains.ok,
+                "window": last_chains.window, "due": list(last_chains.due),
+                "collected": list(last_chains.collected),
+                "problems": list(last_chains.problems)}}
+
     rec = desk.record()
     record_out = {"resolved": rec.resolved, "unresolvable": rec.unresolvable,
                   "scored": len(rec.scored), "next_due": _day(rec.next_due)}
@@ -719,4 +761,4 @@ def status(desk, activity, backup_folder: Path | None, now: datetime, *,
                     last_session=last.isoformat(),
                     run=run(last_run) if last_run else None, snapshot=snap_out, book=book_out,
                     history=history_out, backup=backup_out, offsite=offsite_out,
-                    record=record_out, alerts=alerts_out)
+                    record=record_out, alerts=alerts_out, chains=chains_out)

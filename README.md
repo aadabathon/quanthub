@@ -194,7 +194,9 @@ can tell you whether last night's run worked.
 
 **Brokerage support is optional.** Install it with
 `py -3.12 -m pip install -e ".[dev,ibkr]"` and follow the IBKR setup
-below. The app never connects or reconnects on its own.
+below. The app never connects or reconnects on its own. One command does
+connect, once each time you schedule it, to keep the day's option chains:
+[`python -m quant_hub.chains`](docs/guide/commands.md#chains).
 
 **Then read the [user guide](docs/guide/README.md).** Most pages show
 nothing until something is fetched, often on another page. The guide
