@@ -207,8 +207,8 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 - **Intraday bars and streaming quotes,** which need a timezone policy
   first.
 - **Filing compare:** what a company's newest 10-K or 10-Q added, dropped
-  and reworded. Design approved, not built:
-  [docs/filing-compare-design.md](docs/filing-compare-design.md).
+  and reworded ([the design](docs/filing-compare-design.md)). The reader,
+  the store and the command are built (D196); the page is next.
 
 ## Not planned
 
