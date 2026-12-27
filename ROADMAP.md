@@ -187,6 +187,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   maintainer chose **futures positioning** from the CFTC's reports to come
   first. It's designed ([the design](docs/positioning-design.md)), with
   its questions answered, and waits for the maintainer's go.
+- **The idea record:** forecasts of a stock against the market, held or not,
+  scored together by who made them and where the idea came from
+  ([the design](docs/idea-record-design.md)). It waits for the maintainer's
+  review of its five questions.
 - **Liabilities on Portfolio,** as a general section: your debts beside the
   book, and what paying one down is worth against investing
   ([the design](docs/liabilities-design.md)). Two pull requests, each on the
