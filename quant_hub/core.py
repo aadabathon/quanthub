@@ -33,6 +33,7 @@ from quant_hub.services.earnings import STATE_KEY as EARNINGS_STATE
 from quant_hub.services.earnings import EarningsService
 from quant_hub.services.external_data import ExternalDataService
 from quant_hub.services.file_import import FileImportService, FileSource
+from quant_hub.services.filing_compare import FilingCompareService
 from quant_hub.services.fund_holdings import FundHoldingsService
 from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.hedge import HedgeService
@@ -61,6 +62,7 @@ from quant_hub.storage.chain_store import ChainStore
 from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.desk_store import DeskStore
 from quant_hub.storage.extras_store import ExtrasStore
+from quant_hub.storage.filing_texts_store import FilingTextStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.holders_store import HoldersStore
 from quant_hub.storage.holdings_store import HoldingsStore
@@ -153,6 +155,9 @@ class Core:
     # What you owe, beside your book (D191).
     liability_store: LiabilityStore
     liabilities: LiabilityService
+    # The 10-Ks and 10-Qs you compared, as text (FC, D196).
+    filing_text_store: FilingTextStore
+    filing_compare: FilingCompareService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -181,6 +186,7 @@ class Core:
             ("closing extras store", self.extras_store.close),
             ("closing alerts store", self.alerts_store.close),
             ("closing debts store", self.liability_store.close),
+            ("closing filing texts", self.filing_text_store.close),
         ):
             try:
                 step()
@@ -308,6 +314,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     alerts_store = AlertStore(config.db_path)
     # Your debts, same database (D191).
     liability_store = LiabilityStore(config.db_path)
+    # The text of the 10-Ks and 10-Qs you compared, same database (FC, D196).
+    filing_text_store = FilingTextStore(config.db_path)
     # Results releases from the store; the page keeps typed dates (ER, D167).
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
@@ -366,5 +374,7 @@ def build_core(config: AppConfig | None = None) -> Core:
         liability_store=liability_store,
         liabilities=LiabilityService(liability_store, portfolio, market_service, state_store,
                                      activity, desk_store),
+        filing_text_store=filing_text_store,
+        filing_compare=FilingCompareService(filing_text_store, fundamentals, config.sec_identity),
         accounts=AccountService(broker) if ibkr else None,
     )

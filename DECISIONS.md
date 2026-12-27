@@ -4911,3 +4911,98 @@ broker.
 
 **Not included:** volume, open interest, and whether a quote was live or
 delayed. None is stored yet.
+
+## D196 — Filing compare: what a company's newest report changed (FC, 2026-12-25)
+
+**Asked** by the maintainer, who approved the five recommendations of
+[the design](docs/filing-compare-design.md) (PR #114).
+
+**What it does.** A company's newest 10-K beside last year's, or its newest
+10-Q beside last quarter's: every paragraph added, dropped or reworded.
+Sentences where only a figure or a date changed are counted apart.
+
+**How it's built:**
+1. `data/filing_text.py` reads a report's HTML into blocks: paragraphs,
+   headings and table rows, with running heads and page numbers set aside.
+2. `data/filing_sections.py` labels each block with its section. A label
+   never decides whether text is compared, so a missed heading costs a label
+   and can't hide a change.
+3. `data/filing_compare.py` pairs the sentences of the two reports. The math
+   and its limits are in its docstring.
+4. `storage/filing_texts_store.py` keeps the labelled text (schema v28,
+   `filing_texts`), and `services/filing_compare.py` picks the reports and
+   fetches what's missing.
+5. `python -m quant_hub.filing_compare` prints the result from the store.
+   The page comes next, in a pull request of its own.
+
+**The design's three fixes, all kept.** Each was written on the design's 45
+companies, frozen, then measured on 16 others it had never seen (32
+comparisons). "Flagged" is a sentence listed as added, dropped or reworded.
+
+| Fix | Before, on the 16 | After |
+|---|---|---|
+| Ignore an exhibit's number | 5 exhibits flagged for a new number alone | 0 |
+| Keep an accounting standard's number | 6 sentences that name another standard passed as "only a figure changed" | flagged, and all 6 rightly |
+| Leave out headings and table rows that read like sentences | 646 of them flagged | 0 |
+
+- **Flagged in all:** 15,590 before, 15,097 after (reworded 5,863 to 5,679,
+  added 4,743 to 4,596, dropped 4,984 to 4,822). On the 45: 42,384 to 41,208.
+- **What the third fix leaves out** was read, 150 headings and 150 rows. All
+  were what they were called, but for about three bullets in bold, which
+  are now kept.
+- **Two changes came after the 16 had been seen,** so those counts aren't
+  quite blind: that one for bullets, and matching two identical exhibit rows
+  before ignoring their numbers.
+
+**Edits planted in real reports,** with the finished code:
+
+| Planted | 13 companies | The 16 unseen |
+|---|---|---|
+| A sentence added | 260 of 260 | 320 of 320 |
+| A paragraph added | 260 of 260 | 320 of 320 |
+| A sentence reworded, by one word or a third of them | 780 of 780 | 960 of 960 |
+| A sentence dropped | 259 of 260 | 314 of 320 |
+| A sentence split in two: left unflagged | 228 of 260 | 286 of 320 |
+| No change but figures and order: wrongly flagged | 5 of 25,783 | 6 of 35,006 |
+
+- **The six drops missed** on the 16 are said elsewhere in the report too.
+- **Before the fixes,** the drops were 255 and 318, the splits 221 and 276,
+  and the wrong flags 3 of 28,005 and 10 of about 38,100. The sentences to
+  edit are drawn from those compared, so the draws aren't the same ones.
+- **A report against itself** shows nothing, in all 29.
+
+**What it assumes:**
+- **The company's own last report is the right comparison.** Reports filed
+  under an earlier registrant aren't looked for.
+- **A 10-Q repeats itself by season,** so text already in the year-ago 10-Q
+  or the last 10-K is counted, not listed. If either isn't stored, the
+  result says so.
+- **More words changed means more worth reading.** That's a rough order, not
+  a judgement of what matters. The design's section 5 has how rough.
+
+**Decided while building:**
+1. **The text is stored as base64,** since the export writes every table as
+   CSV and must read back exactly. It costs a third more: a 10-K averages
+   166 KB (the largest 453) and a 10-Q 67 KB, so 20 companies are about
+   11 MB, not the design's 7.5.
+2. **A better reader reads again.** Each row has its reader's version, and
+   one from another version counts as not stored.
+3. **A contents row without a link has none.** The prototype gave it the next
+   row's, at times another section's: 10 wrong of 1,981 links on 305
+   reports.
+4. **Dropped sentences stay with their paragraph** when its other sentences
+   were only cut differently.
+
+**Checked:**
+- **The upgrade** to v28, from v27, v26 and five older versions straight
+  through, with the backup, and an export and restore of the table.
+- **Fetched for real,** MSFT and AAPL: nine requests for the first company
+  and seven for the second, then only the index on a second press. Each
+  comparison took half a second or less. On the 61 companies tried, 0.2 to
+  3.2 seconds.
+
+**Not included:** comparing tables, a line in the daily run about new
+reports, and foreign filers (20-F, 6-K).
+
+**Not checked:** no person has judged the flagged sentences. The design's
+readers were models, and so was this build's.

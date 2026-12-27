@@ -1,6 +1,6 @@
 # The commands
 
-Fifteen command lines read or keep what the app does, with no window. Each
+Sixteen command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
@@ -358,6 +358,27 @@ what fills it.
 
 ```
 py -3.12 -m quant_hub.world --view indices
+```
+
+## filing_compare
+
+Filing compare's lists, from the store only: a company's newest 10-K, or
+10-Q, against the one before it. It prints each section's changes or state, every
+paragraph added, dropped and reworded, and how many sentences were counted
+but not listed. When a report isn't stored, it names it and exits 1.
+
+**Flags:**
+- the company, as a ticker or a CIK;
+- `--form`: `10-K`, the default, or `10-Q`;
+- `--section`: one section's changes: `front`, `business`, `risk`,
+  `cyber`, `legal`, `mda`, `market`, `fs`, `notes`, `controls`, `exhibits`
+  or `other`;
+- `--json`: with both reports' accession numbers and addresses, and each
+  change's old and new text. A section whose heading was missed says
+  `not_found`, so a gap can't pass for no change.
+
+```
+py -3.12 -m quant_hub.filing_compare MSFT --form 10-K --section risk
 ```
 
 ## news
