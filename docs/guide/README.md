@@ -45,7 +45,7 @@ repeating them.
 
 ## The pages by area
 
-Quant Hub has 39 pages. An installed extension adds its own, which its
+Quant Hub has 40 pages. An installed extension adds its own, which its
 repository documents. F1 on one opens its entry when the extension names
 a file for it.
 
@@ -84,6 +84,8 @@ a file for it.
 - **Earnings:** each results release, the stock's reaction, and the move
   the options price for the next one.
 - **Filings:** a company's SEC profile and every filing it has made.
+- **Filing compare:** what a company's newest 10-K or 10-Q added, dropped
+  and reworded against the one before.
 - **Dividends:** a stock's dividend history, its yields and its growth.
 - **Short interest:** FINRA's twice-monthly short interest, with days to
   cover, and the daily short volume off exchange.
@@ -212,6 +214,7 @@ These find a page too (Godel Terminal's command names, `PAGE_ALIASES` in
 | `ER` | Earnings |
 | `ERN` | Earnings |
 | `CF` | Filings |
+| `FC` | Filing compare |
 | `DVD` | Dividends |
 | `SI` | Short interest |
 | `DES` | Description |

@@ -18,6 +18,8 @@ Godel's CF, on the SEC's submissions API (``data/filings.py``), through
   - **Opening:** a double-click, or "Open on EDGAR", opens the primary
     document in the browser; "Open the index" lists every document in
     the filing.
+  - **Comparing:** "Compare" opens Filing compare (FC, D196) on the 10-K or
+    10-Q selected.
 - **Export** writes the filings shown as CSV, with their EDGAR addresses.
 
 Threading: each lookup and export is a TaskRunner job, with a token for
@@ -27,6 +29,7 @@ lookups. Filtering is in memory, on the GUI thread: a few thousand rows.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
@@ -34,6 +37,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QStackedWidget
 
+from quant_hub.data.filing_sections import FORMS
 from quant_hub.data.filings import ALL, GROUPS, Filing, select, write_csv
 from quant_hub.gui.components import (
     Card,
@@ -92,12 +96,15 @@ def _years_ago(years: int, today: date) -> date:
 
 class FilingsPage(ScrollPage):
     def __init__(self, fundamentals: FundamentalsService, tasks: TaskRunner,
-                 state_store: ViewStateStore, today=date.today) -> None:
+                 state_store: ViewStateStore, today=date.today,
+                 compare: Callable[[str, str], None] | None = None) -> None:
+        """``compare(company, accession)`` opens Filing compare on a report."""
         super().__init__()
         self._fundamentals = fundamentals
         self._tasks = tasks
         self._state_store = state_store
         self._today = today
+        self._compare = compare
         self._open_url = lambda url: QDesktopServices.openUrl(QUrl(url))
         saved = state_store.load(_STATE_KEY)
         self._result: CompanyFilings | None = None
@@ -138,6 +145,11 @@ class FilingsPage(ScrollPage):
                                    on_click=self.open_selected)
         self._index_button = button("Open the index", icon_name="ph.folder-open",
                                     on_click=lambda: self.open_selected(index=True))
+        self._compare_button = button("Compare", icon_name="mdi6.file-compare",
+                                      on_click=self.compare_selected)
+        self._compare_button.setToolTip("What this 10-K or 10-Q changed against the one before")
+        self._filings_card.add_action(self._compare_button)     # attach before hiding
+        self._compare_button.setVisible(self._compare is not None)
         self._filings_card.add_action(self._open_button)
         self._filings_card.add_action(self._index_button)
         self._stack = QStackedWidget()
@@ -324,6 +336,19 @@ class FilingsPage(ScrollPage):
             self._header.set_status("Select a filing first.", error=True)
             return
         self._open_row(row, index)
+
+    def compare_selected(self) -> None:
+        """Public: open Filing compare on the selected 10-K or 10-Q."""
+        row = self._table.selected_row()
+        if self._result is None or not 0 <= row < len(self._shown):
+            self._header.set_status("Select a 10-K or a 10-Q first.", error=True)
+            return
+        filing = self._shown[row]
+        if filing.form not in FORMS:
+            self._header.set_status(f"Filing compare reads 10-Ks and 10-Qs, not a {filing.form}: "
+                                    "select one of those.", error=True)
+            return
+        self._compare(self._result.ticker or str(self._result.cik), filing.accession)
 
     # -------------------------------------------------------------- export
     def _export_dialog(self) -> None:

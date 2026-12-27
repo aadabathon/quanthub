@@ -8,7 +8,7 @@ closed forms.
 
 ![The Markov Lab: hidden volatility regimes, filtered against the true ones](docs/images/markov-lab.png)
 
-**Its 39 pages,** a line each. Each name links the page's entry in the
+**Its 40 pages,** a line each. Each name links the page's entry in the
 [user guide](docs/guide/README.md): what the page needs, which button on
 which page fetches it, and how to read what it shows. In the app, F1 or
 the **?** beside the search opens the page's entry beside it.
@@ -104,6 +104,8 @@ the **?** beside the search opens the page's entry beside it.
   the next one.
 - **[Filings](docs/guide/pages/companies.md#filings):** a company's SEC
   profile and every filing it has made.
+- **[Filing compare](docs/guide/pages/companies.md#filing-compare):** what a
+  company's newest 10-K or 10-Q added, dropped and reworded.
 - **[Dividends](docs/guide/pages/companies.md#dividends):** a stock's
   dividend history, its yields and its growth.
 - **[Short interest](docs/guide/pages/companies.md#short-interest):**

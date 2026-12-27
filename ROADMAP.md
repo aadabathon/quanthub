@@ -41,6 +41,8 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
     overall and by regime. Your own decisions are scored the same way.
   - `py -3.12 -m quant_hub.desk` reads the desk from a terminal, and the
     trading routines read it for an agent (D130).
+- **Filing compare:** what a company's newest 10-K or 10-Q changed
+  ([the design](docs/filing-compare-design.md), D196).
 - **Godel Terminal's commands, rebuilt from its public documentation:**
   - priorities 1 to 3, built ([priority 2](docs/godel-priority-2-plan.md),
     [priority 3](docs/godel-priority-3-plan.md)): Regression, Ratio,
@@ -206,9 +208,6 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
 - **Heston and FFT pricing,** when a voice needs them.
 - **Intraday bars and streaming quotes,** which need a timezone policy
   first.
-- **Filing compare:** what a company's newest 10-K or 10-Q added, dropped
-  and reworded ([the design](docs/filing-compare-design.md)). The reader,
-  the store and the command are built (D196); the page is next.
 
 ## Not planned
 

@@ -37,9 +37,10 @@ in brackets after it says what the page reads.
 | [Industry codes](#industry-codes) | `[sec] identity` | **Fetch fundamentals** on the Screener | Screener, Movers (the sectors) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
 | [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap; Ctrl+K's **Fetch fund holdings…** | Heatmap, Holders (which names it covers) |
-| [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation; Ctrl+K's **Fetch the ticker lists** | Description, Financials, Earnings matrix, Earnings, Filings, Insiders (and who's buying across companies), Events, Valuation, IPO (each filer's CIK) |
+| [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation; Ctrl+K's **Fetch the ticker lists** | Description, Financials, Earnings matrix, Earnings, Filings, Filing compare, Insiders (and who's buying across companies), Events, Valuation, IPO (each filer's CIK) |
 | [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Fetch** on Earnings; **Load** on Valuation | Financials, Earnings matrix, Earnings (each quarter's revenue and EPS), Description, Valuation, Holders (the shares outstanding) |
-| [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events or Earnings | Filings, Description, Insiders, Events, Earnings (the releases), Movers (the sectors), IPO (the prospectus) |
+| [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings or Filing compare; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events or Earnings | Filings, Filing compare, Description, Insiders, Events, Earnings (the releases), Movers (the sectors), IPO (the prospectus) |
+| [Reports' text](#reports-text) | `[sec] identity` | **Fetch from SEC** on Filing compare | Filing compare |
 | [Insiders' filings](#insiders-filings) | `[sec] identity` | **Fetch insiders** and **Fetch history** on Insiders; **Fetch** on Events | Insiders, Description (six months), Events |
 | [Managers' holdings (13F)](#managers-holdings-13f) | `[sec] identity` | **Fetch holders** and **Fetch 8 quarters** on Holders | Holders |
 | [Dividends](#dividends) | `[massive] key` | **Fetch from Massive** on Dividends; **Fetch all** on Description; **Fetch** on Events; **Fetch** on World (its funds') | Dividends, Description, Events, Earnings (an ex-date between the expiries), World (its funds' changes) |
@@ -351,6 +352,19 @@ and its index of filings (S1, D139).
 - **From:** the SEC, with `[sec] identity`.
 - **How far back:** every filing the SEC lists for the company.
 - **Fresh:** a fetch takes the latest.
+
+### Reports' text
+
+The words of a company's 10-Ks and 10-Qs, by section, without their layout
+(D196).
+- **From:** the SEC, with `[sec] identity`.
+- **Fetched by** **Fetch from SEC** on Filing compare: up to five reports a
+  company, and only those not stored.
+- **How far back:** the reports you compare. A report filed as plain text,
+  as most were before about 2001, can't be read.
+- **Fresh:** a report doesn't change once filed. An update that reads
+  reports better asks for them again.
+- **Size:** about half a megabyte a company.
 
 ### Insiders' filings
 
