@@ -151,6 +151,9 @@ def test_no_page_clips_at_the_windows_minimum_width(qt_app):
     # lose its right edge. Each page asks for its content's width instead,
     # and the window can't shrink below the widest page built.
     from PySide6.QtWidgets import QScrollArea, QWidget
+
+    from quant_hub.gui.components import Toolbar
+    from quant_hub.gui.pages.base import FillPage
     app, window = qt_app
     for name in list(window._factories):
         window.show_page(name)
@@ -160,6 +163,12 @@ def test_no_page_clips_at_the_windows_minimum_width(qt_app):
     for name, page in window._pages.items():
         window.show_page(name)
         app.processEvents()
+        if isinstance(page, FillPage):       # nothing scrolls: it has to fit as it is (D200)
+            assert page.minimumSizeHint().width() <= page.width(), name
+            assert page.minimumSizeHint().height() <= page.height(), name
+            for bar in page.findChildren(Toolbar):
+                assert all(c.geometry().right() < bar.width() for c in bar._controls), name
+            continue
         body = page.findChild(QWidget, "pageBody")
         viewport = page.findChild(QScrollArea, "pageScroll").viewport()
         assert body.width() <= viewport.width(), name
@@ -449,13 +458,17 @@ def _cards_fit(page) -> bool:
 
 
 def test_every_page_lays_its_cards_on_a_grid(qt_app):
-    # Every module's cards can be dragged and resized: each sits on a grid,
+    # Every module's cards but Chart's can be dragged and resized: each sits on a grid,
     # none overlaps another, and none is smaller than its content.
     from quant_hub.gui.components import CardGrid
+    from quant_hub.gui.pages.base import FillPage
     app, window = qt_app
     for name in list(window._factories):
         page = window.show_page(name)
         _settle(app)
+        if isinstance(page, FillPage):       # one chart, and no cards (D200)
+            assert name == "Chart" and not page.findChildren(CardGrid)
+            continue
         # A page's own load (the Trades page's history, say) can land on any
         # pass of the event loop and grow a card; the grid re-lays itself out
         # on the next pass. So wait for it to settle, then check, so a slow

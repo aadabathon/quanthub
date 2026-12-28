@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
 from quant_hub.data.splits import SplitGap
 from quant_hub.data.types import PriceBasis, PriceHistory
 from quant_hub.gui.components import CardGrid, SelectField
-from quant_hub.gui.theme import SPACE_L, SPACE_XL
+from quant_hub.gui.theme import SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS
 
 # The series summary is the shape WorkstationService returns; the GUI may not
 # import the bar store itself (tests/test_layering.py).
@@ -225,6 +225,19 @@ class _BodyLayout(QVBoxLayout):
 
     def hasHeightForWidth(self) -> bool:  # noqa: N802 (Qt override)
         return False
+
+
+class FillPage(Page):
+    """A page that's mostly one chart (D200): its content fills the window
+    and never scrolls, so the wheel is always the chart's. Nothing here is
+    kept from clipping: what goes in ``self.body`` has to give way in a short
+    window. The page has no title of its own, since the tab names it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.body = _BodyLayout(self)
+        self.body.setContentsMargins(SPACE_M, SPACE_XS, SPACE_M, SPACE_S)
+        self.body.setSpacing(SPACE_S)
 
 
 class _PageScroll(QScrollArea):

@@ -1,6 +1,7 @@
-"""The Chart page (G, D183) and the candle chart it draws on: which candles
-show, the refit after a zoom or a pan, the axes' round labels, the readout
-under a real mouse, and the page's words, choices and links.
+"""The Chart page (G, D183, D200) and the candle chart it draws on: which
+candles show, the refit after a zoom or a pan, the axes' round labels, the
+readout under a real mouse, the page's words, choices and links, and its
+toolbar and watchlist under a real mouse and real keys.
 
 Sizes are set and no text is measured, so the runner's missing Windows fonts
 change nothing."""
@@ -23,6 +24,7 @@ pytest.importorskip("PySide6")
 import pyqtgraph as pg  # noqa: E402
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
 
 from quant_hub.app import create_app  # noqa: E402
@@ -32,7 +34,9 @@ from quant_hub.data.indicators import bollinger, macd, rsi, sma  # noqa: E402
 from quant_hub.data.price_table import price_table  # noqa: E402
 from quant_hub.data.trading_calendar import trading_days  # noqa: E402
 from quant_hub.data.types import PriceBasis, PriceHistory  # noqa: E402
-from quant_hub.gui.charts import CandleChart, CandleLine, CandlePane, level_ticks  # noqa: E402
+from quant_hub.gui.candles import CandleChart, CandleLine, CandlePane, level_ticks  # noqa: E402
+from quant_hub.gui.components import SymbolRow  # noqa: E402
+from quant_hub.gui.theme import PALETTE  # noqa: E402
 from quant_hub.storage.bar_store import InstrumentKey  # noqa: E402
 
 DAYS = trading_days(date(2023, 1, 3), date(2025, 12, 31))          # 752 sessions
@@ -241,7 +245,8 @@ def test_the_wheel_zooms_about_the_pointer_and_stops_at_both_ends(app, chart):
     pos = at(chart, slot)
     assert wheel(app, chart, pos)
     left, right = chart._edges
-    assert right - left == pytest.approx(0.8 * (last - first + 1))
+    # A year and its room after the last session: 3% of the view.
+    assert right - left == pytest.approx(0.8 * (last - first + 1) / 0.97)
     box = chart._drawn[0].plot.vb
     under = box.mapSceneToView(chart._canvas.mapToScene(pos)).x()
     assert under == pytest.approx(slot, abs=1.0)       # the same day is under the pointer
@@ -260,7 +265,8 @@ def test_a_drag_pans_and_a_double_click_goes_back(app, chart):
     drag(app, chart, middle, middle + QPoint(300, 0))
     first, last = chart.view
     moved = 300 * (home[1] - home[0] + 1) / 900
-    assert last - first == pytest.approx(home[1] - home[0], abs=1)
+    # As wide as before, with sessions where the room after the last one was.
+    assert last - first == pytest.approx((home[1] - home[0] + 1) / 0.97 - 1, abs=1)
     assert home[0] - first == pytest.approx(moved, abs=1.5)
     drag(app, chart, middle + QPoint(300, 0), middle - QPoint(400, 0))
     drag(app, chart, middle + QPoint(300, 0), middle - QPoint(400, 0))
@@ -426,13 +432,19 @@ def open_on(app, window, symbol: str = "MSFT", basis: str | None = None):
     page = window.show_page("Chart")
     page.select_series(symbol, basis)
     wait_for(app, lambda: page.bars is not None and page.bars.symbol == symbol
-             and "Reading" not in page._header._status.full_text())
+             and not page._reading and page._asked is None)
     settle(app)
     return page
 
 
-def subtitle(page) -> str:
-    return page._card.subtitle.full_text()
+def line(page) -> str:
+    """The line under the chart."""
+    return page._facts_line.full_text()
+
+
+def said(page) -> str:
+    """A page's status: Chart's line under the chart, or another's header."""
+    return line(page) if hasattr(page, "_facts_line") else page._header._status.full_text()
 
 
 def test_the_page_opens_on_a_year_of_traded_prices_with_two_averages(app, window):
@@ -443,27 +455,24 @@ def test_the_page_opens_on_a_year_of_traded_prices_with_two_averages(app, window
     # The averages use the whole store, so they cover the year's first day.
     end = page.bars.stored(page.chart.view[0])
     assert np.isfinite(page.chart._lines[1].values[end])
-    close = page.bars.close
-    assert page._header._status.full_text() == (
-        f"MSFT {close[-1]:,.2f} · {close[-1] / close[-2] - 1:+.2%} · Dec 31, 2025")
-    assert subtitle(page) == ("MSFT · MASSIVE · traded · Jan 02, 2025 – Dec 31, 2025 · "
-                              "stored daily bars, not live")
-    assert page._notes.full_text() == "1 trading day with no stored bar"
+    assert line(page) == ("MSFT · MASSIVE · traded · Jan 02, 2025 – Dec 31, 2025 · "
+                          "stored daily bars, not live · 1 trading day with no stored bar")
 
 
-def test_the_wheel_over_the_chart_leaves_the_page_where_it_is(app, window):
+def test_the_page_fills_the_window_and_never_scrolls(app, window):
     page = open_on(app, window)
-    window.resize(1280, 700)
-    settle(app)
-    bar = page.findChild(QScrollArea).verticalScrollBar()
-    assert bar.maximum() > 0
-    bar.setValue(40)
-    settle(app)
-    before = page.chart.view
-    middle = at(page.chart, sum(before) / 2)
+    for control in (page._rsi, page._macd):
+        control.setChecked(True)
+    assert page.findChildren(QScrollArea) == []
+    for height in (700, 1000):
+        window.resize(1280, height)
+        settle(app)
+        bottom = page._facts_line.mapTo(page, page._facts_line.rect().bottomLeft()).y()
+        assert bottom < page.height() and page._facts_line.isVisibleTo(page)
+        assert [d.plot.vb.height() > 20 for d in page.chart._drawn] == [True] * 4
+    middle = at(page.chart, sum(page.chart.view) / 2)
     for _ in range(25):                                # on past the closest zoom
         assert wheel(app, page.chart, middle)
-    assert bar.value() == 40 and page.chart.view != before
 
 
 def test_the_percent_base_is_the_one_prices_counts_from(app, window):
@@ -475,18 +484,18 @@ def test_the_percent_base_is_the_one_prices_counts_from(app, window):
     base, close = page.chart.base, page.bars.close[-1]
     assert close / base.close - 1 == pytest.approx(summary.change_pct)
     assert (f" · % from {base.close:,.2f} on {base.day:%b %d, %Y}, dividends left out · "
-            in subtitle(page))
+            in line(page))
     page._on_window("All")                             # nothing stored before it
-    assert "% from the first close, " in subtitle(page) and "weekly candles" in subtitle(page)
+    assert "% from the first close, " in line(page) and "weekly candles" in line(page)
 
 
 def test_adjusted_and_the_basis_that_is_not_stored(app, window):
     page = open_on(app, window, "MSFT", "Adjusted")
     assert page.bars.basis == "adjusted"
     page._percent.setChecked(True)
-    assert "dividends counted" in subtitle(page)
+    assert "dividends counted" in line(page)
     page = open_on(app, window, "SPY")
-    assert page.bars.basis == "traded" and subtitle(page).startswith(
+    assert page.bars.basis == "traded" and line(page).startswith(
         "SPY · MASSIVE · traded · adjusted prices not stored, so traded · ")
 
 
@@ -517,9 +526,8 @@ def test_an_average_changes_without_moving_the_view(app, window):
     bars.edit.editingFinished.emit()
     wait_for(app, lambda: page.chart._lines[-1].name == "EMA 9")
     assert page.chart.view == view
-    token = page._token
     bars.edit.editingFinished.emit()                   # leaving the field, nothing changed
-    assert page._token == token
+    assert not page._reading and page._asked is None
 
 
 @pytest.mark.parametrize("typed", ["1", "401", "2.5", "x", ""])
@@ -529,17 +537,18 @@ def test_a_length_that_is_not_one_says_so_and_changes_nothing(app, window, typed
     bars.edit.setText(typed)
     bars.edit.editingFinished.emit()
     settle(app)
-    assert page._header._status.full_text().startswith("Bars must be")
+    assert line(page).startswith("Bars must be") and "MSFT" in line(page)
+    assert page._facts_line.property("role") == "statusError"
     assert [line.name for line in page.chart._lines] == ["SMA 50", "SMA 200"]
 
 
 def test_a_line_that_cannot_start_says_why(app, window):
     page = open_on(app, window, "AAPL")                # 84 bars
     first = page.bars.days[49]
-    assert page._notes.full_text() == (f"SMA 50 from {first:%b %d, %Y} · "
-                                       "SMA 200 needs 200 bars; 84 stored")
+    assert line(page).endswith(f" · SMA 50 from {first:%b %d, %Y} · "
+                               "SMA 200 needs 200 bars; 84 stored")
     page._macd.setChecked(True)
-    assert "MACD from " in page._notes.full_text()
+    assert "MACD from " in line(page)
 
 
 def test_an_unadjusted_split_is_named_while_it_is_in_view(app, window):
@@ -550,17 +559,17 @@ def test_an_unadjusted_split_is_named_while_it_is_in_view(app, window):
     window._core.store.insert_bars(InstrumentKey("OLD"), "ibkr", "1 day", halved)
     page = open_on(app, window, "OLD")
     day = pd.Timestamp(days[150])
-    assert page._notes.full_text().startswith("split-sized gap ×0.5")
-    assert f"on {day:%b %d, %Y} (2:1): averages across it mislead" in page._notes.full_text()
+    assert line(page).startswith("split-sized gap ×0.5")      # before all the rest
+    assert f"on {day:%b %d, %Y} (2:1): averages across it mislead" in line(page)
     page._on_window("1M")
-    assert "split" not in page._notes.full_text()
+    assert "split" not in line(page)
 
 
 def test_closes_alone_say_they_are_a_line(app, window):
     window._core.store.insert_bars(InstrumentKey("CSV"), "file", "1 day",
                                    frame(DAYS)[["close"]])
     page = open_on(app, window, "CSV")
-    assert "closes only, so a line" in page._notes.full_text()
+    assert "closes only, so a line" in line(page)
 
 
 def test_a_newer_choice_replaces_an_older_answer(app, window):
@@ -571,7 +580,7 @@ def test_a_newer_choice_replaces_an_older_answer(app, window):
     for _ in range(20):
         settle(app)
         time.sleep(0.005)
-    assert page.bars.symbol == "AAPL" and page._header._status.full_text().startswith("AAPL ")
+    assert page.bars.symbol == "AAPL" and line(page).startswith("AAPL ")
 
 
 def test_the_choices_are_saved(app, window):
@@ -584,7 +593,7 @@ def test_the_choices_are_saved(app, window):
     page.on_hide()
     from quant_hub.gui.pages.chart import ChartPage
     core = window._core
-    again = ChartPage(window, core.workstation, core.tasks, core.state_store)
+    again = ChartPage(window, core.workstation, core.tasks, core.state_store, list)
     again.on_show()
     wait_for(app, lambda: again.bars is not None)
     assert again.bars.symbol == "SPY" and again._window == "6M"
@@ -601,7 +610,7 @@ def test_a_saved_choice_that_is_not_one_falls_back(app, window):
         ("EMA", 9), DEFAULT_AVERAGES[1], DEFAULT_AVERAGES[2]]
     core = window._core
     core.state_store.save("chart", {"window": "7W", "basis": "x", "averages": "no"})
-    page = ChartPage(window, core.workstation, core.tasks, core.state_store)
+    page = ChartPage(window, core.workstation, core.tasks, core.state_store, list)
     assert page._window == "1Y" and page._basis.current() == "Traded"
     destroyed(app, page)
 
@@ -612,10 +621,10 @@ def test_an_empty_store_and_a_series_that_is_not_there(app, window, tmp_path, mo
     page = window.show_page("Chart")
     page._on_series([])
     assert page._empty.isVisibleTo(page) and page.bars is None
-    assert subtitle(page) == "Stored daily bars · not live"
+    assert line(page) == " "
     page = open_on(app, window)
     page.select_series("ZZZZ")
-    wait_for(app, lambda: "ZZZZ isn't stored" in page._header._status.full_text())
+    wait_for(app, lambda: "ZZZZ isn't stored" in line(page))
     assert page.bars.symbol == "MSFT"                  # what's shown stays
 
     def broken(*_args):
@@ -623,7 +632,7 @@ def test_an_empty_store_and_a_series_that_is_not_there(app, window, tmp_path, mo
     monkeypatch.setattr(window._core.workstation, "history", broken)
     page.select_series("SPY")
     wait_for(app, lambda: page._empty.isVisibleTo(page))
-    assert page._header._status.full_text() == "disk I/O error" and page.bars is None
+    assert page._empty._body.text() == "disk I/O error" and page.bars is None
 
 
 # --------------------------------------------------------------------- links
@@ -719,18 +728,18 @@ def test_a_link_to_a_symbol_that_isnt_stored_never_shows_another(app, window, na
     window.show_page("Dashboard")
     page = window.show_page(name)
     page.select_series("EEM")
-    wait_for(app, lambda: "EEM isn't stored" in page._header._status.full_text())
+    wait_for(app, lambda: "EEM isn't stored" in said(page))
     settle(app, 12)
-    assert page._run is None and "EEM isn't stored" in page._header._status.full_text()
+    assert page._run is None and "EEM isn't stored" in said(page)
     page.select_series("SPY")
     wait_for(app, lambda: page._run is not None and page._run.summary.symbol == "SPY")
     # from another page, with SPY drawn: what's shown stays, and the message too
     window.show_page("Dashboard")
     window.show_page(name).select_series("EEM")
-    wait_for(app, lambda: "EEM isn't stored" in page._header._status.full_text())
+    wait_for(app, lambda: "EEM isn't stored" in said(page))
     settle(app, 12)
     assert page._run.summary.symbol == "SPY"
-    assert "EEM isn't stored" in page._header._status.full_text()
+    assert "EEM isn't stored" in said(page)
 
 
 def test_the_dashboard_charts_a_symbol_synced_since_its_overview(app, window):
@@ -760,7 +769,7 @@ def test_a_length_put_right_draws_the_series_chosen_meanwhile(app, window):
     bars.set_text("1")
     page.select_series("AAPL")
     settle(app)
-    assert page.bars.symbol == "MSFT" and "Bars" in page._header._status.full_text()
+    assert page.bars.symbol == "MSFT" and "Bars" in said(page)
     bars.set_text("50")
     page._on_averages()
     wait_for(app, lambda: page.bars.symbol == "AAPL")
@@ -773,7 +782,7 @@ def test_leaving_before_the_list_arrives_keeps_the_saved_series(app, window):
     page = open_on(app, window, "SPY")
     page.on_hide()
     page._saved = window._core.state_store.load("chart")
-    page._series_field.select.set_items([], None)             # as it is before the list
+    page._picker.set_items([], None)             # as it is before the list
     page.on_hide()
     assert "SPY" in window._core.state_store.load("chart")["series"]
 
@@ -797,3 +806,291 @@ def test_a_band_that_passes_zero_leaves_a_gap_on_a_log_axis(chart):
     assert pieces(edge) == 2 and pieces(whole) == 1
     (fill,) = [i for i in plot.items if isinstance(i, pg.FillBetweenItem)]
     assert [pieces(c) for c in fill.curves] == [2, 2]
+
+
+# -------------------------------------------------- the last close, and its room
+
+def test_the_last_close_has_a_tag_in_the_axis_unit_and_a_line_at_its_level(app, chart):
+    bars = draw(chart, frame(DAYS), "1Y")
+    close = bars.close[-1]
+    for log, percent in ((False, False), (True, False), (True, True)):
+        chart.set_scale(log, percent)
+        settle(app)
+        box, axis = chart._drawn[0].plot.vb, chart._drawn[0].plot.getAxis("right")
+        level = math.log(close) if log else close
+        assert chart._last_line.value() == pytest.approx(level) and chart._last_line.isVisible()
+        tag = chart._last_tag.sceneBoundingRect()
+        assert tag.center().y() == pytest.approx(
+            box.mapViewToScene(QPointF(0, level)).y(), abs=1.0)
+        assert tag.left() >= box.sceneBoundingRect().right()           # no candle under it
+        assert tag.right() <= axis.sceneBoundingRect().right()
+        assert chart._last_tag.text == (f"{close / chart.base.close - 1:+,.2%}" if percent
+                                        else f"{close:,.2f}")
+
+
+@pytest.mark.parametrize(("last", "color"), [(1.01, PALETTE.good), (1.0, PALETTE.good),
+                                             (0.99, PALETTE.critical)])
+def test_the_last_close_is_colored_by_its_day(chart, last, color):
+    table = frame(DAYS[:60])
+    table.iloc[-1, :4] = table["close"].iloc[-2] * last
+    draw(chart, table)
+    assert chart._last_line.pen.color().name() == color
+    assert chart._last_tag._fill.name() == color
+
+
+def test_a_last_close_out_of_view_shows_no_tag_and_squeezes_nothing(app, chart):
+    table = frame(DAYS)
+    table.iloc[-1, :4] *= 3.0                          # far over last year's prices
+    bars = draw(chart, table)
+    chart.show_slots(0, 100)
+    assert not chart._last_line.isVisible() and not chart._last_tag.isVisible()
+    assert y_range(chart)[1] < bars.close[-1]
+    chart.show_slots(*bars.window("1Y"))
+    assert chart._last_line.isVisible() and chart._last_tag.isVisible()
+
+
+def test_a_little_room_is_left_after_the_last_session_only(app, chart):
+    bars = draw(chart, frame(DAYS), "1Y")
+    n = len(bars.days)
+    for window in ("1M", "1Y", "All"):
+        chart.show_slots(*bars.window(window))
+        left, right = chart._edges
+        assert right - (n - 0.5) == pytest.approx(0.03 * (right - left))
+        assert chart.view == bars.window(window)       # and the window is still whole
+    chart.show_slots(100, 200)
+    assert chart._edges == (99.5, 200.5)
+    # The pointer in the room reads the last bar.
+    chart.show_slots(*bars.window("1M"))
+    edge = chart._drawn[0].plot.vb.sceneBoundingRect().right()
+    move(app, chart, QPoint(int(edge) - 3, 200))
+    assert f"{bars.days[-1]:%b %d, %Y}" in chart._readout.text()
+
+
+def test_the_tags_text_is_readable():
+    from test_guide_viewer import contrast
+    assert contrast(PALETTE.tag_ink, PALETTE.good) >= 4.5
+    assert contrast(PALETTE.tag_ink, PALETTE.critical) >= 4.5
+
+
+# --------------------------------------------------------------- the toolbar
+
+def test_the_windows_fold_into_a_menu_when_the_toolbar_is_narrow(app, window):
+    page = open_on(app, window)
+    bar = page._windows.parentWidget()
+    wide, narrow = bar.needed(0), bar.needed(1)
+    assert narrow < wide and bar.minimumSizeHint().width() == narrow     # folded or not
+    for width, folded in ((wide + 200, False), (wide - 1, True), (wide, False)):
+        bar.setMaximumWidth(width)
+        bar.setMinimumWidth(width)
+        settle(app)
+        assert page._windows.folded is folded and bar.minimumSizeHint().width() == narrow
+        assert not folded or all(c.geometry().right() <= width for c in bar._controls)
+    page._on_window("1Y")
+    bar.setMaximumWidth(wide - 1)
+    bar.setMinimumWidth(narrow)
+    settle(app)
+    page._windows._select._menu.actions()[0].trigger()                  # 1M, from the menu
+    assert page.chart.view == page.bars.window("1M")
+    bar.setMaximumWidth(wide + 50)
+    bar.setMinimumWidth(wide + 50)
+    settle(app)
+    buttons = page._windows._buttons._buttons
+    assert buttons["1M"].isChecked()                                    # both say the same
+    QTest.mouseClick(buttons["6M"], Qt.LeftButton)
+    assert page.chart.view == page.bars.window("6M") and page._windows._select.current() == "6M"
+
+
+def test_a_length_typed_in_the_indicators_menu_counts_when_it_closes(app, window):
+    page = open_on(app, window)
+    assert page._indicators._label.text() == "Indicators 2"
+    QTest.mouseClick(page._indicators, Qt.LeftButton)
+    settle(app)
+    menu, (_pick, bars) = page._indicators.menu(), page._averages[0]
+    assert menu.isVisible() and bars.edit.isVisible()
+    bars.edit.setFocus()
+    bars.edit.selectAll()
+    QTest.keyClicks(bars.edit, "30")
+    menu.close()
+    wait_for(app, lambda: page.chart._lines[0].name == "SMA 30")
+    page._rsi.setChecked(True)
+    assert page._indicators._label.text() == "Indicators 3"
+
+
+# ------------------------------------------------------------- the watchlist
+
+def watching(app, window, names=("MSFT", "SPY", "AAPL", "ZZZZ")):
+    """The page with ``names`` on Markets' watchlist and the list open."""
+    window._core.state_store.save("markets", {"symbols": list(names)})
+    page = open_on(app, window)
+    if page._watch.isHidden():
+        QTest.mouseClick(page._watch_button, Qt.LeftButton)
+    wait_for(app, lambda: len(page._quotes) and not page._reading)
+    settle(app)
+    return page
+
+
+def cells(page) -> list[list[str]]:
+    table = page._watch._table
+    return [[table.item(r, c).text() for c in range(3)] for r in range(table.rowCount())]
+
+
+def test_the_watchlist_is_markets_with_each_last_stored_close(app, window):
+    page = watching(app, window)
+    expected = []
+    for symbol, table in (("MSFT", frame(DAYS).drop(MISSING)), ("SPY", frame(DAYS, 6, 5.0)),
+                          ("AAPL", frame(DAYS[-84:], 7))):
+        close = table["close"].to_numpy()
+        expected.append([symbol, f"{close[-1]:,.2f}", f"{close[-1] / close[-2] - 1:+.2%}"])
+    assert cells(page) == [*expected, ["ZZZZ", "—", "—"]]
+    table = page._watch._table
+    assert table.item(3, 0).foreground().color().name() == PALETTE.muted
+    assert table.item(3, 0).toolTip() == "No stored daily bars"
+    assert table.item(0, 0).foreground().color().name() == PALETTE.text
+    assert page._watch.current() == "MSFT"
+    page._basis.set_current("Adjusted")                # its closes stay as quoted
+    wait_for(app, lambda: page.bars.basis == "adjusted")
+    assert cells(page)[0] == expected[0]
+
+
+def test_with_no_watchlist_it_lists_what_is_stored(app, window):
+    window._core.store.insert_bars(InstrumentKey("SPY"), "ibkr", "1 day",
+                                   frame(DAYS[:-15], 6, 5.0))
+    page = watching(app, window, ())
+    assert page._watch._table.horizontalHeaderItem(0).text() == "Stored"
+    assert page._watch.names == ["AAPL", "MSFT", "SPY"]             # a symbol once
+    page.select_series("SPY · ibkr")
+    wait_for(app, lambda: page.bars.source == "ibkr")
+    assert page._watch.current() is None               # its row is the newest source's
+
+
+@pytest.mark.parametrize("focus", ["list", "chart"])
+def test_the_arrows_step_through_the_watchlist(app, window, focus):
+    page = watching(app, window)
+    window.activateWindow()
+    table = page._watch._table
+    if focus == "list":
+        QTest.mouseClick(table.viewport(), Qt.LeftButton, pos=table.visualItemRect(
+            table.item(1, 0)).center())
+        wait_for(app, lambda: page.bars.symbol == "SPY")
+    else:                                              # a click on the candles
+        QTest.mouseClick(viewport(page.chart), Qt.LeftButton,
+                         pos=at(page.chart, sum(page.chart.view) / 2))
+    assert app.focusWidget() is table
+    start = page._watch.names.index(page._watch.current())
+    QTest.keyClick(app.focusWidget(), Qt.Key_Down)
+    name = page._watch.names[start + 1]
+    wait_for(app, lambda: page.bars.symbol == name)
+    assert page._picker.current() == name and page._watch.current() == name
+    QTest.keyClick(app.focusWidget(), Qt.Key_Up)
+    wait_for(app, lambda: page.bars.symbol == page._watch.names[start])
+
+
+def test_a_held_arrow_draws_only_the_last_name(app, window, monkeypatch):
+    page = watching(app, window, ("MSFT", "SPY", "AAPL", "MSFT2", "SPY2", "AAPL2"))
+    for name in ("MSFT", "SPY", "AAPL"):
+        window._core.store.insert_bars(InstrumentKey(name + "2"), "massive", "1 day",
+                                       frame(DAYS, len(name)))
+    page.refresh()
+    wait_for(app, lambda: all(page._named.values()) and not page._reading)
+    settle(app)
+    read, drawn, lists = [], [], []
+    work = window._core.workstation
+    history, listed = work.history, work.stored_series
+    monkeypatch.setattr(work, "history", lambda s, w: read.append(s.symbol) or history(s, w))
+    monkeypatch.setattr(work, "stored_series", lambda *a: lists.append(a) or listed(*a))
+    show = page.chart.set_data
+    monkeypatch.setattr(page.chart, "set_data",
+                        lambda bars, *a: drawn.append(bars.symbol) or show(bars, *a))
+    page._watch.setFocus()
+    for _ in range(5):                                 # faster than one can be read
+        QTest.keyClick(page._watch._table, Qt.Key_Down)
+    wait_for(app, lambda: not page._reading)
+    settle(app)
+    assert drawn == ["AAPL2"] and page.bars.symbol == "AAPL2"
+    assert read == ["SPY", "AAPL2"]                    # the first, wasted, and the last
+    assert lists == []                                 # and the store isn't listed again
+
+
+def test_a_name_with_no_bars_says_so_and_the_next_one_draws(app, window):
+    page = watching(app, window, ("MSFT", "ZZZZ", "SPY"))
+    page._watch.setFocus()
+    QTest.keyClick(page._watch._table, Qt.Key_Down)
+    settle(app)
+    assert line(page).startswith("ZZZZ isn't stored: sync it on the Regression page · MSFT")
+    assert page.bars.symbol == "MSFT" and page._watch.current() == "ZZZZ"
+    QTest.keyClick(page._watch._table, Qt.Key_Down)
+    wait_for(app, lambda: page.bars.symbol == "SPY")
+    assert line(page).startswith("SPY") and page._facts_line.property("role") == "muted"
+
+
+def test_a_name_with_no_bars_stays_said_when_an_earlier_read_ends(app, window):
+    page = watching(app, window, ("MSFT", "SPY", "ZZZZ"))
+    for _ in range(2):                                 # SPY is still being read
+        QTest.keyClick(page._watch._table, Qt.Key_Down)
+    assert page._reading
+    wait_for(app, lambda: page.bars.symbol == "SPY")
+    settle(app)
+    assert line(page).startswith("ZZZZ isn't stored") and page._watch.current() == "ZZZZ"
+
+
+def test_a_failed_read_does_not_stop_the_next(app, window, monkeypatch):
+    page = open_on(app, window)
+    work, history = window._core.workstation, window._core.workstation.history
+
+    def broken(summary, window_):
+        if summary.symbol == "SPY":
+            raise OSError("disk I/O error")
+        return history(summary, window_)
+    monkeypatch.setattr(work, "history", broken)
+    page.select_series("SPY")
+    page.select_series("AAPL")                         # asked while SPY's fails
+    wait_for(app, lambda: page.bars is not None and page.bars.symbol == "AAPL")
+    settle(app)
+    assert page._stack.currentWidget() is page.chart
+
+
+def test_the_watchlist_opens_by_the_width_until_its_button_is_pressed(app, window):
+    page = open_on(app, window)
+    assert page._watch.isHidden() and not page._watch_button.isChecked()      # 1280
+    assert page._quotes == {}                          # folded, it reads nothing
+    for width, shown in ((1600, True), (1599, False), (1700, True)):
+        window.resize(width, 900)
+        settle(app)
+        assert page._watch.isVisibleTo(page) is shown
+        assert page._watch_button.isChecked() is shown
+    QTest.mouseClick(page._watch_button, Qt.LeftButton)
+    window.resize(1800, 900)
+    settle(app)
+    assert page._watch.isHidden()                      # the choice is kept
+    page.on_hide()
+    from quant_hub.gui.pages.chart import ChartPage
+    core = window._core
+    again = ChartPage(window, core.workstation, core.tasks, core.state_store, list)
+    again.resize(1900, 900)
+    again.show()
+    again.on_show()
+    settle(app)
+    assert again._watch.isHidden()
+    destroyed(app, again)
+
+
+def test_bars_synced_since_change_the_watchlists_closes(app, window):
+    page = watching(app, window)
+    before = cells(page)
+    window.show_page("Dashboard")
+    sync(window, "SPY")
+    window.show_page("Chart")
+    wait_for(app, lambda: cells(page)[1] != before[1] and cells(page)[1][1] != "—")
+    assert cells(page)[1][1] == f"{frame(NEW, 8)['close'].iloc[-1]:,.2f}"
+    assert cells(page)[0] == before[0]
+
+
+def test_new_rows_keep_the_name_selected_and_choose_nothing(app, window):
+    page = watching(app, window)
+    chosen = []
+    page._watch.chosen.connect(chosen.append)
+    page._watch.set_rows([SymbolRow("SPY", 1.0, 0.0), SymbolRow("MSFT", 2.0, float("nan"))])
+    assert page._watch.current() == "MSFT" and chosen == []
+    assert cells(page) == [["SPY", "1.00", "+0.00%"], ["MSFT", "2.00", "—"]]
+    page._watch.set_rows([SymbolRow("SPY")])
+    assert page._watch.current() is None and chosen == []

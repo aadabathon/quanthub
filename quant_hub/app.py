@@ -114,7 +114,8 @@ def _sections(core: Core, book: BookSource | None = None,
     world = ("World", "ph.globe-hemisphere-west", lambda shell: WorldPage(
         shell, core.world, core.tasks, core.state_store))
     chart = ("Chart", "mdi6.chart-waterfall", lambda shell: ChartPage(
-        shell, core.workstation, core.tasks, core.state_store))
+        shell, core.workstation, core.tasks, core.state_store,
+        watchlist=lambda: core.state_store.load("markets").get("symbols") or []))
     prices = ("Prices", "ph.table", lambda shell: PricesPage(
         shell, core.workstation, core.tasks, core.state_store))
     returns = ("Return histogram", "mdi6.chart-histogram", lambda _shell: ReturnHistogramPage(

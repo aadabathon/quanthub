@@ -1,9 +1,9 @@
 # The Chart page, redesigned: the look the rest of the app can follow
 
 **Status: a design, 2026-12-28, its five questions answered the same day**
-(section 11). Nothing is built. Every price in the pictures is made up. The
-"after" pictures are a rough mock in the app's real theme and fonts, not
-the build.
+(section 11). The layout, the first of its four parts, is built (D200). Every
+price in the pictures is made up. The "after" pictures are a rough mock in
+the app's real theme and fonts, not the build.
 
 ## 1. In short
 
@@ -41,6 +41,13 @@ have to scroll to it:
 |---|---|---|
 | Price pane at 1920 × 1080 | 1,528 × 384 px | 1,334 × 690 px, beside the watchlist |
 | Price pane at 1280 × 900 | 888 × 384 px, volume cut off | 938 × 522 px, volume shown |
+
+**The layout as built** (D200), on made-up prices. Marks and drawing come with
+their own parts:
+
+![The real page at 1920: one toolbar, the candles, the last close's tag and the watchlist](images/chart-page-layout-1920.png)
+
+![The real page at 1280: the windows are one menu, and the watchlist is folded](images/chart-page-layout-1280.png)
 
 ## 3. The layout
 

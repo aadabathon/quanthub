@@ -112,18 +112,25 @@ class WorkstationService:
         self._store = store
 
     def overview(self, spark_window: str = "1Y") -> WorkstationOverview:
-        snapshots = []
-        for summary in _one_per_series(newest_first(self._store.summary())):
-            frame = self._frame(summary, spark_window)
+        return WorkstationOverview(series=tuple(self.snapshots(
+            _one_per_series(newest_first(self._store.summary())), spark_window)))
+
+    def snapshots(self, summaries: Iterable[StoredSeriesSummary],
+                  window: str) -> list[SeriesSnapshot]:
+        """Each series' last close, its day's change and its closes over
+        ``window``. A series with no close in it is left out."""
+        found = []
+        for summary in summaries:
+            frame = self._frame(summary, window)
             closes = frame["close"].dropna().to_numpy(dtype=float)
             if len(closes) == 0:
                 continue
             change = closes[-1] / closes[-2] - 1.0 if len(closes) >= 2 else math.nan
-            snapshots.append(SeriesSnapshot(
+            found.append(SeriesSnapshot(
                 summary=summary, last_close=float(closes[-1]),
                 change_1d=float(change), spark=closes,
             ))
-        return WorkstationOverview(series=tuple(snapshots))
+        return found
 
     def stored_series(self, bar_size: str | None = None) -> list[StoredSeriesSummary]:
         """Every stored series, one row per basis, for pages that choose the
