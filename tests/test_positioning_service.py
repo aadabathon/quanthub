@@ -3,6 +3,7 @@ schema step, a fetch that asks only for changes and changes nothing when it
 fails, the board, the command, and the daily run's step."""
 
 import json
+import logging
 import sqlite3
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -224,7 +225,15 @@ def test_the_newest_report_is_old_after_ten_days(store, today, old):
 @pytest.fixture
 def run(store, monkeypatch, capsys):
     """The command over ``store`` and a stand-in CFTC: ``run(*args)`` gives
-    the exit code, what it printed, and what it said on the side."""
+    the exit code, what it printed, and what it said on the side.
+
+    An earlier test that built the core leaves its log handlers on the root
+    logger, printing to a stream that has since closed. They're set aside, so
+    what the command says is all there is."""
+    root = logging.getLogger()
+    left = [h for h in root.handlers if getattr(h, "quant_hub", False)]
+    for handler in left:
+        root.removeHandler(handler)
     server = FakeCFTC()
 
     def go(*args):
@@ -234,7 +243,9 @@ def run(store, monkeypatch, capsys):
         out, err = capsys.readouterr()
         return code, out, err
     go.server = server
-    return go
+    yield go
+    for handler in left:
+        root.addHandler(handler)
 
 
 def test_nothing_stored_says_how_to_fetch(run):
