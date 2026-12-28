@@ -36,6 +36,9 @@ Between the snapshot and the backup, it fetches each held name's news from
 Massive since the newest stored (S5, D149; ``services/news.py``), one
 request a name, unless ``--no-news``. What it found is one of the run's
 notes; a failure is a note too, since the record doesn't depend on it.
+Then it fetches the CFTC's futures positioning that changed (D198,
+``services/positioning.py``), once you've fetched it a first time: two requests,
+whatever happened to the snapshot, noted as the news is.
 
 With ``[backup] offsite`` set, it then makes the encrypted copy off the
 machine (``services/offsite.py``, D123): everything exported, encrypted to
@@ -69,6 +72,7 @@ from quant_hub.core import build_core
 from quant_hub.data.desk import Run
 from quant_hub.extensions import Extension, extend_desk, shut_down
 from quant_hub.ideas import text_found
+from quant_hub.positioning import text_fetched
 from quant_hub.services.offsite import OffsiteError, copy_offsite
 from quant_hub.storage.backup import backup_store
 
@@ -158,6 +162,13 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as exc:     # the news is context; the record doesn't need it
                 _logger.exception("news: not fetched")
                 notes.append(f"news: not fetched: {exc}")
+        try:
+            for line in text_fetched(core.positioning.daily()):
+                print(line)
+                notes.append(line)
+        except Exception as exc:     # context, as the news is
+            _logger.exception("positioning: not fetched")
+            notes.append(f"positioning: not fetched: {exc}")
         backup = ""
         if not args.no_backup:
             config = core.config

@@ -135,7 +135,8 @@ local.
    IBKR** doesn't count.
 4. **The daily run:** schedule `py -3.12 -m quant_hub.snapshot` once a day,
    before the open (the main README's "Getting started"). It checks your
-   [alerts](commands.md#alerts), if you've set any, scores what's due, takes the day's snapshot, fetches the held names' news, and backs
+   [alerts](commands.md#alerts), if you've set any, scores what's due, takes the day's snapshot, fetches the held names' news and,
+   once you've started it, the [futures positioning](commands.md#positioning), and backs
    up the store.
 
 What-if and the Hedge Lab then read the book as Portfolio analyses it.
@@ -182,5 +183,9 @@ Each lab's entry, with what it reads on which source, is in
   from IBKR** brings SPX and the VIX as deep as IBKR serves them.
 - **The century series:** French's are step 1 already. **Import Shiller
   CSV…** on Data reads your download of Shiller's `ie_data.xls`, from 1871.
+- **Futures positioning:** `py -3.12 -m quant_hub.positioning --fetch`
+  ([the command](commands.md#positioning)) takes every CFTC report since
+  2006, with no key, in about 8 seconds. The daily run then keeps it
+  current.
 - **Option chains each day:** set `[collect] chains`, and each trading
   day's first connection after 09:45 New York snapshots them.

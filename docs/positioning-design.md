@@ -1,9 +1,11 @@
 # Futures positioning: who is crowded, and who holds the other side
 
-**Status: a design, 2026-12-24, chosen on 2026-12-25 to come first** in the
-[feature map](feature-map.md). All three questions are answered (section
-9), and nothing is built. Every figure is from the CFTC's own data, fetched
-on 2026-12-24.
+**Status: part one built 2026-12-28 (D198):** the data, the math, the command
+and the weekly brief.
+[D198](../DECISIONS.md#d198--futures-positioning-part-one-the-data-the-math-and-the-command-2026-12-28)
+has what was settled on the way. Part two, the page, waits for the
+maintainer's go. Every figure here is from the CFTC's own data, fetched on
+2026-12-24.
 
 ## 1. In short
 

@@ -50,6 +50,7 @@ from quant_hub.services.news import NewsService, held_symbols
 from quant_hub.services.notify import Notifier
 from quant_hub.services.option_chains import ChainService
 from quant_hub.services.portfolio import PortfolioService
+from quant_hub.services.positioning import PositioningService
 from quant_hub.services.research import ResearchService
 from quant_hub.services.screener import ScreenerService
 from quant_hub.services.security_ids import SecurityIdService
@@ -73,6 +74,7 @@ from quant_hub.storage.liabilities_store import LiabilityStore
 from quant_hub.storage.market_store import MarketStore
 from quant_hub.storage.news_store import NewsStore
 from quant_hub.storage.position_store import PositionStore
+from quant_hub.storage.positioning_store import PositioningStore
 from quant_hub.storage.research_store import ResearchStore
 from quant_hub.storage.schema import prepare_store
 from quant_hub.storage.series_store import SeriesStore
@@ -163,6 +165,9 @@ class Core:
     # Ideas about a stock against the market, and their record (D197).
     idea_store: IdeaStore
     ideas: IdeaService
+    # Who holds each side of 50 futures markets, from the CFTC (D198).
+    positioning_store: PositioningStore
+    positioning: PositioningService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -193,6 +198,7 @@ class Core:
             ("closing debts store", self.liability_store.close),
             ("closing filing texts", self.filing_text_store.close),
             ("closing ideas", self.idea_store.close),
+            ("closing positioning store", self.positioning_store.close),
         ):
             try:
                 step()
@@ -324,6 +330,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     filing_text_store = FilingTextStore(config.db_path)
     # Ideas, their forecasts and what happened, same database (D197).
     idea_store = IdeaStore(config.db_path)
+    # The CFTC's futures positioning reports, same database (D198).
+    positioning_store = PositioningStore(config.db_path)
     # Results releases from the store; the page keeps typed dates (ER, D167).
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
@@ -386,5 +394,7 @@ def build_core(config: AppConfig | None = None) -> Core:
         filing_compare=FilingCompareService(filing_text_store, fundamentals, config.sec_identity),
         idea_store=idea_store,
         ideas=IdeaService(idea_store, market_service),
+        positioning_store=positioning_store,
+        positioning=PositioningService(positioning_store),
         accounts=AccountService(broker) if ibkr else None,
     )

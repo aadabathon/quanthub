@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from desk_fixtures import NoPositioning
 from export_fixtures import dump
 from quant_hub import ideas as cli
 from quant_hub.data.desk import resolves_on
@@ -476,7 +477,8 @@ def test_the_daily_run_resolves_ideas_and_a_failure_doesnt_stop_it(desk, monkeyp
         return SimpleNamespace(snapshot=SimpleNamespace(
             book=book, voices=(), as_of=END, sha256="0" * 64), id=7, silent=(), path=None)
     core = SimpleNamespace(
-        ideas=desk.ideas, shutdown=lambda: None, config=SimpleNamespace(ibkr_enabled=False),
+        ideas=desk.ideas, positioning=NoPositioning(), shutdown=lambda: None,
+        config=SimpleNamespace(ibkr_enabled=False),
         market_service=SimpleNamespace(default_source=lambda: "file"),
         desk=SimpleNamespace(take=take, record_run=runs.append, resolve=lambda: SimpleNamespace(
             stored=0, pending=(), unresolvable=0)))

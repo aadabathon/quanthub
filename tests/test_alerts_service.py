@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from desk_fixtures import NoIdeas
+from desk_fixtures import NoIdeas, NoPositioning
 from quant_hub import alerts as cli
 from quant_hub.alerts import run_lines, text_alert
 from quant_hub.data.alerts import ENDED, MET, WATCHING, Alert, Event, Progress, parse
@@ -495,6 +495,7 @@ def daily_run(desk, monkeypatch, *args, broken=False, notifier=None):
         return SimpleNamespace(snapshot=snap, id=7, silent=(), path=None)
     core = SimpleNamespace(
         alerts=desk.alerts, notifier=notifier, shutdown=lambda: None, ideas=NoIdeas(),
+        positioning=NoPositioning(),
         config=SimpleNamespace(ibkr_enabled=False),
         market_service=SimpleNamespace(default_source=lambda: "file"),
         desk=SimpleNamespace(take=take, record_run=runs.append, resolve=resolve))

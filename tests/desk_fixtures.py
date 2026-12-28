@@ -83,6 +83,14 @@ class NoIdeas:
         return Found((), ())
 
 
+class NoPositioning:
+    """Futures positioning never fetched (D198), for a faked ``Core``."""
+
+    @staticmethod
+    def daily() -> list:
+        return []
+
+
 def sources_for(config) -> MarketService:
     """The sources ``build_core`` would hold for ``config``: synthetic and
     file, ibkr when it's on, massive when keyed (``core.py``). A faked
