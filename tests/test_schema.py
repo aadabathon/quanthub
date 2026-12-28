@@ -2,6 +2,7 @@
 and the price-basis migration (F3, D38)."""
 
 import sqlite3
+import threading
 from datetime import datetime
 
 import pandas as pd
@@ -130,12 +131,8 @@ def test_a_file_from_before_versioning_is_backed_up_then_adopted(tmp_path):
 def test_backups_never_overwrite_each_other(tmp_path):
     db = tmp_path / "market_data.db"
     seeded_store(db)
-    conn = sqlite3.connect(str(db))
-    try:
-        first = schema._backup(conn, db, 0, NOW)
-        second = schema._backup(conn, db, 0, NOW)       # same second, same version
-    finally:
-        conn.close()
+    first = schema._backup(db, 0, NOW)
+    second = schema._backup(db, 0, NOW)                 # same second, same version
     assert first != second and first.exists() and second.exists()
 
 
@@ -166,6 +163,184 @@ def test_a_failed_step_rolls_back_and_keeps_the_backup(tmp_path, monkeypatch):
     names = {name for (name,) in rows(db, "SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert "half_done" not in names and "schema_migrations" not in names   # all rolled back
     assert len(list((tmp_path / "backups").iterdir())) == 1
+
+
+def test_a_later_steps_failure_leaves_the_whole_file_as_it_was(tmp_path, monkeypatch):
+    """All or nothing (D199): 1 -> 3 fails at its last step, so the 1 -> 2
+    step goes too, and the Quant Hub that wrote the file can still open it."""
+    db = tmp_path / "market_data.db"
+    count = seeded_store(db, version=1)
+
+    def broken(conn):
+        raise RuntimeError("step blew up")
+
+    monkeypatch.setitem(schema._STEPS, SCHEMA_VERSION - 1, broken)
+    with pytest.raises(StorageError, match="unchanged at v1") as failed:
+        prepare_store(db, clock)
+    assert "step blew up" in str(failed.value) and f"v{SCHEMA_VERSION - 1} to" in str(failed.value)
+    assert rows(db, "SELECT version FROM schema_migrations") == [(1,)]
+    assert "basis" not in {r[1] for r in rows(db, "PRAGMA table_info(bars)")}
+    assert rows(db, "SELECT COUNT(*) FROM bars") == [(count,)]
+
+
+def test_a_failure_that_already_rolled_back_is_still_reported(tmp_path, monkeypatch):
+    # SQLite ends the transaction itself on some errors, a full disk among them.
+    db = tmp_path / "market_data.db"
+    seeded_store(db, version=1)
+
+    def full(conn):
+        conn.execute("ROLLBACK")
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setitem(schema._STEPS, 1, full)
+    with pytest.raises(StorageError, match="disk is full.*unchanged at v1"):
+        prepare_store(db, clock)
+
+
+# ------------------------------------------------------------ two at once (D199)
+def at_once(db, monkeypatch, count: int = 2) -> list:
+    """``count`` calls that each read the version before any goes on: the
+    daily run and the option-chain job on 2026-12-28. What each returned,
+    or the ``StorageError`` it raised."""
+    everyone_looked = threading.Barrier(count)
+    mine = threading.local()
+    real = schema._version
+
+    def version(conn):
+        found = real(conn)
+        if not getattr(mine, "looked", False):
+            mine.looked = True
+            everyone_looked.wait(timeout=30)
+        return found
+
+    monkeypatch.setattr(schema, "_version", version)
+    results: list = [None] * count
+
+    def run(i: int) -> None:
+        try:
+            results[i] = prepare_store(db, clock)
+        except StorageError as exc:
+            results[i] = exc
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert not any(thread.is_alive() for thread in threads)
+    monkeypatch.setattr(schema, "_version", real)
+    return results
+
+
+@pytest.mark.parametrize("version", [None, 1, SCHEMA_VERSION - 1])
+def test_two_at_once_upgrade_the_file_once(tmp_path, monkeypatch, version):
+    """From before versioning, over many versions, and over one."""
+    db = tmp_path / "market_data.db"
+    if version == SCHEMA_VERSION - 1:
+        prepare_store(db, clock)
+        conn = sqlite3.connect(str(db))
+        with conn:
+            conn.execute("UPDATE schema_migrations SET version = ?", (version,))
+        conn.close()
+    else:
+        count = seeded_store(db, version)
+    results = at_once(db, monkeypatch, 3)
+    assert not [r for r in results if isinstance(r, Exception)]
+    assert [r.version for r in results] == [SCHEMA_VERSION] * 3
+    # One did the work; the others waited for it and found nothing to do.
+    worked = [r for r in results if r.migrated_from is not None]
+    assert len(worked) == 1 and worked[0].migrated_from == (version or 0)
+    assert sum(r.backup is None for r in results) == 2
+    # So there's one backup, of the file from before any step, and every
+    # step was recorded once, naming it.
+    assert list((tmp_path / "backups").iterdir()) == [worked[0].backup]
+    steps = rows(db, "SELECT version, backup FROM schema_migrations ORDER BY version")
+    first = version or 0
+    assert steps[-(SCHEMA_VERSION - first):] == [
+        (v, str(worked[0].backup)) for v in range(first + 1, SCHEMA_VERSION + 1)]
+    if version != SCHEMA_VERSION - 1:
+        assert rows(worked[0].backup, "SELECT COUNT(*) FROM bars") == [(count,)]
+        assert "basis" not in {r[1] for r in rows(worked[0].backup, "PRAGMA table_info(bars)")}
+        assert rows(db, "SELECT basis, COUNT(*) FROM bars GROUP BY basis") == [("traded", count)]
+
+
+def test_two_at_once_on_a_new_file(tmp_path, monkeypatch):
+    db = tmp_path / "market_data.db"
+    results = at_once(db, monkeypatch)
+    assert not [r for r in results if isinstance(r, Exception)]
+    assert rows(db, "SELECT version FROM schema_migrations") == [(SCHEMA_VERSION,)]
+    assert not (tmp_path / "backups").exists()
+
+
+def test_after_one_fails_the_one_waiting_tries_for_itself(tmp_path, monkeypatch):
+    db = tmp_path / "market_data.db"
+    seeded_store(db, version=1)
+    real, tries = schema._STEPS[1], []
+
+    def fails_once(conn):
+        tries.append(1)
+        if len(tries) == 1:
+            raise RuntimeError("step blew up")
+        real(conn)
+
+    monkeypatch.setitem(schema._STEPS, 1, fails_once)
+    results = at_once(db, monkeypatch)
+    failed = [r for r in results if isinstance(r, Exception)]
+    worked = [r for r in results if not isinstance(r, Exception)]
+    assert len(failed) == 1 and "unchanged at v1" in str(failed[0])
+    assert len(worked) == 1 and (worked[0].migrated_from, worked[0].version) == (1, SCHEMA_VERSION)
+
+
+def test_a_newer_app_upgrading_first_is_still_refused(tmp_path, monkeypatch):
+    db = tmp_path / "market_data.db"
+    seeded_store(db, version=1)
+    real, looks = schema._version, []
+
+    def version(conn):
+        found = real(conn)
+        looks.append(found)
+        if len(looks) == 1:                    # a newer Quant Hub gets there first
+            other = sqlite3.connect(str(db))
+            with other:
+                other.execute("INSERT INTO schema_migrations VALUES (?, 'later', NULL)",
+                              (SCHEMA_VERSION + 1,))
+            other.close()
+        return found
+
+    monkeypatch.setattr(schema, "_version", version)
+    with pytest.raises(StorageError, match="newer Quant Hub"):
+        prepare_store(db, clock)
+    assert not (tmp_path / "backups").exists()
+
+
+def test_a_file_that_stays_locked_says_so(tmp_path, monkeypatch):
+    db = tmp_path / "market_data.db"
+    seeded_store(db, version=1)
+    monkeypatch.setattr(schema, "LOCK_WAIT_S", 0.05, raising=False)
+    other = sqlite3.connect(str(db), isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    try:
+        with pytest.raises(StorageError, match="another program .* nothing was changed"):
+            prepare_store(db, clock)
+        assert not (tmp_path / "backups").exists()
+    finally:
+        other.execute("ROLLBACK")
+        other.close()
+    assert prepare_store(db, clock).migrated_from == 1
+
+
+def test_an_up_to_date_file_is_never_locked(tmp_path, monkeypatch):
+    # The usual start: it waits for no one, even while another program writes.
+    db = tmp_path / "market_data.db"
+    prepare_store(db, clock)
+    monkeypatch.setattr(schema, "LOCK_WAIT_S", 0.05, raising=False)
+    other = sqlite3.connect(str(db), isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    try:
+        assert prepare_store(db, clock).migrated_from is None
+    finally:
+        other.execute("ROLLBACK")
+        other.close()
 
 
 def test_memory_stores_skip_versioning():

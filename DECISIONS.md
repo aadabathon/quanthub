@@ -5153,6 +5153,84 @@ the CFTC's limit for requests without a token, which it doesn't publish.
 **Not included:** the page and its `COT` code (part two), signals, a desk
 voice, and any order.
 
+## D199 — Two scheduled jobs at once, and the daily run on a Monday (2026-12-28)
+
+Two failures on the same day, both in the jobs that run without the app.
+
+**1. Two jobs upgraded the store together.** The computer started late, so
+the daily run and the option-chain job began at the same second. Both read
+the store as v28, both copied it, and both ran the step to v29. The second
+to finish crashed on a version already recorded, and took no chains. Its
+message said the file was unchanged at v28, when it was at v29.
+
+The cause: `prepare_store` read the version, and acted on it later, with
+nothing to stop another program in between.
+
+**What changed** (`storage/schema.py`):
+- **The version is read again under the write lock.** `BEGIN IMMEDIATE`
+  lets one program at a time hold it. The second waits, finds the file up
+  to date, and goes on.
+- **The lock is held from that read to the last step,** so there's one
+  backup, and nothing is written between the backup and the upgrade.
+- **An upgrade is all or nothing. This changes D36,** where each step was
+  kept on its own and a failure left the file at the last good version. A
+  file left halfway was no use to anyone: the new Quant Hub couldn't open
+  it, and the old one refused it as newer. Now it stays as it was, and "the
+  file is unchanged" is always true.
+- **A wait has an end,** 60 seconds, and then says that another program has
+  the file and nothing was changed.
+
+Two jobs creating a new store together crashed the same way, and are fixed
+by the same lock. So is a full disk, whose error was hidden by a failed
+rollback.
+
+**2. Every price request was refused on a Monday.** The last run had been
+at the weekend, so what was missing was Saturday to Monday. Massive's free
+plan refuses a window holding no published session (HTTP 403, "not on your
+plan"), and one refusal fails the whole request, though the store had every
+close there was. No snapshot was taken on 2026-12-14 or 2026-12-28.
+
+**What changed** (`services/massive_source.py`): when no session in the
+window has finished, it's asked for from its first trading day, which is
+today, and a refusal of that already meant "not published yet". With no
+trading day in it at all, nothing is asked. The rule is the NYSE's
+calendar, not the weekend: Friday to Monday was refused too, that Friday
+being Christmas.
+
+**A real refusal still fails the request.** A window with a finished
+session in it is asked for whole, as before. An adjusted request always
+reads the finished week before its window, so its refusal is now raised
+even for today alone, where it used to count as "no bars yet".
+
+**What it assumes:**
+- **The calendar knows every closure.** An unscheduled one must be added
+  (D63). Until it is, the day after it can fail as Mondays did.
+- **Today is this computer's date.** East of New York, yesterday's session
+  may not be published in the morning, and that refusal is raised.
+- **60 seconds is enough.** Upgrading a 39 MB store took half a second.
+- **A migration step touches only the store,** through the connection it's
+  given, as all 30 do. One that couldn't be rolled back wouldn't fit.
+
+**What isn't known** is Massive's exact rule. On 2026-12-28 it answered
+Saturday alone with no bars, and on 2026-11-30 Sunday to Monday the same
+way, where it refused that range a month later. Neither has bars to give,
+so the fix doesn't depend on it.
+
+**Ruled out:**
+- **Reading any 403 as "no bars":** a plan or key that stopped working would
+  pass for a quiet day.
+- **A lock file beside the store:** one left behind by a crash blocks every
+  start after it. SQLite's lock goes when its program does.
+- **Starting the two jobs at different times:** the app can start at any
+  time too.
+
+**Still open: a crash like this is invisible.** The option-chain job died
+before it could record a run, and the scheduler showed success, because
+`conhost --headless` returns 0 whatever its command did. `desk status`
+would have said only, a day later, that the day's chains were missing. The
+fix would be a line in a file beside the store when a job starts and
+another when it ends, for `desk status` to compare. It isn't built here.
+
 ## D200 — The Chart page redesigned, part one: the layout (2026-12-28)
 
 **Asked** by the maintainer, who answered the five questions of
