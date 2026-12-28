@@ -40,6 +40,11 @@ reads. A step that fails doesn't stop the later ones, and the run then
 exits 1. The news and the positioning are only context, so a failure there
 is a note and the run still exits 0.
 
+**A run that dies partway** can't store what it did. So the start and the
+end of each run also go in `desk/snapshot-runs.jsonl` beside the store,
+which needs no store to write, and [`desk status`](#desk) names a run that
+died, with the reason. Your scheduler may call such a run a success.
+
 **Flags:**
 - `--source massive|ibkr|file`: where the book's prices come from. The
   default is Massive with `[massive] key`, else IBKR when it's on, else
@@ -79,6 +84,9 @@ market closes. It exits 1 when anything due wasn't collected. On a
 holiday, before 09:45 or after the close it does nothing, and says so. On
 a day that closes at 13:00, only the first run collects.
 
+Its starts and ends go in `desk/chains-runs.jsonl` beside the store, as the
+[daily run's](#snapshot) do, so `desk status` can name one that died.
+
 It reads quotes and has no flags.
 
 ```
@@ -93,7 +101,17 @@ Reads the desk, as the Desk page shows it. Every subcommand takes
 - `status`: whether the desk is current: the last daily run, the
   snapshot's age, the book's export and history, the backups, the record,
   your alerts: the met, and the ones not checked, and the option chains
-  you collect: which of the last five sessions lack them. It exits 1 when something is wrong, and says what first.
+  you collect: which of the last five sessions lack them. It exits 1 when
+  something is wrong, and says what first. It also names a scheduled run
+  that died in the last five sessions:
+  - "**died:**" and an error: the run crashed, and that's why.
+  - "**never ended**": it was stopped partway (the computer went off, or
+    the scheduler's time limit), or it's stuck.
+  - "**hasn't ended yet**": it started less than an hour ago, and is
+    probably still running.
+
+  A daily run that died is a problem, until a later one reaches its end. An
+  option-chain run that died is a note, since the desk doesn't read chains.
 - `view [--snapshot N]`: a snapshot (the newest by default): the book,
   the regime, every voice's claims in fractions and dollars, where they
   agree and disagree, each proposal and its reasons.

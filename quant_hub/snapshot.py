@@ -51,6 +51,10 @@ what it resolved, the backup, what failed and what was left out. That's
 how ``python -m quant_hub.desk status`` knows whether last night's run
 worked. It exits 1 when anything failed, so the scheduler shows it too.
 
+A run can die before that, even before the store opens. So its start and its
+end also go in a file of their own (``storage/job_log.py``, D201), and
+``desk status`` names a run that died, with the reason.
+
 Meant for a daily scheduled run (before the open: Massive's free plan
 serves a day's bar from 20:15 New York that evening), so every voice's record
 starts accruing whether or not the app is open. Nothing here trades.
@@ -66,7 +70,7 @@ from datetime import datetime
 from pathlib import Path
 
 from quant_hub.alerts import daily
-from quant_hub.config import default_settings_path
+from quant_hub.config import default_settings_path, load_config
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
 from quant_hub.data.desk import Run
@@ -75,6 +79,7 @@ from quant_hub.ideas import text_found
 from quant_hub.positioning import text_fetched
 from quant_hub.services.offsite import OffsiteError, copy_offsite
 from quant_hub.storage.backup import backup_store
+from quant_hub.storage.job_log import SNAPSHOT, logged
 
 _logger = logging.getLogger(__name__)
 
@@ -91,6 +96,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="skip fetching the held names' news")
     parser.add_argument("--no-alerts", action="store_true", help="skip checking your alerts")
     args = parser.parse_args(argv)
+    # Read here only for where the store is. build_core reads the settings
+    # again, and says what's wrong in them.
+    config, _ = load_config()
+    return logged(SNAPSHOT, config.db_path, lambda: _run(args))
+
+
+def _run(args: argparse.Namespace) -> int:
+    """The whole run (module docstring); the exit code."""
     started = datetime.now().replace(microsecond=0)
     core = build_core()
     problems: list[str] = []
@@ -192,15 +205,12 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"no off-machine copy: {exc}", file=sys.stderr)
         run = Run(started, datetime.now().replace(microsecond=0), source, snapshot_id, stored,
                   pending, backup, tuple(problems), tuple(notes))
-        try:
-            core.desk.record_run(run)
-        except Exception as exc:     # nothing else to fall back on: say so, fail the run
-            print(f"run not recorded: {exc}", file=sys.stderr)
-            return 1
+        core.desk.record_run(run)    # if this fails the run dies, and the job log has why
     finally:
         core.shutdown()
         shut_down(extensions)        # after the core, as the app does
     return 0 if run.ok else 1
+
 
 if __name__ == "__main__":
     sys.exit(main())
