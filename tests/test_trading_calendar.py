@@ -9,6 +9,7 @@ import pytest
 from quant_hub.data.trading_calendar import (
     closes_at,
     easter,
+    first_session,
     holidays,
     is_trading_day,
     trading_days,
@@ -87,3 +88,13 @@ def test_weekends_endpoints_and_unmodeled_years():
     assert not is_trading_day(date(2026, 11, 7))
     with pytest.raises(ValueError, match="from 1998"):
         holidays(1997)
+
+
+@pytest.mark.parametrize("day, first", [
+    (date(2026, 12, 28), date(2026, 12, 28)),          # a trading day is its own
+    (date(2026, 12, 26), date(2026, 12, 28)),          # a Saturday
+    (date(2026, 12, 25), date(2026, 12, 28)),          # Christmas on a Friday
+    (date(2027, 1, 16), date(2027, 1, 19)),            # a weekend, then a holiday Monday
+])
+def test_the_first_session_on_or_after_a_day(day, first):
+    assert first_session(day) == first

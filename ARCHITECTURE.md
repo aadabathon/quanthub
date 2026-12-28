@@ -700,9 +700,14 @@ Key properties (decisions D17–D21):
   `storage/schema.prepare_store` before any store opens the file. It reads
   the version from `schema_migrations`, copies the whole file into
   `backups/` with SQLite's online backup API before any migration step,
-  applies the steps in order (each one transactional), and refuses a file
-  from a newer app. Each store's `CREATE TABLE IF NOT EXISTS` still defines
-  the current schema for a new file; migration steps change old ones.
+  applies the steps in order, and refuses a file from a newer app. Each
+  store's `CREATE TABLE IF NOT EXISTS` still defines the current schema for
+  a new file; migration steps change old ones.
+  - All of it happens in one transaction that holds the file's write lock
+    (D199), so a failed step leaves the file as it was.
+  - A second program that finds the same old file waits for the lock (up
+    to a minute), reads the version again, and goes on. An up-to-date file
+    is never locked.
 - **Same-day bars**: never marked covered; a request ending "now" refetches
   exactly today's bar each time, upserting the provisional value.
 - **Failure**: a failed fetch fails the whole request (no silently partial
@@ -723,6 +728,11 @@ Key properties (decisions D17–D21):
   be recorded as coverage the store never got). The store's older bars
   still serve, and the history carries `served_from` so a caller can say
   why its series starts late.
+- **Days with nothing to serve** (D199): Massive also refuses (HTTP 403) a
+  window that holds no published session, such as a weekend and the Monday
+  still open. `MassiveSource` asks only from the window's first trading day
+  when nothing in it has finished, and for nothing when it holds none. A
+  refusal of a window with a finished session in it is still raised.
 - **Fetch semantics**: D11 stands — IBKR requests end "now" with a duration;
   the adapter slices. A leading/interior coverage gap therefore fetches
   from the gap to now; harmless, because inserts upsert and coverage merges.

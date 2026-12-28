@@ -14,11 +14,22 @@ opens the file:
 * **Older file:** it first copies the whole database into ``backups/``
   beside it, with SQLite's online backup API (a consistent snapshot, even
   of a file another connection has open). Then it applies each step in
-  order, each in its own transaction, and records it. A failed step rolls
-  back and raises: the file stays at the last good version, and the backup
-  stays too.
+  order and records it, all in one transaction. If any step fails, all of
+  them roll back and it raises: the file is as it was, so the Quant Hub
+  that wrote it can still open it, and the backup stays too.
 * **Newer file** (written by a later Quant Hub): it refuses, rather than
   let this version's stores write into a schema they don't understand.
+
+**Two programs at once** (D199). The app and the scheduled commands each
+call this when they start, so two can find the same old file together. The
+version read first only says whether there's anything to do. To do it, a
+program takes SQLite's write lock (``BEGIN IMMEDIATE``), which one
+connection at a time can hold, and **reads the version again**. It holds
+the lock from there through the backup and the last step. So the second
+program waits, then finds the file up to date and goes on, with no backup
+of its own. It waits up to ``LOCK_WAIT_S``, then raises, having changed
+nothing. While one upgrades, others can still read the file, except for the
+moment of the commit. An up-to-date file, the usual start, is never locked.
 
 Versions:
 
@@ -113,6 +124,10 @@ _logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 30
 BACKUP_DIR = "backups"
+LOCK_WAIT_S = 60.0
+"""How long to wait for another program's upgrade (module docstring), its
+backup and its steps: half a second for a 39 MB store, measured 2026-12-28,
+and 4 s that day on a computer still starting up."""
 
 _TABLE = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -395,42 +410,62 @@ def prepare_store(db_path: str | Path,
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        # Autocommit mode: each transaction is opened and closed explicitly
+        # Autocommit mode: the one transaction is opened and closed explicitly
         # below, so table changes are transactional too.
-        conn = sqlite3.connect(str(path), isolation_level=None)
+        conn = sqlite3.connect(str(path), isolation_level=None, timeout=LOCK_WAIT_S)
     except sqlite3.Error as exc:
         raise StorageError(f"could not open {path}: {exc}") from exc
     try:
         found = _version(conn)
-        if found is None:
-            _transaction(conn, lambda: _record(conn, SCHEMA_VERSION, now(), None))
-            return StoreSchema(SCHEMA_VERSION, None, None)
-        if found > SCHEMA_VERSION:
-            raise StorageError(
-                f"{path} has schema version {found}, written by a newer Quant Hub; this "
-                f"version understands up to {SCHEMA_VERSION}. Update the app, or point it "
-                "at another store in settings.toml.")
-        if found == SCHEMA_VERSION:
+        _refuse_newer(path, found)
+        if found == SCHEMA_VERSION:                      # the usual start: no lock
             return StoreSchema(found, None, None)
-        backup = _backup(conn, path, found, now())
-        _logger.info("store backed up to %s before migrating schema v%d -> v%d",
-                     backup, found, SCHEMA_VERSION)
-        for version in range(found, SCHEMA_VERSION):
-            def step(v: int = version) -> None:
-                _STEPS[v](conn)
-                _record(conn, v + 1, now(), backup)
-            try:
-                _transaction(conn, step)
-            except Exception as exc:
-                raise StorageError(
-                    f"migrating {path.name} from schema v{version} to v{version + 1} failed "
-                    f"({exc}); the file is unchanged at v{version}, and a backup is at "
-                    f"{backup}") from exc
-        return StoreSchema(SCHEMA_VERSION, found, backup)
+        return _transaction(conn, lambda: _upgrade(conn, path, now))
     except sqlite3.Error as exc:
+        # The low byte is the error; the rest says which kind of it.
+        if getattr(exc, "sqlite_errorcode", 0) & 0xFF == sqlite3.SQLITE_BUSY:
+            raise StorageError(
+                f"{path} was still in use by another program after {LOCK_WAIT_S:.0f} s; "
+                "nothing was changed. Try again once it's done") from exc
         raise StorageError(f"could not prepare {path}: {exc}") from exc
     finally:
         conn.close()
+
+
+def _refuse_newer(path: Path, found: int | None) -> None:
+    if found is not None and found > SCHEMA_VERSION:
+        raise StorageError(
+            f"{path} has schema version {found}, written by a newer Quant Hub; this "
+            f"version understands up to {SCHEMA_VERSION}. Update the app, or point it "
+            "at another store in settings.toml.")
+
+
+def _upgrade(conn: sqlite3.Connection, path: Path, now: Callable[[], datetime]) -> StoreSchema:
+    """Everything ``prepare_store`` does to a file, holding its write lock.
+    Raising undoes all of it (``_transaction``)."""
+    # Read again, now that no one else can change it: another program may
+    # have upgraded the file while this one waited for the lock.
+    found = _version(conn)
+    if found is None:
+        _record(conn, SCHEMA_VERSION, now(), None)
+        return StoreSchema(SCHEMA_VERSION, None, None)
+    _refuse_newer(path, found)
+    if found == SCHEMA_VERSION:
+        _logger.info("another program upgraded the store to schema v%d meanwhile", found)
+        return StoreSchema(found, None, None)
+    backup = _backup(path, found, now())
+    _logger.info("store backed up to %s before migrating schema v%d -> v%d",
+                 backup, found, SCHEMA_VERSION)
+    for version in range(found, SCHEMA_VERSION):
+        try:
+            _STEPS[version](conn)
+            _record(conn, version + 1, now(), backup)
+        except Exception as exc:
+            raise StorageError(
+                f"migrating {path.name} from schema v{version} to v{version + 1} failed "
+                f"({exc}); the file is unchanged at v{found}, and a backup is at "
+                f"{backup}") from exc
+    return StoreSchema(SCHEMA_VERSION, found, backup)
 
 
 def file_version(db_path: Path) -> int | None:
@@ -455,14 +490,18 @@ def _version(conn: sqlite3.Connection) -> int | None:
     return 0 if version is None else int(version)
 
 
-def _transaction(conn: sqlite3.Connection, work: Callable[[], None]) -> None:
+def _transaction(conn: sqlite3.Connection, work: Callable[[], StoreSchema]) -> StoreSchema:
+    """``work`` under the file's write lock, waiting for it if another
+    connection has it: all of it is kept, or none."""
     conn.execute("BEGIN IMMEDIATE")
     try:
-        work()
+        result = work()
     except BaseException:
-        conn.execute("ROLLBACK")
+        if conn.in_transaction:        # SQLite ends it itself on some errors (a full disk)
+            conn.execute("ROLLBACK")
         raise
     conn.execute("COMMIT")
+    return result
 
 
 def _record(conn: sqlite3.Connection, version: int, at: datetime, backup: Path | None) -> None:
@@ -472,9 +511,15 @@ def _record(conn: sqlite3.Connection, version: int, at: datetime, backup: Path |
                   str(backup) if backup is not None else None))
 
 
-def _backup(conn: sqlite3.Connection, path: Path, version: int, at: datetime) -> Path:
-    """A consistent copy of the whole file, named for its version and time."""
-    return backup_file(conn, path, f"v{version}", at)
+def _backup(path: Path, version: int, at: datetime) -> Path:
+    """A consistent copy of the whole file, named for its version and time.
+    It reads through a connection of its own: SQLite won't copy through one
+    that holds the write lock, and would wait on itself for good."""
+    reader = sqlite3.connect(str(path))
+    try:
+        return backup_file(reader, path, f"v{version}", at)
+    finally:
+        reader.close()
 
 
 def backup_file(conn: sqlite3.Connection, path: Path, label: str, at: datetime) -> Path:

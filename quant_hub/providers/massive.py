@@ -15,8 +15,9 @@ Service, both updated 2026-11-03.
   five requests a minute. The client waits ``MIN_INTERVAL_S`` between
   requests and never retries, so it can't run over the limit. A request
   wholly older than two years is refused (HTTP 403); one that straddles
-  that day comes back cut to it. ``services/massive_source.py`` keeps to
-  the limit, so neither is asked for.
+  that day comes back cut to it. One with no published session in it, such
+  as a weekend and a Monday before its close is out, is refused too (D199).
+  ``services/massive_source.py`` asks for none of these.
 
 Two endpoints, as documented:
 - **Daily bars:** ``/v2/aggs/ticker/{T}/range/1/day/{from}/{to}``, with
