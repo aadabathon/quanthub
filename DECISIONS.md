@@ -5011,3 +5011,69 @@ reports, and foreign filers (20-F, 6-K).
 
 **Not checked:** no person has judged the flagged sentences. The design's
 readers were models, and so was this build's.
+
+## D197 — The idea record: do your stock picks beat the market? (2026-12-28)
+
+**Asked** by the maintainer, who approved the five recommendations of
+[the design](docs/idea-record-design.md) (PR #123). It has the math, the
+simulations and what each choice rests on.
+
+**What it does.** `python -m quant_hub.ideas` records an idea, a stock that
+should beat or lag the market. You and an agent each forecast its return
+over the market for 63 sessions, blind. The record says whether the leans
+were right by more than luck, over every idea together. It never says buy
+or sell.
+
+**How it's built,** in reading order:
+1. `data/ideas.py`: what an idea, a forecast and an outcome are, the window,
+   and what may be typed.
+2. `models/ideas.py`: the math, derived in its docstring.
+3. `storage/idea_store.py`: three tables that are only added to (schema
+   v29). An outcome keeps the closes it was read from.
+4. `services/ideas.py`: `IdeaService` fetches closes, hides forecasts,
+   resolves and counts.
+5. `ideas.py`: the command. `snapshot.py` calls `resolve` after the desk's
+   own.
+
+**What it assumes:**
+- **No edge means an average gain of zero.** So the no-edge middle is a
+  little below zero, and a forecast of 0% is a small lean up.
+- **Beta and the usual move hold for the window** as the year before had
+  them. Both are fixed at the start.
+- **On a day with no edge, the open ideas' combined gain averages zero,**
+  whatever the stocks shared. That's what lets the test count days.
+- **Prices come from one source an idea,** the one named when it's
+  recorded, dividends included.
+
+**Decided while building:**
+1. **A session that's still open isn't read.** IBKR serves a bar for today
+   before the close, and a beta would have taken it as a close.
+2. **A stock can have a new idea once its window ends,** even while the old
+   one waits for its result.
+3. **A price source that fails or is offline never ends an idea.** Only a
+   source that answers, without the stock's closes, can.
+4. **`record --no-imports` gives no verdict.** It would be a second set of
+   reads, and a second chance to find an edge that isn't there.
+5. **The hint under a new idea can't be pasted as it is.** A forecast can't
+   be changed, so an example's numbers must not become yours.
+6. **`long` and `short` read as `beat` and `lag`,** and nothing longer does.
+   A forecast file that says more is refused, with the words it may use.
+
+**Ruled out:**
+- **Counting each idea as one independent draw:** with no edge and every
+  pick a beat, it finds one a quarter to a third of the time.
+- **A verdict whenever you look:** more than one time in five.
+- **Putting ideas in the desk's record:** the desk scores claims about what
+  you hold, and an idea is about a stock you may not.
+
+**Checked:**
+- The false-alarm rate and the power, by simulation, in the tests.
+- On real closes: an idea dated 2026-09-20, resolved now, gives the beta,
+  usual move and result that a separate calculation gives.
+
+**Not verified:** that anyone's picks have an edge. At five ideas a week the
+first verdict is 38 weeks away. No real stock that stopped trading has been
+resolved; the tests use a made-up one.
+
+**Not included:** a page, a weekly routine, an agent that finds ideas, and
+any order.

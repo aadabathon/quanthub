@@ -287,6 +287,32 @@
     "verified": {"via": "crossref", "checked": "2026-11-25", "matched": ["title", "first_author", "year"]}
   },
   {
+    "id": "jaffe1974",
+    "title": "Special Information and Insider Trading",
+    "authors": ["Jeffrey F. Jaffe"],
+    "year": 1974,
+    "venue": "The Journal of Business",
+    "doi": "10.1086/295655",
+    "question": "Do insiders' trades earn abnormal returns, when many are open at once and stocks move together?",
+    "changed": "The calendar-time portfolio: hold every open event together and test the portfolio's returns over time, so what the stocks shared is already inside each period's return.",
+    "lives_in": ["quant_hub/models/ideas.py"],
+    "links": [{"to": "famafisherjensenroll1969", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-12-28", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "obrienfleming1979",
+    "title": "A Multiple Testing Procedure for Clinical Trials",
+    "authors": ["Peter C. O'Brien", "Thomas R. Fleming"],
+    "year": 1979,
+    "venue": "Biometrics",
+    "doi": "10.2307/2530245",
+    "question": "How can a trial be read before it ends without finding effects that aren't there?",
+    "changed": "Bounds for a few planned looks, strict at first and close to the usual one at the end, that keep the chance of a false finding at its stated size.",
+    "lives_in": ["quant_hub/models/ideas.py"],
+    "links": [],
+    "verified": {"via": "crossref", "checked": "2026-12-28", "matched": ["title", "first_author", "year"]}
+  },
+  {
     "id": "fisher1915",
     "title": "Frequency Distribution of the Values of the Correlation Coefficient in Samples from an Indefinitely Large Population",
     "authors": ["R. A. Fisher"],

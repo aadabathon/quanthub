@@ -512,7 +512,7 @@ it replays exactly; and the literature, as a timeline and a library.
   planted trend.
 - **For real prices:** [daily bars](../data.md#daily-bars) for every
   symbol in the Universe, over the dates, from the Source.
-- **For papers:** nothing. The canon's 256 papers are listed, each
+- **For papers:** nothing. The canon's 258 papers are listed, each
   linking to its source; their PDFs aren't bundled, so import your own.
   Runs, notes and PDFs are kept as [research runs and
   papers](../data.md#research-runs-and-papers).

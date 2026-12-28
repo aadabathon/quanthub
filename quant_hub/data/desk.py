@@ -163,7 +163,7 @@ def parse_event(event: str) -> tuple[str, float]:
                          f"not {event!r}") from None
 
 
-def _number(text: str) -> float:
+def read_number(text: str) -> float:
     """A fraction, or a percent with ``%``; a typographic minus is a minus."""
     raw = text.strip().replace("\u2212", "-")
     scale = 0.01 if raw.endswith("%") else 1.0
@@ -193,11 +193,11 @@ def parse_claim(text: str) -> Claim:
     if words[:1] == ["q"]:
         if len(words) != 1 + len(LEVELS):
             raise ValueError(f"{text.strip()!r}: q takes {len(LEVELS)} quantiles, at {LEVELS}")
-        return Claim(target, int(horizon), tuple(_number(w) for w in words[1:]))
+        return Claim(target, int(horizon), tuple(read_number(w) for w in words[1:]))
     if len(words) == 4 and words[2] == "p" and words[0] in _EVENT_OPS:
-        threshold = _number(words[1])
+        threshold = read_number(words[1])
         return Claim(target, int(horizon), event=f"{words[0]} {threshold:g}",
-                     probability=_number(words[3]))
+                     probability=read_number(words[3]))
     raise ValueError(f"{text.strip()!r}: after the target, q and five quantiles, "
                      "or an event and its chance, e.g. >= 10% p 25%")
 
@@ -211,7 +211,7 @@ def parse_trades(text: str) -> tuple[tuple[str, float], ...]:
         symbol, _, units = part.replace(":", " ").partition(" ")
         if not symbol or not units.strip():
             raise ValueError(f"{part!r}: a trade is SYMBOL and units, e.g. MSFT +5")
-        value = _number(units)
+        value = read_number(units)
         if value == 0:
             raise ValueError(f"{part!r}: a trade moves some units")
         trades.append((symbol.strip().upper(), value))

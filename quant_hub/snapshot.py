@@ -19,6 +19,10 @@ Then it resolves every claim whose day has passed (D4,
 voice's claims (``services/desk.py``), stores it, writes its JSON beside
 the store (``<store folder>/desk/``), and prints where. A failure to
 resolve doesn't stop the snapshot, and neither stops the backup.
+It also finds out what happened to every idea whose window has ended (D197,
+``services/ideas.py``). With none due it does nothing. One still waiting is a
+note, and a failure is one of the run's problems.
+
 The source defaults to Massive when ``[massive] key`` is set (daily bars
 without TWS, D97), else IBKR when it's on in settings (stored bars serve
 when TWS isn't running), else imported files.
@@ -64,6 +68,7 @@ from quant_hub.console import safe_console
 from quant_hub.core import build_core
 from quant_hub.data.desk import Run
 from quant_hub.extensions import Extension, extend_desk, shut_down
+from quant_hub.ideas import text_found
 from quant_hub.services.offsite import OffsiteError, copy_offsite
 from quant_hub.storage.backup import backup_store
 
@@ -114,6 +119,14 @@ def main(argv: list[str] | None = None) -> int:
             _logger.exception("desk: nothing resolved")
             problems.append(f"nothing resolved: {exc}")
             print(f"nothing resolved: {exc}", file=sys.stderr)
+        try:
+            for line in text_found(core.ideas.resolve()):
+                print(line)
+                notes.append(line)
+        except Exception as exc:     # the snapshot is still taken; the run says why
+            _logger.exception("ideas: nothing resolved")
+            problems.append(f"no idea resolved: {exc}")
+            print(f"no idea resolved: {exc}", file=sys.stderr)
         try:
             taken = core.desk.take(source)
             snapshot = taken.snapshot

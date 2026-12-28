@@ -1,8 +1,9 @@
 # The idea record: can you pick stocks that beat the market?
 
-**Status: a design, 2026-12-27, its five questions answered on 2026-12-28**
-(section 11). Nothing is built. The examples use AAPL and
-SPY with made-up figures. The measurements are from simulations and from 32
+**Status: built 2026-12-28 (D197),** as approved (section 11).
+[D197](../DECISIONS.md#d197--the-idea-record-do-your-stock-picks-beat-the-market-2026-12-28)
+has what was settled on the way. The examples use AAPL and SPY with made-up
+figures. The measurements are from simulations and from 32
 US stocks with enough stored history.
 
 ## 1. In short
