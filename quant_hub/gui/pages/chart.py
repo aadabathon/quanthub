@@ -1,15 +1,18 @@
 """Chart (G, GP): one stored security's daily candles, with volume, moving
-averages, Bollinger bands, RSI and MACD (D183, ``docs/godel-chart-design.md``).
+averages, Bollinger bands, RSI and MACD (D183, ``docs/godel-chart-design.md``),
+filling the page under one toolbar (D200, ``docs/chart-page-design.md``).
 
 Three modules do the work. ``data/indicators.py`` derives the indicators,
 ``data/chart_bars.py`` lays the bars on slots and builds the week and month
-candles, and ``gui/charts.py``'s ``CandleChart`` draws and moves them. This
+candles, and ``gui/candles.py``'s ``CandleChart`` draws and moves them. This
 page chooses the inputs and says in words what's drawn.
 
 **What a change costs.** Three kinds:
 - **A series, a basis or an average** reads the store and computes again, as
-  one TaskRunner job. It carries a token, and a result a newer choice has
-  replaced is dropped.
+  one TaskRunner job. **One runs at a time.** A choice made meanwhile waits,
+  a newer one takes its place, and the running job's result is dropped. So
+  an arrow key held on the watchlist draws only the last name, and at most
+  one read is wasted.
 - **Bollinger, RSI or MACD on or off** only redraws: all three are always
   computed (4 ms at 5,040 bars), so nothing waits.
 - **The window, a zoom, Log or %** moves or relabels what's drawn.
@@ -17,6 +20,10 @@ page chooses the inputs and says in words what's drawn.
 **The view.** Indicators run on the whole stored history, so a short window
 has its full 200-day average. A new series, basis or window goes to the
 chosen window; turning an indicator on or off keeps the zoom.
+
+**The watchlist** is Markets' own, or every stored symbol without one. It's
+shown while the page is at least ``WATCH_FROM_PX`` wide, until its button is
+pressed; from then on that choice is kept.
 
 Data: stored daily bars only, so the page is the same with IBKR connected
 or not. It opens on traded prices (D38): a candle's high and low are levels.
@@ -26,10 +33,12 @@ The indicators are descriptions. Nothing is marked as a buy or a sell.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
     QPushButton,
     QStackedWidget,
@@ -55,36 +64,48 @@ from quant_hub.data.indicators import (
     rsi,
 )
 from quant_hub.data.types import PriceBasis
-from quant_hub.gui.charts import CandleChart, CandleLine, CandlePane
+from quant_hub.gui.candles import CandleChart, CandleLine, CandlePane
 from quant_hub.gui.components import (
-    Card,
-    CardGrid,
     ElidedLabel,
     EmptyState,
     Field,
+    FoldingChoice,
     MenuButton,
-    Note,
-    PageHeader,
-    SegmentedControl,
+    PanelButton,
+    Select,
     SelectField,
+    SymbolList,
+    SymbolRow,
+    Toolbar,
     button,
-    label,
+    set_role,
+    set_state,
 )
 from quant_hub.gui.pages.base import (
     LEVEL_BASES,
-    ScrollPage,
+    FillPage,
     Shell,
     StoredByBasis,
     keyed_series,
     match_series,
     on_basis,
-    saved_grid,
 )
-from quant_hub.gui.theme import PALETTE, SPACE_M, SPACE_S, SPACE_XS
+from quant_hub.gui.theme import (
+    CONTROL_HEIGHT,
+    PALETTE,
+    SPACE_M,
+    SPACE_S,
+    SPACE_XS,
+    icon,
+)
 
 # The series summary is the shape WorkstationService takes and returns; the
 # GUI may not import the bar store itself (tests/test_layering.py).
-from quant_hub.services.workstation import StoredSeriesSummary, WorkstationService
+from quant_hub.services.workstation import (
+    SeriesSnapshot,
+    StoredSeriesSummary,
+    WorkstationService,
+)
 from quant_hub.storage.state_store import ViewStateStore
 from quant_hub.tasks import TaskRunner
 
@@ -97,15 +118,8 @@ _OFF = "Off"
 DEFAULT_AVERAGES = (("SMA", 50), ("SMA", 200), (_OFF, 20))
 _AVERAGE_COLORS = tuple(PALETTE.categorical[i] for i in (0, 1, 4))
 _RSI_COLOR = PALETTE.categorical[6]
-_CHART_ROWS = 19          # the card: its dates show on a 1080 px screen without scrolling
-_PRICE_PX, _VOLUME_PX, _PANE_PX = 300, 60, 96     # the least each part needs
-_READING_PX = 900         # the reading note's width at 1280 (see _build_reading)
-_READING = (
-    "The wheel zooms about the pointer, a drag pans, and a double click goes back to the "
-    "window. When days are too narrow to draw, each candle is a week, then a month; the "
-    "lines stay daily. An empty slot is a trading day with no stored bar. On traded prices "
-    "a dividend is a drop on its ex-date, and the indicators count it: choose Adjusted to "
-    "leave dividends out of them. The indicators describe the closes. They aren't signals.")
+_PRICE_PX, _PANE_PX = 240, 56   # the least the prices and volume take, and each pane
+WATCH_FROM_PX = 1368            # a page this wide opens with the watchlist: a 1600 px window's
 
 
 @dataclass(frozen=True)
@@ -141,26 +155,25 @@ def _toggle(text: str, on: bool, tip: str = "") -> QPushButton:
     return control
 
 
-def _captioned(caption: str, *widgets: QWidget) -> QVBoxLayout:
-    """A caption above a row of controls, as ``SelectField`` has its own."""
-    column, row = QVBoxLayout(), QHBoxLayout()
-    column.setSpacing(SPACE_XS)
-    row.setSpacing(SPACE_S)
-    column.addWidget(label(caption, "fieldCaption"))
-    for widget in widgets:
-        row.addWidget(widget)
-    column.addLayout(row)
-    return column
+@dataclass(frozen=True)
+class _Asked:
+    """A read the page wants: the series, and the averages to draw on it."""
+
+    summary: StoredSeriesSummary
+    basis_note: str
+    averages: tuple[tuple[int, Average], ...]
+    keep_view: bool        # leave the zoom where it is
 
 
-class ChartPage(ScrollPage):
+class ChartPage(FillPage):
     def __init__(self, shell: Shell, workstation: WorkstationService, tasks: TaskRunner,
-                 state_store: ViewStateStore) -> None:
+                 state_store: ViewStateStore, watchlist: Callable[[], list[str]]) -> None:
         super().__init__()
         self._shell = shell
         self._workstation = workstation
         self._tasks = tasks
         self._state_store = state_store
+        self._watchlist = watchlist          # Markets' names, or [] when none are saved
         saved = state_store.load(_STATE_KEY)
         self._saved = saved
         self._series: dict[str, StoredByBasis] = {}     # by picker key
@@ -168,54 +181,46 @@ class ChartPage(ScrollPage):
         self._pending: str | None = None     # select_series before the list arrives
         self._run: _Run | None = None
         self._read: StoredSeriesSummary | None = None    # the series last asked for
-        self._token = 0
+        self._asked: _Asked | None = None    # the read waiting for the one that's running
+        self._reading = False
+        self._error = ""                     # said first in the line under the chart
+        self._named: dict[str, StoredSeriesSummary | None] = {}      # the watchlist's
+        self._quotes: dict[StoredSeriesSummary, SeriesSnapshot | None] = {}
         window = saved.get("window")
         self._window = window if window in WINDOWS else "1Y"
+        shown = saved.get("watchlist")
+        self._watch_shown = shown if isinstance(shown, bool) else None    # None: by the width
 
-        self._header = PageHeader(
-            "Chart", "G · GP: a stored security's daily candles, with volume and indicators")
-        self.body.addWidget(self._header)
-        grid = CardGrid()
-        grid.add_column([("chart", self._build_chart(saved), _CHART_ROWS),
-                         ("reading", self._build_reading(), None)], x=0, w=12)
-        self._grid = saved_grid(grid, state_store, f"{_STATE_KEY}.cards")
-        self.body.addWidget(grid, 1)
+        self.body.addWidget(self._build_toolbar(saved))
+        row = QHBoxLayout()
+        row.setSpacing(SPACE_S)
+        row.addWidget(self._build_chart(), 1)
+        self._watch = SymbolList("Watchlist")
+        self._watch.chosen.connect(self._on_symbol)
+        self._watch.setVisible(False)
+        row.addWidget(self._watch)
+        self.body.addLayout(row, 1)
+        # What's drawn, and what to know about it. It keeps its line when
+        # empty, or a message would move the chart.
+        self._facts_line = ElidedLabel(" ", "muted")
+        self.body.addWidget(self._facts_line)
 
     # ------------------------------------------------------------- building
-    def _build_chart(self, saved: dict) -> Card:
-        self._card = Card("Candles", "Stored daily bars · not live")
-        self._card.add_action(button("Open in Prices", icon_name="ph.table",
-                                     on_click=self.open_prices))
-        self._card.add_action(MenuButton([("Refresh series", self.refresh)]))
-        self._card.body.addLayout(self._build_inputs(saved))
-        self._card.body.addLayout(self._build_indicators(saved))
-        # What to know about the bars in view: gaps, splits, late starts. It
-        # keeps its line when empty, or a zoom would move the chart under the
-        # pointer.
-        self._notes = ElidedLabel(" ", "muted")
-        self._card.body.addWidget(self._notes)
-        self._stack = QStackedWidget()
-        self._chart = CandleChart()
-        self._chart.view_changed.connect(self._describe)
-        self._empty = EmptyState("mdi6.chart-waterfall", "No chart yet",
-                                 "Pick a stored series above.")
-        self._stack.addWidget(self._chart)
-        self._stack.addWidget(self._empty)
-        self._stack.setCurrentWidget(self._empty)
-        self._card.body.addWidget(self._stack, 1)
-        self._size_chart()
-        return self._card
-
-    def _build_inputs(self, saved: dict) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(SPACE_M)
-        self._series_field = SelectField("Series", [], None, 170)
+    def _build_toolbar(self, saved: dict) -> Toolbar:
+        bar = Toolbar()
+        self._picker = Select(150)
+        self._picker.setFixedWidth(150)
+        self._picker.setToolTip("The stored series")
         basis = saved.get("basis")
-        self._basis = SelectField("Prices", list(LEVEL_BASES),
-                                  basis if basis in LEVEL_BASES else "Traded", 104)
+        self._basis = Select(104)
+        self._basis.setFixedWidth(104)
+        self._basis.set_items(list(LEVEL_BASES), basis if basis in LEVEL_BASES else "Traded")
         self._basis.setToolTip("Traded: the prices as quoted. Adjusted: for splits and "
                                "dividends, so the changes are total returns.")
-        self._windows = SegmentedControl(list(WINDOWS), self._window)
+        for part in (self._picker, self._basis):
+            part.current_changed.connect(lambda _v: self._build())
+        self._windows = FoldingChoice(list(WINDOWS), self._window)
+        self._windows.setToolTip("How far back, counted from the last stored bar")
         self._windows.changed.connect(self._on_window)
         self._log = _toggle("Log", bool(saved.get("log")),
                             "Equal percentage moves get equal heights")
@@ -223,30 +228,40 @@ class ChartPage(ScrollPage):
                                 "Label the axis with the change since the close before the view")
         for control in (self._log, self._percent):
             control.toggled.connect(lambda _on: self._on_scale())
-        for part in (self._series_field, self._basis):
-            part.select.current_changed.connect(lambda _v: self._build())
-            row.addWidget(part)
-        row.addLayout(_captioned("Window", self._windows))
-        row.addLayout(_captioned("Price axis", self._log, self._percent))
-        row.addStretch(1)
-        return row
+        self._indicators = PanelButton("Indicators", self._build_indicators(saved), 128)
+        self._indicators.closed.connect(self._on_averages)     # a length typed and left
+        self._name_indicators()
+        self._watch_button = _toggle("", False, "Watchlist: the arrow keys step through it")
+        self._watch_button.setIcon(icon("ph.list-bullets", on="#ffffff"))
+        self._watch_button.setFixedWidth(CONTROL_HEIGHT + SPACE_S)
+        self._watch_button.clicked.connect(self._on_watch_button)
+        bar.add(self._picker, self._basis, self._windows, self._log, self._percent,
+                self._indicators)
+        bar.add_stretch()
+        bar.add(self._watch_button, MenuButton([("Open in Prices", self.open_prices),
+                                                ("Refresh series", self.refresh)]))
+        return bar
 
-    def _build_indicators(self, saved: dict) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(SPACE_M)
+    def _build_indicators(self, saved: dict) -> QWidget:
+        """The Indicators menu: three averages, then the ones on or off."""
+        panel = QWidget()
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(SPACE_M, SPACE_S, SPACE_M, SPACE_M)
+        column.setSpacing(SPACE_S)
         self._averages: list[tuple[SelectField, Field]] = []
         for i, (kind, n) in enumerate(_saved_averages(saved)):
-            pick = SelectField(f"Average {i + 1}", [_OFF, *AVERAGES], kind, 76)
-            bars = Field("Bars", str(n), 52)
+            pick = SelectField(f"Average {i + 1}", [_OFF, *AVERAGES], kind, 96)
+            bars = Field("Bars", str(n), 64)
             pick.select.current_changed.connect(lambda _v: self._on_averages())
             bars.edit.editingFinished.connect(self._on_averages)
             pair = QHBoxLayout()
-            pair.setSpacing(SPACE_XS)
+            pair.setSpacing(SPACE_S)
             pair.addWidget(pick)
             pair.addWidget(bars)
-            row.addLayout(pair)
+            column.addLayout(pair)
             self._averages.append((pick, bars))
         self._applied = self._average_texts()
+        column.addSpacing(SPACE_XS)
         self._bands = _toggle(f"Bollinger {BOLLINGER_N}, {BOLLINGER_K:g}",
                               bool(saved.get("bollinger")),
                               f"The {BOLLINGER_N}-day average and {BOLLINGER_K:g} standard "
@@ -259,34 +274,52 @@ class ChartPage(ScrollPage):
                              f"line's own {MACD_SIGNAL}-day EMA, in dollars")
         for control in (self._bands, self._rsi, self._macd):
             control.toggled.connect(lambda _on: self._on_toggle())
-        row.addLayout(_captioned("Indicators", self._bands, self._rsi, self._macd))
-        row.addStretch(1)
-        return row
+            column.addWidget(control)
+        return panel
 
-    def _build_reading(self) -> Card:
-        card = Card("Reading the chart")
-        # The page is full width, so the note is sized for its narrowest
-        # (AGENTS.md: a wrapped label here would lose its last line).
-        note = Note("ph.info", "info", width=_READING_PX, reading=True)
-        note.set_text(_READING)
-        card.body.addWidget(note)
-        return card
+    def _name_indicators(self) -> None:
+        """How many are on, on the menu's button."""
+        on = (sum(pick.current() != _OFF for pick, _bars in self._averages)
+              + sum(c.isChecked() for c in (self._bands, self._rsi, self._macd)))
+        self._indicators.set_text(f"Indicators {on}" if on else "Indicators")
+
+    def _build_chart(self) -> QFrame:
+        frame = QFrame()
+        set_role(frame, "card")
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(SPACE_M, SPACE_XS, SPACE_XS, SPACE_XS)
+        self._stack = QStackedWidget()
+        self._chart = CandleChart()
+        self._chart.view_changed.connect(self._describe)
+        self._empty = EmptyState("mdi6.chart-waterfall", "No chart yet",
+                                 "Pick a stored series above.")
+        self._stack.addWidget(self._chart)
+        self._stack.addWidget(self._empty)
+        self._stack.setCurrentWidget(self._empty)
+        layout.addWidget(self._stack)
+        self._size_chart()
+        return frame
 
     # ---------------------------------------------------------- lifecycle
     def on_show(self) -> None:
         if self._run is None:                # a read that failed is tried again
             self._read = None
+        self._place_watch()
         self._relist()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().resizeEvent(event)
+        self._place_watch()
 
     def on_hide(self) -> None:
         self._state_store.save(_STATE_KEY, {
-            "series": self._series_field.current() or self._saved.get("series"),
+            "series": self._picker.current() or self._saved.get("series"),
             "basis": self._basis.current(),
             "window": self._window, "log": self._log.isChecked(),
             "percent": self._percent.isChecked(),
             "averages": [[pick.current(), bars.text()] for pick, bars in self._averages],
             "bollinger": self._bands.isChecked(), "rsi": self._rsi.isChecked(),
-            "macd": self._macd.isChecked(),
+            "macd": self._macd.isChecked(), "watchlist": self._watch_shown,
         })
 
     def refresh(self) -> None:
@@ -314,19 +347,19 @@ class ChartPage(ScrollPage):
         listed it waits for them. Either way they're listed again: its bars
         may have been synced since (D176)."""
         if basis in LEVEL_BASES:
-            self._basis.select.set_items(list(LEVEL_BASES), basis)   # no build of its own
+            self._basis.set_items(list(LEVEL_BASES), basis)   # no build of its own
         wanted = match_series(self._series, key)
         self._pending = key if wanted is None else None
         if wanted is not None:
-            self._series_field.select.set_items(list(self._series), wanted)
+            self._picker.set_items(list(self._series), wanted)
             self._build()
         if self._listed:                     # else the first listing is under way
             self._relist()
 
     def open_prices(self) -> None:
         """Public: the Prices page on this series and basis."""
-        if self._series_field.current() in self._series:
-            self._shell.navigate("Prices").select_series(self._series_field.current(),
+        if self._picker.current() in self._series:
+            self._shell.navigate("Prices").select_series(self._picker.current(),
                                                          self._basis.current())
 
     @property
@@ -344,26 +377,96 @@ class ChartPage(ScrollPage):
         self._series = keyed_series(summaries)
         pending, self._pending = self._pending, None
         wanted = match_series(self._series, pending) if pending else None
-        current = wanted or self._series_field.current() or self._saved.get("series")
-        self._series_field.select.set_items(list(self._series),
-                                            current if current in self._series else None)
+        current = wanted or self._picker.current() or self._saved.get("series")
+        self._picker.set_items(list(self._series), current if current in self._series else None)
+        self._list_names()
         if not self._series:
             self._show_empty("No stored history yet",
                              "Sync daily bars on the Regression page (Massive or IBKR), or "
                              "import a CSV on the Dashboard.")
             return
         if pending and wanted is None:
-            self._header.set_status(f"{pending} isn't stored: sync it on the Regression page",
-                                    error=True)
-            self._read = None                # the next visit draws what the picker says
-            if self._run is None:            # never another security in its place
-                self._show_empty(f"{pending} isn't stored",
-                                 "Sync its daily bars on the Regression page (Massive or IBKR).")
-            return                           # what's shown stays
-        summary, _note = on_basis(self._series[self._series_field.current()],
+            self._not_stored(pending)
+            return
+        summary, _note = on_basis(self._series[self._picker.current()],
                                   LEVEL_BASES[self._basis.current()])
         if summary != self._read:            # else it's what's shown, or being read
             self._build()
+
+    def _not_stored(self, name: str) -> None:
+        """Say so. What's shown stays, and with nothing shown, never another
+        security in its place."""
+        self._read = None                    # the next visit draws what the picker says
+        if self._run is None:
+            self._show_empty(f"{name} isn't stored",
+                             "Sync its daily bars on the Regression page (Massive or IBKR).")
+        self._say_error(f"{name} isn't stored: sync it on the Regression page")
+
+    # ----------------------------------------------------------- watchlist
+    def _place_watch(self) -> None:
+        """Show the watchlist or not: the button's choice, or by the width."""
+        shown = (self._watch_shown if self._watch_shown is not None
+                 else self.width() >= WATCH_FROM_PX)
+        self._watch_button.setChecked(shown)
+        if shown != self._watch.isHidden():
+            return                           # as it is
+        self._watch.setVisible(shown)
+        self._chart.setFocusProxy(self._watch if shown else None)
+        self._list_names()
+
+    def _on_watch_button(self, shown: bool) -> None:
+        self._watch_shown = shown
+        self._place_watch()
+
+    def _list_names(self) -> None:
+        """The watchlist's rows, then the closes not read yet, off the GUI
+        thread. Folded, it reads nothing."""
+        if self._watch.isHidden() or not self._listed:
+            return
+        names = self._watchlist()
+        self._watch.set_title("Watchlist" if names else "Stored")
+        names = names or list(dict.fromkeys(key.split(" · ")[0] for key in self._series))
+        # As quoted, whatever basis the chart is on: a close is a price.
+        self._named = {name: None if (key := match_series(self._series, name)) is None
+                       else on_basis(self._series[key], PriceBasis.TRADED)[0] for name in names}
+        wanted = {summary for summary in self._named.values() if summary is not None}
+        self._quotes = {s: q for s, q in self._quotes.items() if s in wanted}
+        self._show_names()
+        self._mark_current()
+        unread = [s for s in wanted if s not in self._quotes]
+        if unread:
+            self._tasks.submit(lambda: self._workstation.snapshots(unread, "1M"),
+                               on_done=lambda found: self._on_quotes(unread, found),
+                               on_error=lambda exc: self._say_error(
+                                   f"Couldn't read the watchlist's closes: {exc}"))
+
+    def _on_quotes(self, asked: list[StoredSeriesSummary], found: list[SeriesSnapshot]) -> None:
+        self._quotes |= dict.fromkeys(asked) | {quote.summary: quote for quote in found}
+        self._show_names()
+
+    def _show_names(self) -> None:
+        rows = []
+        for name, summary in self._named.items():
+            quote = self._quotes.get(summary)
+            rows.append(SymbolRow(name, stored=summary is not None) if quote is None else
+                        SymbolRow(name, quote.last_close, quote.change_1d))
+        self._watch.set_rows(rows)
+
+    def _mark_current(self) -> None:
+        """Select the name the chart is on, if the list has it."""
+        key = self._picker.current()
+        self._watch.set_current(next((name for name in self._watch.names
+                                      if match_series(self._series, name) == key), None))
+
+    def _on_symbol(self, name: str) -> None:
+        """A name clicked or stepped to. The list of series isn't read again,
+        as ``select_series`` does: that would be once a step."""
+        key = match_series(self._series, name)
+        if key is None:
+            self._not_stored(name)
+            return
+        self._picker.set_items(list(self._series), key)
+        self._build()
 
     # ------------------------------------------------------------- choices
     def _average_texts(self) -> list[tuple[str, str]]:
@@ -384,6 +487,7 @@ class ChartPage(ScrollPage):
 
     def _on_averages(self) -> None:
         if self._average_texts() != self._applied:      # leaving a field changes nothing
+            self._name_indicators()
             self._build(keep_view=True)
 
     def _on_window(self, window: str) -> None:
@@ -395,6 +499,7 @@ class ChartPage(ScrollPage):
             self._chart.set_scale(self._log.isChecked(), self._percent.isChecked())
 
     def _on_toggle(self) -> None:
+        self._name_indicators()
         self._size_chart()
         if self._run is not None:
             self._draw()
@@ -403,43 +508,56 @@ class ChartPage(ScrollPage):
     def _size_chart(self) -> None:
         """The chart's least height: its prices and volume, and each pane on."""
         panes = self._rsi.isChecked() + self._macd.isChecked()
-        self._stack.setMinimumHeight(_PRICE_PX + _VOLUME_PX + panes * _PANE_PX)
+        self._stack.setMinimumHeight(_PRICE_PX + panes * _PANE_PX)
 
     # --------------------------------------------------------------- build
     def _build(self, keep_view: bool = False) -> None:
-        """Read the chosen series and compute its indicators, off the GUI
-        thread; then draw. ``keep_view`` leaves the zoom where it is."""
-        if self._series_field.current() not in self._series:
+        """Ask for the chosen series, read and with its indicators computed
+        off the GUI thread. ``keep_view`` leaves the zoom where it is."""
+        if self._picker.current() not in self._series:
             return
+        self._mark_current()
         try:
             averages = self._chosen_averages()
         except ValueError as exc:
-            self._header.set_status(str(exc), error=True)
+            self._say_error(str(exc))
             self._applied = self._read = None    # so a length put right builds
             return
         self._applied = self._average_texts()
-        summary, basis_note = on_basis(self._series[self._series_field.current()],
+        summary, basis_note = on_basis(self._series[self._picker.current()],
                                        LEVEL_BASES[self._basis.current()])
         self._read = summary
-        self._token += 1
-        token = self._token
-        self._header.set_status(f"Reading {summary.symbol}…")
+        self._error = ""                     # off the page once this is drawn, if none newer
+        self._asked = _Asked(summary, basis_note, tuple(averages), keep_view)
+        if not self._reading:
+            self._start()
+
+    def _start(self) -> None:
+        """Run the read that's waiting (module docstring: one at a time)."""
+        asked, self._asked = self._asked, None
+        self._reading = True
 
         def work() -> _Run:
-            bars = chart_bars(self._workstation.history(summary, "ALL"))
+            bars = chart_bars(self._workstation.history(asked.summary, "ALL"))
             closes = bars.close
-            return _Run(summary, basis_note, bars,
-                        tuple((i, a, AVERAGES[a.kind](closes, a.n)) for i, a in averages),
+            return _Run(asked.summary, asked.basis_note, bars,
+                        tuple((i, a, AVERAGES[a.kind](closes, a.n)) for i, a in asked.averages),
                         bollinger(closes), rsi(closes), macd(closes))
 
-        self._tasks.submit(work, on_done=lambda run: self._on_done(token, run, keep_view),
-                           on_error=lambda exc: self._on_failed(token, exc))
+        def ended(show: Callable[[], None]) -> None:
+            self._reading = False
+            if self._asked is not None:      # a newer choice came meanwhile: only it is drawn
+                self._start()
+            else:
+                show()
 
-    def _on_done(self, token: int, run: _Run, keep_view: bool) -> None:
-        if token != self._token:
-            return   # superseded by a newer choice
+        self._tasks.submit(work, on_done=lambda run: ended(lambda: self._on_done(run, asked)),
+                           on_error=lambda exc: ended(lambda: self._on_failed(exc)))
+
+    def _on_done(self, run: _Run, asked: _Asked) -> None:
         # The view is in slots, so it only fits the same series from the same day.
-        kept = keep_view and self._run is not None and _slots_of(self._run) == _slots_of(run)
+        kept = (asked.keep_view and self._run is not None
+                and _slots_of(self._run) == _slots_of(run))
         self._run = run
         self._draw()
         self._stack.setCurrentWidget(self._chart)
@@ -448,10 +566,6 @@ class ChartPage(ScrollPage):
         else:
             self._chart.set_scale(self._log.isChecked(), self._percent.isChecked())
             self._go_to_window()
-        closes, days = run.bars.close, run.bars.days[run.bars.slot]
-        change = f" · {closes[-1] / closes[-2] - 1:+.2%}" if len(closes) > 1 else ""
-        self._header.set_status(f"{run.bars.symbol} {closes[-1]:,.2f}{change} · "
-                                f"{days[-1]:%b %d, %Y}")
 
     def _go_to_window(self) -> None:
         if self._run is not None:
@@ -479,31 +593,47 @@ class ChartPage(ScrollPage):
         self._chart.set_data(run.bars, lines, band, panes)
 
     # ---------------------------------------------------------- in words
+    def _say_error(self, text: str) -> None:
+        self._error = text
+        self._describe()
+
     def _describe(self) -> None:
-        """The subtitle and the notes for the view shown: after every zoom."""
-        run = self._run
-        if run is None:
-            return
-        bars, (first, last) = run.bars, self._chart.view
-        unit = "" if bars.closes_only or self._chart.unit == DAY else (
-            f" · {self._chart.unit}ly candles")
+        """The line under the chart for the view shown, after every zoom: an
+        error, then a split, which makes the prices themselves mislead, then
+        what's drawn, then the rest. A narrow window cuts its end, and
+        pointing at it shows it whole."""
+        parts = [self._error] if self._error else []
+        if self._run is not None:
+            first, last = self._chart.view
+            parts += [*self._splits(first, last), *self._drawn(first, last),
+                      *self._facts(first, last)]
+        role = "statusError" if self._error else "muted"
+        if role != self._facts_line.property("role"):       # styling again costs a zoom step
+            set_state(self._facts_line, "role", role)
+        self._facts_line.set_full_text(" · ".join(parts) or " ")
+
+    def _drawn(self, first: int, last: int) -> list[str]:
+        """What slots ``first`` to ``last`` are."""
+        run, bars = self._run, self._run.bars
+        parts = [f"{bars.symbol} · {bars.source.upper()} · {bars.basis}{run.basis_note}",
+                 f"{bars.days[first]:%b %d, %Y} – {bars.days[last]:%b %d, %Y}"]
+        if not bars.closes_only and self._chart.unit != DAY:
+            parts.append(f"{self._chart.unit}ly candles")
         base = self._chart.base
-        percent = ""
         if self._percent.isChecked() and base is not None:
             dividends = "left out" if run.summary.basis is PriceBasis.TRADED else "counted"
-            percent = (f" · % from {'the first close, ' if base.in_view else ''}{base.close:,.2f} "
-                       f"on {base.day:%b %d, %Y}, dividends {dividends}")
-        self._card.set_subtitle(
-            f"{bars.symbol} · {bars.source.upper()} · {bars.basis}{run.basis_note} · "
-            f"{bars.days[first]:%b %d, %Y} – {bars.days[last]:%b %d, %Y}{unit}{percent} · "
-            "stored daily bars, not live")
-        self._notes.set_full_text(" · ".join(self._facts(first, last)) or " ")
+            parts.append(f"% from {'the first close, ' if base.in_view else ''}{base.close:,.2f} "
+                         f"on {base.day:%b %d, %Y}, dividends {dividends}")
+        return [*parts, "stored daily bars, not live"]
+
+    def _splits(self, first: int, last: int) -> list[str]:
+        return [f"split-sized gap {text}: averages across it mislead"
+                for slot, text in self._run.bars.splits if first <= slot <= last]
 
     def _facts(self, first: int, last: int) -> list[str]:
-        """What to know about slots ``first`` to ``last``, worst first."""
+        """What else to know about slots ``first`` to ``last``, worst first."""
         run, bars = self._run, self._run.bars
-        facts = [f"split-sized gap {text}: averages across it mislead"
-                 for slot, text in bars.splits if first <= slot <= last]
+        facts = []
         stored = int(np.count_nonzero((bars.slot >= first) & (bars.slot <= last)))
         missing = last - first + 1 - stored
         if missing:
@@ -525,24 +655,19 @@ class ChartPage(ScrollPage):
         return facts
 
     # -------------------------------------------------------------- errors
-    def _on_failed(self, token: int, exc: Exception) -> None:
-        if token != self._token:
-            return
+    def _on_failed(self, exc: Exception) -> None:
         self._show_empty("Couldn't draw the chart", str(exc))
-        self._header.set_status(str(exc), error=True)
         _logger.error("chart failed: %s", exc)
 
     def _on_error(self, exc: Exception) -> None:
         self._show_empty("Couldn't read the local store", str(exc))
-        self._header.set_status(str(exc), error=True)
 
     def _show_empty(self, title: str, body: str) -> None:
-        self._run = None
+        self._run, self._error = None, ""
         self._empty.set_text(title, body)
         self._stack.setCurrentWidget(self._empty)
         self._chart.clear()
-        self._card.set_subtitle("Stored daily bars · not live")
-        self._notes.set_full_text(" ")
+        self._describe()
 
 
 def _slots_of(run: _Run) -> tuple:

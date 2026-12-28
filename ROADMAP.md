@@ -195,8 +195,13 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   built (D197). Its page is later, once there's a record to show.
 - **The Chart page, redesigned:** a chart that fills the page, a watchlist,
   your trades and alert levels on the candles, drawing tools, and one mouse for
-  every chart over time ([the design](docs/chart-page-design.md)). Its
-  questions are answered. Four pull requests, each on the maintainer's go.
+  every chart over time ([the design](docs/chart-page-design.md)). Four
+  parts, each on the maintainer's go:
+  - **the layout (D200), built:** one toolbar, a chart that fills the page,
+    the watchlist, and the last close's tag;
+  - **your marks:** trades, alert levels, results and dividends;
+  - **the same mouse** on the other charts over time;
+  - **drawing:** a level, a trend line and a ruler.
 - **Liabilities on Portfolio,** as a general section: your debts beside the
   book, and what paying one down is worth against investing
   ([the design](docs/liabilities-design.md)). Two pull requests, each on the

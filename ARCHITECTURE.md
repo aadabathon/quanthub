@@ -94,9 +94,10 @@ quant_hub/
 │   │                          markers / point-only series), SmileGrid (small
 │   │                          multiples), Heatmap (sequential ramp + color bar),
 │   │                          QuantileBands (rows of 5–95% bands: the desk's
-│   │                          voices side by side, D101), CandleChart (candles
-│   │                          over volume and indicator panes, on sessions; zooms
-│   │                          and pans, D185)
+│   │                          voices side by side, D101), AxisTag (a filled label
+│   │                          on a price axis, D200)
+│   ├── candles.py             CandleChart: candles over volume and indicator
+│   │                          panes, on sessions; zooms and pans (D185)
 │   ├── timeline.py            TimelineChart: the literature on strand lanes
 │   │                          over a squeezed year axis, chips by level of
 │   │                          detail, links on selection; the one chart that
@@ -118,7 +119,7 @@ quant_hub/
 │   │                          list, and its keys (SECF, D178)
 │   ├── name_pages.py          which pages each kind of name gets, and how each
 │   │                          opens on it (D178)
-│   └── pages/                 base.py (Page, ScrollPage, Shell, debounce),
+│   └── pages/                 base.py (Page, ScrollPage, FillPage, Shell, debounce),
 │                              dashboard.py, desk.py (D101, record D105), alerts.py (AL, D190), markets.py, movers.py (MOST, D142), heatmap.py (HMAP, IMAP, D143), screener.py (EQS, D181), world.py (WEI, GLCO, D179), prices.py (HP, HCP, D133), returns.py (HRH), regression.py (HRA, D124), ratio.py (GR, D125), overlay.py (HMS, D134), description.py (DES, D141), financials.py (FA, D136), earnings_matrix.py (EM, D138), earnings.py (ER, ERN, D167), filings.py (CF, D139), dividends.py (DVD, D140), short_interest.py (SI, D140), insiders.py (INS, D146),
 │                              data.py (D64), trades.py (D95, timing D100, as held D107), whatif.py (D73),
 │                              hedge_lab.py (D71),
@@ -491,7 +492,8 @@ really had.
 - `gui/pages/earnings_matrix.py` — the Earnings matrix page (Ctrl+K: EM): the metric's matrix, values or growth, a quarterly chart, the multiples table, provenance on hover, CSV and JSON (D138)
 - `gui/pages/financials.py` — the Financials page (Ctrl+K: FA): three statements, quarterly (with the trailing twelve months) or yearly, latest first, in millions; derived and computed cells lighter; every cell's provenance on hover (`DataTable.set_rows` tooltips); the ratios; CSV and JSON exports. "Show" reads the store with no network, "Fetch from SEC" fetches first (`FundamentalsService.statements`) (FA2, D136)
 - `gui/pages/overlay.py` — the Overlay page (Ctrl+K: HMS): Change % (adjusted) or Value (traded, log scale), the readout's change and price, the table over the window, colors by picker slot from `PALETTE.categorical` (eight, checked as lines); `Series.bridge` and `.detail` and `readout_columns` in `charts.py` (M1, D134)
-- `gui/pages/chart.py` — the Chart page (Ctrl+K: G, GP): one background job reads the whole series and computes its indicators; the window, zoom, Log and % only redraw. `charts.CandleChart` draws it: linked panes on an axis of sessions, days, weeks or months by the width, every pane refitted to what's in view, round labels on a log or % axis; the wheel zooms and a drag pans (D185)
+- `gui/pages/chart.py` — the Chart page (Ctrl+K: G, GP), a `FillPage`: one background job reads the whole series and computes its indicators, one at a time, so an arrow held on the watchlist draws only the last name; the window, zoom, Log and % only redraw. `candles.CandleChart` draws it: linked panes on an axis of sessions, days, weeks or months by the width, every pane refitted to what's in view, round labels on a log or % axis, the last close's tag; the wheel zooms and a drag pans (D185, D200)
+- `gui/components.py` — `Toolbar`, `FoldingChoice`, `PanelButton` and `SymbolList` (D200): a row of controls that folds into menus before it clips, a menu holding a panel of controls, and a list of names the arrow keys step through; made for Chart and usable by any page that's mostly one chart
 - `gui/pages/prices.py` — the Prices page (Ctrl+K: HP, HCP): the daily table newest first, the summary tiles, Traded or Adjusted, the windows or two dates, CSV and JSON export (P1, D133). `DataTable.set_rows` drops old rows before refilling, since refilling laid-out rows was quadratic (D133)
 - `gui/pages/regression.py` — the Regression page (Ctrl+K: HRA, BETA): the fit, β by sampling, the added-variable scatter, rolling β and R², diagnostics, influence, Sync history, the data line (R2, D124)
 - `gui/pages/ratio.py` — the Ratio page (Ctrl+K: GR): both legs rebased, the ratio on a log scale with causal ±1σ/±2σ bands, where it is now against a random walk's rate, its volatility and decomposition, rolling correlation, the spread and cointegration (GR2, D126), the regression card and "Open in Regression" (GR1, D125)
@@ -749,8 +751,12 @@ Key properties (decisions D17–D21):
 - **Pages are assembled from `components.py`**, never from raw styled
   widgets; a new visual pattern becomes a component first. Long text that
   could widen a card uses `ElidedLabel`. Pages that can outgrow the window
-  subclass `ScrollPage` (scroll, never clip) and reflow on resize.
-- **Charts** are pyqtgraph widgets in `charts.py`: render-only, precomputed
+  subclass `ScrollPage` (scroll, never clip) and reflow on resize. A page
+  that's mostly one chart subclasses `FillPage` instead (D200): it fills the
+  window and never scrolls, so the wheel is the chart's, and its controls go
+  in one `Toolbar`, which folds when it's narrow.
+- **Charts** are pyqtgraph widgets in `charts.py` (candles in
+  `candles.py`): render-only, precomputed
   inputs, view-only ranges driven by page controls, and a snapped
   crosshair + readout as the hover layer. Two pan and zoom
   along time: `timeline.py` (D58), because 221 papers don't fit one view,

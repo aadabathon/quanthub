@@ -21,6 +21,8 @@ Color provenance:
   5.7:1 (all ≥ 4.5:1 for small text). Status colors mean *state* only and
   always ship with a sign, label or icon, never color alone.
 * White on the accent button is 4.6:1.
+* ``tag_ink`` is the text of a filled tag on a chart's axis (D200): on
+  ``good`` 8.1:1, on ``critical`` 6.0:1.
 * Links in the user guide (D166) are ``accent_hover``, 5.5:1 on the
   surface the guide is read on. ``apply_theme`` sets them as the palette's
   link colors, visited or not, which Qt's Markdown reads as it loads a
@@ -107,6 +109,8 @@ class Palette:
     warning_soft: str = "#33270a"
     critical_soft: str = "#2a1517"
     critical_border: str = "#4a2326"
+    # Text on a tag filled with a status color, on a chart's axis (D200)
+    tag_ink: str = "#0a0e17"
 
 
 PALETTE = Palette()
@@ -132,6 +136,8 @@ FIELD_S = 88         # short numbers (alpha, seed, days)
 FIELD_M = 128        # symbols, sources, most numbers
 FIELD_L = 176        # free text
 SIDE_PANEL_WIDTH = 340   # right-hand inspector column on every page
+TOOLBAR_HEIGHT = 40      # a page's one row of controls over its chart (D200)
+SYMBOL_LIST_WIDTH = 236  # the list of names beside a chart (D200)
 DOCK_TITLE_HEIGHT = 30   # a docked page's title bar (D55)
 DOCK_BUTTON = 24         # its float and close buttons, square
 GRID_COLUMNS = 12        # a page's card grid (D56): columns across the page
