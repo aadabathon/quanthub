@@ -5229,4 +5229,78 @@ before it could record a run, and the scheduler showed success, because
 `conhost --headless` returns 0 whatever its command did. `desk status`
 would have said only, a day later, that the day's chains were missing. The
 fix would be a line in a file beside the store when a job starts and
-another when it ends, for `desk status` to compare. It isn't built here.
+another when it ends, for `desk status` to compare. It isn't built here: D201
+builds it.
+
+## D201 — A scheduled job that dies says so in `desk status` (2026-12-28)
+
+On 2026-12-28 the option-chain job crashed while the store was being
+upgraded (D199). A job records what it did in the store, and last, so this
+one left nothing. The scheduler showed success, because `conhost
+--headless` returns 0 whatever its command did. `desk status` would have
+said, a day later, that the day's chains were missing, and not why.
+
+**What changed:**
+- **Each job writes two lines outside the store** (`storage/job_log.py`):
+  one before it opens the store, one when it ends, with the exit code and,
+  if an exception ended it, its type and message.
+- **`desk status` compares them** (`services/desk_report.py`). It names a
+  run an exception ended, with the exception, and a start that never got an
+  end. `--json` has the same under `jobs`.
+- **A daily run that can't store its record now dies of it.** It used to
+  print why and exit 1, which nothing kept.
+
+**The file** is `desk/snapshot-runs.jsonl` or `desk/chains-runs.jsonl`
+beside the store, one JSON object a line. `desk/` is already there, and an
+export already takes it. A line is plain text because the file has to work
+when SQLite doesn't.
+- **One file a job, not one for both.** A computer that was off starts
+  every missed job in the same second. Two programs appending to one file
+  on Windows can write over each other: in a test where both wrote without
+  a pause, 158 to 228 of 6,000 lines were lost.
+- **It stays short.** At a start, a file past 200 lines is cut to its
+  newest 100, which is 25 days of two runs a day. A message is cut at 500
+  characters.
+- **It never stops a job.** A line that can't be written is said on stderr,
+  and the job goes on.
+
+**Running or dead?** A start with no end is "hasn't ended yet", a note, for
+an hour. After that it's dead. The longest of the 18 daily runs recorded so
+far took 11 minutes, and a chain takes about one.
+
+**Problem or note?**
+- **A daily run that died is a problem,** and `status` exits 1, until a
+  later run reaches its end. Then it's a note: the later run did the work,
+  but a crash that went away is still worth reading.
+- **An option-chain run that died is a note,** as missing chains are
+  (D195). A problem means the desk can't be relied on today, and the desk
+  doesn't read chains.
+- **Both are named for five sessions,** as long as the missing chains are:
+  one line a job, the newest death, and how many more there were.
+
+**What it assumes:**
+- **The job got as far as its first line.** One the scheduler never
+  started, a mistyped flag or a broken install leaves no line. Then there's
+  only what there was before: no run since a date, or chains missing.
+- **`desk status` can open the store itself.** When it can't, it fails with
+  the reason, as before.
+- **No run takes an hour.** A longer one would be called dead until it
+  ends, and then not.
+- **Two runs of one job don't overlap.** The scheduler doesn't start a
+  second. One started by hand beside it could cost a line, at worst a false
+  "never ended".
+- **A computer that sleeps mid-run** makes a run look dead until it wakes
+  and finishes.
+
+**Ruled out:**
+- **Asking whether the process is still there:** its number is used again
+  by other programs, a stuck run still has one, and Python's usual check,
+  `os.kill(pid, 0)`, isn't a harmless one on Windows.
+- **A lock the job holds while it runs:** exact, but the code differs
+  between Windows and the rest, and a stuck run would look healthy.
+- **Reading the text the scheduled command prints to a file:** where that
+  goes, if anywhere, is each user's own choice.
+- **A second SQLite file:** it can fail in the ways the first one does.
+
+**Not verified:** a real scheduled run writing its lines, which needs this
+merged and installed.

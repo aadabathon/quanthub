@@ -191,7 +191,8 @@ TABLE_NOTES = {
 }
 # What Quant Hub writes in the state folder, or beside the store.
 FOLDER_NOTES = {
-    "desk": "the desk's snapshots as JSON, each named for its day, and the daily run's log",
+    "desk": "the desk's snapshots as JSON, each named for its day, and when each scheduled "
+            "run started and ended",
     "papers": "the Research library's PDFs",
     "backups": "copies of the store: before each schema change, before a deletion, "
                "and each day's run",

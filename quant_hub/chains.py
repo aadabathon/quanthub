@@ -27,6 +27,10 @@ already in use, and the app may be connected.
 It exits 1 when anything due wasn't collected, so the scheduler shows it
 too. It reads quotes only: Quant Hub has no order code.
 
+A run can die before step 4, even before the store opens. So its start and
+its end also go in a file of their own (``storage/job_log.py``, D201), and
+``desk status`` names a run that died, with the reason.
+
 Two runs a day fit the windows: 11:30 and 15:45 New York. On a day that
 closes at 13:00 the second finds the market closed, and the first has the
 day's chains.
@@ -42,7 +46,7 @@ from dataclasses import replace
 from datetime import datetime
 
 from quant_hub.broker.base import ConnectionState
-from quant_hub.config import load_config
+from quant_hub.config import AppConfig, load_config
 from quant_hub.console import safe_console
 from quant_hub.core import build_core
 from quant_hub.services.chain_collector import (
@@ -52,6 +56,7 @@ from quant_hub.services.chain_collector import (
     window,
 )
 from quant_hub.storage.chain_store import ChainRun
+from quant_hub.storage.job_log import CHAINS, logged
 
 _logger = logging.getLogger(__name__)
 
@@ -120,6 +125,11 @@ def main(argv: list[str] | None = None) -> int:
                    else '[collect] chains = ["SPY"]')
         print(f"nothing to collect: set {missing} in settings.toml", file=sys.stderr)
         return 1
+    return logged(CHAINS, config.db_path, lambda: _run(config))
+
+
+def _run(config: AppConfig) -> int:
+    """Collect what's due (module docstring); the exit code."""
     core = build_core(replace(config, ibkr_client_id=config.ibkr_client_id + CLIENT_ID_OFFSET))
     try:
         run = collect_once(core.chain_collector, core.broker, new_york_now)

@@ -512,7 +512,9 @@ theirs (D1, D96, D108).
   IBKR; the history keeps it current.
 - **Taken by** the daily run, `py -3.12 -m quant_hub.snapshot`, or **Take
   a snapshot now** on the Desk. Each snapshot is also written as JSON to
-  `desk/` beside the store.
+  `desk/` beside the store. The scheduled commands keep their starts and
+  ends there too, in `snapshot-runs.jsonl` and `chains-runs.jsonl`, so
+  that `desk status` can name one that died.
 - **Decisions:** **Record decision** on the Desk, or `py -3.12 -m
   quant_hub.decide`.
 - **Fresh:** one a data day. The daily run also scores the claims whose

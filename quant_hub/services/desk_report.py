@@ -88,6 +88,19 @@ Status
   gap is a note, not a problem: nothing can fill it, and the desk doesn't
   read chains. So is a last scheduled run that failed, with why
   (``services/chain_collector.py``).
+* **Scheduled runs that died** (D201): a daily run or an option-chain run
+  that an exception ended, with the exception, or that never wrote its end
+  (``storage/job_log.py``). The store can't tell: a run records itself there
+  last, so one that dies leaves nothing. Over the last ``JOB_SESSIONS``
+  finished sessions and today, one line a job: the newest that died, and how
+  many more did. A daily run that died is a problem until a later one reaches
+  its end, then a note. An option-chain run that died is a note, as
+  missing chains are.
+
+  A start with no end yet may still be running. It's a note until it's
+  ``JOB_LIMIT`` old, and counts as dead after that. The age decides, not
+  whether the process is there: a process id is used again, and a run that's
+  stuck still has its process.
 
 **The last session** is the newest trading day before today: the newest
 close a morning run can price. A snapshot as of today (IBKR after the
@@ -129,11 +142,15 @@ from quant_hub.data.trading_calendar import is_trading_day, trading_days
 from quant_hub.models import scoring
 from quant_hub.models import tail as tail_model
 from quant_hub.services.alerts import AlertView, met_line, missed_lines
-from quant_hub.services.chain_collector import Coverage
+from quant_hub.services.chain_collector import COVERAGE_SESSIONS, Coverage
 from quant_hub.storage.desk_store import SnapshotSummary
+from quant_hub.storage.job_log import CHAINS, JOBS, SNAPSHOT, JobRun
 
 SCHEMA = 1
 OFFSITE_SESSIONS = 5           # the newest off-machine copy may be this old (D123)
+JOB_SESSIONS = COVERAGE_SESSIONS          # a run that died is named as long as its missing chains
+JOB_LIMIT = timedelta(hours=1)            # a daily run takes about 10 minutes, a chain about one
+JOB_NAMES = {SNAPSHOT: "the daily run", CHAINS: "the option-chain run"}
 UNITS = {
     "_usd": "dollars",
     "weight": "a fraction of the book's value V, holdings and cash",
@@ -597,19 +614,63 @@ def chain_lines(chains: Coverage) -> list[str]:
     return lines
 
 
+def job_report(runs: Sequence[JobRun], now: datetime) -> tuple[list[str], list[str], dict]:
+    """The scheduled runs that died or haven't ended (module docstring):
+    problems, notes, and the same as data."""
+    problems: list[str] = []
+    notes: list[str] = []
+    data: dict[str, list[dict]] = {"died": [], "not_ended": []}
+    since = now.date()
+    for _ in range(JOB_SESSIONS):
+        since = last_session(since)
+    for job in JOBS:
+        mine = [r for r in runs if r.job == job and r.started_at.date() >= since]
+        going = [r for r in mine if r.ended_at is None and now - r.started_at < JOB_LIMIT]
+        dead = [r for r in mine if r.error or (r.ended_at is None and r not in going)]
+        data["died"] += [_job_run(r) for r in dead]
+        data["not_ended"] += [_job_run(r) for r in going]
+        if dead:
+            newest = dead[-1]
+            made_good = any(r.started_at > newest.started_at and r not in dead + going
+                            for r in mine)
+            line = (f"{JOB_NAMES[job]} that started {newest.started_at:%Y-%m-%d %H:%M} "
+                    + (f"died: {newest.error}" if newest.error else
+                       "never ended: it was stopped partway, or it's stuck"))
+            if len(dead) > 1:
+                line += f" ({len(dead) - 1} more died since {since})"
+            if made_good:
+                line += "; a later run reached its end"
+            (problems if job == SNAPSHOT and not made_good else notes).append(line)
+        notes += [f"{JOB_NAMES[job]} that started {r.started_at:%Y-%m-%d %H:%M} hasn't ended "
+                  "yet: it's still running, or it was stopped" for r in going]
+    return problems, notes, data
+
+
+def _job_run(r: JobRun) -> dict:
+    return {"job": r.job, "started_at": r.started_at.isoformat(timespec="seconds"),
+            "ended_at": r.ended_at.isoformat(timespec="seconds") if r.ended_at else None,
+            "error": r.error or None}
+
+
 def status(desk, activity, backup_folder: Path | None, now: datetime, *,
            offsite: Path | None = None, check_offsite: bool = False,
            alerts: Sequence[AlertView] | None = None,
-           chains: Coverage | None = None) -> dict:
+           chains: Coverage | None = None, jobs: Sequence[JobRun] = ()) -> dict:
     """Whether the desk is current, and if not, why (module docstring).
     ``desk`` is the ``DeskService``, ``activity`` the ``ActivityService``
     (None without one). ``check_offsite``: report on ``offsite``, the
     ``[backup] offsite`` folder, or say none is set. ``alerts`` is
-    ``AlertService.board``'s, ``chains`` ``ChainCollector.coverage``'s."""
+    ``AlertService.board``'s, ``chains`` ``ChainCollector.coverage``'s,
+    ``jobs`` ``job_log.read``'s."""
     problems: list[str] = []
     notes: list[str] = []
     today = now.date()
     last = last_session(today)
+
+    # First, since a run that died is why other things below are out of date.
+    died, job_notes, jobs_out = job_report(jobs, now)
+    problems += died
+    notes += job_notes
 
     runs = desk.runs(1)
     last_run = runs[0] if runs else None
@@ -761,4 +822,4 @@ def status(desk, activity, backup_folder: Path | None, now: datetime, *,
                     last_session=last.isoformat(),
                     run=run(last_run) if last_run else None, snapshot=snap_out, book=book_out,
                     history=history_out, backup=backup_out, offsite=offsite_out,
-                    record=record_out, alerts=alerts_out, chains=chains_out)
+                    record=record_out, alerts=alerts_out, chains=chains_out, jobs=jobs_out)

@@ -11,9 +11,9 @@
 * ``status``: whether the desk is current: the last daily run, the newest
   snapshot's age, the book's export and history, the backup, the copy off
   the machine (D123), the record, your alerts (D187): which are met and
-  which couldn't be checked, and the watched option chains (D195): which
-  sessions lack them. It exits 1 when anything is wrong, and says
-  what first.
+  which couldn't be checked, the watched option chains (D195): which
+  sessions lack them, and any scheduled run that died, with the reason
+  (D201). It exits 1 when anything is wrong, and says what first.
 * ``view``: the Desk page as data: the book, the regime, every voice's
   claims in fractions and dollars, where they agree and disagree, each
   proposal, each voice's why and papers.
@@ -52,6 +52,7 @@ from quant_hub.core import build_core
 from quant_hub.extensions import Extension, extend_desk, shut_down
 from quant_hub.models.weighing import parse_move
 from quant_hub.services import desk_report as report
+from quant_hub.storage import job_log
 from quant_hub.storage.desk_store import DeskStoreError
 
 
@@ -345,7 +346,8 @@ def main(argv: list[str] | None = None) -> int:
                                 offsite=getattr(config, "backup_offsite", None),
                                 check_offsite=True,
                                 alerts=None if alerts is None else alerts.board(),
-                                chains=None if collector is None else collector.coverage())
+                                chains=None if collector is None else collector.coverage(),
+                                jobs=job_log.read(Path(config.db_path)))
             render = text_status
         elif args.command == "view":
             view = desk.view(args.snapshot)
