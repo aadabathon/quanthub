@@ -193,6 +193,10 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   scored together by who made them and where the idea came from
   ([the design](docs/idea-record-design.md)). The command and the scoring are
   built (D197). Its page is later, once there's a record to show.
+- **The Chart page, redesigned:** a chart that fills the page, a watchlist,
+  your trades and alert levels on the candles, drawing tools, and one mouse for
+  every chart over time ([the design](docs/chart-page-design.md)). Its
+  questions are answered. Four pull requests, each on the maintainer's go.
 - **Liabilities on Portfolio,** as a general section: your debts beside the
   book, and what paying one down is worth against investing
   ([the design](docs/liabilities-design.md)). Two pull requests, each on the
