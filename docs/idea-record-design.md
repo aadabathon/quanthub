@@ -1,7 +1,7 @@
 # The idea record: can you pick stocks that beat the market?
 
-**Status: a design, 2026-12-27, waiting for the maintainer's review.**
-Nothing is built. Section 11 has five questions. The examples use AAPL and
+**Status: a design, 2026-12-27, its five questions answered on 2026-12-28**
+(section 11). Nothing is built. The examples use AAPL and
 SPY with made-up figures. The measurements are from simulations and from 32
 US stocks with enough stored history.
 
@@ -275,6 +275,8 @@ the simulations' stocks are drawn from formulas (fat-tailed days, shared
 moves, changing volatility, beta error), not from history.
 
 ## 11. The questions
+
+All five were answered as recommended on 2026-12-28.
 
 1. **When does the window start?** *Recommended:* the close of the next
    session that hasn't opened. You could trade near that price, and weekend

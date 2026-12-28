@@ -189,8 +189,8 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
   its questions answered, and waits for the maintainer's go.
 - **The idea record:** forecasts of a stock against the market, held or not,
   scored together by who made them and where the idea came from
-  ([the design](docs/idea-record-design.md)). It waits for the maintainer's
-  review of its five questions.
+  ([the design](docs/idea-record-design.md)). Its questions are answered,
+  and it waits for the maintainer's go.
 - **Liabilities on Portfolio,** as a general section: your debts beside the
   book, and what paying one down is worth against investing
   ([the design](docs/liabilities-design.md)). Two pull requests, each on the
