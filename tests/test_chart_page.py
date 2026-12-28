@@ -32,7 +32,7 @@ from quant_hub.data.indicators import bollinger, macd, rsi, sma  # noqa: E402
 from quant_hub.data.price_table import price_table  # noqa: E402
 from quant_hub.data.trading_calendar import trading_days  # noqa: E402
 from quant_hub.data.types import PriceBasis, PriceHistory  # noqa: E402
-from quant_hub.gui.charts import CandleChart, CandleLine, CandlePane, level_ticks  # noqa: E402
+from quant_hub.gui.candles import CandleChart, CandleLine, CandlePane, level_ticks  # noqa: E402
 from quant_hub.storage.bar_store import InstrumentKey  # noqa: E402
 
 DAYS = trading_days(date(2023, 1, 3), date(2025, 12, 31))          # 752 sessions

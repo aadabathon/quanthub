@@ -55,7 +55,7 @@ from quant_hub.data.indicators import (
     rsi,
 )
 from quant_hub.data.types import PriceBasis
-from quant_hub.gui.charts import CandleChart, CandleLine, CandlePane
+from quant_hub.gui.candles import CandleChart, CandleLine, CandlePane
 from quant_hub.gui.components import (
     Card,
     CardGrid,
