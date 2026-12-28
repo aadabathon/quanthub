@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 import pytest
 
-from desk_fixtures import NoIdeas, sources_for
+from desk_fixtures import NoIdeas, NoPositioning, sources_for
 from quant_hub.config import load_config
 from quant_hub.data.desk import Book, Holding, Snapshot, parse_claim, parse_trades
 from quant_hub.models.baseline import baseline
@@ -200,7 +200,7 @@ class TestBackups:
                                          "backup_keep": 14})()
             market_service = sources_for(config)
             desk = Desk()
-            ideas = NoIdeas()
+            ideas, positioning = NoIdeas(), NoPositioning()
 
             def shutdown(self):
                 pass

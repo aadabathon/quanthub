@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from desk_fixtures import NoIdeas, sources_for
+from desk_fixtures import NoIdeas, NoPositioning, sources_for
 from quant_hub.data.company_events import (
     CATEGORIES,
     DEFAULT_CATEGORIES,
@@ -323,7 +323,7 @@ def test_the_snapshot_run_fetches_after_the_snapshot_unless_told_not_to(monkeypa
     class Core:
         config = type("Config", (), {"ibkr_enabled": False, "massive_key": ""})()
         market_service = sources_for(config)
-        desk, news, ideas = Desk(), News(), NoIdeas()
+        desk, news, ideas, positioning = Desk(), News(), NoIdeas(), NoPositioning()
 
         def shutdown(self):
             pass

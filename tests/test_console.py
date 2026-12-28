@@ -3,7 +3,7 @@
 import io
 import sys
 
-from desk_fixtures import NoIdeas, sources_for
+from desk_fixtures import NoIdeas, NoPositioning, sources_for
 from quant_hub.console import safe_console
 
 
@@ -48,7 +48,7 @@ def test_the_daily_run_finishes_on_such_a_console(monkeypatch):
         config = type("Config", (), {"ibkr_enabled": False, "massive_key": ""})()
         market_service = sources_for(config)
         desk = Desk()
-        ideas = NoIdeas()
+        ideas, positioning = NoIdeas(), NoPositioning()
 
         def shutdown(self):
             pass

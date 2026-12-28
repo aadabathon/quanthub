@@ -89,6 +89,7 @@ yourself; each document names its units.
 | `py -3.12 -m quant_hub.alerts check` | Fetches what the alerts lack and checks them, as the daily run does. Offer it when some aren't checked. |
 | `py -3.12 -m quant_hub.alerts add "SYM close <= PRICE" --why "..."` | Sets one, in `/consider`, from an exit the user states. The other conditions are in `docs/guide/commands.md#alerts`. |
 | `py -3.12 -m quant_hub.alerts answer ID ANSWER --why "..."` | Records what the user did about a met one: `acted`, `kept` or `dropped`. |
+| `py -3.12 -m quant_hub.positioning --json` | Who's crowded in 50 futures markets and who holds the other side, from the CFTC's reports. `--market NAME` gives one, and `--fetch` asks for the newest first. It describes and doesn't predict: draw no trade from it. |
 | `py -3.12 -m quant_hub.decide --list --json` | Recorded decisions and their claims. |
 | `py -3.12 -m quant_hub.decide --json FILE` | Records one (below). |
 
