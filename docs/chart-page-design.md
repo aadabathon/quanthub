@@ -1,8 +1,8 @@
 # The Chart page, redesigned: the look the rest of the app can follow
 
-**Status: a design, 2026-12-28, for review.** Its five questions are open
-(section 11), and nothing is built. Every price in the pictures is made up.
-The "after" pictures are a rough mock in the app's real theme and fonts, not
+**Status: a design, 2026-12-28, its five questions answered the same day**
+(section 11). Nothing is built. Every price in the pictures is made up. The
+"after" pictures are a rough mock in the app's real theme and fonts, not
 the build.
 
 ## 1. In short
@@ -179,7 +179,7 @@ deleted. Backups and exports pick it up as they do every table.
 `StackedTimeSeries` draws 28 charts on 22 pages, from Overlay and Ratio to the
 labs. All of them only watch the mouse today.
 
-- **Ctrl and the wheel** zoom about the pointer (question 2). The plain wheel
+- **Ctrl and the wheel** zoom about the pointer. The plain wheel
   still scrolls those pages, which are taller than the window.
 - **A drag** pans once you've zoomed, and **a double click** goes back.
 - **One crosshair and one zoom** across charts of the same dates on a page,
@@ -294,6 +294,8 @@ crosshair across pages side by side.
 4. **Drawing.**
 
 ## 11. The questions
+
+All five were answered as recommended on 2026-12-28.
 
 1. **Should the chart take over the page?**
    - **Recommended: yes,** as pictured, with the watchlist on the right.
