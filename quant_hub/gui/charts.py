@@ -40,6 +40,7 @@ from PySide6.QtGui import (
     QPen,
 )
 from PySide6.QtWidgets import (
+    QGraphicsItem,
     QLabel,
     QSizePolicy,
     QToolTip,
@@ -152,6 +153,44 @@ def _ln(values):
     values = np.asarray(values, dtype=float)
     with np.errstate(divide="ignore", invalid="ignore"):
         return np.where(values > 0, np.log(np.where(values > 0, values, 1.0)), np.nan)
+
+
+class AxisTag(QGraphicsItem):
+    """A filled label on a price axis, at a level: the last close (D200). It
+    sits in the axis's own strip, over its labels and beside the plot."""
+
+    HEIGHT = 17
+
+    def __init__(self, axis: pg.AxisItem) -> None:
+        super().__init__(axis)
+        self._axis = axis
+        self._y, self._text = 0.0, ""
+        self._fill, self._ink = QColor(PALETTE.raised), QColor(PALETTE.text)
+
+    def put(self, y: float, text: str, fill: str, ink: str) -> None:
+        """Show ``text`` centered ``y`` pixels down the axis."""
+        self.prepareGeometryChange()
+        self._y, self._text = y, text
+        self._fill, self._ink = QColor(fill), QColor(ink)
+        self.setVisible(True)
+        self.update()
+
+    @property
+    def text(self) -> str:
+        return self._text
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt override)
+        return QRectF(1, self._y - self.HEIGHT / 2, self._axis.width() - 3, self.HEIGHT)
+
+    def paint(self, painter: QPainter, *_args) -> None:
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(self._fill)
+        painter.drawRoundedRect(self.boundingRect(), 3, 3)
+        painter.setPen(self._ink)
+        painter.setFont(_font(_TICK_FONT_PX, True))
+        painter.drawText(self.boundingRect().adjusted(5, 0, 0, 0),
+                         int(Qt.AlignVCenter | Qt.AlignLeft), self._text)
 
 
 def _readout_label() -> QLabel:

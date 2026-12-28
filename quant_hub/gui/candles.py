@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QGraphicsTextItem, QVBoxLayout, QWidget
 from quant_hub.data.chart_bars import DAY, MONTH, Base, ChartBars, unit_for
 from quant_hub.gui.charts import (
     _TICK_FONT_PX,
+    AxisTag,
     _Canvas,
     _color,
     _crosshair_pen,
@@ -42,6 +43,7 @@ _TICK_PX = 44             # at least this between two levels on an axis
 _DATE_PX = 72             # and between two dates
 _BODY = 0.35              # half a body's width, in sessions
 _AXIS_PX = 66
+_ROOM = 0.03              # the share of the view left free after the last session
 
 
 def _level_label(value: float, decimals: int, percent: bool) -> str:
@@ -335,6 +337,10 @@ class CandleChart(QWidget):
     weeks or months: Qt strokes a wider antialiased line much more slowly,
     which took most of a 56 ms step at 5,040 bars, against 13 when thin.
 
+    **The last close** has a tag on the axis and a dotted line across, green
+    or red by its day's change, while its level is in view. A view that
+    reaches the last session leaves ``_ROOM`` after it, off the axis (D200).
+
     ``set_data`` gives it the bars, the lines over the prices, an optional
     shaded band between two of them, and the panes. ``show_slots`` sets the
     view a double click returns to. ``set_scale`` chooses log and %.
@@ -351,6 +357,10 @@ class CandleChart(QWidget):
         self._readout = _readout_label()
         layout.addWidget(self._readout)
         self._canvas = _Canvas()
+        # A click's focus goes to this widget, and on to its focus proxy: the
+        # page gives it the watchlist, so the arrows step after either.
+        self._canvas.setFocusPolicy(Qt.NoFocus)
+        self.setFocusPolicy(Qt.ClickFocus)
         self._canvas.setBackground(PALETTE.surface)
         self._canvas.ci.setContentsMargins(0, 0, 0, 0)
         self._canvas.ci.setSpacing(4)
@@ -370,6 +380,8 @@ class CandleChart(QWidget):
         self._thin = False
         self._pointer: QPointF | None = None        # the mouse, in the scene; None off it
         self._candles: _CandleItem | None = None
+        self._last_line: pg.InfiniteLine | None = None      # the last close, and its tag
+        self._last_tag: AxisTag | None = None
         self._canvas.scene().sigMouseMoved.connect(self._on_mouse_moved)
         self._canvas.left.connect(self._on_leave)
 
@@ -409,13 +421,16 @@ class CandleChart(QWidget):
 
     def show_slots(self, first: int, last: int) -> None:
         """Show slots ``first`` to ``last``; a double click comes back here."""
-        self._home = self._fitted(first - 0.5, last + 0.5)
+        width = last - first + 1.0
+        if last == len(self._bars.days) - 1:
+            width /= 1.0 - _ROOM                    # its room comes on top
+        self._home = self._fitted(first - 0.5, first - 0.5 + width)
         self._move(*self._home)
 
     def clear(self) -> None:
         self._canvas.ci.clear()
         self._bars, self._drawn, self._curves = None, [], []
-        self._candles = self._base = None
+        self._candles = self._base = self._last_line = self._last_tag = None
         self._readout.setText("")
 
     # -- building ----------------------------------------------------------
@@ -456,6 +471,7 @@ class CandleChart(QWidget):
             self._candles = _CandleItem()
             price.plot.addItem(self._candles)
         self._add_lines(price)
+        self._add_last(price)
         price.values.setZValue(20)
 
         if has_volume:
@@ -513,6 +529,32 @@ class CandleChart(QWidget):
         self._drawn.append(drawn)
         return drawn
 
+    def _add_last(self, price: _Drawn) -> None:
+        self._last_line = pg.InfiniteLine(
+            pos=float(self._y(self._bars.close[-1])), angle=0, movable=False,
+            pen=pg.mkPen(self._last_color(), width=1, style=Qt.DotLine))
+        price.plot.addItem(self._last_line, ignoreBounds=True)
+        self._last_tag = AxisTag(price.plot.getAxis("right"))
+        price.level.setZValue(1)                 # the pointer's level goes over it
+
+    def _last_color(self) -> str:
+        close = self._bars.close
+        return PALETTE.good if len(close) < 2 or close[-1] >= close[-2] else PALETTE.critical
+
+    def _place_last(self) -> None:
+        """Put the last close's tag beside its line, in the axis's own unit;
+        neither shows while the level is out of view."""
+        box, close = self._drawn[0].plot.vb, float(self._bars.close[-1])
+        (_left, _right), (bottom, top) = box.viewRange()
+        y = float(self._y(close))
+        shown = bottom <= y <= top
+        self._last_line.setVisible(shown)
+        self._last_tag.setVisible(shown)
+        if shown:
+            text = f"{close / self._base.close - 1:+,.2%}" if self._percent else f"{close:,.2f}"
+            self._last_tag.put(box.height() * (top - y) / (top - bottom), text,
+                               self._last_color(), PALETTE.tag_ink)
+
     def _add_lines(self, drawn: _Drawn) -> None:
         draw = self._y if drawn is self._drawn[0] else np.asarray
         for line in drawn.lines:
@@ -531,14 +573,19 @@ class CandleChart(QWidget):
     # -- moving -------------------------------------------------------------
     def _fitted(self, left: float, right: float) -> tuple[float, float]:
         """The nearest view that's at least ``_MIN_SLOTS`` wide and stays on
-        the stored sessions. A series shorter than that sits in the middle."""
+        the stored sessions and the room after them. A series shorter than
+        that sits in the middle."""
         n = len(self._bars.days)
+        width = min(max(right - left, float(_MIN_SLOTS)), self._widest())
         spare = max(_MIN_SLOTS - n, 0) / 2.0
-        low, high = -0.5 - spare, n - 0.5 + spare
-        width = min(max(right - left, float(_MIN_SLOTS)), high - low)
+        low, high = -0.5 - spare, n - 0.5 + (spare or _ROOM * width)
         left = (left + right - width) / 2.0
         left = min(max(left, low), high - width)
         return left, left + width
+
+    def _widest(self) -> float:
+        """Every session, in the ``1 − _ROOM`` of the view that isn't room."""
+        return max(len(self._bars.days) / (1.0 - _ROOM), float(_MIN_SLOTS))
 
     def _move(self, left: float, right: float) -> None:
         if self._bars is None:
@@ -551,8 +598,7 @@ class CandleChart(QWidget):
         if self._bars is None:
             return
         left, right = self._edges
-        n = max(len(self._bars.days), _MIN_SLOTS)
-        width = min(max((right - left) * factor, float(_MIN_SLOTS)), float(n))
+        width = min(max((right - left) * factor, float(_MIN_SLOTS)), self._widest())
         share = (about - left) / (right - left)
         self._move(about - share * width, about + (1.0 - share) * width)
 
@@ -598,6 +644,7 @@ class CandleChart(QWidget):
                         floor=0.0 if drawn.bars is not None and drawn.histogram is None else None)
         for drawn in self._drawn:
             drawn.plot.setXRange(left, right, padding=0)
+        self._place_last()
         self._read()
         self.view_changed.emit()
 

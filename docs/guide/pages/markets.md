@@ -544,7 +544,8 @@ sits in its year.
 **Ctrl+K:** `G`, `GP`, or its name.
 
 **For:** one stored security's price, bar by bar: daily candles over
-volume, with moving averages, Bollinger bands, RSI and MACD.
+volume, with moving averages, Bollinger bands, RSI and MACD. The chart
+fills the page, and your watchlist sits beside it.
 
 **Needs:** [daily bars](../data.md#daily-bars), stored from any source:
 **Sync** on Regression, **Sync 1Y history** on Markets, or **Import
@@ -554,38 +555,58 @@ bars, so sync two years to have it across the last one.
 **Using it:**
 - **The wheel** over the chart zooms about the pointer, from 10 sessions
   to everything stored. **Drag** to pan. **Double-click** to go back to
-  the window. Off the chart, the wheel scrolls the page.
-- **Series**, **Prices** (Traded or Adjusted) and **Window** (1M to All),
-  counted back from the last stored bar.
+  the window. The page itself doesn't scroll.
+- **The toolbar** has the series, Traded or Adjusted, and the window (1M to
+  All), counted back from the last stored bar. In a narrow window the
+  windows become one menu.
 - **Log** gives equal percentage moves equal heights. **%** labels the
   axis with the change since the close before the first session in view.
   They work together.
-- **Three averages,** each simple (SMA), exponential (EMA) or off, over 2
-  to 400 bars. **Bollinger 20, 2**, **RSI 14** and **MACD 12, 26, 9** are
-  on or off, with their usual lengths.
+- **Indicators** opens a menu, and its button counts what's on. **Three
+  averages,** each simple (SMA), exponential (EMA) or off, over 2 to 400
+  bars. **Bollinger 20, 2**, **RSI 14** and **MACD 12, 26, 9** are on or
+  off, with their usual lengths.
+- **The watchlist** is the one on [Markets](#markets), with each name's
+  last stored close and its change on the day. Click a name, or click the
+  list or the chart and **step with the up and down arrows**. Hold one down
+  and only the last name is drawn. With no watchlist saved, it lists what's
+  stored.
+- **The list button,** at the right, shows or hides the watchlist. Until
+  you press it, the list shows in windows 1600 px wide or more, and folds
+  when another page is docked beside Chart. After that your choice is kept.
 - **Hover** to read a bar: the line above the chart, and each pane's own
   values at its top left. The dashed line's level is on the right.
-- **Open in Prices** has the same series and basis as a table.
+- **⋯** has **Open in Prices**, for the same series and basis as a table,
+  and **Refresh series**.
 
 **Reading it:**
 - **A candle's** body runs from open to close, its wick from low to high.
   Green closed at or above its open, red below. The change in the readout
   is from the previous close, so a green candle can have a fall.
+- **The tag on the axis** is the last stored close, with a dotted line
+  across: green if it's at or above the close before it, red if below. It
+  isn't a live price. With % on, the tag is a change too. It goes when its
+  level is out of view.
+- **The line under the chart** says what's drawn: the source, the basis and
+  the dates, then any missing day or average that starts late. A gap the
+  size of a split comes first. If it's cut short, point at it.
 - **When days are too narrow to draw,** each candle is a week, then a
-  month, and the line under the title says "weekly candles". The averages
-  and the other indicators stay daily.
+  month, and that line says "weekly candles". The averages and the other
+  indicators stay daily.
 - **An empty slot** is a trading day with no stored bar: a gap in the
   store, shown and not filled. Weekends and holidays take no room.
 - **It opens on traded prices,** where a dividend is a drop on its ex-date
   that the indicators count. Choose Adjusted to leave dividends out of
-  them ([Price bases](#price-bases)).
+  them ([Price bases](#price-bases)). The watchlist's closes stay as quoted.
 - **The indicators use every stored bar,** not only those in view. They
   describe the closes, and nothing is marked as a buy or a sell. MACD is
   in dollars, so its size can't be compared between securities.
 - **Another program's numbers** can differ on the first bars, where each
   starts its averages in its own way. By 90 bars they agree to cents.
-- How and why: [D183](../../../DECISIONS.md#d183--g-chart-designed-one-stored-security-as-daily-candles-with-indicators-2026-12-24) and [D185](../../../DECISIONS.md#d185--chart-g-gp-built-2026-12-24),
-  [the design](../../godel-chart-design.md), [`data/indicators.py`](../../../quant_hub/data/indicators.py)
+- How and why: [D183](../../../DECISIONS.md#d183--g-chart-designed-one-stored-security-as-daily-candles-with-indicators-2026-12-24), [D185](../../../DECISIONS.md#d185--chart-g-gp-built-2026-12-24)
+  and [D200](../../../DECISIONS.md#d200--the-chart-page-redesigned-part-one-the-layout-2026-12-28),
+  [the first design](../../godel-chart-design.md) and [the redesign](../../chart-page-design.md),
+  [`data/indicators.py`](../../../quant_hub/data/indicators.py)
   (each formula derived) and [`data/chart_bars.py`](../../../quant_hub/data/chart_bars.py).
 
 **Shows nothing?**
@@ -594,7 +615,7 @@ bars, so sync two years to have it across the last one.
   are stored. Do either.
 - "No chart yet" / "Pick a stored series above." *(from the code)*: pick
   one.
-- "SMA 200 needs 200 bars; `<n>` stored", above the chart: the line can't
+- "SMA 200 needs 200 bars; `<n>` stored", under the chart: the line can't
   start. Sync more history on Regression. "SMA 200 from `<date>`" is when
   one starts inside the view.
 - "`<n>` trading days with no stored bar": sync the series again. Days
@@ -606,8 +627,11 @@ bars, so sync two years to have it across the last one.
   dashes": the file had no open, high or low.
 - "`<SYM>` · FILE · traded · adjusted prices not stored, so traded · …":
   the series is stored on one basis only, and the chart uses it.
-- "`<SYM>` isn't stored: sync it on the Regression page", at the top:
-  another page or Ctrl+K asked for a symbol with no daily bars.
+- "`<SYM>` isn't stored: sync it on the Regression page", in red under the
+  chart: the watchlist, another page or Ctrl+K asked for a symbol with no
+  daily bars. What was drawn stays. Such a name is grey in the watchlist.
+- "Couldn't read the watchlist's closes", with the reason *(from the
+  code)*: the names still work. **⋯ → Refresh series** tries again.
 - "Bars must be at most 400" (or "at least 2") *(from the code)*: an
   average's length. The chart keeps the last good one.
 - "Couldn't draw the chart" or "Couldn't read the local store", with the

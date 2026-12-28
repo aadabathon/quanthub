@@ -5152,3 +5152,71 @@ the CFTC's limit for requests without a token, which it doesn't publish.
 
 **Not included:** the page and its `COT` code (part two), signals, a desk
 voice, and any order.
+
+## D200 — The Chart page redesigned, part one: the layout (2026-12-28)
+
+**Asked** by the maintainer, who answered the five questions of
+[the design](docs/chart-page-design.md) (PR #125) as recommended and chose
+this first of its four parts. The design has the reasons and the pictures.
+
+**What it does.** The chart fills the page under one toolbar, with the
+watchlist beside it. The price pane at 1920 × 1080 goes from 1,528 × 384 px to
+1,334 × 685, and at 1280 × 900 the volume no longer falls off the bottom.
+
+**The code, in reading order:**
+1. `gui/candles.py`: `CandleChart`, moved from `gui/charts.py` in a commit of
+   its own that changes nothing. Then the last close's line and tag, and the
+   room after the last session.
+2. `gui/charts.py`: `AxisTag`, a filled label on a price axis. Alert levels
+   and drawings will use it too.
+3. `gui/components.py`: `Toolbar` folds its `FoldingChoice`s into menus when
+   it's narrow, `PanelButton` opens a menu of controls, and `SymbolList` is the
+   watchlist.
+4. `gui/pages/base.py`: `FillPage`, which fills the window and never scrolls.
+5. `gui/pages/chart.py`: the page, rebuilt from those.
+
+**What it assumes:**
+- **A name on the watchlist is its newest source** (D194), as in Ctrl+K. When
+  the chart is on an older source, no row is selected.
+- **The list's closes are as quoted,** even with the chart on Adjusted.
+- **One read at a time is fast enough.** Reading 20 years with every
+  indicator takes about 0.1 s.
+
+**Decided while building:**
+1. **A choice made during a read waits, and a newer one takes its place.**
+   Before, every choice queued its own read, so a held arrow would have left
+   them all to finish. Now at most one read is wasted.
+2. **Stepping doesn't list the store again,** which a link from another page
+   does. New bars show on the next visit or with Refresh series.
+3. **A click on the chart gives the keyboard to the watchlist,** so the arrows
+   work after either.
+4. **Errors go first in the line under the chart, in red,** and a gap the size
+   of a split comes next. The page has no header to hold them, and a narrow
+   window cuts the line's end.
+5. **"Reading MSFT…" is gone.** It would flash on every step.
+6. **The room is 3% of the view, and comes on top of the window.** A year is
+   still a whole year.
+7. **The tag goes when its level is out of view.** The axis still fits what's
+   drawn, so a last close far away never squeezes the candles.
+8. **The watchlist opens by the page's own width,** 1,368 px, which is a
+   1600 px window's. Docked beside another page, it folds.
+9. **Open in Prices and Refresh series share a "⋯" menu,** which the design
+   didn't place.
+
+**Changed from the design:** the next results day under the chart moves to
+part two, which reads the same filings for its marks. `CandleChart` and its
+parts are now imported from `gui/candles.py`: only Chart used them.
+
+**This reopens** D183's "no side panel" and, for this page, D56's card grid.
+Its saved card sizes are no longer read.
+
+**Checked:** the tests send real wheel, key and mouse events. On the same
+machine by turns, a zoom step with every pane on takes 14 to 21 ms, the same
+as before (2, 5 and 20 years at 1920 px), and a new name 0.12 s at 20 years.
+
+**Not verified:** how it feels under a real hand, and on a high-density
+screen.
+
+**Not included:** the Marks menu and the drawing tools (parts two and four),
+which get no button until they work, the same mouse on other charts (part
+three), signals, and any order.

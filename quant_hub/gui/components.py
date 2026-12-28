@@ -8,9 +8,11 @@ the rest, so a visual change is one edit in ``theme.py``.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -33,6 +35,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
+    QWidgetAction,
 )
 
 from quant_hub.gui.card_grid import CardGrid  # noqa: F401 (pages import it from here)
@@ -46,6 +49,8 @@ from quant_hub.gui.theme import (
     SPACE_M,
     SPACE_S,
     SPACE_XS,
+    SYMBOL_LIST_WIDTH,
+    TOOLBAR_HEIGHT,
     icon,
 )
 
@@ -297,13 +302,11 @@ class SegmentedControl(QWidget):
             self._buttons[option].setChecked(True)
 
 
-class Select(QPushButton):
-    """A dropdown picker drawn as a button + caret + menu (a QComboBox can only
-    draw its arrow from an image file under a stylesheet)."""
+class _DropButton(QPushButton):
+    """A button + caret + menu (a QComboBox can only draw its arrow from an
+    image file under a stylesheet)."""
 
-    current_changed = Signal(str)
-
-    def __init__(self, min_width: int = 140) -> None:
+    def __init__(self, min_width: int) -> None:
         super().__init__()
         self.setProperty("variant", "select")
         self.setCursor(Qt.PointingHandCursor)
@@ -321,6 +324,15 @@ class Select(QPushButton):
         row.addWidget(caret)
         self._menu = QMenu(self)
         self.setMenu(self._menu)
+
+
+class Select(_DropButton):
+    """A dropdown picker."""
+
+    current_changed = Signal(str)
+
+    def __init__(self, min_width: int = 140) -> None:
+        super().__init__(min_width)
         self._current = ""
 
     def set_items(self, items: Sequence[str], current: str | None = None) -> None:
@@ -342,6 +354,120 @@ class Select(QPushButton):
         self._current = item
         self._label.setText(item)
         self.current_changed.emit(item)
+
+
+class PanelButton(_DropButton):
+    """A button whose menu is ``panel``, a widget of controls: a toolbar's
+    settings that don't fit in it (Chart's indicators, D200). ``closed``
+    fires when the menu does, so a half-typed field can be read."""
+
+    closed = Signal()
+
+    def __init__(self, text: str, panel: QWidget, width: int) -> None:
+        super().__init__(width)
+        self.setFixedWidth(width)
+        self.set_text(text)
+        action = QWidgetAction(self._menu)
+        action.setDefaultWidget(panel)
+        self._menu.addAction(action)
+        self._menu.aboutToHide.connect(self.closed.emit)
+
+    def set_text(self, text: str) -> None:
+        self._label.setText(text)
+
+
+class FoldingChoice(QWidget):
+    """One of a few options: a row of buttons, or, when its ``Toolbar`` is
+    too narrow for them, one menu."""
+
+    changed = Signal(str)
+
+    def __init__(self, options: Sequence[str], current: str, menu_width: int = 76) -> None:
+        super().__init__()
+        self._options = list(options)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        self._buttons = SegmentedControl(self._options, current)
+        self._select = Select(menu_width)
+        self._select.setFixedWidth(menu_width)
+        self._select.set_items(self._options, current)
+        self._select.setVisible(False)
+        row.addWidget(self._buttons)
+        row.addWidget(self._select)
+        self._buttons.changed.connect(self._choose)
+        self._select.current_changed.connect(self._choose)
+
+    @property
+    def folded(self) -> bool:
+        return self._buttons.isHidden()
+
+    def set_folded(self, folded: bool) -> None:
+        if folded != self.folded:
+            self._buttons.setVisible(not folded)
+            self._select.setVisible(folded)
+
+    def width_when(self, folded: bool) -> int:
+        return self._select.minimumWidth() if folded else self._buttons.sizeHint().width()
+
+    def _choose(self, option: str) -> None:
+        self._buttons.set_current(option)
+        self._select.set_items(self._options, option)      # emits nothing
+        self.changed.emit(option)
+
+
+class Toolbar(QWidget):
+    """A page's controls in one row over its chart (D200).
+
+    The row folds instead of clipping: each ``FoldingChoice`` becomes a menu,
+    in the order they were added, until the rest fits. So the least width it
+    asks the window for is the folded one, whichever it shows now."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(TOOLBAR_HEIGHT)
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(0, 0, 0, 0)
+        self._row.setSpacing(SPACE_S)
+        self._controls: list[QWidget] = []
+
+    def add(self, *controls: QWidget) -> None:
+        for control in controls:
+            self._controls.append(control)
+            self._row.addWidget(control)
+
+    def add_stretch(self) -> None:
+        self._row.addStretch(1)
+
+    def needed(self, folds: int) -> int:
+        """The width it takes with the first ``folds`` choices folded."""
+        widths = []
+        for control in self._controls:
+            if isinstance(control, FoldingChoice):
+                widths.append(control.width_when(folds > 0))
+                folds -= 1
+            else:
+                widths.append(max(control.sizeHint().width(), control.minimumWidth()))
+        return sum(widths) + self._row.spacing() * (len(widths) - 1)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt override)
+        return QSize(self.needed(len(self._controls)), TOOLBAR_HEIGHT)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().resizeEvent(event)
+        self._fold()
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.LayoutRequest:       # a control's own width changed
+            self._fold()
+        return super().event(event)
+
+    def _fold(self) -> None:
+        choices = [c for c in self._controls if isinstance(c, FoldingChoice)]
+        folds = next((n for n in range(len(choices)) if self.needed(n) <= self.width()),
+                     len(choices))
+        for i, choice in enumerate(choices):
+            choice.set_folded(i < folds)
 
 
 class MenuButton(QPushButton):
@@ -545,6 +671,83 @@ class DataTable(QTableWidget):
                 self.setItem(r, c, item)
         self.verticalScrollBar().setValue(scroll)
         self._balance()
+
+
+@dataclass(frozen=True)
+class SymbolRow:
+    """One name in a ``SymbolList``. ``last`` and ``change`` are None until
+    they're read; ``stored`` is False for a name with no bars."""
+
+    name: str
+    last: float | None = None
+    change: float | None = None
+    stored: bool = True
+
+
+class SymbolList(QFrame):
+    """A column of names with each one's last close and day's change, beside
+    a chart (D200). A click or an arrow key moves the selection, and
+    ``chosen`` fires with the name; ``set_current`` moves it silently."""
+
+    chosen = Signal(str)
+
+    def __init__(self, title: str) -> None:
+        super().__init__()
+        set_role(self, "card")
+        self.setFixedWidth(SYMBOL_LIST_WIDTH)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(SPACE_XS, SPACE_S, SPACE_XS, SPACE_XS)
+        self._table = DataTable([(title, "left"), ("Last", "right"), ("Day", "right")],
+                                stretch=0, row_height=32, focusable=True)
+        self._table.selection_changed.connect(self._on_selected)
+        layout.addWidget(self._table)
+        self.setFocusProxy(self._table)
+        self._rows: list[SymbolRow] = []
+
+    @property
+    def names(self) -> list[str]:
+        return [row.name for row in self._rows]
+
+    def current(self) -> str | None:
+        row = self._table.selected_row()
+        return self._rows[row].name if row >= 0 else None
+
+    def set_title(self, title: str) -> None:
+        self._table.horizontalHeaderItem(0).setText(title)
+
+    def set_rows(self, rows: Sequence[SymbolRow]) -> None:
+        """Replace the rows; the name selected stays so if it's still there."""
+        if list(rows) == self._rows:
+            return
+        current = self.current()
+        cells, tips = [], []
+        for row in rows:
+            ink = PALETTE.text if row.stored else PALETTE.muted
+            change = row.change
+            moved = change is not None and math.isfinite(change)
+            cells.append([
+                (row.name, ink),
+                ("—" if row.last is None else f"{row.last:,.2f}", ink),
+                (f"{change:+.2%}", PALETTE.good if change >= 0 else PALETTE.critical)
+                if moved else ("—", PALETTE.muted)])
+            tips.append(["" if row.stored else "No stored daily bars"] * 3)
+        self._table.blockSignals(True)
+        self._table.set_rows(cells, tips)
+        self._table.blockSignals(False)
+        self._rows = list(rows)
+        self.set_current(current)
+
+    def set_current(self, name: str | None) -> None:
+        self._table.blockSignals(True)
+        if name in self.names:
+            self._table.selectRow(self.names.index(name))
+        else:
+            self._table.clearSelection()
+        self._table.blockSignals(False)
+
+    def _on_selected(self, row: int) -> None:
+        if row >= 0:
+            self.chosen.emit(self._rows[row].name)
 
 
 class NavRow(QFrame):
