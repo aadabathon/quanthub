@@ -2,7 +2,6 @@
 due symbol tried; nothing started after the close; and what it did, stored
 and read by ``desk status``. A stand-in broker; nothing here needs TWS."""
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -148,9 +147,9 @@ def command(monkeypatch):
     return prepare
 
 
-def test_the_command_records_its_run_under_its_own_client_id(command, capsys):
+def test_the_command_records_its_run_under_its_own_client_id(command, capsys, tmp_path):
     world = World(failing={"AAPL"})
-    built = command(world, AppConfig(db_path=Path("unused"), collect_chains=SYMBOLS))
+    built = command(world, AppConfig(db_path=tmp_path / "unused.db", collect_chains=SYMBOLS))
     assert cli.main([]) == 1                                  # something due wasn't collected
     assert built["config"].ibkr_client_id == AppConfig().ibkr_client_id + 100
     assert built["closed"]

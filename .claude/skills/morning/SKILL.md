@@ -11,12 +11,13 @@ read the last `*-morning.md` in `~/.quant_hub/agent/`, if there is one.
 
 1. **Health:** run `py -3.12 -m quant_hub.desk status --json`.
    - Problems go on the first line.
-   - If the daily run failed or the snapshot is behind the last session,
-     say so and offer to run `py -3.12 -m quant_hub.snapshot`. It takes a
-     few minutes.
+   - If the daily run failed or died, or the snapshot is behind the last
+     session, say so with the reason, and offer to run
+     `py -3.12 -m quant_hub.snapshot`. It takes a few minutes. If it hasn't
+     ended yet, wait for it instead.
    - If the book is behind the user's last trades, say so: those trades
      aren't in the numbers.
-   - If a note says option chains are missing or their last run failed, give
+   - If a note says option chains are missing or a run failed or died, give
      it one clause with the reason, such as TWS not running. A missed day
      can't be filled in; the next run is today's.
 2. **Alerts:** `status`'s `alerts` part. These come before anything else
