@@ -5077,3 +5077,78 @@ resolved; the tests use a made-up one.
 
 **Not included:** a page, a weekly routine, an agent that finds ideas, and
 any order.
+
+## D198 — Futures positioning, part one: the data, the math and the command (2026-12-28)
+
+**Asked** by the maintainer, who chose it first from the feature map and
+answered the three questions of [the design](docs/positioning-design.md)
+(PR #112): options count, and the daily run keeps it current.
+
+**What it does.** `python -m quant_hub.positioning` reads the CFTC's
+Commitments of Traders for 50 futures markets. For each one it says which
+side the speculators are on, where that stands in three years, what they
+bought in a week, who holds the other side, and how concentrated it is. It
+describes and doesn't predict.
+
+**How it's built,** in reading order:
+1. `data/positioning.py`: the 50 markets, and the math, derived in its
+   docstring.
+2. `providers/cftc.py`: one query a report, and the reply read column by
+   column.
+3. `storage/positioning_store.py`: one table (schema v30), a row a market
+   and report day.
+4. `services/positioning.py`: `PositioningService` fetches what changed, and
+   reads the board.
+5. `positioning.py`: the command. `snapshot.py` calls `daily` between the
+   news and the store's copy.
+
+**What it assumes:**
+- **A group is who the CFTC says it is.** Moving a trader to another group
+  shifts both with no trade made.
+- **Speculators are leveraged funds or managed money.** A short isn't always
+  a bet: many leveraged funds own Treasuries and sell futures against them.
+- **A row that's out by more than 5 contracts is wrong.** Ten rounded figures
+  can be out by 5; the most in 48,706 real rows is 4.
+- **A usual week's count compares like with like.** Over the ten years, 44 to
+  50 of the markets had a percentile (49 in the middle week), so the older
+  counts can run slightly low.
+
+**Decided while building:**
+1. **The fetch keeps no record of itself.** It asks for rows changed at or
+   after the newest change it holds. Asking again for that moment's rows,
+   about 50, completes a report read while it was being posted.
+2. **"The newest report" is each CFTC report's own.** Otherwise a day when
+   only one of the two arrived would mark every market of the other as left
+   out.
+3. **The daily run waits for a first `--fetch`.** The first one is 16 MB and
+   grows the store by 8 MB, so it isn't taken for someone who never asked.
+4. **A failed fetch is a note, not a problem,** as the news is: the desk's
+   record doesn't rest on it, so the run still exits 0. Positions over ten
+   days old say so whenever you look.
+5. **A "week" is 7 to 14 days.** After a longer hole there's no figure,
+   instead of a month's buying called a week's.
+6. **The table also keeps when the CFTC first posted a row.** That's the
+   "published" day.
+7. **A percentile is shown rounded up,** so the extremes are exactly the 1st
+   to 5th and the 96th to 100th.
+8. **A minus is a plain hyphen** in the command's text. An agent's console on
+   Windows printed "−" as "?", which lost the sign.
+
+**Ruled out:**
+- **Counting reports instead of weeks:** 156 reports became 18 months when
+  the CFTC went to two a week.
+- **A count of extremes alone:** 6 of 50 sounds like news, and a usual week
+  has 8.
+- **The change in share as "what they bought":** in an expiry week it's
+  partly open interest falling.
+
+**Checked** on 2026-12-28, after a live fetch into a scratch store: all 50
+markets' positions, open interest and shares equal the CFTC's own published
+pages for December 21, and every percentile and week equals a separate
+calculation.
+
+**Not verified:** a live run on the schedule, a real revision arriving, and
+the CFTC's limit for requests without a token, which it doesn't publish.
+
+**Not included:** the page and its `COT` code (part two), signals, a desk
+voice, and any order.

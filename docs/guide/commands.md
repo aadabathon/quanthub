@@ -1,6 +1,6 @@
 # The commands
 
-Seventeen command lines read or keep what the app does, with no window. Each
+Eighteen command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
@@ -9,7 +9,7 @@ was read from each module's docstring and parser; the module is
   agent the same numbers with every unit named.
 - **What writes:** `snapshot`, `chains`, `alerts` (all but its `list`), `decide`,
   `liabilities`' `add`, `update` and `remove`, `ideas`' `add`, `forecast`,
-  `import` and `resolve`, `trades`' two imports,
+  `import` and `resolve`, `positioning --fetch`, `trades`' two imports,
   `export` (an archive) and `restore`. The rest only read. None trades.
 - `tests/test_guide.py` fails when a command, a subcommand or a flag is
   missing here.
@@ -28,14 +28,17 @@ app is open. Schedule it once a day, before the open (the main README's
    every [idea](#ideas) whose window has ended;
 3. takes today's snapshot of the book with every voice's claims, stores
    it, and writes its JSON to `desk/` beside the store;
-4. fetches the held names' news since the newest stored;
+4. fetches the held names' news since the newest stored, and the
+   [futures positioning](#positioning) that changed, once you've fetched
+   that a first time;
 5. copies the store to `[backup] folder`, keeping the newest
    `[backup] keep`;
 6. with `[backup] offsite` set, makes the encrypted copy off the machine.
 
 It prints where each went, and stores what it did, which `desk status`
 reads. A step that fails doesn't stop the later ones, and the run then
-exits 1.
+exits 1. The news and the positioning are only context, so a failure there
+is a note and the run still exits 0.
 
 **Flags:**
 - `--source massive|ibkr|file`: where the book's prices come from. The
@@ -472,6 +475,64 @@ the page's Fetch and the daily run do.
 
 ```
 py -3.12 -m quant_hub.news MSFT --days 7
+```
+
+## positioning
+
+Who is crowded in 50 futures markets, and who holds the other side, from
+the CFTC's Commitments of Traders with options counted. It needs no key.
+There's no page yet.
+
+- **With no flag:** the board, a row a market, in nine groups from stock
+  indices to livestock.
+- `--market NAME`: one market in full, each group's longs, shorts and week.
+  A part of its name is enough: `gold`, `"S&P 500"`, `wti`.
+- `--fetch`: asks the CFTC first. The first time it takes every report since
+  June 2006, two requests and about 8 MB in the store. After that it asks
+  only for what changed, and the daily run does too. It exits 1 if a fetch
+  fails, and still shows what's stored.
+- `--json`: for an agent, with every unit named.
+
+**Reading the board:**
+- **Speculators** are leveraged funds in the financial markets, and managed
+  money in the commodities. The figure is their longs less their shorts,
+  over the contracts outstanding (open interest).
+- **Three years** is where that stands among the last 156 weeks. The 1st is
+  their most short, the 100th their most long. So a short position at the
+  93rd is a small one for them. An asterisk marks the bottom or top 5%.
+- **How many are extreme** comes with how many usually are. Positions move
+  slowly, so a usual week has about 8 of the 50 at an extreme. 6 isn't
+  news.
+- **Bought in a week** is their own buying or selling. The share also moves
+  when contracts expire, and that part is left out. `--market` shows both.
+- **The other side** is the group that holds the most against them.
+- **Top four** is the four largest traders' net positions, long and short.
+  A crowd of many and a position of four are different risks.
+
+**What it can't tell you:**
+- **What happens next.** For the S&P 500, positioning said nothing about the
+  next month ([the design](../positioning-design.md), section 3).
+- **Whether a short is a bet.** Many leveraged funds own Treasury bonds and
+  sell futures against them.
+- **Whether a trader was moved** to another group, which shifts both.
+- **London's Brent.** The Brent here is New York's smaller contract.
+
+**When something's missing,** it says:
+- `No positioning reports stored`: run it with `--fetch`.
+- `The stored reports stay`, after a reason: the CFTC didn't answer, or said
+  to slow down. It doesn't try again by itself.
+- `The newest positions are from` a day over ten days back: `--fetch`.
+- `Needs 150 of the last 156 weeks`: a market too new, or with too many
+  weeks missing, has no percentile.
+- `not in the newest report`: the CFTC publishes a market only while 20
+  large traders hold it. Its last row stays, dated, and isn't counted among
+  the extremes.
+- `refused`, after a fetch: a row that doesn't add up, or can't be read. It
+  isn't stored, and the rest are.
+
+```
+py -3.12 -m quant_hub.positioning --fetch
+py -3.12 -m quant_hub.positioning --market gold
 ```
 
 ## export

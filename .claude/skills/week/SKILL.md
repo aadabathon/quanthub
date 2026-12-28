@@ -42,6 +42,10 @@ it. The profile's `[schedule] week_day` is when this usually runs.
 - `py -3.12 -m quant_hub.desk record --json`
 - `py -3.12 -m quant_hub.trades trips --since <a week ago> --json`
 - `py -3.12 -m quant_hub.decide --list --json`
+- `py -3.12 -m quant_hub.positioning --json`: who's crowded in 50 futures
+  markets. If it says `"stored": false`, leave it out of the brief, and tell
+  the user once that `py -3.12 -m quant_hub.positioning --fetch` starts it.
+  Otherwise run it again with `--fetch --json`, for Friday's report.
 
 ## 3. Write the brief
 
@@ -70,6 +74,11 @@ Keep it to about one screen, in the profile's units:
      (broad and persistent)?
    - Next week's calendar: data releases, the central bank, earnings for
      held names.
+   - **Futures positioning,** two or three lines: the day the positions are
+     of, how many markets are at a three-year extreme against a usual week
+     (`extremes`), which they are, and the biggest moves (`biggest_moves`).
+     A usual week has several extremes, so say when the count is ordinary.
+     It describes who holds what and doesn't predict: draw no trade from it.
 4. **This week's trades.** For each one:
    - what the desk said that day (`desk view --snapshot N`);
    - the claims the user recorded;

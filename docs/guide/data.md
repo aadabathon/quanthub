@@ -37,6 +37,7 @@ in brackets after it says what the page reads.
 | [Industry codes](#industry-codes) | `[sec] identity` | **Fetch fundamentals** on the Screener | Screener, Movers (the sectors) |
 | [Funds' holdings](#funds-holdings) | `[sec] identity` | **Fetch holdings** on the Heatmap; **Fetch holdings…** on Data | Heatmap, Data |
 | [Tickers for the holdings](#tickers-for-the-holdings) | nothing | **Fetch holdings** on the Heatmap; Ctrl+K's **Fetch fund holdings…** | Heatmap, Holders (which names it covers) |
+| [Futures positioning](#futures-positioning) | nothing | the [`positioning`](commands.md#positioning) command's `--fetch`; after the first, the daily run | (no page yet, only that command) |
 | [The SEC's ticker map](#the-secs-ticker-map) | `[sec] identity` | any SEC fetch on a company page: **Fetch from SEC**, **Fetch all**, **Fetch insiders**, **Fetch** on Events or Earnings, **Load** on Valuation; Ctrl+K's **Fetch the ticker lists** | Description, Financials, Earnings matrix, Earnings, Filings, Filing compare, Insiders (and who's buying across companies), Events, Valuation, IPO (each filer's CIK) |
 | [Companies' facts](#companies-facts) | `[sec] identity` | **Fetch from SEC** on Financials or the Earnings matrix; **Fetch all** on Description; **Fetch** on Earnings; **Load** on Valuation | Financials, Earnings matrix, Earnings (each quarter's revenue and EPS), Description, Valuation, Holders (the shares outstanding) |
 | [Companies' profiles and filings](#companies-profiles-and-filings) | `[sec] identity` | **Fetch from SEC** on Filings or Filing compare; **Fetch all** on Description; **Fetch insiders** on Insiders; **Fetch** on Events or Earnings | Filings, Filing compare, Description, Insiders, Events, Earnings (the releases), Movers (the sectors), IPO (the prospectus) |
@@ -315,6 +316,25 @@ the names mapped here (D170).
   Requests go ten identifiers at a time, 2.4 s apart.
 - **Fresh:** a mapping is asked again when it's 90 days old, or when its
   ticker has no row in the latest session.
+
+### Futures positioning
+
+How many contracts each kind of trader is long and short in 50 futures
+markets (D198).
+- **From:** the CFTC's Commitments of Traders, its financial and its
+  disaggregated report, with each option counted as its equivalent in
+  futures. It's public domain, with credit asked. No key.
+- **Fetched with** `py -3.12 -m quant_hub.positioning --fetch`
+  ([the command](commands.md#positioning)): every report the first time,
+  then the rows the CFTC added or changed.
+- **How far back:** June 2006 for most. The S&P 500's combined contract starts
+  in 2010, Bitcoin in 2018 and Ether in 2021. The Russell 2000 traded
+  elsewhere from 2008 to 2017, so it has a gap.
+- **Kept:** a row a market and report day, about 48,700 rows and 8 MB. A
+  row the CFTC revises replaces the old one.
+- **Fresh:** the daily run, once you've fetched it a first time. The CFTC
+  publishes Monday's positions on Wednesday, and Wednesday's on Friday, at
+  15:30 New York.
 
 ## Companies
 

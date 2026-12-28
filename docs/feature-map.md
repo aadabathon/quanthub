@@ -1,8 +1,9 @@
 # What other market software does that Quant Hub doesn't
 
-**Status: a proposal, 2026-12-24.** Nothing here is built. The maintainer
-chose the first one on 2026-12-25: futures positioning, designed in
-[positioning-design.md](positioning-design.md).
+**Status: a proposal, 2026-12-24.** The maintainer chose the first one on
+2026-12-25: futures positioning, designed in
+[positioning-design.md](positioning-design.md). Its data and command are
+built (D198), and nothing else here is.
 
 - **Surveyed,** from public pages only: Bloomberg, Koyfin, Finviz,
   TradingView, Barchart, StockCharts, Portfolio Visualizer, testfol,

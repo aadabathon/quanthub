@@ -180,6 +180,8 @@ TABLE_NOTES = {
     "idea_forecasts": "each author's five quantiles for an idea (D197)",
     "idea_outcomes": "what each idea's stock did over the market, and the closes it was read "
                      "from (D197)",
+    "positioning_reports": "the CFTC's futures positioning: each market's longs, shorts and "
+                           "spreads by five groups of trader, by report day (D198)",
     "filing_texts": "the text of each 10-K and 10-Q compared, by section: JSON, compressed with "
                     "zlib, in base64 (D196)",
     "sec_tickers": "the SEC's ticker map (D47)",
