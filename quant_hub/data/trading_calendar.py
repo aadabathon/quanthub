@@ -171,6 +171,13 @@ def last_session(day: date) -> date:
     return day
 
 
+def first_session(day: date) -> date:
+    """``day``, or the first trading day after it."""
+    while not is_trading_day(day):
+        day += timedelta(days=1)
+    return day
+
+
 def trading_days(start: date, end: date) -> list[date]:
     """Every trading day from ``start`` to ``end``, both included."""
     out, day = [], start

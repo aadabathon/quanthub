@@ -48,12 +48,30 @@ would serve. A window wholly before the first day is refused here,
 without asking; one that straddles it is asked for from that day.
 ``CachedSource`` asks for neither (``services/sync.py``).
 
-No time-of-day quote: the free plan is end of day, so ``get_quote`` says
-so, and callers use the last close (``services/underlying.py``). For the
-same reason it refuses (HTTP 403) a request for bars that starts today,
-while the session isn't published yet. That isn't a failure: there are no
-bars for today yet, so the source returns none, and ``CachedSource`` keeps
-what it has (its coverage only ever runs through yesterday).
+**Days with nothing to serve** (D199). The free plan is end of day, and it
+refuses (HTTP 403, the same "not on your plan") a window that holds no
+published session. Asked for AAPL on Monday 2026-12-28 at 14:24 New York,
+it refused Saturday to Monday, and Friday to Monday too, that Friday being
+Christmas. Thursday to Monday came back with Thursday's bar. On a Monday
+after a weekend run those are the days missing, so every price request
+failed. So the source first finds the window's first trading day
+(``data/trading_calendar.py``):
+
+* **There is none:** there are no bars, and nothing is asked.
+* **It's today, or later:** the window is asked for from that day. Today's
+  session may not be published yet, and a refusal says only that. So the
+  source returns no bars, and ``CachedSource`` serves what it has (its
+  coverage only ever runs through yesterday).
+* **It's before today:** that session is finished, and Massive has it. The
+  window is asked for whole, and a refusal is a real one, so it's raised.
+  So is any refusal of an adjusted request, which always reads the finished
+  week before its window.
+
+An unscheduled closure not yet in the calendar looks like a finished
+session, so a window holding nothing else is asked for, and refused.
+
+No time-of-day quote either: ``get_quote`` says so, and callers use the
+last close (``services/underlying.py``).
 
 Runs on the task-worker thread, or from the command line.
 """
@@ -66,6 +84,7 @@ import pandas as pd
 
 from quant_hub.broker.types import NoMarketDataError
 from quant_hub.data.sources import SourceOfflineError
+from quant_hub.data.trading_calendar import first_session
 from quant_hub.data.types import PriceBasis, PriceHistory, Quote
 from quant_hub.providers.massive import (
     SOURCE,
@@ -157,6 +176,12 @@ class MassiveSource:
             raise MassiveError(f"Massive's plan serves daily bars from {first} only; "
                                f"{symbol} {start:%Y-%m-%d}..{end:%Y-%m-%d} is older")
         start = max(start, datetime.combine(first, datetime.min.time()))
+        # Module docstring, Days with nothing to serve.
+        session = first_session(start.date())
+        if session > end.date():
+            return bars_frame([])
+        if session >= self._today():
+            start = datetime.combine(session, datetime.min.time())
         try:
             if basis is PriceBasis.TRADED:
                 bars = self._client.bars(symbol, start.date(), end.date())
@@ -168,7 +193,8 @@ class MassiveSource:
         except MassiveUnreachable as exc:
             raise MassiveOffline(str(exc)) from None
         except MassiveError as exc:
-            if exc.status == 403 and start.date() >= self._today():
+            if (exc.status == 403 and start.date() >= self._today()
+                    and basis is PriceBasis.TRADED):
                 return bars_frame([])           # today's session isn't published yet
             raise
         if not bars:

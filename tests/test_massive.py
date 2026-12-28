@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from quant_hub.data.sources import SourceOfflineError
+from quant_hub.data.trading_calendar import trading_days
 from quant_hub.data.types import PriceBasis
 from quant_hub.providers.massive import (
     Bar,
@@ -311,3 +312,126 @@ class TestThePlansLimit:
             assert history.served_from == date(2024, 11, 30)
         finally:
             store.close()
+
+
+class UnpublishedClient(FakeClient):
+    """Massive's free plan on 2026-12-28, a Monday before its close was
+    published, as it answered live for AAPL: a range holding no published
+    session was refused (HTTP 403), over a weekend and over Christmas alike;
+    one that held a session came back with it, and nothing for the rest."""
+
+    def __init__(self, today, published_today=False):
+        super().__init__()
+        self.today, self.published_today = today, published_today
+
+    def bars(self, ticker, start, end):
+        self.calls.append(("bars", start, end))
+        last = self.today() if self.published_today else self.today() - timedelta(days=1)
+        days = trading_days(start, min(end, last))
+        if not days:
+            raise MassiveError(f"Massive returned HTTP 403 for {ticker}: not on your plan", 403)
+        prices = [10.0 + d.day / 100 for d in days]             # each day's says which it is
+        return [Bar(d, p, p, p, p, 5.0) for d, p in zip(days, prices, strict=True)]
+
+
+class TestNoFinishedSession:
+    """What's missing on a Monday (``services/massive_source.py``, D199)."""
+
+    MONDAY = date(2026, 12, 28)              # after a Christmas on the Friday
+
+    def cached(self, store, client, day):
+        return CachedSource(MassiveSource(client, today=lambda: day["today"]), store,
+                            now=lambda: datetime.combine(day["today"], datetime.min.time())
+                            + timedelta(hours=12))
+
+    @pytest.fixture
+    def day(self):
+        return {"today": self.MONDAY}
+
+    @pytest.fixture
+    def store(self, tmp_path):
+        store = BarStore(tmp_path / "s.db")
+        yield store
+        store.close()
+
+    @pytest.mark.parametrize("basis", list(PriceBasis))
+    @pytest.mark.parametrize("through", [28, 29])       # the snapshot's request, and resolve's
+    def test_a_monday_after_a_weekend_run_is_served_from_the_store(self, store, day, basis,
+                                                                   through):
+        # What failed on 2026-12-14 and 2026-12-28: the last run was on the
+        # Saturday, so only the weekend and today were missing.
+        client = UnpublishedClient(lambda: day["today"])
+        cached = self.cached(store, client, day)
+        day["today"] = date(2026, 12, 26)
+        cached.get_history("MSFT", datetime(2026, 11, 2), datetime(2026, 12, 26), basis)
+        day["today"] = self.MONDAY
+        client.calls.clear()
+        history = cached.get_history("MSFT", datetime(2026, 11, 2), datetime(2026, 12, through),
+                                     basis)
+        assert history.end == datetime(2026, 12, 24)               # the last close there is
+        assert history.offline_reason is None and len(history) == 38
+        assert client.calls[0] == ("bars", self.MONDAY, date(2026, 12, through))
+        # The weekend is covered now, so the next request asks for today alone.
+        client.calls.clear()
+        cached.get_history("MSFT", datetime(2026, 11, 2), datetime(2026, 12, 28))
+        assert client.calls[0] == ("bars", self.MONDAY, self.MONDAY)
+
+    def test_a_normal_monday_gets_fridays_close(self, store, day):
+        # The last run was on the Friday morning, so Friday's close is missing.
+        client = UnpublishedClient(lambda: day["today"])
+        cached = self.cached(store, client, day)
+        day["today"] = date(2026, 12, 11)
+        assert cached.get_history("MSFT", datetime(2026, 11, 2),
+                                  datetime(2026, 12, 11)).end == datetime(2026, 12, 10)
+        day["today"] = date(2026, 12, 14)
+        client.calls.clear()
+        history = cached.get_history("MSFT", datetime(2026, 11, 2), datetime(2026, 12, 14))
+        assert client.calls == [("bars", date(2026, 12, 11), date(2026, 12, 14))]
+        assert history.end == datetime(2026, 12, 11)
+        assert history.closes.iloc[-1] == pytest.approx(10.11)
+
+    def test_a_monday_evening_gets_mondays_close(self, day):
+        source = MassiveSource(UnpublishedClient(lambda: day["today"], published_today=True),
+                               today=lambda: day["today"])
+        frame = source.fetch_bars("MSFT", datetime(2026, 12, 26), datetime(2026, 12, 28, 21))
+        assert list(frame.index) == [pd.Timestamp("2026-12-28")]
+
+    @pytest.mark.parametrize("basis", list(PriceBasis))
+    @pytest.mark.parametrize("start, end, today", [
+        (date(2026, 12, 26), date(2026, 12, 27), date(2026, 12, 27)),     # a weekend
+        (date(2026, 12, 25), date(2026, 12, 27), date(2026, 12, 28)),     # Christmas on
+        (date(2027, 1, 18), date(2027, 1, 18), date(2027, 1, 18)),        # a holiday Monday
+    ])
+    def test_a_window_with_no_session_asks_for_nothing(self, basis, start, end, today):
+        client = UnpublishedClient(lambda: today)
+        source = MassiveSource(client, today=lambda: today)
+        at = datetime.min.time()
+        assert len(source.fetch_bars("MSFT", datetime.combine(start, at),
+                                     datetime.combine(end, at), basis=basis)) == 0
+        assert client.calls == []
+
+    @pytest.mark.parametrize("basis", list(PriceBasis))
+    def test_a_refusal_with_a_finished_session_in_it_is_still_raised(self, store, day, basis):
+        """A key the plan refuses: from the source, and through the cache."""
+        class Refusing(FakeClient):
+            def bars(self, ticker, start, end):
+                raise MassiveError("Massive returned HTTP 403 for MSFT: not on your plan", 403)
+
+        source = MassiveSource(Refusing(), today=lambda: self.MONDAY)
+        with pytest.raises(MassiveError, match="403"):      # Thursday's session is in it
+            source.fetch_bars("MSFT", datetime(2026, 12, 24), datetime(2026, 12, 28),
+                              basis=basis)
+        with pytest.raises(MassiveError, match="403"):
+            self.cached(store, Refusing(), day).get_history(
+                "MSFT", datetime(2026, 11, 2), datetime(2026, 12, 28), basis)
+
+    def test_an_adjusted_refusal_is_raised_even_for_today_alone(self):
+        # It reads a week before the window, sessions the plan does serve.
+        class Refusing(FakeClient):
+            def bars(self, ticker, start, end):
+                raise MassiveError("Massive returned HTTP 403 for MSFT: not on your plan", 403)
+
+        source = MassiveSource(Refusing(), today=lambda: self.MONDAY)
+        with pytest.raises(MassiveError, match="403"):
+            source.fetch_bars("MSFT", datetime(2026, 12, 28), datetime(2026, 12, 28),
+                              basis=PriceBasis.ADJUSTED)
