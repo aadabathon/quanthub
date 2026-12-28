@@ -5,7 +5,7 @@ from datetime import date, datetime
 
 import pytest
 
-from desk_fixtures import NOW, Bars, service, sources_for
+from desk_fixtures import NOW, Bars, NoIdeas, service, sources_for
 from quant_hub.data.desk import LEVELS, Run
 from quant_hub.models import scoring
 from quant_hub.services import desk_report as report
@@ -96,6 +96,7 @@ class TestTheRunLog:
             config = type("Config", (), {"ibkr_enabled": False, "massive_key": ""})()
             market_service = sources_for(config)
             desk = service(parts, ENDS)
+            ideas = NoIdeas()
 
             def shutdown(self):
                 pass
@@ -425,6 +426,7 @@ class TestOffsite:
                                          "backup_offsite": tmp_path / "cloud"})()
             market_service = sources_for(config)
             desk = service(parts, ENDS)
+            ideas = NoIdeas()
 
             def shutdown(self):
                 pass

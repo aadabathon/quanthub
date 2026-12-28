@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from desk_fixtures import NOW, Bars, service, sources_for
+from desk_fixtures import NOW, Bars, NoIdeas, service, sources_for
 from quant_hub.data.desk import Decision
 from quant_hub.data.types import PriceHistory
 from quant_hub.extensions import VoiceSpec
@@ -99,6 +99,7 @@ def test_the_command_line_takes_one_snapshot(parts, monkeypatch, capsys):
     class Core:
         config = type("Config", (), {"ibkr_enabled": False, "massive_key": ""})()
         market_service = sources_for(config)
+        ideas = NoIdeas()
         desk = service(parts, {"AAA": "2026-11-20", "BBB": "2026-11-20"})
 
         def shutdown(self):
@@ -120,6 +121,7 @@ def test_the_command_line_prefers_massive_when_keyed(parts, monkeypatch):
     class Core:
         config = type("Config", (), {"ibkr_enabled": True, "massive_key": "k" * 32})()
         market_service = sources_for(config)
+        ideas = NoIdeas()
         desk = service(parts, {"AAA": "2026-11-20", "BBB": "2026-11-20"})
 
         def shutdown(self):
@@ -303,6 +305,7 @@ def test_the_daily_run_counts_an_extension_that_wont_load_as_a_problem(parts, mo
         config = type("Config", (), {"ibkr_enabled": False, "massive_key": "",
                                      "extensions_enabled": True})()
         market_service = sources_for(config)
+        ideas = NoIdeas()
         desk = service(parts, ENDS)
 
         def shutdown(self):

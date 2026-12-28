@@ -85,9 +85,10 @@ def test_version_25_gains_the_table_and_keeps_every_row(tmp_path):
     assert rows(old, "SELECT COUNT(*) FROM bars") == [(count,)]
     after = dump(old)
     assert set(before) <= set(after)                              # no row gone or changed
-    # The debts table, and what later versions add, each with its own row.
+    # The debts table, and what later versions add, each with its own row: one
+    # table a version, but three at 29.
     added = [line for line in after if line not in before]
-    assert len(added) == 2 * (SCHEMA_VERSION - 25)
+    assert len(added) == 2 * (SCHEMA_VERSION - 25) + 2
     assert all(any(name in line for line in added)
                for name in ("liabilities", "schema_migrations"))
     prepare_store(new, clock)

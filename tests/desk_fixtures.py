@@ -15,6 +15,7 @@ from quant_hub.data.sources import DataSource
 from quant_hub.data.types import PriceHistory
 from quant_hub.services.activity import ActivityService
 from quant_hub.services.desk import DeskService
+from quant_hub.services.ideas import Found
 from quant_hub.services.market_service import MarketService
 from quant_hub.storage.activity_store import ActivityStore
 from quant_hub.storage.desk_store import DeskStore
@@ -72,6 +73,14 @@ class _Named:
 
     def __init__(self, name: str) -> None:
         self.name = name
+
+
+class NoIdeas:
+    """An empty idea record (D197), for a faked ``Core``: nothing is due."""
+
+    @staticmethod
+    def resolve() -> Found:
+        return Found((), ())
 
 
 def sources_for(config) -> MarketService:

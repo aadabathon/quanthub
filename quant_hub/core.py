@@ -38,6 +38,7 @@ from quant_hub.services.fund_holdings import FundHoldingsService
 from quant_hub.services.fundamentals import FundamentalsService
 from quant_hub.services.hedge import HedgeService
 from quant_hub.services.holders import HoldersService
+from quant_hub.services.ideas import IdeaService
 from quant_hub.services.insiders import InsiderService
 from quant_hub.services.liabilities import LiabilityService
 from quant_hub.services.market_service import MarketService
@@ -66,6 +67,7 @@ from quant_hub.storage.filing_texts_store import FilingTextStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
 from quant_hub.storage.holders_store import HoldersStore
 from quant_hub.storage.holdings_store import HoldingsStore
+from quant_hub.storage.idea_store import IdeaStore
 from quant_hub.storage.insider_store import InsiderStore
 from quant_hub.storage.liabilities_store import LiabilityStore
 from quant_hub.storage.market_store import MarketStore
@@ -158,6 +160,9 @@ class Core:
     # The 10-Ks and 10-Qs you compared, as text (FC, D196).
     filing_text_store: FilingTextStore
     filing_compare: FilingCompareService
+    # Ideas about a stock against the market, and their record (D197).
+    idea_store: IdeaStore
+    ideas: IdeaService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -187,6 +192,7 @@ class Core:
             ("closing alerts store", self.alerts_store.close),
             ("closing debts store", self.liability_store.close),
             ("closing filing texts", self.filing_text_store.close),
+            ("closing ideas", self.idea_store.close),
         ):
             try:
                 step()
@@ -316,6 +322,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     liability_store = LiabilityStore(config.db_path)
     # The text of the 10-Ks and 10-Qs you compared, same database (FC, D196).
     filing_text_store = FilingTextStore(config.db_path)
+    # Ideas, their forecasts and what happened, same database (D197).
+    idea_store = IdeaStore(config.db_path)
     # Results releases from the store; the page keeps typed dates (ER, D167).
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
@@ -376,5 +384,7 @@ def build_core(config: AppConfig | None = None) -> Core:
                                      activity, desk_store),
         filing_text_store=filing_text_store,
         filing_compare=FilingCompareService(filing_text_store, fundamentals, config.sec_identity),
+        idea_store=idea_store,
+        ideas=IdeaService(idea_store, market_service),
         accounts=AccountService(broker) if ibkr else None,
     )

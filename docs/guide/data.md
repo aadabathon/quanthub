@@ -54,6 +54,7 @@ in brackets after it says what the page reads.
 | [Desk snapshots and decisions](#desk-snapshots-and-decisions) | positions, and bars from the run's source | **Take a snapshot now** and **Record decision** on the Desk; the daily run | Desk, News (the held names), Description (what you've said) |
 | [Alerts](#alerts) | `[massive] key` for prices; dates need nothing | **Set the alert** on Alerts, or the `alerts` command; checked by the daily run and **Check now** | Alerts, Description (what you've said) |
 | [Debts](#debts) | nothing | the [`liabilities`](commands.md#liabilities) command: `add` and `update` | (no page yet, only that command) |
+| [Ideas](#ideas) | bars for the stock and SPY, a year of them | the [`ideas`](commands.md#ideas) command; resolved by the daily run | (no page yet, only that command) |
 | [Saved valuations](#saved-valuations) | nothing | **Save valuation** on Valuation | Valuation |
 | [What-if's saved sets](#what-ifs-saved-sets) | nothing | **Save typed** on What-if | What-if |
 | [Research runs and papers](#research-runs-and-papers) | nothing | **Run**, **Run grid** and **Import PDFs…** on Research | Research |
@@ -535,6 +536,21 @@ worth (D191).
 - **The commit guard** (`tools/holdings_scan.py`) reads these amounts too,
   so a commit can't carry one.
 
+### Ideas
+
+Your ideas about a stock against the market, the forecasts of each and what
+happened (D197).
+- **Recorded with** `py -3.12 -m quant_hub.ideas add` and `forecast`
+  ([the command](commands.md#ideas)).
+- **Needs:** a year of daily closes for the stock and SPY, which `add`
+  fetches from Massive, IBKR or your imported files.
+- **Read by** that command alone. No idea enters the desk's record, a voice
+  or a page.
+- **Kept:** all of them, never edited or deleted. A resolved idea keeps the
+  64 closes it was read from, about 1 KB, so its record can't move when a
+  provider revises a price.
+- **Resolved by** the daily run, once the window's last session has closed.
+
 ### Saved valuations
 
 
@@ -550,7 +566,7 @@ weights only, never positions (A3).
 
 Every completed run, with its exact inputs, and your papers' notes, PDFs
 and links to runs. The literature canon ships with Quant Hub
-(`quant_hub/data/canon/`): 256 papers, listed with their sources, but
+(`quant_hub/data/canon/`): 258 papers, listed with their sources, but
 not their PDFs.
 - **Your PDFs** are copied into `market_data.papers/` beside the store
   (`<store>.papers/` if you renamed it), each named by a hash of its

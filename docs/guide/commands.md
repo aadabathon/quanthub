@@ -1,6 +1,6 @@
 # The commands
 
-Sixteen command lines read or keep what the app does, with no window. Each
+Seventeen command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
@@ -8,7 +8,8 @@ was read from each module's docstring and parser; the module is
 - **Text is for reading,** and `--json`, where a command has it, gives an
   agent the same numbers with every unit named.
 - **What writes:** `snapshot`, `chains`, `alerts` (all but its `list`), `decide`,
-  `liabilities`' `add`, `update` and `remove`, `trades`' two imports,
+  `liabilities`' `add`, `update` and `remove`, `ideas`' `add`, `forecast`,
+  `import` and `resolve`, `trades`' two imports,
   `export` (an archive) and `restore`. The rest only read. None trades.
 - `tests/test_guide.py` fails when a command, a subcommand or a flag is
   missing here.
@@ -23,7 +24,8 @@ app is open. Schedule it once a day, before the open (the main README's
 1. checks your [alerts](#alerts), fetching the sessions they need, and
    says which are met, in a Windows notification too unless you turned it
    off on [Alerts](pages/book.md#alerts). With none set it does nothing;
-2. scores every claim whose day has passed;
+2. scores every claim whose day has passed, and finds out what happened to
+   every [idea](#ideas) whose window has ended;
 3. takes today's snapshot of the book with every voice's claims, stores
    it, and writes its JSON to `desk/` beside the store;
 4. fetches the held names' news since the newest stored;
@@ -255,6 +257,77 @@ and is scored like a voice under its author's name once its days pass.
 ```
 py -3.12 -m quant_hub.decide --claim "MSFT.return@21 q -12%,-4%,1%,6%,15%" --trade "MSFT +5" --why "earnings drift"
 py -3.12 -m quant_hub.decide --list
+```
+
+## ideas
+
+Whether your stock picks, or an agent's, beat the market by more than luck.
+You name a stock, held or not, and say it will beat or lag. Each of you
+forecasts its return over the market for the next 63 sessions, blind, and
+the record counts every idea together. It never says buy or sell.
+
+- `add SYMBOL --beat|--lag --source me|llm|person|screen`: records an idea.
+  It fetches a year of closes for the stock and SPY (up to a minute on
+  Massive's free plan), fixes the stock's beta, and prints the **no-edge** forecast: what someone with no view would say.
+- `forecast NUMBER --author me --q "-15%,-5%,3%,11%,25%"`: five numbers for the
+  stock's return less beta times SPY's, at the 5, 25, 50, 75 and 95% points.
+  You think it's as likely to land above the middle one as below. Once an
+  author, and never changed.
+- `list`: the open ideas; `--all` adds the resolved ones.
+- `show NUMBER`: one idea, with the forecasts and what happened.
+- `record`: how the forecasts did, by author and by source.
+- `import FILE`: a forecast written as JSON before you could record it.
+- `resolve`: what the daily run does each day. It fetches nothing when no
+  idea is due.
+
+**The flags:**
+- `--source`: where the idea came from: `me`, an agent (`llm`), another
+  `person` or a `screen`.
+- `--why`: why it might be mispriced, in a sentence.
+- `--prices massive|ibkr|file`: where the closes come from. The default is
+  the daily run's: Massive with a key, else IBKR when it's on, else files.
+- `--no-imports`, on `record`: leaves out what was imported.
+- `--json`, on `list`, `show` and `record`: for an agent. It hides what the
+  text hides.
+
+**The window** starts at the close of the next session that hasn't opened
+yet, and forecasts are taken until then. An idea recorded over the weekend
+starts at Monday's close. A stock has one open idea at a time.
+
+**Blind.** The first forecast is hidden until another is in or the window
+starts. An agent should record its own first, since it reads what you type.
+
+**Reading `record`:**
+- **Lean** is the number to watch, from −1 to +1: whether you leaned the
+  right way, and more when it mattered. Zero is no edge. If the range after
+  "give or take" takes in zero, luck could explain it.
+- **A verdict comes twice,** at 125 and at 250 resolved ideas. Looking every
+  week and stopping at a good one would find an edge that isn't there more
+  than one time in five. Nothing is shown before 30.
+- **Skill** compares your whole forecast with the no-edge one. It's mostly
+  about how wide your range is, so it gets no verdict.
+- **By source** follows each idea's direction, whoever forecast it.
+- **Forecast stocks you expect to lag, too.** With beats only, one shared
+  swing moves every idea, and a real edge takes far longer to show.
+
+**`import`'s file** has `name`, `direction` (`beat` or `lag`; `long` and
+`short` read the same), `source`, `author`, `written_at`,
+`horizon_sessions` (63) and `quantiles`, as fractions. It gets the window
+and no-edge forecast it would have had when it was written, and it's marked
+as imported.
+
+**When something's missing,** it says:
+- `AAPL has 120 of the 252 sessions a beta needs`: a new listing can't be an
+  idea yet, or its bars aren't stored.
+- `no close on` a day, in `list` or the daily run: it waits for the source.
+  After 10 sessions a stock that stopped trading ends at its last close.
+
+[The design](../idea-record-design.md) has the math and what was measured.
+
+```
+py -3.12 -m quant_hub.ideas add AAPL --beat --source me --why "services growth"
+py -3.12 -m quant_hub.ideas forecast 1 --author me --q "-15%,-5%,3%,11%,25%"
+py -3.12 -m quant_hub.ideas record
 ```
 
 ## trades
