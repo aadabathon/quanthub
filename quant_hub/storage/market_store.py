@@ -260,6 +260,13 @@ class MarketStore:
                 Split(ticker, date.fromisoformat(executed), split_from, split_to, kind))
         return {ticker: tuple(splits) for ticker, splits in out.items()}
 
+    def splits_of(self, source: str, ticker: str) -> tuple[Split, ...]:
+        """One ticker's splits, oldest first (the Chart page, D202)."""
+        return tuple(Split(ticker, date.fromisoformat(executed), split_from, split_to, kind)
+                     for executed, split_from, split_to, kind in self._read(
+                         "SELECT executed, split_from, split_to, kind FROM stock_splits WHERE "
+                         "source=? AND ticker=? ORDER BY executed", (source, ticker)))
+
     def save_tickers(self, source: str, infos: Iterable[TickerInfo], fetched_at: datetime) -> int:
         """Upsert a page of the ticker list."""
         stamp = fetched_at.strftime(_TIME_FORMAT)

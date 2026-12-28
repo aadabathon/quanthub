@@ -544,13 +544,16 @@ sits in its year.
 **Ctrl+K:** `G`, `GP`, or its name.
 
 **For:** one stored security's price, bar by bar: daily candles over
-volume, with moving averages, Bollinger bands, RSI and MACD. The chart
+volume, with moving averages, Bollinger bands, RSI and MACD, and your
+trades, alert levels, results days and dividends marked on them. The chart
 fills the page, and your watchlist sits beside it.
 
 **Needs:** [daily bars](../data.md#daily-bars), stored from any source:
 **Sync** on Regression, **Sync 1Y history** on Markets, or **Import
 CSV…** on the Dashboard. It never fetches. The 200-day average needs 200
-bars, so sync two years to have it across the last one.
+bars, so sync two years to have it across the last one. The marks come
+from what other pages stored: Trades, Alerts, Filings, Dividends and
+Movers (splits).
 
 **Using it:**
 - **The wheel** over the chart zooms about the pointer, from 10 sessions
@@ -566,6 +569,12 @@ bars, so sync two years to have it across the last one.
   averages,** each simple (SMA), exponential (EMA) or off, over 2 to 400
   bars. **Bollinger 20, 2**, **RSI 14** and **MACD 12, 26, 9** are on or
   off, with their usual lengths.
+- **Marks** opens a menu that turns each kind on or off, all on at first.
+  Under a kind with nothing for this name, it says why, and which page
+  gets it.
+- **Point at a candle** and the line above the chart says its marks, such
+  as "bought 10 at 741.20". A dash shows your price on it. Point at an
+  alert's line to read the alert.
 - **The watchlist** is the one on [Markets](#markets), with each name's
   last stored close and its change on the day. Click a name, or click the
   list or the chart and **step with the up and down arrows**. Hold one down
@@ -587,6 +596,25 @@ bars, so sync two years to have it across the last one.
   across: green if it's at or above the close before it, red if below. It
   isn't a live price. With % on, the tag is a change too. It goes when its
   level is out of view.
+- **Your trades** are white triangles: up under the low for a buy or a
+  cover, down over the high for a sale or a short. They record what you
+  did, and say nothing about what to do. Every account's are shown
+  together.
+- **Your alerts** are dashed yellow lines from the day you set each, with
+  the level on the axis. Only those still being watched, on a close or a
+  touch, are drawn. A level out of view is an arrow at that edge.
+- **E, D and S** along the bottom are results, on the session that reacted
+  to them, ex-dividend days and splits. When there's no room for the
+  letters they're short ticks: zoom in to read them.
+- **A number beside a mark** counts several on one candle: two buys in a
+  day, or a month's on a monthly candle. The line above adds up the shares
+  and averages the price.
+- **Across a split,** your prices and levels move to the scale of the
+  candles, and the text gives both. **On adjusted candles** a level is a
+  small staircase, a step at each dividend, so it touches the same candles
+  as on traded ones.
+- **The next results day** is under the chart: the date you typed on
+  Earnings, or an estimate from last year's.
 - **The line under the chart** says what's drawn: the source, the basis and
   the dates, then any missing day or average that starts late. A gap the
   size of a split comes first. If it's cut short, point at it.
@@ -604,10 +632,12 @@ bars, so sync two years to have it across the last one.
 - **Another program's numbers** can differ on the first bars, where each
   starts its averages in its own way. By 90 bars they agree to cents.
 - How and why: [D183](../../../DECISIONS.md#d183--g-chart-designed-one-stored-security-as-daily-candles-with-indicators-2026-12-24), [D185](../../../DECISIONS.md#d185--chart-g-gp-built-2026-12-24)
-  and [D200](../../../DECISIONS.md#d200--the-chart-page-redesigned-part-one-the-layout-2026-12-28),
+  [D200](../../../DECISIONS.md#d200--the-chart-page-redesigned-part-one-the-layout-2026-12-28)
+  and [D202](../../../DECISIONS.md#d202--the-chart-page-redesigned-part-two-your-marks-2026-12-28),
   [the first design](../../godel-chart-design.md) and [the redesign](../../chart-page-design.md),
   [`data/indicators.py`](../../../quant_hub/data/indicators.py)
-  (each formula derived) and [`data/chart_bars.py`](../../../quant_hub/data/chart_bars.py).
+  (each formula derived), [`data/chart_bars.py`](../../../quant_hub/data/chart_bars.py)
+  and [`data/chart_marks.py`](../../../quant_hub/data/chart_marks.py).
 
 **Shows nothing?**
 - "No stored history yet" / "Sync daily bars on the Regression page
@@ -632,6 +662,23 @@ bars, so sync two years to have it across the last one.
   daily bars. What was drawn stays. Such a name is grey in the watchlist.
 - "Couldn't read the watchlist's closes", with the reason *(from the
   code)*: the names still work. **⋯ → Refresh series** tries again.
+- "None imported: import them on Trades", "No filings stored: fetch them
+  on Filings", "No dividends stored: fetch them on Dividends", "No splits
+  stored: Fetch latest on Movers" and "None watched on `<SYM>`: set one on
+  Alerts", in the Marks menu: do that, and come back to Chart. "None in
+  `<SYM>`" is trades stored, but not in this name.
+- "`<n>` option trades not drawn", under the chart: their prices aren't on
+  this axis.
+- "`<n>` trades on a day with no stored bar, not drawn": usually older than
+  the first bar. Sync more history on Regression.
+- "outside the day's range: a split may be missing", after a trade: its
+  price doesn't fit that day's candle. **Fetch latest** on Movers stores the
+  last two years' splits, and syncing the series again rewrites its bars. For
+  an older split there's nothing to press: the triangle is still on the right
+  candle, without the dash.
+- "your levels are as traded, on adjusted candles: no traded prices stored
+  to scale them by" *(from the code)*: older levels sit a little high. Sync
+  the traded prices too.
 - "Bars must be at most 400" (or "at least 2") *(from the code)*: an
   average's length. The chart keeps the last good one.
 - "Couldn't draw the chart" or "Couldn't read the local store", with the

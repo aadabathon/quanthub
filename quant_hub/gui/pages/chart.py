@@ -1,11 +1,13 @@
 """Chart (G, GP): one stored security's daily candles, with volume, moving
 averages, Bollinger bands, RSI and MACD (D183, ``docs/godel-chart-design.md``),
-filling the page under one toolbar (D200, ``docs/chart-page-design.md``).
+filling the page under one toolbar (D200, ``docs/chart-page-design.md``),
+with your trades, watched alerts, results days and dividends on it (D202).
 
-Three modules do the work. ``data/indicators.py`` derives the indicators,
+Four modules do the work. ``data/indicators.py`` derives the indicators,
 ``data/chart_bars.py`` lays the bars on slots and builds the week and month
-candles, and ``gui/candles.py``'s ``CandleChart`` draws and moves them. This
-page chooses the inputs and says in words what's drawn.
+candles, ``data/chart_marks.py`` places the marks, and ``gui/candles.py``'s
+``CandleChart`` draws and moves them all. This page chooses the inputs and
+says in words what's drawn.
 
 **What a change costs.** Three kinds:
 - **A series, a basis or an average** reads the store and computes again, as
@@ -14,12 +16,15 @@ page chooses the inputs and says in words what's drawn.
   an arrow key held on the watchlist draws only the last name, and at most
   one read is wasted.
 - **Bollinger, RSI or MACD on or off** only redraws: all three are always
-  computed (4 ms at 5,040 bars), so nothing waits.
+  computed (4 ms at 5,040 bars), so nothing waits. So does a kind of mark.
 - **The window, a zoom, Log or %** moves or relabels what's drawn.
 
 **The view.** Indicators run on the whole stored history, so a short window
 has its full 200-day average. A new series, basis or window goes to the
 chosen window; turning an indicator on or off keeps the zoom.
+
+**The marks** are read with the series, and again on every visit: an alert
+set or a trade imported on another page shows on the way back.
 
 **The watchlist** is Markets' own, or every stored symbol without one. It's
 shown while the page is at least ``WATCH_FROM_PX`` wide, until its button is
@@ -27,7 +32,8 @@ pressed; from then on that choice is kept.
 
 Data: stored daily bars only, so the page is the same with IBKR connected
 or not. It opens on traded prices (D38): a candle's high and low are levels.
-The indicators are descriptions. Nothing is marked as a buy or a sell.
+The indicators are descriptions. A trade's mark is one you made: nothing
+says to buy or to sell.
 """
 
 from __future__ import annotations
@@ -40,6 +46,7 @@ import numpy as np
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
+    QLabel,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
@@ -47,6 +54,15 @@ from PySide6.QtWidgets import (
 )
 
 from quant_hub.data.chart_bars import DAY, WINDOWS, ChartBars, chart_bars
+from quant_hub.data.chart_marks import (
+    ALERTS,
+    DIVIDENDS,
+    KINDS,
+    RESULTS,
+    TRADES,
+    ChartMarks,
+    chart_marks,
+)
 from quant_hub.data.indicators import (
     AVERAGES,
     BOLLINGER_K,
@@ -78,6 +94,7 @@ from quant_hub.gui.components import (
     SymbolRow,
     Toolbar,
     button,
+    label,
     set_role,
     set_state,
 )
@@ -98,6 +115,7 @@ from quant_hub.gui.theme import (
     SPACE_XS,
     icon,
 )
+from quant_hub.services.chart_marks import ChartMarksService
 
 # The series summary is the shape WorkstationService takes and returns; the
 # GUI may not import the bar store itself (tests/test_layering.py).
@@ -113,6 +131,11 @@ _logger = logging.getLogger(__name__)
 
 _STATE_KEY = "chart"
 _DAILY = "1 day"
+_MARKS = ((TRADES, "Your trades", "Buys and covers point up under the low, sells and shorts "
+                                  "down over the high"),
+          (ALERTS, "Your alerts", "The levels you're watching, from the day you set each"),
+          (RESULTS, "Results", "E, on the session that reacted"),
+          (DIVIDENDS, "Dividends and splits", "D on the ex-date, S on the day of a split"))
 _OFF = "Off"
 #: The three averages the page opens with (decision 1): kind and length.
 DEFAULT_AVERAGES = (("SMA", 50), ("SMA", 200), (_OFF, 20))
@@ -145,6 +168,8 @@ class _Run:
     bollinger: Bollinger = field(repr=False)
     rsi: np.ndarray = field(repr=False)
     macd: MACD = field(repr=False)
+    quoted: ChartBars | None = field(repr=False)     # the traded series, under adjusted ones
+    marks: ChartMarks = field(repr=False)            # as read with it
 
 
 def _toggle(text: str, on: bool, tip: str = "") -> QPushButton:
@@ -160,6 +185,7 @@ class _Asked:
     """A read the page wants: the series, and the averages to draw on it."""
 
     summary: StoredSeriesSummary
+    quoted: StoredSeriesSummary | None     # the traded series, when that one is adjusted
     basis_note: str
     averages: tuple[tuple[int, Average], ...]
     keep_view: bool        # leave the zoom where it is
@@ -167,19 +193,22 @@ class _Asked:
 
 class ChartPage(FillPage):
     def __init__(self, shell: Shell, workstation: WorkstationService, tasks: TaskRunner,
-                 state_store: ViewStateStore, watchlist: Callable[[], list[str]]) -> None:
+                 state_store: ViewStateStore, watchlist: Callable[[], list[str]],
+                 marks: ChartMarksService) -> None:
         super().__init__()
         self._shell = shell
         self._workstation = workstation
         self._tasks = tasks
         self._state_store = state_store
         self._watchlist = watchlist          # Markets' names, or [] when none are saved
+        self._marks_service = marks
         saved = state_store.load(_STATE_KEY)
         self._saved = saved
         self._series: dict[str, StoredByBasis] = {}     # by picker key
         self._listed, self._listing = False, 0      # the newest listing asked for
         self._pending: str | None = None     # select_series before the list arrives
         self._run: _Run | None = None
+        self._found = ChartMarks()           # its marks, of every kind
         self._read: StoredSeriesSummary | None = None    # the series last asked for
         self._asked: _Asked | None = None    # the read waiting for the one that's running
         self._reading = False
@@ -231,12 +260,14 @@ class ChartPage(FillPage):
         self._indicators = PanelButton("Indicators", self._build_indicators(saved), 128)
         self._indicators.closed.connect(self._on_averages)     # a length typed and left
         self._name_indicators()
+        self._marks_button = PanelButton("Marks", self._build_marks(saved), 100)
+        self._name_marks()
         self._watch_button = _toggle("", False, "Watchlist: the arrow keys step through it")
         self._watch_button.setIcon(icon("ph.list-bullets", on="#ffffff"))
         self._watch_button.setFixedWidth(CONTROL_HEIGHT + SPACE_S)
         self._watch_button.clicked.connect(self._on_watch_button)
         bar.add(self._picker, self._basis, self._windows, self._log, self._percent,
-                self._indicators)
+                self._indicators, self._marks_button)
         bar.add_stretch()
         bar.add(self._watch_button, MenuButton([("Open in Prices", self.open_prices),
                                                 ("Refresh series", self.refresh)]))
@@ -276,6 +307,32 @@ class ChartPage(FillPage):
             control.toggled.connect(lambda _on: self._on_toggle())
             column.addWidget(control)
         return panel
+
+    def _build_marks(self, saved: dict) -> QWidget:
+        """The Marks menu: each kind on or off, and why it has none here."""
+        panel = QWidget()
+        panel.setFixedWidth(248)
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(SPACE_M, SPACE_S, SPACE_M, SPACE_M)
+        column.setSpacing(SPACE_XS)
+        shown = saved.get("marks")
+        shown = shown if isinstance(shown, dict) else {}
+        self._marks: dict[str, tuple[QPushButton, QLabel]] = {}
+        for kind, name, tip in _MARKS:
+            control, note = _toggle(name, shown.get(kind) is not False, tip), label("", "muted", True)
+            control.toggled.connect(lambda _on: self._on_marks())
+            column.addWidget(control)
+            column.addWidget(note)
+            self._marks[kind] = control, note
+        return panel
+
+    def _name_marks(self) -> None:
+        on = len(self._kinds())
+        self._marks_button.set_text(f"Marks {on}" if on else "Marks")
+
+    def _kinds(self) -> list[str]:
+        """The kinds of mark that are on."""
+        return [kind for kind in KINDS if self._marks[kind][0].isChecked()]
 
     def _name_indicators(self) -> None:
         """How many are on, on the menu's button."""
@@ -320,6 +377,7 @@ class ChartPage(FillPage):
             "averages": [[pick.current(), bars.text()] for pick, bars in self._averages],
             "bollinger": self._bands.isChecked(), "rsi": self._rsi.isChecked(),
             "macd": self._macd.isChecked(), "watchlist": self._watch_shown,
+            "marks": {kind: control.isChecked() for kind, (control, _n) in self._marks.items()},
         })
 
     def refresh(self) -> None:
@@ -392,6 +450,8 @@ class ChartPage(FillPage):
                                   LEVEL_BASES[self._basis.current()])
         if summary != self._read:            # else it's what's shown, or being read
             self._build()
+        elif not self._reading:
+            self._reread_marks()
 
     def _not_stored(self, name: str) -> None:
         """Say so. What's shown stays, and with nothing shown, never another
@@ -505,6 +565,11 @@ class ChartPage(FillPage):
             self._draw()
             self._chart.set_scale(self._log.isChecked(), self._percent.isChecked())
 
+    def _on_marks(self) -> None:
+        self._name_marks()
+        if self._run is not None:
+            self._chart.set_marks(self._found.only(self._kinds()))    # and the line under it
+
     def _size_chart(self) -> None:
         """The chart's least height: its prices and volume, and each pane on."""
         panes = self._rsi.isChecked() + self._macd.isChecked()
@@ -524,11 +589,12 @@ class ChartPage(FillPage):
             self._applied = self._read = None    # so a length put right builds
             return
         self._applied = self._average_texts()
-        summary, basis_note = on_basis(self._series[self._picker.current()],
-                                       LEVEL_BASES[self._basis.current()])
+        by_basis = self._series[self._picker.current()]
+        summary, basis_note = on_basis(by_basis, LEVEL_BASES[self._basis.current()])
+        quoted = None if summary.basis is PriceBasis.TRADED else by_basis.get(PriceBasis.TRADED)
         self._read = summary
         self._error = ""                     # off the page once this is drawn, if none newer
-        self._asked = _Asked(summary, basis_note, tuple(averages), keep_view)
+        self._asked = _Asked(summary, quoted, basis_note, tuple(averages), keep_view)
         if not self._reading:
             self._start()
 
@@ -540,9 +606,12 @@ class ChartPage(FillPage):
         def work() -> _Run:
             bars = chart_bars(self._workstation.history(asked.summary, "ALL"))
             closes = bars.close
+            quoted = (None if asked.quoted is None
+                      else chart_bars(self._workstation.history(asked.quoted, "ALL")))
             return _Run(asked.summary, asked.basis_note, bars,
                         tuple((i, a, AVERAGES[a.kind](closes, a.n)) for i, a in asked.averages),
-                        bollinger(closes), rsi(closes), macd(closes))
+                        bollinger(closes), rsi(closes), macd(closes), quoted,
+                        self._read_marks(asked.summary, bars, quoted))
 
         def ended(show: Callable[[], None]) -> None:
             self._reading = False
@@ -554,11 +623,45 @@ class ChartPage(FillPage):
         self._tasks.submit(work, on_done=lambda run: ended(lambda: self._on_done(run, asked)),
                            on_error=lambda exc: ended(lambda: self._on_failed(exc)))
 
+    def _read_marks(self, summary: StoredSeriesSummary, bars: ChartBars,
+                    quoted: ChartBars | None) -> ChartMarks:
+        """The marks on ``bars``, on the task's thread. What can't be placed
+        costs the marks, never the chart."""
+        try:
+            return chart_marks(bars, self._marks_service.read(summary.symbol), quoted,
+                               adjusted=summary.basis is not PriceBasis.TRADED)
+        except Exception as exc:
+            _logger.exception("chart marks failed")
+            return ChartMarks(missing=dict.fromkeys(KINDS, f"couldn't be placed: {exc}"))
+
+    def _reread_marks(self) -> None:
+        """Read the shown series' marks again (module docstring)."""
+        run = self._run
+        if run is None:
+            return
+
+        def done(marks: ChartMarks) -> None:
+            if self._run is run:             # else a newer series has its own
+                self._found = marks
+                self._say_missing()
+                self._chart.set_marks(marks.only(self._kinds()))
+
+        self._tasks.submit(lambda: self._read_marks(run.summary, run.bars, run.quoted),
+                           on_done=done)
+
+    def _say_missing(self) -> None:
+        """Under each kind in the Marks menu, why this name has none."""
+        for kind, (_control, note) in self._marks.items():
+            why = self._found.missing.get(kind, "")
+            note.setText(why[:1].upper() + why[1:])
+            note.setVisible(bool(why))
+
     def _on_done(self, run: _Run, asked: _Asked) -> None:
         # The view is in slots, so it only fits the same series from the same day.
         kept = (asked.keep_view and self._run is not None
                 and _slots_of(self._run) == _slots_of(run))
-        self._run = run
+        self._run, self._found = run, run.marks
+        self._say_missing()
         self._draw()
         self._stack.setCurrentWidget(self._chart)
         if kept:
@@ -590,7 +693,7 @@ class ChartPage(FillPage):
             panes.append(CandlePane([CandleLine("MACD", m.line, PALETTE.categorical[0]),
                                      CandleLine("Signal", m.signal, PALETTE.categorical[1])],
                                     CandleLine("Histogram", m.histogram, ink)))
-        self._chart.set_data(run.bars, lines, band, panes)
+        self._chart.set_data(run.bars, lines, band, panes, self._found.only(self._kinds()))
 
     # ---------------------------------------------------------- in words
     def _say_error(self, text: str) -> None:
@@ -624,7 +727,16 @@ class ChartPage(FillPage):
             dividends = "left out" if run.summary.basis is PriceBasis.TRADED else "counted"
             parts.append(f"% from {'the first close, ' if base.in_view else ''}{base.close:,.2f} "
                          f"on {base.day:%b %d, %Y}, dividends {dividends}")
-        return [*parts, "stored daily bars, not live"]
+        return [*parts, *self._next_results(), "stored daily bars, not live"]
+
+    def _next_results(self) -> list[str]:
+        """The next results day, typed on Earnings or estimated."""
+        coming = self._found.next_release
+        if coming is None or RESULTS not in self._kinds():
+            return []
+        day = f"{coming.day:%b %d}"
+        return [f"next results about {day} (an estimate)" if coming.estimated
+                else f"next results {day}, {coming.label}"]
 
     def _splits(self, first: int, last: int) -> list[str]:
         return [f"split-sized gap {text}: averages across it mislead"
@@ -652,6 +764,23 @@ class ChartPage(FillPage):
                 facts.append(f"{name} needs {n} bars; {len(bars.slot):,} stored")
             elif bars.slot[n - 1] > first:
                 facts.append(f"{name} from {bars.days[bars.slot[n - 1]]:%b %d, %Y}")
+        return facts + self._not_marked(first, last)
+
+    def _not_marked(self, first: int, last: int) -> list[str]:
+        """Your trades that have no mark, and a level that may be off."""
+        marks, days, kinds, facts = self._found, self._run.bars.days, self._kinds(), []
+        if TRADES in kinds:
+            options = sum(days[first].date() <= day <= days[last].date() for day in marks.options)
+            if options:
+                facts.append(f"{options:,} option trade{'s' if options > 1 else ''} not drawn")
+            if marks.unplaced:
+                n = marks.unplaced
+                facts.append(f"{n:,} trade{'s' if n > 1 else ''} on a day with no stored bar, "
+                             "not drawn")
+        if marks.unscaled and (ALERTS in kinds and marks.alerts
+                               or TRADES in kinds and any(m.verb for m in marks.marks)):
+            facts.append("your levels are as traded, on adjusted candles: no traded prices "
+                         "stored to scale them by")
         return facts
 
     # -------------------------------------------------------------- errors
@@ -663,7 +792,8 @@ class ChartPage(FillPage):
         self._show_empty("Couldn't read the local store", str(exc))
 
     def _show_empty(self, title: str, body: str) -> None:
-        self._run, self._error = None, ""
+        self._run, self._found, self._error = None, ChartMarks(), ""
+        self._say_missing()
         self._empty.set_text(title, body)
         self._stack.setCurrentWidget(self._empty)
         self._chart.clear()

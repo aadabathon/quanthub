@@ -248,6 +248,12 @@ class AlertService:
         order = (MET, "not checked", WATCHING, ENDED)
         return sorted(views, key=lambda v: (order.index(v.status), v.alert.id))
 
+    def levels(self, ticker: str) -> tuple[Alert, ...]:
+        """The alerts being watched on ``ticker`` with a price level, in the
+        order they were set (the Chart page's lines, D202)."""
+        return tuple(a for a in self._store.alerts() if a.state == WATCHING
+                     and a.condition.kind in LEVEL_KINDS and a.condition.ticker == ticker)
+
     def _view(self, alert: Alert, events: tuple[Event, ...], market: _Market) -> AlertView:
         view = AlertView(alert, events)
         condition = alert.condition
