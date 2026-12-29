@@ -134,36 +134,43 @@ class MarksLayer(QGraphicsItem):
         return _BADGE + (6 if len(group.marks) > 1 else 0)
 
     # -- the axis ------------------------------------------------------------
-    def place_tags(self, label: Callable[[float], str], last: float | None) -> None:
-        """Each alert's level on the axis, in its unit, clear of the others and
-        of the last close's tag at ``last`` pixels. The ones out of view share
-        a tag at each edge."""
+    def place_tags(self, label: Callable[[float], str], last: float | None,
+                   levels: Sequence[float] = ()) -> None:
+        """Each alert's level on the axis, and each of your own ``levels``
+        (D205), in its unit, clear of the others and of the last close's tag
+        at ``last`` pixels. The ones out of view share a tag at each edge, in
+        the alerts' color when one of them is an alert."""
         height, (bottom, top) = self._size[1], self._ends
-        levels = [float(line.levels[-1]) for line in self._marks.alerts]
-        drawn = [(float(self._y(level)), level) for level in levels]
+        alerts = [float(line.levels[-1]) for line in self._marks.alerts]
+        drawn = [(float(self._y(level)), level, fill, ink) for some, fill, ink in (
+            (alerts, PALETTE.alert, PALETTE.tag_ink),
+            (levels, PALETTE.drawing_tag, PALETTE.text)) for level in some]
         half = AxisTag.HEIGHT / 2
-        wanted: list[tuple[float, str]] = []
-        for arrow, out, edge in (("▲", [v for y, v in drawn if y > top], half),
-                                 ("▼", [v for y, v in drawn if y < bottom], height - half)):
+        wanted: list[tuple[float, str, str, str]] = []
+        for arrow, out, edge in (("▲", [d for d in drawn if d[0] > top], half),
+                                 ("▼", [d for d in drawn if d[0] < bottom], height - half)):
             if out:
-                wanted.append((edge, f"{arrow} {label(out[0])}" if len(out) == 1
-                               else f"{arrow} {len(out)} alerts"))
-        taken = [y for y, _text in wanted] + ([] if last is None else [last])
-        inside = [(self._down(y), v) for y, v in drawn if bottom <= y <= top]
-        for y, level in sorted(inside, key=lambda d: abs(d[0] - (last or 0.0))):
+                kinds = {fill for _y, _level, fill, _ink in out}
+                word = ("levels" if len(kinds) > 1 else
+                        "alerts" if PALETTE.alert in kinds else "lines")
+                wanted.append((edge, f"{arrow} {label(out[0][1])}" if len(out) == 1
+                               else f"{arrow} {len(out)} {word}", *out[0][2:]))
+        taken = [y for y, *_rest in wanted] + ([] if last is None else [last])
+        inside = [(self._down(y), *rest) for y, *rest in drawn if bottom <= y <= top]
+        for y, level, fill, ink in sorted(inside, key=lambda d: abs(d[0] - (last or 0.0))):
             at = clear_of(y, taken, AxisTag.HEIGHT, height)
             taken.append(at)
-            wanted.append((at, label(level)))
+            wanted.append((at, label(level), fill, ink))
         while len(self._tags) < len(wanted):
             self._tags.append(AxisTag(self._axis))
-        for tag, (at, text) in zip(self._tags, wanted, strict=False):
-            tag.put(at, text, PALETTE.alert, PALETTE.tag_ink)
+        for tag, (at, text, fill, ink) in zip(self._tags, wanted, strict=False):
+            tag.put(at, text, fill, ink)
         for tag in self._tags[len(wanted):]:
             tag.setVisible(False)
 
     @property
     def tags(self) -> list[AxisTag]:
-        """The alerts' tags on the axis now."""
+        """The alerts' and levels' tags on the axis now."""
         return [t for t in self._tags if t.isVisible()]
 
     # -- pointing ------------------------------------------------------------

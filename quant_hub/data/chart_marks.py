@@ -185,6 +185,24 @@ class Scale:
         self._divided = tuple(s for s in self._splits if _already_divided(traded, s))
         self._ratio = np.ones(len(bars.days)) if quoted is None else _ratio(bars, quoted)
 
+    @property
+    def ratio(self) -> np.ndarray:
+        """f, one a slot: 1 on traded candles, NaN before it's known."""
+        return self._ratio
+
+    @property
+    def undivided(self) -> np.ndarray:
+        """One a slot: what a price on the last bar's scale is multiplied by
+        on the stored traded candle there. 1, but before a split the bars
+        aren't divided by."""
+        out = np.ones(len(self._days))
+        for split in self._splits:
+            if (split not in self._divided and split.executed <= self._last
+                    and split.split_from > 0 and split.split_to > 0):
+                before = int(self._days.searchsorted(pd.Timestamp(split.executed)))
+                out[:before] *= split.split_to / split.split_from
+        return out
+
     def split(self, day: date) -> float:
         """What a price from ``day`` is multiplied by to reach the last
         stored bar's scale."""

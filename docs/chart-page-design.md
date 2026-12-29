@@ -1,8 +1,8 @@
 # The Chart page, redesigned: the look the rest of the app can follow
 
 **Status: a design, 2026-12-28, its five questions answered the same day**
-(section 11). The first three of its four parts are built: the layout, your
-marks and the shared mouse (D200, D202, D204). Every
+(section 11). All four parts are built: the layout, your marks, the shared
+mouse and drawing (D200, D202, D204, D205). Every
 price in the pictures is made up. The "after" pictures are a rough mock in
 the app's real theme and fonts, not the build.
 
@@ -188,6 +188,20 @@ the text says "outside the day's range: a split may be missing".
 kind, each end's day, price and close, the axis, and when it was made and
 deleted. Backups and exports pick it up as they do every table.
 
+**As built** (D205), with made-up prices: a level, a trend line and the ruler.
+
+![The real page: a white level with its grey tag, a trend line through two lows, and the ruler's box with its change](images/chart-page-drawing-1920.png)
+
+The same lines on adjusted candles, two years by the week. Each step is a
+dividend:
+
+![The same level and trend line on adjusted candles, as small staircases](images/chart-page-drawing-adjusted.png)
+
+- **Ctrl+Z takes back any change,** a move or a new line too, and not only a
+  delete.
+- **A split the bars aren't divided by** steps the line as well, so it stays on
+  its candles on both sides. Section 5 covered only bars already divided.
+
 ## 7. The same mouse everywhere
 
 `StackedTimeSeries` draws 28 charts on 22 pages, from Overlay and Ratio to the
@@ -245,6 +259,10 @@ against D185.
 **As built** (D204), measured again by turns: the date axis was nearly all of
 it, about 32 ms a chart at 20 years, so Ratio paid it five times over. A step on
 that page went from about 87 to 18 ms at 20 years, with two charts in view.
+
+**Drawing, as built** (D205), by turns with the version before, with RSI and MACD
+on: a step took 14 to 18 ms before. Three lines add about 1 ms, and 23 lines 3
+to 7. So lines go thin only on weekly and monthly candles, as the averages do.
 
 ## 9. What's shared, and what's Chart's
 

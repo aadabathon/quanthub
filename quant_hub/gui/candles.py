@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QGraphicsTextItem, QVBoxLayout, QWidget
 
 from quant_hub.data.chart_bars import DAY, MONTH, Base, ChartBars, unit_for
 from quant_hub.data.chart_marks import ChartMarks
+from quant_hub.gui.candle_drawings import DrawingLayer, DrawingTools
 from quant_hub.gui.candle_marks import MarksLayer
 from quant_hub.gui.charts import (
     _TICK_FONT_PX,
@@ -218,6 +219,27 @@ class _BarsItem(pg.GraphicsObject):
         painter.drawRects(self._rects)
 
 
+class _PriceBox(TimeBox):
+    """The price pane's view. Your drawing tools see a click or a drag first,
+    and the chart moves only with what they leave (D205)."""
+
+    def __init__(self, tools: DrawingTools) -> None:
+        super().__init__()
+        self._tools = tools
+
+    def mouseDragEvent(self, event, axis=None) -> None:  # noqa: N802 (pyqtgraph API)
+        if self._tools.drag(event):
+            event.accept()
+        else:
+            super().mouseDragEvent(event, axis)
+
+    def mouseClickEvent(self, event) -> None:  # noqa: N802 (pyqtgraph API)
+        if self._tools.click(event):
+            event.accept()
+        else:
+            super().mouseClickEvent(event)
+
+
 @dataclass(frozen=True)
 class CandleLine:
     """A line with one value a stored bar, NaN before its first."""
@@ -277,6 +299,10 @@ class CandleChart(QWidget):
     The candles make room for the badges and triangles, and for nothing else:
     an alert out of view is only a tag on the axis.
 
+    **Your lines** lie over those (``gui/candle_drawings.py``, D205), and make
+    the candles move no more than an alert does. ``tools`` holds them, and
+    keeps them when the panes are built again.
+
     ``set_data`` gives it the bars, the lines over the prices, an optional
     shaded band between two of them, the panes and the marks. ``set_marks``
     changes the marks alone. ``show_slots`` sets the
@@ -321,6 +347,8 @@ class CandleChart(QWidget):
         self._last_tag: AxisTag | None = None
         self._marks = ChartMarks()
         self._layer: MarksLayer | None = None               # draws them
+        self.tools = DrawingTools(self)
+        self._sketch: DrawingLayer | None = None            # draws its lines
         self._canvas.scene().sigMouseMoved.connect(self._on_mouse_moved)
         self._canvas.left.connect(self._on_leave)
 
@@ -378,6 +406,9 @@ class CandleChart(QWidget):
         self._canvas.ci.clear()
         self._bars, self._drawn, self._curves = None, [], []
         self._candles = self._base = self._last_line = self._last_tag = self._layer = None
+        self._sketch = None
+        self.tools.attach(None)
+        self.tools.show("", None, ())
         self._readout.setText("")
 
     # -- building ----------------------------------------------------------
@@ -391,7 +422,7 @@ class CandleChart(QWidget):
         has_volume = np.isfinite(bars.candles[DAY].volume).any()
         rows = len(self._panes) + (2 if has_volume else 1)
 
-        price = self._add_pane(0, rows, 5, _LevelAxis(), self._lines)
+        price = self._add_pane(0, rows, 5, _LevelAxis(), self._lines, _PriceBox(self.tools))
         if self._band is not None:
             x = bars.slot.astype(float)
             ys = [self._y(line.values) for line in self._band]
@@ -421,6 +452,9 @@ class CandleChart(QWidget):
         self._add_last(price)
         self._layer = MarksLayer(price.plot.vb, price.plot.getAxis("right"))
         self._layer.set_marks(bars, self._marks)
+        self._sketch = DrawingLayer(price.plot.vb, self._canvas, self.tools, self._place_tags)
+        self.tools.set_log(self._log)
+        self.tools.attach(self._sketch)
         price.values.setZValue(20)
 
         if has_volume:
@@ -442,8 +476,8 @@ class CandleChart(QWidget):
         price.plot.vb.sigResized.connect(lambda _vb: self._refit())
 
     def _add_pane(self, row: int, rows: int, stretch: int, axis: pg.AxisItem,
-                  lines: Sequence[CandleLine]) -> _Drawn:
-        box, dates = TimeBox(), _SlotAxis()
+                  lines: Sequence[CandleLine], box: TimeBox | None = None) -> _Drawn:
+        box, dates = box or TimeBox(), _SlotAxis()
         dates.set_days(self._bars.days)
         plot = self._canvas.addPlot(row=row, col=0, viewBox=box,
                                     axisItems={"bottom": dates, "right": axis})
@@ -493,8 +527,8 @@ class CandleChart(QWidget):
 
     def _place_tags(self) -> None:
         """Put the last close's tag beside its line, in the axis's own unit;
-        neither shows while the level is out of view. Then the alerts' tags,
-        clear of it."""
+        neither shows while the level is out of view. Then the alerts' tags
+        and your levels', clear of it."""
         box, close = self._drawn[0].plot.vb, float(self._bars.close[-1])
         (_left, _right), (bottom, top) = box.viewRange()
         y = float(self._y(close))
@@ -504,7 +538,7 @@ class CandleChart(QWidget):
         down = box.height() * (top - y) / (top - bottom) if shown else None
         if shown:
             self._last_tag.put(down, self._axis_text(close), self._last_color(), PALETTE.tag_ink)
-        self._layer.place_tags(self._axis_text, down)
+        self._layer.place_tags(self._axis_text, down, self.tools.levels)
 
     def _axis_text(self, price: float) -> str:
         """A price in the axis's own unit."""
@@ -602,6 +636,8 @@ class CandleChart(QWidget):
             drawn.plot.setXRange(left, right, padding=0)
         self._layer.place(self._unit, _BODY * sessions, (left, right),
                           tuple(price.plot.vb.viewRange()[1]), self._y)
+        self._sketch.place((left, right), tuple(price.plot.vb.viewRange()[1]), self._log,
+                           self._thin)
         self._place_tags()
         self._read()
         self.view_changed.emit()
@@ -643,6 +679,7 @@ class CandleChart(QWidget):
         pos = self._pointer
         under = None if pos is None else next(
             (d for d in self._drawn if d.plot.vb.sceneBoundingRect().contains(pos)), None)
+        line = self.tools.hover(pos if under is self._drawn[0] else None)
         if under is None:
             for drawn in self._drawn:
                 for item in (drawn.vline, drawn.hline, drawn.level):
@@ -667,8 +704,8 @@ class CandleChart(QWidget):
         middle = under.plot.getAxis("right").mapFromScene(pos).y()
         under.level.setPos(2, middle - under.level.boundingRect().height() / 2)
         self._layer.point_at(x)
-        self._show_values(slot, self._layer.alert_at(slot, middle)
-                          if under is self._drawn[0] else "")
+        near = (self._layer.alert_at(slot, middle), line) if under is self._drawn[0] else ()
+        self._show_values(slot, near)
 
     def _level_text(self, drawn: _Drawn, y: float) -> str:
         """The level under the pointer: a price and, on the % axis, its
@@ -679,10 +716,10 @@ class CandleChart(QWidget):
         text = f"{price:,.2f}"
         return f"{price / self._base.close - 1:+,.2%}<br>{text}" if self._percent else text
 
-    def _show_values(self, slot: int | None, alert: str = "") -> None:
-        """The candle at ``slot`` in the readout with its marks and the
-        ``alert`` pointed at, and each pane's own values; the last candle in
-        view when None."""
+    def _show_values(self, slot: int | None, near: Sequence[str] = ()) -> None:
+        """The candle at ``slot`` in the readout with its marks, and the alert
+        and the line of yours pointed at (``near``), and each pane's own
+        values; the last candle in view when None."""
         bars, candles = self._bars, self._bars.candles[self._unit]
         if slot is None:
             shown = candles.between(self._edges[0] + 0.5, self._edges[1] - 0.5)
@@ -694,7 +731,7 @@ class CandleChart(QWidget):
         day = bars.days[slot]
         x = float(slot) if i is None else float(candles.center[i])
         marks = [f"<span style='{strong}'>{text}</span>"
-                 for text in (*self._layer.said_at(x), alert) if text]
+                 for text in (*self._layer.said_at(x), *near) if text]
         if i is None:
             self._readout.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(
                 [f"<b style='{strong}'>{day:%a %b %d, %Y}</b>", "no stored bar", *marks]))

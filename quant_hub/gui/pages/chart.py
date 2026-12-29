@@ -1,12 +1,13 @@
 """Chart (G, GP): one stored security's daily candles, with volume, moving
 averages, Bollinger bands, RSI and MACD (D183, ``docs/godel-chart-design.md``),
 filling the page under one toolbar (D200, ``docs/chart-page-design.md``),
-with your trades, watched alerts, results days and dividends on it (D202).
+with your trades, watched alerts, results days and dividends on it (D202),
+and your own lines (D205).
 
-Four modules do the work. ``data/indicators.py`` derives the indicators,
+Five modules do the work. ``data/indicators.py`` derives the indicators,
 ``data/chart_bars.py`` lays the bars on slots and builds the week and month
-candles, ``data/chart_marks.py`` places the marks, and ``gui/candles.py``'s
-``CandleChart`` draws and moves them all. This page chooses the inputs and
+candles, ``data/chart_marks.py`` places the marks, ``data/drawings.py`` your
+lines, and ``gui/candles.py``'s ``CandleChart`` draws and moves them all. This page chooses the inputs and
 says in words what's drawn.
 
 **What a change costs.** Three kinds:
@@ -26,6 +27,11 @@ chosen window; turning an indicator on or off keeps the zoom.
 **The marks** are read with the series, and again on every visit: an alert
 set or a trade imported on another page shows on the way back.
 
+**Your lines** are kept by ticker, whichever source or basis is drawn. One
+drawn, moved or deleted shows at once, and is written after, on the task's
+thread. If that fails the page says so, and shows what the store holds. Ctrl+Z
+takes back the last change to this ticker's lines since it was picked.
+
 **The watchlist** is Markets' own, or every stored symbol without one. It's
 shown while the page is at least ``WATCH_FROM_PX`` wide, until its button is
 pressed; from then on that choice is kept.
@@ -40,19 +46,23 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from quant_hub.data.alerts import price
 from quant_hub.data.chart_bars import DAY, WINDOWS, ChartBars, chart_bars
 from quant_hub.data.chart_marks import (
     ALERTS,
@@ -61,8 +71,11 @@ from quant_hub.data.chart_marks import (
     RESULTS,
     TRADES,
     ChartMarks,
+    MarkRecords,
     chart_marks,
+    same_ticker,
 )
+from quant_hub.data.drawings import LEVEL, TREND, Drawing, DrawnLine, Surface
 from quant_hub.data.indicators import (
     AVERAGES,
     BOLLINGER_K,
@@ -80,6 +93,7 @@ from quant_hub.data.indicators import (
     rsi,
 )
 from quant_hub.data.types import PriceBasis
+from quant_hub.gui.candle_drawings import RULER
 from quant_hub.gui.candles import CandleChart, CandleLine, CandlePane
 from quant_hub.gui.components import (
     ElidedLabel,
@@ -116,6 +130,7 @@ from quant_hub.gui.theme import (
     icon,
 )
 from quant_hub.services.chart_marks import ChartMarksService
+from quant_hub.services.drawings import DrawingService
 
 # The series summary is the shape WorkstationService takes and returns; the
 # GUI may not import the bar store itself (tests/test_layering.py).
@@ -136,6 +151,9 @@ _MARKS = ((TRADES, "Your trades", "Buys and covers point up under the low, sells
           (ALERTS, "Your alerts", "The levels you're watching, from the day you set each"),
           (RESULTS, "Results", "E, on the session that reacted"),
           (DIVIDENDS, "Dividends and splits", "D on the ex-date, S on the day of a split"))
+_TOOLS = ((LEVEL, "ph.minus", "Level: click where you want it"),
+          (TREND, "ph.line-segment", "Trend line: click its two ends"),
+          (RULER, "ph.ruler", "Ruler: drag from one candle to another"))
 _OFF = "Off"
 #: The three averages the page opens with (decision 1): kind and length.
 DEFAULT_AVERAGES = (("SMA", 50), ("SMA", 200), (_OFF, 20))
@@ -170,6 +188,17 @@ class _Run:
     macd: MACD = field(repr=False)
     quoted: ChartBars | None = field(repr=False)     # the traded series, under adjusted ones
     marks: ChartMarks = field(repr=False)            # as read with it
+    lines: _Lines = field(repr=False)                # yours, the same
+
+
+@dataclass(frozen=True)
+class _Lines:
+    """Your lines as read, and the candles as something to draw on. ``why``
+    says what went wrong reading them, if anything did."""
+
+    drawings: tuple[Drawing, ...]
+    surface: Surface
+    why: str = ""
 
 
 def _toggle(text: str, on: bool, tip: str = "") -> QPushButton:
@@ -194,7 +223,7 @@ class _Asked:
 class ChartPage(FillPage):
     def __init__(self, shell: Shell, workstation: WorkstationService, tasks: TaskRunner,
                  state_store: ViewStateStore, watchlist: Callable[[], list[str]],
-                 marks: ChartMarksService) -> None:
+                 marks: ChartMarksService, drawings: DrawingService) -> None:
         super().__init__()
         self._shell = shell
         self._workstation = workstation
@@ -202,6 +231,7 @@ class ChartPage(FillPage):
         self._state_store = state_store
         self._watchlist = watchlist          # Markets' names, or [] when none are saved
         self._marks_service = marks
+        self._drawings_service = drawings
         saved = state_store.load(_STATE_KEY)
         self._saved = saved
         self._series: dict[str, StoredByBasis] = {}     # by picker key
@@ -209,6 +239,10 @@ class ChartPage(FillPage):
         self._pending: str | None = None     # select_series before the list arrives
         self._run: _Run | None = None
         self._found = ChartMarks()           # its marks, of every kind
+        self._drawings: dict[str, Drawing] = {}      # your lines on its ticker, by key
+        self._surface: Surface | None = None
+        self._undo: list[Drawing] = []       # each change's line as it was before it
+        self._changes = 0                    # made here: a read begun before one is behind it
         self._read: StoredSeriesSummary | None = None    # the series last asked for
         self._asked: _Asked | None = None    # the read waiting for the one that's running
         self._reading = False
@@ -233,6 +267,12 @@ class ChartPage(FillPage):
         # empty, or a message would move the chart.
         self._facts_line = ElidedLabel(" ", "muted")
         self.body.addWidget(self._facts_line)
+        self._keys = [QShortcut(QKeySequence(keys), self, call,
+                                context=Qt.WidgetWithChildrenShortcut)
+                      for keys, call in ((Qt.Key_Escape, self._chart.tools.cancel),
+                                         (Qt.Key_Delete, self._chart.tools.delete),
+                                         (QKeySequence.Undo, self.undo))]
+        self._set_keys()
 
     # ------------------------------------------------------------- building
     def _build_toolbar(self, saved: dict) -> Toolbar:
@@ -269,7 +309,14 @@ class ChartPage(FillPage):
         bar.add(self._picker, self._basis, self._windows, self._log, self._percent,
                 self._indicators, self._marks_button)
         bar.add_stretch()
-        bar.add(self._watch_button, MenuButton([("Open in Prices", self.open_prices),
+        self._tool_buttons = {}
+        for tool, name, tip in _TOOLS:
+            control = _toggle("", False, tip)
+            control.setIcon(icon(name, on="#ffffff"))
+            control.setFixedWidth(CONTROL_HEIGHT + SPACE_S)
+            control.clicked.connect(lambda on, t=tool: self._on_tool_button(t, on))
+            self._tool_buttons[tool] = control
+        bar.add(*self._tool_buttons.values(), self._watch_button, MenuButton([("Open in Prices", self.open_prices),
                                                 ("Refresh series", self.refresh)]))
         return bar
 
@@ -348,6 +395,10 @@ class ChartPage(FillPage):
         self._stack = QStackedWidget()
         self._chart = CandleChart()
         self._chart.view_changed.connect(self._describe)
+        self._chart.tools.changed.connect(self._on_line)
+        self._chart.tools.tool_changed.connect(self._show_tool)
+        self._chart.tools.state_changed.connect(self._set_keys)
+        self._chart.tools.menu_asked.connect(self._on_line_menu)
         self._empty = EmptyState("mdi6.chart-waterfall", "No chart yet",
                                  "Pick a stored series above.")
         self._stack.addWidget(self._chart)
@@ -603,6 +654,8 @@ class ChartPage(FillPage):
         asked, self._asked = self._asked, None
         self._reading = True
 
+        changes = self._changes
+
         def work() -> _Run:
             bars = chart_bars(self._workstation.history(asked.summary, "ALL"))
             closes = bars.close
@@ -611,7 +664,7 @@ class ChartPage(FillPage):
             return _Run(asked.summary, asked.basis_note, bars,
                         tuple((i, a, AVERAGES[a.kind](closes, a.n)) for i, a in asked.averages),
                         bollinger(closes), rsi(closes), macd(closes), quoted,
-                        self._read_marks(asked.summary, bars, quoted))
+                        *self._read_yours(asked.summary, bars, quoted))
 
         def ended(show: Callable[[], None]) -> None:
             self._reading = False
@@ -620,33 +673,42 @@ class ChartPage(FillPage):
             else:
                 show()
 
-        self._tasks.submit(work, on_done=lambda run: ended(lambda: self._on_done(run, asked)),
+        self._tasks.submit(work, on_done=lambda run: ended(lambda: self._on_done(run, asked, changes)),
                            on_error=lambda exc: ended(lambda: self._on_failed(exc)))
 
-    def _read_marks(self, summary: StoredSeriesSummary, bars: ChartBars,
-                    quoted: ChartBars | None) -> ChartMarks:
-        """The marks on ``bars``, on the task's thread. What can't be placed
-        costs the marks, never the chart."""
+    def _read_yours(self, summary: StoredSeriesSummary, bars: ChartBars,
+                    quoted: ChartBars | None) -> tuple[ChartMarks, _Lines]:
+        """The marks on ``bars`` and your lines, on the task's thread. What
+        can't be placed costs itself, never the chart."""
+        adjusted = summary.basis is not PriceBasis.TRADED
+        records, why = MarkRecords(), ""
         try:
-            return chart_marks(bars, self._marks_service.read(summary.symbol), quoted,
-                               adjusted=summary.basis is not PriceBasis.TRADED)
+            records = self._marks_service.read(summary.symbol)
+            marks = chart_marks(bars, records, quoted, adjusted)
         except Exception as exc:
             _logger.exception("chart marks failed")
-            return ChartMarks(missing=dict.fromkeys(KINDS, f"couldn't be placed: {exc}"))
+            marks = ChartMarks(missing=dict.fromkeys(KINDS, f"couldn't be placed: {exc}"))
+        try:
+            drawings = self._drawings_service.of(summary.symbol)
+        except Exception as exc:
+            _logger.exception("your lines not read")
+            drawings, why = (), f"Couldn't read your lines: {exc}"
+        return marks, _Lines(drawings, Surface(bars, records.splits, quoted, adjusted), why)
 
     def _reread_marks(self) -> None:
-        """Read the shown series' marks again (module docstring)."""
-        run = self._run
+        """Read the shown series' marks and lines again (module docstring)."""
+        run, changes = self._run, self._changes
         if run is None:
             return
 
-        def done(marks: ChartMarks) -> None:
+        def done(found: tuple[ChartMarks, _Lines]) -> None:
             if self._run is run:             # else a newer series has its own
-                self._found = marks
+                self._found, lines = found
                 self._say_missing()
-                self._chart.set_marks(marks.only(self._kinds()))
+                self._take_lines(lines, changes)
+                self._chart.set_marks(self._found.only(self._kinds()))
 
-        self._tasks.submit(lambda: self._read_marks(run.summary, run.bars, run.quoted),
+        self._tasks.submit(lambda: self._read_yours(run.summary, run.bars, run.quoted),
                            on_done=done)
 
     def _say_missing(self) -> None:
@@ -656,13 +718,16 @@ class ChartPage(FillPage):
             note.setText(why[:1].upper() + why[1:])
             note.setVisible(bool(why))
 
-    def _on_done(self, run: _Run, asked: _Asked) -> None:
+    def _on_done(self, run: _Run, asked: _Asked, changes: int) -> None:
         # The view is in slots, so it only fits the same series from the same day.
         kept = (asked.keep_view and self._run is not None
                 and _slots_of(self._run) == _slots_of(run))
+        if self._run is None or self._ticker() != same_ticker(run.summary.symbol):
+            self._drawings, self._undo, changes = {}, [], self._changes
         self._run, self._found = run, run.marks
         self._say_missing()
         self._draw()
+        self._take_lines(run.lines, changes)
         self._stack.setCurrentWidget(self._chart)
         if kept:
             self._on_scale()
@@ -694,6 +759,91 @@ class ChartPage(FillPage):
                                      CandleLine("Signal", m.signal, PALETTE.categorical[1])],
                                     CandleLine("Histogram", m.histogram, ink)))
         self._chart.set_data(run.bars, lines, band, panes, self._found.only(self._kinds()))
+
+    # ---------------------------------------------------------- your lines
+    def _ticker(self) -> str:
+        """The ticker the lines shown are kept under."""
+        return same_ticker(self._run.summary.symbol)
+
+    def _take_lines(self, lines: _Lines, changes: int) -> None:
+        """Show the lines read. One changed here since the read began is
+        newer than what it found, so then yours stay as they are."""
+        self._surface = lines.surface
+        if changes == self._changes:
+            self._drawings = {d.key: d for d in lines.drawings}
+        self._show_lines()
+        if lines.why:
+            self._say_error(lines.why)
+
+    def _show_lines(self) -> None:
+        self._chart.tools.show(self._ticker(), self._surface, list(self._drawings.values()))
+        self._set_keys()
+        self._describe()
+
+    def _on_tool_button(self, tool: str, on: bool) -> None:
+        if on and self._run is None:         # nothing to draw on
+            self._show_tool("")
+            return
+        self._chart.tools.set_tool(tool if on else "")
+
+    def _show_tool(self, on: str) -> None:
+        for tool, control in self._tool_buttons.items():
+            control.setChecked(tool == on)
+
+    def _set_keys(self) -> None:
+        """Each key only while it has something to do."""
+        if hasattr(self, "_keys"):           # the chart is built before they are
+            tools = self._chart.tools
+            for key, on in zip(self._keys, (tools.busy, bool(tools.selected), bool(self._undo)),
+                               strict=True):
+                key.setEnabled(on)
+
+    def _on_line(self, line: Drawing) -> None:
+        """A line drawn, moved or deleted on the chart."""
+        before = self._drawings.get(line.key)
+        self._undo.append(before or replace(line, deleted_at=line.made_at))
+        self._keep(line)
+
+    def undo(self) -> None:
+        """Public: take back the last change to this ticker's lines."""
+        if self._undo:
+            self._chart.tools.cancel()
+            self._keep(self._undo.pop())
+
+    def _keep(self, line: Drawing) -> None:
+        """Show ``line`` as it is now, and write it."""
+        self._changes += 1
+        run = self._run
+        if line.deleted_at is None:
+            self._drawings[line.key] = line
+        else:
+            self._drawings.pop(line.key, None)
+        self._show_lines()
+
+        def failed(exc: Exception) -> None:
+            _logger.error("a line wasn't saved: %s", exc)
+            self._say_error(f"Your last change to a line wasn't saved: {exc}")
+            if self._run is run:
+                self._undo.clear()           # it holds changes the store doesn't have
+                self._reread_marks()         # what it does have
+
+        self._tasks.submit(lambda: self._drawings_service.save(line), on_error=failed)
+
+    def _on_line_menu(self, line: DrawnLine, where: QPoint) -> None:
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WA_DeleteOnClose)
+        if line.drawing.kind == LEVEL:
+            level = round(line.values[0], 2 if line.values[0] >= 1 else 4)
+            menu.addAction(f"New alert at {price(level)}…", lambda: self.propose_alert(level))
+        menu.addAction("Delete", self._chart.tools.delete)
+        menu.popup(where)
+
+    def propose_alert(self, level: float) -> None:
+        """Public: Alerts' form on a close beyond ``level``, on the far side
+        of the last stored close. You add the reason and set it there."""
+        if self._run is not None:
+            last = (self._run.quoted or self._run.bars).close[-1]
+            self._shell.navigate("Alerts").propose(self._ticker(), level, bool(level >= last))
 
     # ---------------------------------------------------------- in words
     def _say_error(self, text: str) -> None:
@@ -781,6 +931,11 @@ class ChartPage(FillPage):
                                or TRADES in kinds and any(m.verb for m in marks.marks)):
             facts.append("your levels are as traded, on adjusted candles: no traded prices "
                          "stored to scale them by")
+        if self._drawings and self._surface is not None and self._surface.unscaled:
+            facts.append("your lines sit on the adjusted prices: no traded ones stored")
+        if n := self._chart.tools.unplaced:
+            facts.append(f"{n:,} of your lines not drawn: {'their' if n > 1 else 'its'} days "
+                         "aren't stored here")
         return facts
 
     # -------------------------------------------------------------- errors
@@ -793,6 +948,7 @@ class ChartPage(FillPage):
 
     def _show_empty(self, title: str, body: str) -> None:
         self._run, self._found, self._error = None, ChartMarks(), ""
+        self._drawings, self._surface, self._undo = {}, None, []
         self._say_missing()
         self._empty.set_text(title, body)
         self._stack.setCurrentWidget(self._empty)

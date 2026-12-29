@@ -545,8 +545,8 @@ sits in its year.
 
 **For:** one stored security's price, bar by bar: daily candles over
 volume, with moving averages, Bollinger bands, RSI and MACD, and your
-trades, alert levels, results days and dividends marked on them. The chart
-fills the page, and your watchlist sits beside it.
+trades, alert levels, results days and dividends marked on them. You can
+draw your own lines on it. The chart fills the page, and your watchlist sits beside it.
 
 **Needs:** [daily bars](../data.md#daily-bars), stored from any source:
 **Sync** on Regression, **Sync 1Y history** on Markets, or **Import
@@ -572,6 +572,19 @@ Movers (splits).
 - **Marks** opens a menu that turns each kind on or off, all on at first.
   Under a kind with nothing for this name, it says why, and which page
   gets it.
+- **Three tools,** at the right. Each turns itself off after one use, and
+  **Esc** turns it off sooner:
+  - **Level:** click once.
+  - **Trend line:** click its two ends, or drag from one to the other. It
+    runs on to the right.
+  - **Ruler:** drag from one candle to another for the change in dollars, in
+    percent and in sessions. It isn't kept: the next click clears it.
+- **Change a line** by dragging it, or a trend line's end. Click one to
+  select it, then **Delete** removes it. **Ctrl+Z** takes back your last
+  change to this name's lines, until you pick another name.
+- **Right-click a level** for **New alert at…**, which opens
+  [Alerts](book.md#alerts) with the level filled in. You add the reason and
+  set it there.
 - **Point at a candle** and the line above the chart says its marks, such
   as "bought 10 at 741.20". A dash shows your price on it. Point at an
   alert's line to read the alert.
@@ -613,6 +626,13 @@ Movers (splits).
   candles, and the text gives both. **On adjusted candles** a level is a
   small staircase, a step at each dividend, so it touches the same candles
   as on traded ones.
+- **Your lines** are white, and a level has a grey tag on the axis. They're
+  kept by ticker, whichever source or basis you look at. They never squeeze
+  the candles, and nothing watches them: set an alert for that.
+- **A line keeps its candles.** It's kept as a traded price. So on adjusted
+  candles it steps at each dividend, as an alert's does, and after a split it
+  moves when the stored prices do. A line drawn with Log on is straight
+  there, and a curve with it off.
 - **The next results day** is under the chart: the date you typed on
   Earnings, or an estimate from last year's.
 - **The line under the chart** says what's drawn: the source, the basis and
@@ -633,11 +653,13 @@ Movers (splits).
   starts its averages in its own way. By 90 bars they agree to cents.
 - How and why: [D183](../../../DECISIONS.md#d183--g-chart-designed-one-stored-security-as-daily-candles-with-indicators-2026-12-24), [D185](../../../DECISIONS.md#d185--chart-g-gp-built-2026-12-24)
   [D200](../../../DECISIONS.md#d200--the-chart-page-redesigned-part-one-the-layout-2026-12-28)
-  and [D202](../../../DECISIONS.md#d202--the-chart-page-redesigned-part-two-your-marks-2026-12-28),
+  [D202](../../../DECISIONS.md#d202--the-chart-page-redesigned-part-two-your-marks-2026-12-28)
+  and [D205](../../../DECISIONS.md#d205--the-chart-page-redesigned-part-four-drawing-2026-12-28),
   [the first design](../../godel-chart-design.md) and [the redesign](../../chart-page-design.md),
   [`data/indicators.py`](../../../quant_hub/data/indicators.py)
-  (each formula derived), [`data/chart_bars.py`](../../../quant_hub/data/chart_bars.py)
-  and [`data/chart_marks.py`](../../../quant_hub/data/chart_marks.py).
+  (each formula derived), [`data/chart_bars.py`](../../../quant_hub/data/chart_bars.py),
+  [`data/chart_marks.py`](../../../quant_hub/data/chart_marks.py)
+  and [`data/drawings.py`](../../../quant_hub/data/drawings.py).
 
 **Shows nothing?**
 - "No stored history yet" / "Sync daily bars on the Regression page
@@ -645,6 +667,11 @@ Movers (splits).
   are stored. Do either.
 - "No chart yet" / "Pick a stored series above." *(from the code)*: pick
   one.
+- "1 of your lines not drawn: its days aren't stored here", under the chart:
+  this source has no bar for the days the line sits on. Sync more history, or
+  choose the source you drew it on.
+- "your lines sit on the adjusted prices: no traded ones stored": sync the
+  traded prices, and they move onto those.
 - "SMA 200 needs 200 bars; `<n>` stored", under the chart: the line can't
   start. Sync more history on Regression. "SMA 200 from `<date>`" is when
   one starts inside the view.
