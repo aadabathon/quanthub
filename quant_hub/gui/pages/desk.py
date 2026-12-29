@@ -5,8 +5,8 @@ computes no claim, and nothing on it can change one. The dollars come from
 ``models/comparison.py``: each claim on the book's return times the book's
 value.
 
-**The main column**, all for the horizon chosen at the top (5, 21 or 63
-sessions):
+**The main column**, all for the horizon chosen at the top (5, 9, 21, 63
+or 252 sessions):
 - **The voices, side by side:** each voice's outcomes for the book in
   dollars: 90% of them (the thin line), the middle half (the bar), the
   median (the tick). The baseline, the no-edge voice, is grey: every other

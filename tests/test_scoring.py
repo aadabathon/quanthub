@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from quant_hub.data.desk import LEVELS, Claim, Outcome
-from quant_hub.data.trading_calendar import trading_days
+from quant_hub.data.trading_calendar import last_session, trading_days
 from quant_hub.models import scoring as S
 
 NOW = datetime(2026, 12, 1, 18, 0)
@@ -101,6 +101,14 @@ class TestTheTest:
         assert all(len(trading_days(days[a] + timedelta(days=1), days[b])) >= 5
                    for a, b in zip(kept, kept[1:]))
         assert kept == [2, 7, 12, 17, 22]
+
+    @pytest.mark.parametrize("h, kept", [(5, 312), (9, 307), (10, 219)])
+    def test_a_claim_every_second_saturday_fits_nine_sessions(self, h, kept):
+        # D203: twelve years of them, each on the last close before its
+        # Saturday. Only a fortnight with both Christmas and New Year's Day
+        # in it is shorter than nine sessions.
+        days = [last_session(date(2016, 1, 2) + timedelta(days=14 * i)) for i in range(312)]
+        assert len(S.independent(days, h)) == kept
 
     def test_it_holds_its_size_on_overlapping_differences(self):
         # d_s = the mean of h consecutive iid shocks: MA(h - 1), as overlapping
