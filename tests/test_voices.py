@@ -42,6 +42,18 @@ def test_the_same_inputs_give_the_same_claims(voice):
     assert voice(BOOK, iid()).claims == voice(BOOK, iid()).claims
 
 
+@pytest.mark.parametrize("voice", [B.baseline, V.garch, V.gjr, V.regimes, V.bootstrap])
+def test_the_nine_session_claim_moves_no_other(voice, monkeypatch):
+    # D203: why the voices' versions didn't change with it.
+    now = voice(BOOK, iid())
+    monkeypatch.setattr(B, "HORIZONS", (5, 21, 63, 252))
+    monkeypatch.setattr(V, "HORIZONS", (5, 21, 63, 252))
+    before = voice(BOOK, iid())
+    assert [c for c in now.claims if c.key != "book.return@9"] == list(before.claims)
+    assert len(now.claims) == len(before.claims) + 1
+    assert now.proposal == before.proposal and now.why == before.why
+
+
 @pytest.mark.parametrize("voice", [V.garch, V.gjr, V.regimes, V.bootstrap])
 def test_too_little_history_says_so(voice):
     with pytest.raises(ValueError, match="250 needed"):

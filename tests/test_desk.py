@@ -143,7 +143,9 @@ class TestBaseline:
     def test_its_claims_and_proposal(self):
         out = B.baseline(book(), walk(0.01, 100, 2))
         keys = [c.key for c in out.claims]
-        assert keys[:3] == ["book.return@5", "book.return@21", "book.return@63"]
+        assert keys[:5] == [f"book.return@{h}" for h in (5, 9, 21, 63, 252)]
+        nine = next(c for c in out.claims if c.key == "book.return@9").quantiles
+        assert nine == pytest.approx(B.return_quantiles(out.parameters["sigma_daily"], 9), abs=1e-6)
         assert "book.return@21 <= -0.1" in keys and "book.vol@21" in keys
         assert {"AAA.return@21", "BBB.return@21"} <= set(keys)
         assert out.proposal.hold and out.parameters["window"] == 63

@@ -132,6 +132,9 @@ expect goes in as claims, under the author "llm":
   a probability). Make them your read of the voices and the news, not a
   copy of one voice. Add a `SYM.return@21` claim when you hold a view on a
   name.
+- **Claim where the baseline does,** or there's no skill to show, only a
+  score: the book's and SPY's returns at 5, 9, 21, 63 and 252 sessions, and
+  a holding's at 21. Nine is for a claim made every second Saturday.
 - **One set per snapshot.** Check `decide --list --json` first. If "llm"
   already claimed on the newest snapshot, don't claim again.
 - **How:** write the JSON to `~/.quant_hub/agent/claims/<date>-<kind>.json`,

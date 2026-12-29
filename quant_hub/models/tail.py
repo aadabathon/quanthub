@@ -79,7 +79,7 @@ a window of H = 252 fits, and reads the next H days. On its day k:
 From the paths' daily log returns :math:`\ln(1 + R)`, read exactly as the
 regimes voice reads its own (``voices.path_claims``), for the book and the
 market:
-- the return over 5, 21, 63 and 252 sessions;
+- the return over 5, 9, 21, 63 and 252 sessions;
 - the chance of ending 10% and 20% down;
 - realized volatility over 21 sessions;
 - the deepest fall's quantiles, and its chances of 10% and 20%.

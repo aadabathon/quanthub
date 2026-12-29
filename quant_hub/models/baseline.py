@@ -49,10 +49,17 @@ on direction, and that is what other voices have to earn. So:
   :math:`\sqrt{0.25 / 10^5} = 0.0016`, and the same inputs give the same
   claims. This is the only number in the null that isn't exact.
 
-**The targets.** The book, at the horizons in ``HORIZONS`` (5, 21, 63 and
+**The targets.** The book, at the horizons in ``HORIZONS`` (5, 9, 21, 63 and
 252 sessions), and **the market** (``data/desk.MARKET``, SPY) the same way
 at its own :math:`\hat\sigma`, when the snapshot priced it. Each holding
 gets its 21-session return.
+
+**Why 9 sessions, not 10** (D203). It's for a claim made every second
+Saturday. Two weeks hold ten sessions, or nine with a market holiday in
+them. The test counts only claims whose windows don't overlap
+(``models/scoring.py``, section 3), so a 10-session claim made across a
+holiday runs into the next one, and one of the two is dropped. Nine fits
+every fortnight but the one with both Christmas and New Year's Day in it.
 
 **What it ignores, on purpose:** fat tails, volatility clustering, the
 error in :math:`\hat\sigma`, and any drift. A voice that models those has
@@ -75,7 +82,7 @@ NAME, VERSION = "baseline", "2"
 # and properly anticipated prices carry no predictable drift (Samuelson).
 PAPERS = ("osborne1959", "samuelson1965proof")
 WINDOW = 63                     # sessions of history for σ̂
-HORIZONS = (5, 21, 63, 252)
+HORIZONS = (5, 9, 21, 63, 252)              # the return's; 9 is a fortnight (D203)
 FALLS = ((21, -0.10), (63, -0.20))          # ending down k or worse, at h
 FALL_HORIZONS = (21, 63, 252)               # the deepest fall's quantiles
 FALL_DEPTHS = ((21, 0.10), (63, 0.10), (63, 0.20), (252, 0.10), (252, 0.20))
