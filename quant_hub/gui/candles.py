@@ -20,6 +20,8 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsTextItem, QVBoxLayout, QWidget
 
 from quant_hub.data.chart_bars import DAY, MONTH, Base, ChartBars, unit_for
+from quant_hub.data.chart_marks import ChartMarks
+from quant_hub.gui.candle_marks import MarksLayer
 from quant_hub.gui.charts import (
     _TICK_FONT_PX,
     AxisTag,
@@ -341,8 +343,13 @@ class CandleChart(QWidget):
     or red by its day's change, while its level is in view. A view that
     reaches the last session leaves ``_ROOM`` after it, off the axis (D200).
 
+    **Your marks** lie over the price pane (``gui/candle_marks.py``, D202).
+    The candles make room for the badges and triangles, and for nothing else:
+    an alert out of view is only a tag on the axis.
+
     ``set_data`` gives it the bars, the lines over the prices, an optional
-    shaded band between two of them, and the panes. ``show_slots`` sets the
+    shaded band between two of them, the panes and the marks. ``set_marks``
+    changes the marks alone. ``show_slots`` sets the
     view a double click returns to. ``set_scale`` chooses log and %.
     ``view_changed`` fires after every refit; ``view``, ``unit`` and ``base``
     then say what's shown."""
@@ -382,6 +389,8 @@ class CandleChart(QWidget):
         self._candles: _CandleItem | None = None
         self._last_line: pg.InfiniteLine | None = None      # the last close, and its tag
         self._last_tag: AxisTag | None = None
+        self._marks = ChartMarks()
+        self._layer: MarksLayer | None = None               # draws them
         self._canvas.scene().sigMouseMoved.connect(self._on_mouse_moved)
         self._canvas.left.connect(self._on_leave)
 
@@ -407,10 +416,18 @@ class CandleChart(QWidget):
     # -- setting it --------------------------------------------------------
     def set_data(self, bars: ChartBars, lines: Sequence[CandleLine] = (),
                  band: tuple[CandleLine, CandleLine] | None = None,
-                 panes: Sequence[CandlePane] = ()) -> None:
+                 panes: Sequence[CandlePane] = (), marks: ChartMarks | None = None) -> None:
         self._bars, self._lines, self._band, self._panes = bars, lines, band, panes
+        self._marks = marks or ChartMarks()
         self._edges = self._fitted(*self._edges)      # a shorter series ends sooner
         self._build()
+
+    def set_marks(self, marks: ChartMarks) -> None:
+        """Draw ``marks`` in place of the ones shown; the view stays."""
+        self._marks = marks
+        if self._layer is not None:
+            self._layer.set_marks(self._bars, marks)
+            self._refit()
 
     def set_scale(self, log: bool, percent: bool) -> None:
         rebuild = log != self._log and self._bars is not None
@@ -430,7 +447,7 @@ class CandleChart(QWidget):
     def clear(self) -> None:
         self._canvas.ci.clear()
         self._bars, self._drawn, self._curves = None, [], []
-        self._candles = self._base = self._last_line = self._last_tag = None
+        self._candles = self._base = self._last_line = self._last_tag = self._layer = None
         self._readout.setText("")
 
     # -- building ----------------------------------------------------------
@@ -472,6 +489,8 @@ class CandleChart(QWidget):
             price.plot.addItem(self._candles)
         self._add_lines(price)
         self._add_last(price)
+        self._layer = MarksLayer(price.plot.vb, price.plot.getAxis("right"))
+        self._layer.set_marks(bars, self._marks)
         price.values.setZValue(20)
 
         if has_volume:
@@ -535,25 +554,31 @@ class CandleChart(QWidget):
             pen=pg.mkPen(self._last_color(), width=1, style=Qt.DotLine))
         price.plot.addItem(self._last_line, ignoreBounds=True)
         self._last_tag = AxisTag(price.plot.getAxis("right"))
-        price.level.setZValue(1)                 # the pointer's level goes over it
+        self._last_tag.setZValue(1)              # over the alerts' tags,
+        price.level.setZValue(2)                 # and the pointer's level over both
 
     def _last_color(self) -> str:
         close = self._bars.close
         return PALETTE.good if len(close) < 2 or close[-1] >= close[-2] else PALETTE.critical
 
-    def _place_last(self) -> None:
+    def _place_tags(self) -> None:
         """Put the last close's tag beside its line, in the axis's own unit;
-        neither shows while the level is out of view."""
+        neither shows while the level is out of view. Then the alerts' tags,
+        clear of it."""
         box, close = self._drawn[0].plot.vb, float(self._bars.close[-1])
         (_left, _right), (bottom, top) = box.viewRange()
         y = float(self._y(close))
         shown = bottom <= y <= top
         self._last_line.setVisible(shown)
         self._last_tag.setVisible(shown)
+        down = box.height() * (top - y) / (top - bottom) if shown else None
         if shown:
-            text = f"{close / self._base.close - 1:+,.2%}" if self._percent else f"{close:,.2f}"
-            self._last_tag.put(box.height() * (top - y) / (top - bottom), text,
-                               self._last_color(), PALETTE.tag_ink)
+            self._last_tag.put(down, self._axis_text(close), self._last_color(), PALETTE.tag_ink)
+        self._layer.place_tags(self._axis_text, down)
+
+    def _axis_text(self, price: float) -> str:
+        """A price in the axis's own unit."""
+        return f"{price / self._base.close - 1:+,.2%}" if self._percent else f"{price:,.2f}"
 
     def _add_lines(self, drawn: _Drawn) -> None:
         draw = self._y if drawn is self._drawn[0] else np.asarray
@@ -631,7 +656,8 @@ class CandleChart(QWidget):
             self._candles.set_candles(center, sessions, self._y(candles.open[shown]), high, low,
                                       self._y(candles.close[shown]))
         over = [*self._lines, *(self._band or ())]
-        self._fit_y(price, [low, high, *(self._y(line.values[lo:hi]) for line in over)])
+        self._fit_y(price, [low, high, *(self._y(line.values[lo:hi]) for line in over)],
+                    room=self._layer.room)
         for drawn in self._drawn[1:]:
             heights = (candles.volume[shown] if drawn.histogram is None and drawn.bars
                        else drawn.histogram.values[candles.end[shown]] if drawn.histogram
@@ -644,14 +670,18 @@ class CandleChart(QWidget):
                         floor=0.0 if drawn.bars is not None and drawn.histogram is None else None)
         for drawn in self._drawn:
             drawn.plot.setXRange(left, right, padding=0)
-        self._place_last()
+        self._layer.place(self._unit, _BODY * sessions, (left, right),
+                          tuple(price.plot.vb.viewRange()[1]), self._y)
+        self._place_tags()
         self._read()
         self.view_changed.emit()
 
     @staticmethod
-    def _fit_y(drawn: _Drawn, values: Sequence[np.ndarray], floor: float | None = None) -> None:
+    def _fit_y(drawn: _Drawn, values: Sequence[np.ndarray], floor: float | None = None,
+               room: tuple[int, int] = (0, 0)) -> None:
         """The pane's range: its fixed one, or its values' with room to spare,
-        and enough above them for the line of text at the top."""
+        and enough above them for the line of text at the top. ``room`` is
+        what the marks need above and below, in pixels."""
         if drawn.y_range is not None:
             drawn.plot.setYRange(*drawn.y_range, padding=0)
             return
@@ -660,9 +690,11 @@ class CandleChart(QWidget):
         low, high = (float(every.min()), float(every.max())) if len(every) else (0.0, 1.0)
         span = high - low or max(abs(high) * 0.02, 1e-6)
         height = max(drawn.plot.vb.height(), 1.0)
-        above = max(_PAD, min(_VALUES_PX / height, 0.4))
-        bottom = floor if floor is not None else low - _PAD * span
-        drawn.plot.setYRange(bottom, high + above * span / (1 - above), padding=0)
+        above = max(_PAD, min((_VALUES_PX + room[0]) / height, 0.4))
+        below = min(room[1] / height, 0.3)
+        whole = span / (1 - above - below)          # the pane, in the values' own unit
+        bottom = floor if floor is not None else low - max(_PAD * span, below * whole)
+        drawn.plot.setYRange(bottom, high + above * whole, padding=0)
 
     # -- hover ----------------------------------------------------------------
     def _on_mouse_moved(self, pos: QPointF) -> None:
@@ -685,6 +717,7 @@ class CandleChart(QWidget):
             for drawn in self._drawn:
                 for item in (drawn.vline, drawn.hline, drawn.level):
                     item.setVisible(False)
+            self._layer.point_at(None)
             self._show_values(None)
             return
         point = under.plot.vb.mapSceneToView(pos)
@@ -703,7 +736,9 @@ class CandleChart(QWidget):
                             f"color:{PALETTE.text}'>{self._level_text(under, point.y())}</div>")
         middle = under.plot.getAxis("right").mapFromScene(pos).y()
         under.level.setPos(2, middle - under.level.boundingRect().height() / 2)
-        self._show_values(slot)
+        self._layer.point_at(x)
+        self._show_values(slot, self._layer.alert_at(slot, middle)
+                          if under is self._drawn[0] else "")
 
     def _level_text(self, drawn: _Drawn, y: float) -> str:
         """The level under the pointer: a price and, on the % axis, its
@@ -714,9 +749,10 @@ class CandleChart(QWidget):
         text = f"{price:,.2f}"
         return f"{price / self._base.close - 1:+,.2%}<br>{text}" if self._percent else text
 
-    def _show_values(self, slot: int | None) -> None:
-        """The candle at ``slot`` in the readout, and each pane's own values;
-        the last in view when None."""
+    def _show_values(self, slot: int | None, alert: str = "") -> None:
+        """The candle at ``slot`` in the readout with its marks and the
+        ``alert`` pointed at, and each pane's own values; the last candle in
+        view when None."""
         bars, candles = self._bars, self._bars.candles[self._unit]
         if slot is None:
             shown = candles.between(self._edges[0] + 0.5, self._edges[1] - 0.5)
@@ -726,9 +762,12 @@ class CandleChart(QWidget):
             i = candles.at(slot)
         strong = f"color:{PALETTE.text}"
         day = bars.days[slot]
+        x = float(slot) if i is None else float(candles.center[i])
+        marks = [f"<span style='{strong}'>{text}</span>"
+                 for text in (*self._layer.said_at(x), alert) if text]
         if i is None:
-            self._readout.setText(f"<b style='{strong}'>{day:%a %b %d, %Y}</b>"
-                                  "&nbsp;&nbsp;·&nbsp;&nbsp;no stored bar")
+            self._readout.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(
+                [f"<b style='{strong}'>{day:%a %b %d, %Y}</b>", "no stored bar", *marks]))
             for drawn in self._drawn:
                 drawn.values.setHtml("")
             return
@@ -746,6 +785,7 @@ class CandleChart(QWidget):
             change = candles.close[i] / candles.close[i - 1] - 1.0
             ink = PALETTE.good if change >= 0 else PALETTE.critical
             parts.append(f"<span style='color:{ink}'>{change:+.2%}</span>")
+        parts += marks                       # before the volume: a narrow page cuts the end
         if np.isfinite(candles.volume[i]):
             parts.append(f"Vol <b style='{strong}'>{compact_number(candles.volume[i])}</b>")
         self._readout.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts))

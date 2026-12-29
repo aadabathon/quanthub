@@ -12,7 +12,7 @@ import math
 import os
 import sys
 import time
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -29,14 +29,21 @@ from PySide6.QtWidgets import QApplication, QScrollArea  # noqa: E402
 
 from quant_hub.app import create_app  # noqa: E402
 from quant_hub.config import AppConfig  # noqa: E402
+from quant_hub.data.activity import ActivityFile, Kind, Transaction  # noqa: E402
+from quant_hub.data.alerts import Alert, parse  # noqa: E402
 from quant_hub.data.chart_bars import DAY, MONTH, WEEK, chart_bars  # noqa: E402
+from quant_hub.data.chart_marks import ChartMarks, MarkRecords, chart_marks  # noqa: E402
+from quant_hub.data.dividends import DividendRecord  # noqa: E402
+from quant_hub.data.filings import Filing  # noqa: E402
 from quant_hub.data.indicators import bollinger, macd, rsi, sma  # noqa: E402
+from quant_hub.data.positions import OptionContract  # noqa: E402
 from quant_hub.data.price_table import price_table  # noqa: E402
 from quant_hub.data.trading_calendar import trading_days  # noqa: E402
 from quant_hub.data.types import PriceBasis, PriceHistory  # noqa: E402
 from quant_hub.gui.candles import CandleChart, CandleLine, CandlePane, level_ticks  # noqa: E402
 from quant_hub.gui.components import SymbolRow  # noqa: E402
 from quant_hub.gui.theme import PALETTE  # noqa: E402
+from quant_hub.services.chart_marks import ChartMarksService  # noqa: E402
 from quant_hub.storage.bar_store import InstrumentKey  # noqa: E402
 
 DAYS = trading_days(date(2023, 1, 3), date(2025, 12, 31))          # 752 sessions
@@ -60,6 +67,11 @@ def wait_for(app, condition, timeout_s: float = 10.0) -> None:
         assert time.perf_counter() < deadline, "timed out waiting for the GUI"
         app.processEvents()
         time.sleep(0.005)
+
+
+def marks_of(core) -> ChartMarksService:
+    return ChartMarksService(core.activity, core.alerts, core.fundamentals, core.corporate,
+                             core.market_store, core.earnings)
 
 
 def settle(app, rounds: int = 6) -> None:
@@ -593,7 +605,8 @@ def test_the_choices_are_saved(app, window):
     page.on_hide()
     from quant_hub.gui.pages.chart import ChartPage
     core = window._core
-    again = ChartPage(window, core.workstation, core.tasks, core.state_store, list)
+    again = ChartPage(window, core.workstation, core.tasks, core.state_store, list,
+                      marks_of(core))
     again.on_show()
     wait_for(app, lambda: again.bars is not None)
     assert again.bars.symbol == "SPY" and again._window == "6M"
@@ -610,7 +623,8 @@ def test_a_saved_choice_that_is_not_one_falls_back(app, window):
         ("EMA", 9), DEFAULT_AVERAGES[1], DEFAULT_AVERAGES[2]]
     core = window._core
     core.state_store.save("chart", {"window": "7W", "basis": "x", "averages": "no"})
-    page = ChartPage(window, core.workstation, core.tasks, core.state_store, list)
+    page = ChartPage(window, core.workstation, core.tasks, core.state_store, list,
+                      marks_of(core))
     assert page._window == "1Y" and page._basis.current() == "Traded"
     destroyed(app, page)
 
@@ -1065,7 +1079,8 @@ def test_the_watchlist_opens_by_the_width_until_its_button_is_pressed(app, windo
     page.on_hide()
     from quant_hub.gui.pages.chart import ChartPage
     core = window._core
-    again = ChartPage(window, core.workstation, core.tasks, core.state_store, list)
+    again = ChartPage(window, core.workstation, core.tasks, core.state_store, list,
+                      marks_of(core))
     again.resize(1900, 900)
     again.show()
     again.on_show()
@@ -1094,3 +1109,313 @@ def test_new_rows_keep_the_name_selected_and_choose_nothing(app, window):
     assert cells(page) == [["SPY", "1.00", "+0.00%"], ["MSFT", "2.00", "—"]]
     page._watch.set_rows([SymbolRow("SPY")])
     assert page._watch.current() is None and chosen == []
+
+
+# -------------------------------------------------------- your marks (D202)
+# Beside the last close of a year's view, at 966 x 640, with made-up trades.
+
+def bought(day, shares: float, paid: float, symbol: str = "MSFT") -> Transaction:
+    kind = Kind.BUY if shares > 0 else Kind.SELL
+    return Transaction(day, kind, -shares * paid, "SECRET-1234", symbol, shares, paid)
+
+
+def watched(text: str, day) -> Alert:
+    return Alert(parse(text), datetime.combine(day, datetime.min.time()), "my own reason")
+
+
+def marked(chart: CandleChart, records: MarkRecords, window: str | None = None):
+    """The made-up year with ``records`` on it."""
+    bars = draw(chart, frame(DAYS), window or "1Y")
+    chart.set_marks(chart_marks(bars, records))
+    return bars
+
+
+def pixel(chart: CandleChart, slot: float, y: float, down: int = 0) -> str:
+    """The color ``down`` pixels below the price ``y`` at ``slot``."""
+    box = chart._drawn[0].plot.vb
+    pos = chart._canvas.mapFromScene(box.mapViewToScene(QPointF(slot, y)))
+    return viewport(chart).grab().toImage().pixelColor(pos.x(), pos.y() + down).name()
+
+
+@pytest.mark.parametrize("log", [False, True])
+def test_a_buy_points_up_under_its_low_and_a_sell_down_over_its_high(app, chart, log):
+    k = len(DAYS) - 40
+    chart.set_scale(log, False)
+    bars = marked(chart, MarkRecords(trades=(bought(DAYS[k], 10, 100.0),
+                                             bought(DAYS[k + 9], -10, 100.0))))
+    settle(app)
+    ink = PALETTE.trade
+    drawn = math.log if log else float
+    day = bars.candles[DAY]
+    low, high = drawn(day.low[k]), drawn(day.high[k + 9])
+    assert pixel(chart, k, low, 9) == ink and pixel(chart, k, low, 2) != ink
+    assert pixel(chart, k + 9, high, -9) == ink and pixel(chart, k + 9, high, -2) != ink
+    chart.set_marks(ChartMarks())
+    assert pixel(chart, k, low, 9) != ink
+
+
+def test_the_candles_make_room_for_the_marks_and_never_for_an_alert(app, chart):
+    k = len(DAYS) - 40
+    close = marked(chart, MarkRecords()).close[-1]
+    plain = y_range(chart)
+    chart.set_marks(chart_marks(chart._bars, MarkRecords(alerts=(
+        watched(f"MSFT close >= {close * 9:.0f}", DAYS[k]),))))
+    assert y_range(chart) == plain
+    lowest = int(np.argmin(chart._bars.candles[DAY].low[chart.view[0]:])) + chart.view[0]
+    chart.resize(966, 420)                              # small enough for the room to matter
+    settle(app)
+    marked(chart, MarkRecords(
+        trades=(bought(DAYS[lowest], 1, 100.0), bought(DAYS[lowest], 1, 100.0)),
+        dividends=(DividendRecord("a", DAYS[lowest], 0.5, 0.5),)))
+    settle(app)
+    box, layer = chart._drawn[0].plot.vb, chart._layer
+    low = float(chart._bars.candles[DAY].low[lowest])
+    under = box.height() - layer._down(low)             # pixels from the low to the bottom
+    assert under >= 4 + 7 + 10 + 15                     # a triangle, its count, a badge
+
+
+def test_pointing_at_a_candle_says_its_marks_and_dashes_your_price(app, chart):
+    k = len(DAYS) - 40
+    bars = marked(chart, MarkRecords(dividends=(DividendRecord("a", DAYS[k], 0.83, 0.83),)))
+    paid = round(float(bars.candles[DAY].low[k]) * 1.004, 2)
+    chart.set_marks(chart_marks(bars, MarkRecords(
+        trades=(bought(DAYS[k], 10, paid),),
+        dividends=(DividendRecord("a", DAYS[k], 0.83, 0.83),))))
+    move(app, chart, at(chart, k))
+    text = chart._readout.text()
+    assert f"bought 10 at {paid:,.2f}" in text and "dividend $0.83" in text
+    assert text.index("bought") < text.index("dividend") < (
+        text.index("Vol") if "Vol" in text else len(text))
+    assert "SECRET" not in text
+    assert pixel(chart, k + 0.9, paid) == PALETTE.trade         # past the candle's body
+    move(app, chart, at(chart, k + 5))
+    assert "bought" not in chart._readout.text()
+    assert pixel(chart, k + 0.9, paid) != PALETTE.trade
+
+
+def test_a_mark_on_a_day_with_no_bar_is_said_too(app, chart):
+    k = DAYS.index(MISSING.date())
+    bars = draw(chart, frame(DAYS).drop(MISSING), "1Y")
+    chart.set_marks(chart_marks(bars, MarkRecords(
+        dividends=(DividendRecord("a", DAYS[k], 0.83, 0.83),))))
+    move(app, chart, at(chart, k))
+    assert "no stored bar" in chart._readout.text() and "dividend $0.83" in chart._readout.text()
+
+
+@pytest.mark.parametrize(("log", "percent"), [(False, False), (True, True)])
+def test_an_alert_is_a_line_from_its_day_with_its_level_on_the_axis(app, chart, log, percent):
+    k = len(DAYS) - 60
+    bars = marked(chart, MarkRecords())
+    level = round(float(bars.close[-60:].min()) * 1.01, 2)
+    chart.set_scale(log, percent)
+    chart.set_marks(chart_marks(bars, MarkRecords(
+        alerts=(watched(f"MSFT close <= {level}", DAYS[k]),))))
+    settle(app)
+    y = math.log(level) if log else level
+    # Dashed: some of the pixels along it, and none of them before it was set.
+    after = {pixel(chart, s, y) for s in np.linspace(k + 1, len(DAYS) + 3, 40)}
+    before = {pixel(chart, s, y) for s in np.linspace(chart.view[0], k - 1, 40)}
+    assert PALETTE.alert in after and PALETTE.alert not in before
+    tag, = chart._layer.tags
+    assert tag.text == (f"{level / chart.base.close - 1:+,.2%}" if percent else f"{level:,.2f}")
+    box = chart._drawn[0].plot.vb
+    assert tag.sceneBoundingRect().center().y() == pytest.approx(
+        box.mapViewToScene(QPointF(0, y)).y(), abs=1.0)
+
+
+def test_pointing_at_an_alert_says_it(app, chart):
+    k = len(DAYS) - 60
+    bars = marked(chart, MarkRecords())
+    level = round(float(bars.close[-60:].min()) * 1.01, 2)
+    chart.set_marks(chart_marks(bars, MarkRecords(
+        alerts=(watched(f"MSFT close <= {level}", DAYS[k]),))))
+    box = chart._drawn[0].plot.vb
+    rect = box.sceneBoundingRect()
+    share = (box.mapViewToScene(QPointF(0, level)).y() - rect.top()) / rect.height()
+    move(app, chart, at(chart, k + 20, 0, share))
+    text = chart._readout.text()
+    assert f"your alert: closes at or below {level:g}, set {DAYS[k]:%b %d, %Y}" in text
+    assert "my own reason" not in text
+    for slot, pane, height in ((k + 20, 0, share + 0.1), (k - 20, 0, share), (k + 20, 1, 0.5)):
+        move(app, chart, at(chart, slot, pane, height))
+        assert "your alert" not in chart._readout.text()
+
+
+def test_levels_out_of_view_are_an_arrow_at_that_edge(app, chart):
+    bars = marked(chart, MarkRecords())
+    close, k = bars.close[-1], len(DAYS) - 60
+    far = [watched(f"MSFT close >= {close * m:.0f}", DAYS[k]) for m in (3, 4)]
+    under = watched(f"MSFT close <= {close * 0.2:.0f}", DAYS[k])
+    chart.set_marks(chart_marks(bars, MarkRecords(alerts=(far[0], under))))
+    assert [t.text for t in chart._layer.tags] == [f"▲ {round(close * 3):,}.00",
+                                                   f"▼ {round(close * 0.2):,}.00"]
+    chart.set_marks(chart_marks(bars, MarkRecords(alerts=tuple(far))))
+    tag, = chart._layer.tags
+    assert tag.text == "▲ 2 alerts"
+    axis = chart._drawn[0].plot.getAxis("right").sceneBoundingRect()
+    assert axis.top() - 1 <= tag.sceneBoundingRect().top() <= axis.top() + 1
+
+
+def test_the_axis_tags_do_not_cover_each_other(app, chart):
+    bars = marked(chart, MarkRecords())
+    close, k = bars.close[-1], len(DAYS) - 60
+    chart.set_marks(chart_marks(bars, MarkRecords(alerts=tuple(
+        watched(f"MSFT close <= {close * m:.2f}", DAYS[k])
+        for m in (0.985, 0.995, 0.999, 1.001, 9.0)))))
+    settle(app)
+    tops = sorted(t.sceneBoundingRect().top() for t in (*chart._layer.tags, chart._last_tag))
+    assert len(tops) == 6 and np.diff(tops).min() >= chart._last_tag.HEIGHT - 0.01
+
+
+@pytest.mark.parametrize(("y", "taken", "at"), [
+    (50, [], 50), (50, [50], 40), (50, [55], 45), (50, [44, 64], 54), (2, [], 2),
+    (4, [5], 15), (15, [5, 15, 25], 15)])                 # the last: a full axis
+def test_a_tag_takes_the_nearest_free_place(y, taken, at):
+    from quant_hub.gui.candle_marks import clear_of
+    assert clear_of(y, taken, 10, 30 if len(taken) == 3 else 100) == at
+
+
+def test_badges_that_would_touch_are_ticks_and_letters_again_up_close(app, chart):
+    monthly = tuple(DividendRecord(str(k), DAYS[k], 0.5, 0.5) for k in range(5, len(DAYS), 8))
+    marked(chart, MarkRecords(dividends=monthly), "All")
+    assert chart._layer._ticks == {0}
+    chart.show_slots(len(DAYS) - 60, len(DAYS) - 1)
+    assert chart._layer._ticks == set()
+
+
+def test_the_mouse_reaches_the_chart_through_the_marks(app, chart):
+    k = len(DAYS) - 40
+    bars = marked(chart, MarkRecords(trades=(bought(DAYS[k], 10, 100.0),)))
+    low = float(bars.candles[DAY].low[k])
+    rect = chart._drawn[0].plot.vb.sceneBoundingRect()
+    share = (chart._drawn[0].plot.vb.mapViewToScene(QPointF(0, low)).y() + 8
+             - rect.top()) / rect.height()
+    width = chart.view[1] - chart.view[0]
+    assert wheel(app, chart, at(chart, k, 0, share)) and chart.view[1] - chart.view[0] < width
+    first = chart.view[0]
+    start = at(chart, k, 0, share)
+    drag(app, chart, start, start + QPoint(80, 0))
+    assert chart.view[0] < first
+
+
+# ------------------------------------------------- the marks on the page
+
+@pytest.fixture
+def with_marks(window):
+    """MSFT with a trade, an option trade, an alert and a dividend stored."""
+    core, k = window._core, len(DAYS) - 40
+    close = float(frame(DAYS)["close"].iloc[k])
+    call = Transaction(DAYS[k], Kind.BUY, -200.0, "SECRET-1234", "MSFT CALL", 1, 2.0,
+                       option=OptionContract("MSFT", "call", 100.0, DAYS[-1]))
+    core.activity._store.save(ActivityFile((bought(DAYS[k], 10, round(close, 2)), call),
+                                           "Generic", "made-up.csv"))
+    core.alerts._store.add(watched(f"MSFT close <= {close:.2f}", DAYS[k]))
+    core.corporate._store.save_dividends(
+        "massive", "MSFT", [DividendRecord("a", DAYS[k + 5], 0.83, 0.83)],
+        datetime(2026, 1, 2), DAYS[0])
+    return window
+
+
+def shapes(page) -> tuple[list[str], int]:
+    marks = page.chart._marks
+    return [m.shape for m in marks.marks], len(marks.alerts)
+
+
+def test_the_page_draws_what_is_stored_and_counts_what_it_does_not(app, with_marks):
+    page = open_on(app, with_marks)
+    assert shapes(page) == (["buy", "dividend"], 1)
+    assert "1 option trade not drawn" in line(page) and "SECRET" not in line(page)
+    page._on_window("1M")                                # the option trade is before it
+    assert "option" not in line(page)
+    page = open_on(app, with_marks, "SPY")
+    assert shapes(page) == ([], 0)
+
+
+def test_adjusted_candles_scale_the_levels_by_the_stored_ratio(app, with_marks):
+    traded = open_on(app, with_marks).chart._marks
+    page = open_on(app, with_marks, "MSFT", "Adjusted")
+    assert page.bars.basis == "adjusted"
+    marks = page.chart._marks
+    assert marks.alerts[0].levels == pytest.approx(traded.alerts[0].levels * 0.97)
+    assert marks.marks[0].level == pytest.approx(traded.marks[0].level * 0.97)
+    assert "as traded" not in line(page)
+
+
+def test_adjusted_prices_alone_say_the_levels_are_not_scaled(app, with_marks):
+    core = with_marks._core
+    core.store.insert_bars(InstrumentKey("ONLY"), "massive", "1 day", frame(DAYS),
+                           PriceBasis.ADJUSTED)
+    page = open_on(app, with_marks, "ONLY")
+    assert "as traded" not in line(page)                 # nothing of yours on it
+    core.alerts._store.add(watched("ONLY close <= 90", DAYS[-30]))
+    page.refresh()
+    wait_for(app, lambda: shapes(page)[1] == 1)
+    assert "your levels are as traded, on adjusted candles" in line(page)
+
+
+def test_the_marks_menu_turns_each_kind_off_and_says_why_one_is_empty(app, with_marks):
+    page = open_on(app, with_marks)
+    view = page.chart.view
+    assert page._marks_button._label.text() == "Marks 4"
+    QTest.mouseClick(page._marks_button, Qt.LeftButton)
+    settle(app)
+    menu = page._marks_button.menu()
+    assert menu.isVisible()
+    notes = {kind: note.text() for kind, (_c, note) in page._marks.items() if not note.isHidden()}
+    assert notes == {"results": "No filings stored: fetch them on Filings",
+                     "dividends": "No splits stored: Fetch latest on Movers"}
+    QTest.mouseClick(page._marks["trades"][0], Qt.LeftButton)
+    QTest.mouseClick(page._marks["alerts"][0], Qt.LeftButton)
+    settle(app)
+    assert menu.isVisible()                              # it stays open to choose more
+    assert shapes(page) == (["dividend"], 0) and page.chart.view == view
+    assert page._marks_button._label.text() == "Marks 2" and "option" not in line(page)
+    menu.close()
+    page.on_hide()
+    from quant_hub.gui.pages.chart import ChartPage
+    core = with_marks._core
+    again = ChartPage(with_marks, core.workstation, core.tasks, core.state_store, list,
+                      marks_of(core))
+    assert again._kinds() == ["results", "dividends"]
+    destroyed(app, again)
+
+
+def test_an_alert_set_on_another_page_shows_on_the_way_back(app, with_marks):
+    page = open_on(app, with_marks)
+    wheel(app, page.chart, at(page.chart, sum(page.chart.view) / 2), 3)
+    run, view = page._run, page.chart.view
+    with_marks.show_page("Dashboard")
+    with_marks._core.alerts._store.add(watched("MSFT touch >= 120", DAYS[-20]))
+    with_marks.show_page("Chart")
+    wait_for(app, lambda: shapes(page)[1] == 2)
+    assert page._run is run and page.chart.view == view  # nothing else is read or moved
+
+
+def test_marks_that_fail_never_cost_the_chart(app, with_marks, monkeypatch, caplog):
+    page = with_marks.show_page("Chart")
+
+    def broken(symbol: str) -> None:
+        raise RuntimeError("no such table")
+    monkeypatch.setattr(page._marks_service, "read", broken)
+    page = open_on(app, with_marks)
+    assert page.bars.symbol == "MSFT" and shapes(page) == ([], 0)
+    assert page._marks["trades"][1].text() == "Couldn't be placed: no such table"
+
+
+def test_the_next_results_day_is_under_the_chart(app, with_marks, monkeypatch):
+    from types import SimpleNamespace
+    page = with_marks.show_page("Chart")
+    core, asked = with_marks._core, date.today() - timedelta(days=354)
+    accepted = f"{asked}T15:00:00.000Z"
+    filing = Filing("a", "8-K", str(asked), "", accepted, "2.02", "", "", 0, False)
+    monkeypatch.setattr(core.fundamentals, "filings",
+                        lambda ticker, refresh: SimpleNamespace(filings=(filing,)))
+    page = open_on(app, with_marks)
+    coming = asked + timedelta(days=364)
+    assert f" · next results about {coming:%b %d} (an estimate) · " in line(page)
+    core.state_store.save("earnings", {"announced": {
+        "MSFT": {"date": str(date.today() + timedelta(days=5)), "session": "after the close"}}})
+    page.refresh()
+    wait_for(app, lambda: ", after the close" in line(page))
+    page._marks["results"][0].setChecked(False)
+    assert "next results" not in line(page)

@@ -1,7 +1,8 @@
 # The Chart page, redesigned: the look the rest of the app can follow
 
 **Status: a design, 2026-12-28, its five questions answered the same day**
-(section 11). The layout, the first of its four parts, is built (D200). Every
+(section 11). The layout and your marks, the first two of its four parts, are
+built (D200, D202). Every
 price in the pictures is made up. The "after" pictures are a rough mock in
 the app's real theme and fonts, not the build.
 
@@ -96,6 +97,12 @@ turns each kind on or off.
   alerts never squeeze the candles.
 - **Not drawn:** option trades and reinvested dividends. The line under the
   chart counts the option trades.
+
+**As built** (D202), with made-up prices, trades and levels:
+
+![The real page: triangles for trades, dashed alert levels with their tags, and E and D badges](images/chart-page-marks-1920.png)
+
+![Pointing at a trade: the line above the chart says it, and a dash marks its price](images/chart-page-marks-pointing.png)
 
 ## 5. Keeping a line on its candles
 

@@ -5373,6 +5373,87 @@ far took 11 minutes, and a chain takes about one.
 **Not verified:** a real scheduled run writing its lines, which needs this
 merged and installed.
 
+## D202 — The Chart page redesigned, part two: your marks (2026-12-28)
+
+**Asked** by the maintainer, after part one merged (D200, PR #128). The second
+of the four parts of [the design](docs/chart-page-design.md): sections 4 and 5
+have the reasons and the rule for the prices.
+
+**What it does.** The candles carry your trades, the alerts you're watching,
+results days, dividends and splits. A Marks menu turns each kind on or off. The
+line under the chart gives the next results day. It reads the store, fetches
+nothing, and says nothing about what to do.
+
+**The code, in reading order:**
+1. `data/chart_marks.py`: the math in its docstring, then `Scale`, which puts a
+   price from one day on the candles drawn, `chart_marks`, which makes the
+   marks, and `by_candle` and `said`, which gather and word them.
+2. `services/chart_marks.py`: `ChartMarksService.read`, one ticker's records.
+   With it, `AlertService.levels` and `MarketStore.splits_of`.
+3. `gui/candle_marks.py`: `MarksLayer`, which paints them all over the price
+   pane in one go, and places the alerts' tags on the axis.
+4. `gui/candles.py`: where the layer follows each refit, and the readout.
+5. `gui/pages/chart.py`: the menu, the read, and what isn't drawn, in words.
+
+**What it assumes:**
+- **A stock's stored bars before a split are either all divided by it or not
+  at all.** Which one is read off the gap over the split.
+- **One ticker is one company.** A trade in a ticker that has since passed to
+  another company would show on the new one's chart.
+- **A results release is an 8-K with item 2.02** (EVT's rule), so funds and
+  foreign filers have none.
+
+**Decided while building:**
+1. **A split is read off the bars, not assumed.** The gap over it is nearer
+   either to nothing or to the split's own ratio. So a level moves when the
+   candles do, whether or not the source rewrote its history. It works for a
+   5-for-4, which the split guard (D57) doesn't look for. Under about 10%, an
+   ordinary night decides it, as a real 3% stock dividend showed. There the
+   bars are taken as already divided.
+2. **The dividend ratio is held until it moves by more than a cent's rounding
+   could move it.** Otherwise a level on adjusted candles would step every day.
+3. **The whole candle answers the pointer,** not only the mark. A triangle is
+   9 px wide, and the crosshair already snaps to the candle.
+4. **Badges that would touch become ticks.** At 20 years a quarterly letter
+   has 16 px, and a monthly one 5.
+5. **Tags on the axis never cover each other:** each takes the nearest free
+   place. Levels out of view share one arrow an edge, with a count.
+6. **The candles make room for badges and triangles by the series, not the
+   view,** so panning past a mark doesn't move them.
+7. **The marks are read again on every visit,** and only them, so an alert just
+   set shows on the way back.
+8. **No account is shown,** nor your reason for an alert. Every account's
+   trades are together.
+9. **What can't be read costs its own kind of mark,** never the chart.
+
+**Changed from the design:** nothing left out. The next results day uses the
+date typed on Earnings when there is one, which the design didn't mention.
+
+**This reopens** D183's "no earnings or dividend marks" and "no alerts on the
+chart", as the design said it would.
+
+**Checked:** on random prices, a level touches the same days on both scales.
+The tests cover splits the source divided out, left in, or hasn't caught up
+with, and send real wheel, drag, click and pointer events. With 100 trades, 80
+dividends and 5 alerts, a zoom step with every pane on takes 21 to 26 ms at 2,
+5 and 20 years (1920 px), against 16 to 24 without marks, by turns on one
+machine. The target is 33.
+
+**Checked on real records,** read-only: trades land inside their own day's
+candle, except across a split older than the stored list, where the text says
+so. A real reverse split was read correctly from both Massive and IBKR.
+
+**A limit:** the stored splits start two years back, which is as far as
+Movers asks Massive for (S3). A trade from before an older split gets its
+triangle, and no dash.
+
+**Not verified:** a real split the source left in, how it feels under a real
+hand, and a high-density screen.
+
+**Not included:** drawing tools (part four), the same mouse on other charts
+(part three), option trades and reinvested dividends, setting an alert from the
+chart, signals, and any order.
+
 ## D203 — The voices claim the return over 9 sessions too (2026-12-28)
 
 The maintainer wants a claim on the book every second Saturday, scored in

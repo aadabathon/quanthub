@@ -72,6 +72,7 @@ from quant_hub.gui.pages.whatif import WhatIfPage
 from quant_hub.gui.pages.world import WorldPage
 from quant_hub.gui.theme import apply_theme
 from quant_hub.services.book import BookSource, Grader
+from quant_hub.services.chart_marks import ChartMarksService
 from quant_hub.services.company_events import CompanyEventsService
 from quant_hub.services.description import DescriptionService
 from quant_hub.services.earnings_matrix import EarningsMatrixService
@@ -115,7 +116,9 @@ def _sections(core: Core, book: BookSource | None = None,
         shell, core.world, core.tasks, core.state_store))
     chart = ("Chart", "mdi6.chart-waterfall", lambda shell: ChartPage(
         shell, core.workstation, core.tasks, core.state_store,
-        watchlist=lambda: core.state_store.load("markets").get("symbols") or []))
+        watchlist=lambda: core.state_store.load("markets").get("symbols") or [],
+        marks=ChartMarksService(core.activity, core.alerts, core.fundamentals, core.corporate,
+                                core.market_store, core.earnings)))
     prices = ("Prices", "ph.table", lambda shell: PricesPage(
         shell, core.workstation, core.tasks, core.state_store))
     returns = ("Return histogram", "mdi6.chart-histogram", lambda _shell: ReturnHistogramPage(
