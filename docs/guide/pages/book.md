@@ -119,7 +119,8 @@ earns a record, and so do your own decisions. (This was the README's
   Data. Each take fetches them again when they're a week old.
 
 **Using it:**
-- **Horizon:** 5, 21, 63 or 252 sessions, for every card.
+- **Horizon:** 5, 9, 21, 63 or 252 sessions, for every card. Only returns
+  are claimed at 5 and 9.
 - **Snapshot:** the newest, or any stored one. **Take a snapshot now**
   does what the daily run does, from **Prices from**: today's book, every
   voice's claims, stored once and written as JSON to `desk/` beside the
@@ -131,7 +132,9 @@ earns a record, and so do your own decisions. (This was the README's
   what you expect, one a line, then **Record decision**. Claims are
   written `MSFT.return@21 q -12%,-4%,1%,6%,15%` (a band of quantiles) or
   `book.fall@63 >= 10% p 25%` (a chance). A decision cites the newest
-  snapshot and is never changed.
+  snapshot and is never changed. To be compared with the voices, claim a
+  return at one of their horizons: at any other there's a score and
+  nothing to set it against.
 - **Why:** pick a voice for its reasoning, its parameters and the papers
   it rests on; **Open source** opens a paper.
 - **From a terminal or an agent:** `py -3.12 -m quant_hub.desk` reads it

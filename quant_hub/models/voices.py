@@ -1,7 +1,7 @@
 r"""The desk's first voices beyond the baseline (D2, D99; D2b; gjr: D189).
 
 Each one makes **the same claims as the baseline** (``models/baseline.py``):
-the return over 5, 21, 63 and 252 sessions as quantiles, the chance of
+the return over 5, 9, 21, 63 and 252 sessions as quantiles, the chance of
 ending 10% down after 21 sessions and 20% after 63, the realized
 volatility over 21 sessions, and (since D2b) the deepest fall within 21,
 63 and 252 sessions, as quantiles and as the chances of falling 10% and

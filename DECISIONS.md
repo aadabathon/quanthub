@@ -5454,6 +5454,52 @@ hand, and a high-density screen.
 (part three), option trades and reinvested dividends, setting an alert from the
 chart, signals, and any order.
 
+## D203 — The voices claim the return over 9 sessions too (2026-12-28)
+
+The maintainer wants a claim on the book every second Saturday, scored in
+two weeks instead of a month. The voices claimed returns at 5, 21, 63 and
+252 sessions. A claim at any other horizon gets a score and no skill,
+because the baseline has nothing there to compare it with.
+
+**What changed:** 9 joins `HORIZONS` (`models/baseline.py`), so every voice
+claims the book's and SPY's return over 9 sessions. The Desk page's picker
+has it, and `desk record` and `desk scorecard` score it. An extension's
+voice that reads `HORIZONS` claims it too.
+
+**Why 9 and not 10.** Two weeks hold ten sessions, or nine with a market
+holiday. The test keeps only claims whose windows don't overlap, so across
+a holiday a 10-session claim costs the one before it. Twelve years of
+claims, 2016 to 2027, one every second Saturday, by the scoring's own rule:
+
+| Sessions | Claims kept, of 312 |
+|---|---|
+| 10 | 219 |
+| 9 | 307 |
+
+The five lost at 9 are the fortnights with both Christmas and New Year's
+Day in them, which can have eight sessions. Eight would keep them all, and
+give up a session of every other claim for one lost every two or three
+years.
+
+**The voices' versions stay as they are.** D102 raised every voice to 2
+when it added a horizon, but it also added the falls. Here no other claim
+moves by a digit: the paths already ran to 252 sessions, and 9 is read off
+them (a test holds this for the baseline and four voices). The record lists
+version changes, so a new number would suggest that the 5- and 21-session
+claims had changed.
+
+**What it assumes:**
+- **The claim is made on the last close before its Saturday.** One made a
+  few days late can overlap the next.
+- **It isn't independent of the others.** The 5-, 9- and 21-session claims
+  made on one day share their first week. Each horizon is tested on its
+  own, as before, and three good ones aren't three pieces of evidence.
+
+**What it doesn't do:** falls, volatility and the holdings' own returns
+aren't claimed at 9. Snapshots already stored don't gain the claim: they
+aren't edited, so the record at 9 starts with the first snapshot taken
+after this is installed.
+
 ## D204 — The Chart page redesigned, part three: the same mouse (2026-12-28)
 
 **Asked** by the maintainer, once part two merged (D202, PR #130). The third of
