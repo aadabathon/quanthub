@@ -26,6 +26,8 @@ Color provenance:
 * ``alert`` is the categorical yellow, 6.6:1 on the chart: a watched level
   (D202). ``trade`` is the text's own color, so your trades say which way by
   their shape alone, and never look like the green and red of a candle.
+* ``drawing`` is the text's color too, for a line you drew (D205), and its
+  tag on the axis is ``drawing_tag``, on which text is 10.6:1.
 * Links in the user guide (D166) are ``accent_hover``, 5.5:1 on the
   surface the guide is read on. ``apply_theme`` sets them as the palette's
   link colors, visited or not, which Qt's Markdown reads as it loads a
@@ -117,6 +119,9 @@ class Palette:
     # Your marks on the candles (D202)
     alert: str = "#d28e05"
     trade: str = "#e8edf5"
+    # Your lines on them (D205)
+    drawing: str = "#e8edf5"
+    drawing_tag: str = "#283350"
 
 
 PALETTE = Palette()

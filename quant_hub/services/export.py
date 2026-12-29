@@ -174,6 +174,8 @@ TABLE_NOTES = {
     "ipos": "Massive's IPOs: status, terms and identifiers (D173)",
     "alerts": "your alerts: the level, move or date, your reason, how far each is checked (D187)",
     "alert_events": "each time an alert was met: the session, its prices, and your answer (D187)",
+    "drawings": "your lines on the Chart page: each end's day, price and close, and when each was "
+                "made and deleted (D205)",
     "liabilities": "your debts: a row for each balance or change you typed, with its rate (D191)",
     "ideas": "your ideas about a stock against the market: direction, source, window, and its "
              "no-edge forecast (D197)",

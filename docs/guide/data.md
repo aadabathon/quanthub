@@ -54,6 +54,7 @@ in brackets after it says what the page reads.
 | [Transaction history](#transaction-history) | your broker's history export | **Import history…** on Trades | Trades, Portfolio (returns as held), Desk |
 | [Desk snapshots and decisions](#desk-snapshots-and-decisions) | positions, and bars from the run's source | **Take a snapshot now** and **Record decision** on the Desk; the daily run | Desk, News (the held names), Description (what you've said) |
 | [Alerts](#alerts) | `[massive] key` for prices; dates need nothing | **Set the alert** on Alerts, or the `alerts` command; checked by the daily run and **Check now** | Alerts, Description (what you've said) |
+| [Your lines](#your-lines) | [daily bars](#daily-bars) for the name | the level and trend line tools on Chart | Chart |
 | [Debts](#debts) | nothing | the [`liabilities`](commands.md#liabilities) command: `add` and `update` | (no page yet, only that command) |
 | [Ideas](#ideas) | bars for the stock and SPY, a year of them | the [`ideas`](commands.md#ideas) command; resolved by the daily run | (no page yet, only that command) |
 | [Saved valuations](#saved-valuations) | nothing | **Save valuation** on Valuation | Valuation |
@@ -532,6 +533,16 @@ time one was met with what you did about it (AL, D184, D187).
 - **Needs:** `[massive] key` for prices. Dates need nothing.
 - **Kept:** all of them, ended ones too. The level is as you typed it, and
   the splits since are applied when it's checked.
+
+### Your lines
+
+The levels and trend lines you draw on Chart (D205): each end's day, its
+traded price and that day's close when you drew it, and when the line was made.
+- **Drawn on** [Chart](pages/markets.md#chart). Nothing else reads them, and
+  nothing watches them.
+- **Kept:** by ticker. A line you delete keeps its record, marked with the
+  time. Moving one replaces where it was.
+- **The ruler** isn't kept.
 
 ### Debts
 

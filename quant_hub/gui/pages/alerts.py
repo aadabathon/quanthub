@@ -566,6 +566,17 @@ class AlertsPage(ScrollPage):
         self._ticker.set_text(ticker if is_preferred(ticker) else ticker.upper())
         self._level.edit.setFocus()
 
+    def propose(self, ticker: str, level: float, above: bool) -> None:
+        """Public: the form on a close at or beyond ``level``, a line you
+        drew on the Chart page (D205). Nothing is set: you add the reason."""
+        self.clear_form()
+        self._ticker.set_text(ticker)
+        self._kind.select.set_current(next(
+            name for name, (kind, op, _hint) in KINDS.items()
+            if (kind, op) == (CLOSE, ABOVE if above else BELOW)))
+        self._level.set_text(plain(level))
+        self._why.edit.setFocus()
+
     def clear_form(self) -> None:
         """Public: an empty form, for a new alert."""
         self._replaces, self._again = None, False

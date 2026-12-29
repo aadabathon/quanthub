@@ -100,6 +100,7 @@ Versions:
   append only.
 * **30** (D198): the CFTC's futures positioning, a row a market and report day
   (``positioning_reports``).
+* **31** (D205): your lines on the Chart page (``drawings``).
 
 Steps are frozen: each one spells out its own SQL, never the stores'
 current schema, which keeps moving. A test holds a migrated file and a new
@@ -122,7 +123,7 @@ from quant_hub.storage.bar_store import StorageError
 
 _logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 30
+SCHEMA_VERSION = 31
 BACKUP_DIR = "backups"
 LOCK_WAIT_S = 60.0
 """How long to wait for another program's upgrade (module docstring), its
@@ -383,13 +384,20 @@ def _positioning(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
+def _drawings(conn: sqlite3.Connection) -> None:
+    """30 -> 31: your lines on the Chart page (D205)."""
+    from quant_hub.storage.drawing_store import V31_TABLES
+    for statement in V31_TABLES:
+        conn.execute(statement)
+
+
 _STEPS: dict[int, Callable[[sqlite3.Connection], None]] = {
     0: _adopt, 1: _price_basis, 2: _research, 3: _fundamentals, 4: _valuations, 5: _reserved,
     6: _series, 7: _holdings, 8: _security_ids, 9: _snapshot_hashes, 10: _activity,
     11: _desk, 12: _outcomes, 13: _runs, 14: _submissions, 15: _corporate, 16: _market,
     17: _cusips, 18: _insiders, 19: _insider_datasets, 20: _news, 21: _holders, 22: _extras,
     23: _screener, 24: _alerts, 25: _liabilities, 26: _chain_runs, 27: _filing_texts,
-    28: _ideas, 29: _positioning,
+    28: _ideas, 29: _positioning, 30: _drawings,
 }
 
 

@@ -5568,3 +5568,78 @@ high-density screen.
 
 **Not included:** drawing (part four), the new layout on other pages, and the
 two charts above.
+
+## D205 — The Chart page redesigned, part four: drawing (2026-12-28)
+
+**Asked** by the maintainer, with the merge of part three (D204, PR #132). The
+last of the four parts of [the design](docs/chart-page-design.md): sections 5
+and 6.
+
+**What it does.** Three tools on Chart: a level, a trend line and a ruler.
+Lines can be selected, dragged, deleted and brought back, and are kept by ticker.
+A right-click on a level opens Alerts with the level filled in.
+
+**The code, in reading order:**
+1. `data/drawings.py`: the math, derived in its docstring. `Surface` puts a kept
+   line on the candles drawn, and turns a point on them into an end to keep.
+   `DrawnLine` is the result. This is the part to read closely.
+2. `gui/candle_drawings.py`: `DrawingTools` holds the state and the mouse.
+   `DrawingLayer` paints it, and turns pixels into slots and prices.
+3. `storage/drawing_store.py`: one table, `drawings` (schema v31).
+4. `gui/pages/chart.py`: "your lines". It shows a change at once and writes it
+   after.
+5. Small changes: `candles.py` gives the tools a click or a drag first,
+   `candle_marks.py` tags levels beside the alerts, and `alerts.py` gains
+   `propose`.
+
+**What it assumes:**
+- A line belongs to traded prices. An end keeps its day's close, and moves by
+  that close's change since, if it's over 0.5%.
+- An end sits on a day with a stored bar, the nearest to where you clicked.
+- One writer. Two copies of the app open at once would each show their own
+  changes until the page is visited again.
+
+**Decided while building:**
+1. **A tool turns itself off after one use,** so the next drag pans again.
+2. **A trend line can be dragged out,** as well as clicked. A click that slips a
+   few pixels still counts: otherwise it would pan the chart.
+3. **Ctrl+Z takes back any change,** and not only a delete. It covers the name
+   shown, since it was picked. A new line is selected, so Delete takes back a slip.
+4. **A split left in the bars steps the line.** The design assumed bars already
+   divided by it. Where a source leaves it in, the line changes scale there, by
+   the stored split.
+5. **The ruler reads the pointer's own prices,** not the candles' closes, so you
+   can measure from a low to a high. It always runs from the earlier candle to
+   the later.
+6. **A level is kept in whole cents,** so its tag is what's kept.
+7. **The alert offered is a close,** on the far side of the last stored close.
+   Nothing is set until you say why, on Alerts.
+8. **A line's key is made on the page,** before it's stored, so you can move one
+   before the write ends.
+9. **A failed write says so, and the page shows what the store has.**
+10. **Lines aren't thinned while the mouse moves,** except on weekly and monthly
+    candles, as the averages are. The design expected to need it. Measured, 23
+    lines add 3 to 7 ms.
+
+**Found on the way:** a read ending while a tool was on turned the tool off, on
+every return to the page. A tool and a half-drawn line now go on, on the same name.
+
+**Checked:** real clicks, drags, right-clicks and keys, for each tool. A line
+touches the same candles on both scales, on six random price paths with
+dividends, for a level and both kinds of trend line. Of eighteen deliberate
+mistakes in copies of the code, the tests caught fifteen. Three tests were
+strengthened, and all are caught. By turns with the version before, at 1,528 px
+with RSI and MACD on, against a target of 33 ms:
+
+| A zoom step | Before | No lines | 3 lines | 23 lines |
+|---|---|---|---|---|
+| 2 years | 18 ms | 18 ms | 19 ms | 22 ms |
+| 5 years | 14 ms | 15 ms | 15 ms | 18 ms |
+| 20 years | 17 ms | 17 ms | 18 ms | 21 ms |
+
+**Not verified:** how it feels under a real hand, a touchpad, a high-density
+screen, and a real split: that rule is tested on made-up prices.
+
+**Not included:** rectangles, Fibonacci levels, text notes, a line shared between
+tickers, an alert set from the chart, the new layout on other pages, signals, and
+any order.

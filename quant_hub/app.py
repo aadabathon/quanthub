@@ -118,7 +118,8 @@ def _sections(core: Core, book: BookSource | None = None,
         shell, core.workstation, core.tasks, core.state_store,
         watchlist=lambda: core.state_store.load("markets").get("symbols") or [],
         marks=ChartMarksService(core.activity, core.alerts, core.fundamentals, core.corporate,
-                                core.market_store, core.earnings)))
+                                core.market_store, core.earnings),
+        drawings=core.drawings))
     prices = ("Prices", "ph.table", lambda shell: PricesPage(
         shell, core.workstation, core.tasks, core.state_store))
     returns = ("Return histogram", "mdi6.chart-histogram", lambda _shell: ReturnHistogramPage(

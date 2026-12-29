@@ -606,7 +606,7 @@ def test_the_choices_are_saved(app, window):
     from quant_hub.gui.pages.chart import ChartPage
     core = window._core
     again = ChartPage(window, core.workstation, core.tasks, core.state_store, list,
-                      marks_of(core))
+                      marks_of(core), core.drawings)
     again.on_show()
     wait_for(app, lambda: again.bars is not None)
     assert again.bars.symbol == "SPY" and again._window == "6M"
@@ -624,7 +624,7 @@ def test_a_saved_choice_that_is_not_one_falls_back(app, window):
     core = window._core
     core.state_store.save("chart", {"window": "7W", "basis": "x", "averages": "no"})
     page = ChartPage(window, core.workstation, core.tasks, core.state_store, list,
-                      marks_of(core))
+                      marks_of(core), core.drawings)
     assert page._window == "1Y" and page._basis.current() == "Traded"
     destroyed(app, page)
 
@@ -1080,7 +1080,7 @@ def test_the_watchlist_opens_by_the_width_until_its_button_is_pressed(app, windo
     from quant_hub.gui.pages.chart import ChartPage
     core = window._core
     again = ChartPage(window, core.workstation, core.tasks, core.state_store, list,
-                      marks_of(core))
+                      marks_of(core), core.drawings)
     again.resize(1900, 900)
     again.show()
     again.on_show()
@@ -1375,7 +1375,7 @@ def test_the_marks_menu_turns_each_kind_off_and_says_why_one_is_empty(app, with_
     from quant_hub.gui.pages.chart import ChartPage
     core = with_marks._core
     again = ChartPage(with_marks, core.workstation, core.tasks, core.state_store, list,
-                      marks_of(core))
+                      marks_of(core), core.drawings)
     assert again._kinds() == ["results", "dividends"]
     destroyed(app, again)
 

@@ -253,7 +253,8 @@ What you set is kept in [your alerts](../data.md#alerts).
 - **Set an alert:** the ticker, when it's met, the level, and your reason.
   Your plan and a last day are optional. If the price is beyond the level
   already, it asks: **Record it as met now**, or **Wait for the price to
-  come back** across the level first.
+  come back** across the level first. Right-clicking a level you drew on
+  [Chart](markets.md#chart) fills in the ticker and the level.
 - **Met:** say what you did. **Acted**, **Kept it**, which needs a line
   saying why, or **Dropped**, when it no longer mattered. It stays here,
   and at the top of every `/morning`, until you answer. A price or a date

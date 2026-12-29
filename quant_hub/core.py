@@ -29,6 +29,7 @@ from quant_hub.services.chain_collector import ChainCollector
 from quant_hub.services.corporate_actions import CorporateActionsService
 from quant_hub.services.cusip_map import CusipMapService
 from quant_hub.services.desk import VOICES, DeskService, tail_voice
+from quant_hub.services.drawings import DrawingService
 from quant_hub.services.earnings import STATE_KEY as EARNINGS_STATE
 from quant_hub.services.earnings import EarningsService
 from quant_hub.services.external_data import ExternalDataService
@@ -63,6 +64,7 @@ from quant_hub.storage.bar_store import BarStore
 from quant_hub.storage.chain_store import ChainStore
 from quant_hub.storage.corporate_store import CorporateStore
 from quant_hub.storage.desk_store import DeskStore
+from quant_hub.storage.drawing_store import DrawingStore
 from quant_hub.storage.extras_store import ExtrasStore
 from quant_hub.storage.filing_texts_store import FilingTextStore
 from quant_hub.storage.fundamentals_store import FundamentalsStore
@@ -168,6 +170,8 @@ class Core:
     # Who holds each side of 50 futures markets, from the CFTC (D198).
     positioning_store: PositioningStore
     positioning: PositioningService
+    drawing_store: DrawingStore
+    drawings: DrawingService
     # Read-only IBKR accounts (E1); None when IBKR is off in settings.
     accounts: AccountService | None = None
 
@@ -199,6 +203,7 @@ class Core:
             ("closing filing texts", self.filing_text_store.close),
             ("closing ideas", self.idea_store.close),
             ("closing positioning store", self.positioning_store.close),
+            ("closing drawings store", self.drawing_store.close),
         ):
             try:
                 step()
@@ -332,6 +337,8 @@ def build_core(config: AppConfig | None = None) -> Core:
     idea_store = IdeaStore(config.db_path)
     # The CFTC's futures positioning reports, same database (D198).
     positioning_store = PositioningStore(config.db_path)
+    # Your lines on the Chart page, same database (D205).
+    drawing_store = DrawingStore(config.db_path)
     # Results releases from the store; the page keeps typed dates (ER, D167).
     workstation = WorkstationService(store)
     corporate = CorporateActionsService(corporate_store, massive_client,
@@ -396,5 +403,7 @@ def build_core(config: AppConfig | None = None) -> Core:
         ideas=IdeaService(idea_store, market_service),
         positioning_store=positioning_store,
         positioning=PositioningService(positioning_store),
+        drawing_store=drawing_store,
+        drawings=DrawingService(drawing_store),
         accounts=AccountService(broker) if ibkr else None,
     )
