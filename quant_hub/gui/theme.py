@@ -22,7 +22,10 @@ Color provenance:
   always ship with a sign, label or icon, never color alone.
 * White on the accent button is 4.6:1.
 * ``tag_ink`` is the text of a filled tag on a chart's axis (D200): on
-  ``good`` 8.1:1, on ``critical`` 6.0:1.
+  ``good`` 8.1:1, on ``critical`` 6.0:1, on ``alert`` 7.0:1.
+* ``alert`` is the categorical yellow, 6.6:1 on the chart: a watched level
+  (D202). ``trade`` is the text's own color, so your trades say which way by
+  their shape alone, and never look like the green and red of a candle.
 * Links in the user guide (D166) are ``accent_hover``, 5.5:1 on the
   surface the guide is read on. ``apply_theme`` sets them as the palette's
   link colors, visited or not, which Qt's Markdown reads as it loads a
@@ -111,6 +114,9 @@ class Palette:
     critical_border: str = "#4a2326"
     # Text on a tag filled with a status color, on a chart's axis (D200)
     tag_ink: str = "#0a0e17"
+    # Your marks on the candles (D202)
+    alert: str = "#d28e05"
+    trade: str = "#e8edf5"
 
 
 PALETTE = Palette()
