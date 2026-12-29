@@ -201,7 +201,8 @@ Version 1.1 has 35 pages and runs on Windows with Python 3.12. The
     the watchlist, and the last close's tag;
   - **your marks (D202), built:** trades, alert levels, results and
     dividends, and the next results day;
-  - **the same mouse** on the other charts over time;
+  - **the same mouse (D204), built:** zoom, pan and one crosshair on the
+    other charts over time;
   - **drawing:** a level, a trend line and a ruler.
 - **Liabilities on Portfolio,** as a general section: your debts beside the
   book, and what paying one down is worth against investing

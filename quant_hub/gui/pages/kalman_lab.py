@@ -410,7 +410,7 @@ class KalmanLabPage(ScrollPage):
         high = max(float(np.max(v)) for v in shown)
         middle, half = (low + high) / 2, max((high - low) / 2 * 1.15, 0.01)
         return Panel("Slope · drift, annualized", series, axis="percent", stretch=2,
-                     zero_line=True, bands=[band], y_range=(middle - half, middle + half))
+                     zero_line=True, bands=[band], y_limits=(middle - half, middle + half))
 
     # ------------------------------------------------------------- stats
     def _render_note(self, fit: StructuralFit, trend: bool) -> None:

@@ -36,13 +36,12 @@ from quant_hub.gui.charts import (
     compact_number,
 )
 from quant_hub.gui.theme import PALETTE, SPACE_XS
+from quant_hub.gui.time_view import PeriodAxis, TimeBox
 
-_ZOOM_STEP = 0.8          # one notch of the wheel shows 80% of the sessions
 _MIN_SLOTS = 10           # the closest zoom, and the least a short series spans
 _PAD = 0.06               # room above and below what's drawn
 _VALUES_PX = 22           # and at least this above it, for a pane's own values
 _TICK_PX = 44             # at least this between two levels on an axis
-_DATE_PX = 72             # and between two dates
 _BODY = 0.35              # half a body's width, in sessions
 _AXIS_PX = 66
 _ROOM = 0.03              # the share of the view left free after the last session
@@ -130,92 +129,23 @@ class _LevelAxis(pg.AxisItem):
         return [named.get(round(v, 9), "") for v in values]
 
 
-class _SlotAxis(pg.AxisItem):
-    """Dates under an axis that counts sessions. A tick marks the first
-    session of a day, week, month, quarter, year or five years: the finest
-    at least ``_DATE_PX`` apart. January reads as its year, and so does the
-    first label in view, whose year nothing else would say."""
+class _SlotAxis(PeriodAxis):
+    """Dates under an axis that counts sessions."""
 
-    #: (sessions apart, the calendar period, whether labels name a day)
-    _STEPS = ((1, "D", True), (5, "W-SUN", True), (21, "M", False), (63, "Q", False),
-              (252, "Y", False), (1260, None, False))
+    _APART = (1.0, 5.0, 21.0, 63.0, 252.0, 1260.0)
 
     def __init__(self) -> None:
-        super().__init__("bottom")
+        super().__init__()
         self._days = pd.DatetimeIndex([])
-        self._starts: list[np.ndarray] = []
 
     def set_days(self, days: pd.DatetimeIndex) -> None:
         self._days = days
-        self._starts = []
-        for _apart, period, _named in self._STEPS:
-            key = (np.asarray(days.year) // 5 if period is None
-                   else days.to_period(period).asi8)
-            starts = np.flatnonzero(np.r_[True, key[1:] != key[:-1]]) if len(days) else key
-            # The first slot rarely begins its month or year.
-            self._starts.append(starts if period in ("D", "W-SUN") else starts[1:])
+        self._find(days, np.arange(len(days)))
         self.picture = None
         self.update()
 
-    def _step(self, slots: float, size: float) -> int:
-        px = size / max(slots, 1e-9)
-        return next((i for i, (apart, _p, _n) in enumerate(self._STEPS)
-                     if apart * px >= _DATE_PX), len(self._STEPS) - 1)
-
-    def tickValues(self, minVal, maxVal, size):  # noqa: N802, N803 (pyqtgraph API)
-        if not self._starts:
-            return []
-        i = self._step(maxVal - minVal, size)
-        starts = self._starts[i]
-        return [(float(self._STEPS[i][0]),
-                 [float(s) for s in starts if minVal <= s <= maxVal])]
-
-    def tickStrings(self, values, scale, spacing):  # noqa: N802 (pyqtgraph API)
-        named = spacing <= 5
-        out = []
-        for k, value in enumerate(values):
-            day = self._days[int(value)]
-            if named:
-                out.append(f"{day:%b %d, %Y}" if k == 0 else f"{day:%b %d}")
-            elif day.month == 1 or spacing >= 252:
-                out.append(f"{day:%Y}")
-            else:
-                out.append(f"{day:%b %Y}" if k == 0 else f"{day:%b}")
-        return out
-
-
-class _TimeBox(pg.ViewBox):
-    """A view the mouse moves in time only: the wheel zooms about the
-    pointer, a drag (or a sideways wheel) pans, and a double click resets.
-    It moves nothing itself: ``CandleChart`` does, for every pane at once."""
-
-    zoomed = Signal(float, float)     # the factor, and the slot under the pointer
-    panned = Signal(float)            # in slots
-    reset = Signal()
-
-    def _slots(self, px: float) -> float:
-        (left, right), _y = self.viewRange()
-        return px * (right - left) / max(self.width(), 1.0)
-
-    def wheelEvent(self, event, axis=None) -> None:  # noqa: N802 (Qt override)
-        event.accept()                # at the closest zoom too: the page stays put
-        if event.orientation() == Qt.Horizontal:
-            self.panned.emit(-self._slots(event.delta() / 2.0))
-            return
-        self.zoomed.emit(_ZOOM_STEP ** (event.delta() / 120.0),
-                         self.mapSceneToView(event.scenePos()).x())
-
-    def mouseDragEvent(self, event, axis=None) -> None:  # noqa: N802 (pyqtgraph API)
-        if event.button() != Qt.LeftButton:
-            event.ignore()
-            return
-        event.accept()
-        self.panned.emit(-self._slots(event.scenePos().x() - event.lastScenePos().x()))
-
-    def mouseClickEvent(self, event) -> None:  # noqa: N802 (pyqtgraph API)
-        if event.button() == Qt.LeftButton and event.double():
-            event.accept()
-            self.reset.emit()
+    def _day(self, x: float) -> pd.Timestamp:
+        return self._days[int(x)]
 
 
 class _CandleItem(pg.GraphicsObject):
@@ -332,7 +262,7 @@ class CandleChart(QWidget):
     """One security's candles over its volume and any indicator panes, on an
     axis of sessions (``data/chart_bars.py``).
 
-    The one chart here the mouse moves: see ``_TimeBox``. Each step refits
+    The mouse moves it, with the plain wheel: see ``TimeBox``. Each step refits
     every pane to what's drawn in view, and redraws the candles as days,
     weeks or months, whichever is the finest wide enough to see
     (``unit_for``). Lines stay daily, and thin to 1 px once the candles are
@@ -513,7 +443,7 @@ class CandleChart(QWidget):
 
     def _add_pane(self, row: int, rows: int, stretch: int, axis: pg.AxisItem,
                   lines: Sequence[CandleLine]) -> _Drawn:
-        box, dates = _TimeBox(enableMenu=False), _SlotAxis()
+        box, dates = TimeBox(), _SlotAxis()
         dates.set_days(self._bars.days)
         plot = self._canvas.addPlot(row=row, col=0, viewBox=box,
                                     axisItems={"bottom": dates, "right": axis})

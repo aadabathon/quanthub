@@ -131,6 +131,26 @@ a file for it.
 - **Data:** what's stored, where it came from and how fresh it is
   ([data.md](data.md#the-data-page)).
 
+## The mouse on a chart
+
+**On a chart over time,** on Overlay, Ratio, the labs and most other pages:
+- **Hold Ctrl and turn the wheel** to zoom about the pointer. The plain wheel
+  scrolls the page.
+- **Drag** to move along once you've zoomed. **Double-click** to see all of
+  it again.
+- **Point at it** for each date's values. Off the chart, the line above it
+  gives the last date in view.
+- **The height follows** what's in view, except on a scale of its own, such
+  as a probability's 0 to 1.
+- **Charts of the same dates move together,** with one crosshair: Ratio's
+  five, and Portfolio's replay and rolling β.
+- Changing an input that keeps the same dates keeps your zoom. Other dates
+  start whole.
+
+**On [Chart](pages/markets.md#chart)** the plain wheel zooms, since that page
+doesn't scroll. The Dashboard's price chart, the forecast fans, and charts over
+price, strike or days to expiry don't zoom.
+
 ## Ctrl+K
 
 Ctrl+K finds a company or a fund with every page for it, any page by its

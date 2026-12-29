@@ -787,6 +787,8 @@ date, as total return or as the prices themselves.
 - **Series 1 to 8,** each once, and **Window** (1M to All).
 - **Change %** or **Value,** and **Log scale** for Value.
 - Hover for each line's change and price on that date.
+- **Zoom** with Ctrl and the wheel, drag to move along, and double-click to
+  see all of it: [the mouse on a chart](../README.md#the-mouse-on-a-chart).
 
 **Reading it:**
 - **Every line starts at zero on the base date:** the last date all the
@@ -900,6 +902,9 @@ the other.
   or 250) and **Prices** (Adjusted).
 - **Open in Regression** carries the pair over: A as the target, B as the
   regressor.
+- **Zoom** with Ctrl and the wheel, drag to move along, and double-click to
+  see all of it: [the mouse on a chart](../README.md#the-mouse-on-a-chart).
+  The five charts move as one.
 
 **Reading it:**
 - **Prices:** both legs rebased to 100 at the window's first common date.

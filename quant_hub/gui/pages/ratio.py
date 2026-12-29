@@ -148,6 +148,7 @@ from quant_hub.gui.charts import (
     Panel,
     Series,
     StackedTimeSeries,
+    link_time,
 )
 from quant_hub.gui.components import (
     Card,
@@ -244,6 +245,7 @@ class RatioPage(ScrollPage):
         grid.add_column([("inputs", self._build_inputs(saved), None),
                          ("data", self._build_data(), None)],
                         x=9, w=3, min_width=SIDE_PANEL_WIDTH)
+        link_time(self._prices, self._ratio, self._vol, self._corr, self._spread)
         self._grid = saved_grid(grid, state_store, f"{_STATE_KEY}.cards")
         self.body.addWidget(grid, 1)
 
