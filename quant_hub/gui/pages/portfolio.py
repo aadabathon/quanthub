@@ -66,7 +66,14 @@ from PySide6.QtWidgets import (
 )
 
 from quant_hub.data.types import PriceBasis
-from quant_hub.gui.charts import Band, Histogram, Panel, Series, StackedTimeSeries
+from quant_hub.gui.charts import (
+    Band,
+    Histogram,
+    Panel,
+    Series,
+    StackedTimeSeries,
+    link_time,
+)
 from quant_hub.gui.components import (
     Card,
     CardGrid,
@@ -218,6 +225,7 @@ class PortfolioPage(ScrollPage):
                          ("influence", self._build_influence(), None),
                          ("snapshots", self._build_snapshots(), None)],
                         x=9, w=3, min_width=SIDE_PANEL_WIDTH)
+        link_time(self._replay, self._rolling)      # both over the lookback
         self._grid = saved_grid(grid, state_store, f"{_STATE_KEY}.cards")
         self.body.addWidget(grid, 1)
 

@@ -1189,7 +1189,8 @@ def test_kalman_trend_adds_drift_panel(qt_app):
     _kalman_fit(app, lab, days="400")
     panels = lab._series_chart._panels
     assert [p.title.split(" ·")[0] for p in panels] == ["Price", "Slope"]
-    assert panels[1].y_range is not None
+    low, high = lab._series_chart._plots[1].vb.viewRange()[1]
+    assert (low, high) == pytest.approx(panels[1].y_limits)      # not the filter's wide start
     assert lab._stats["Local trend"].isVisibleTo(lab)
     assert lab._stats["Local trend"].value_text("drift").endswith("%")
 

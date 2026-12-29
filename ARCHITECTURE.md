@@ -96,6 +96,9 @@ quant_hub/
 │   │                          QuantileBands (rows of 5–95% bands: the desk's
 │   │                          voices side by side, D101), AxisTag (a filled label
 │   │                          on a price axis, D200)
+│   ├── time_view.py           the mouse on a chart over time (TimeBox), the
+│   │                          dates under it (DateAxis), and the stretch
+│   │                          several charts show together (TimeWindow, D204)
 │   ├── candles.py             CandleChart: candles over volume and indicator
 │   │                          panes, on sessions; zooms and pans (D185)
 │   ├── candle_marks.py        MarksLayer: your trades, alerts, results and
@@ -763,9 +766,11 @@ Key properties (decisions D17–D21):
 - **Charts** are pyqtgraph widgets in `charts.py` (candles in
   `candles.py`): render-only, precomputed
   inputs, view-only ranges driven by page controls, and a snapped
-  crosshair + readout as the hover layer. Two pan and zoom
+  crosshair + readout as the hover layer. Three pan and zoom
   along time: `timeline.py` (D58), because 221 papers don't fit one view,
-  and `CandleChart` (D185), to read years of bars one at a time. Matplotlib is not used in pages
+  `CandleChart` (D185), to read years of bars one at a time, and
+  `StackedTimeSeries` (D204), with Ctrl held, since its pages scroll.
+  `link_time` gives charts of the same dates one zoom and one crosshair. Matplotlib is not used in pages
   (a future research figure may embed it via the QtAgg backend).
 - **Status colors** (good/warning/critical) mean *state* — connection
   health, signed values, check results — and are never chart series

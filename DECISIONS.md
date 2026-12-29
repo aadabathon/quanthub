@@ -5499,3 +5499,72 @@ claims had changed.
 aren't claimed at 9. Snapshots already stored don't gain the claim: they
 aren't edited, so the record at 9 starts with the first snapshot taken
 after this is installed.
+
+## D204 — The Chart page redesigned, part three: the same mouse (2026-12-28)
+
+**Asked** by the maintainer, once part two merged (D202, PR #130). The third of
+the four parts of [the design](docs/chart-page-design.md): sections 7 and 8.
+D203 is another change's number.
+
+**What it does.** `StackedTimeSeries`, the chart on 22 pages, zooms with Ctrl
+and the wheel, pans with a drag once zoomed, and goes back with a double click.
+Each step refits the height to what's in view. Ratio's five charts share one
+zoom and one crosshair, and so do Portfolio's replay and rolling β.
+
+**The code, in reading order:**
+1. `gui/time_view.py`: `TimeBox` turns the mouse into signals, and was
+   `candles.py`'s. `PeriodAxis` and `DateAxis` put dates below. `TimeWindow`
+   holds the stretch in view and the date pointed at, for one chart or several.
+   This is the part to read closely.
+2. `gui/charts.py`: `StackedTimeSeries`. `show_window` draws a stretch, `_fit`
+   sets a height, `show_pointer` marks a date. `link_time` joins charts.
+3. `gui/candles.py`: the Chart page's own chart on the shared mouse and axis.
+   Nothing it does changes.
+4. `pages/ratio.py`, `portfolio.py` and `kalman_lab.py`: a line or two each.
+
+**Decided while building:**
+1. **"The same dates" allows a late start.** A rolling line begins a window
+   after its prices. Unzoomed, each chart shows its own dates, as before.
+   Zoomed, all show the same stretch, blank where one has nothing.
+2. **Short interest's two charts aren't linked.** One holds years of twice-a-
+   month reports and the other the last months, so sharing a zoom would empty one.
+3. **Drawing the same dates again keeps the zoom,** so a page that refreshes
+   doesn't undo it. Other dates start whole.
+4. **A fixed scale stays fixed,** as on Chart. Kalman Lab's drift had one only
+   to keep its first weeks from flattening the rest, so it's now `y_limits`, a new
+   optional field of `Panel`: the most the axis shows, inside which a zoom fits.
+5. **A reference line doesn't hold the height open** once zoomed. "100" on
+   prices now at 250 would flatten them.
+6. **The closest zoom is ten dates,** as on Chart, at the chart's own spacing.
+7. **The dates below read as Chart's do.** That's the only change to a chart
+   nobody has zoomed: the rest is the same, pixel for pixel, on eight kinds of
+   panel.
+
+**Fixed on the way:** the page didn't scroll while the pointer was over a
+chart's dates. pyqtgraph's axis kept the wheel.
+
+**What the design got wrong:**
+- **The cost.** It gave the lines most of it. Measured again, the date axis was
+  about 32 of the 40 ms one line took at 20 years.
+- **The count.** Two more charts are over time: the Dashboard's
+  `PriceVolumeChart` and `FanChart`. They're not changed here.
+
+**Checked:** real wheel events through the window, with drags, moves and double
+clicks, on a page that scrolls. Twelve deliberate mistakes in copies of the code
+were each caught. By turns with the version before, at 1920 px:
+
+| A zoom step | Before | Now |
+|---|---|---|
+| Eight lines, 5 years | 14 ms | 7 ms |
+| Eight lines, 20 years | 34 ms | 8 ms |
+| The Ratio page, 5 years | 39 ms | 18 ms |
+| The Ratio page, 20 years | 87 ms | 18 ms |
+
+The target is 33. Pointing at Ratio now moves two crosshairs: 31 to 34 ms at 5
+years, against 17, and 22 to 24 at 20 years, against 27.
+
+**Not verified:** how it feels under a real hand, a touchpad's pinch, and a
+high-density screen.
+
+**Not included:** drawing (part four), the new layout on other pages, and the
+two charts above.

@@ -1,8 +1,8 @@
 # The Chart page, redesigned: the look the rest of the app can follow
 
 **Status: a design, 2026-12-28, its five questions answered the same day**
-(section 11). The layout and your marks, the first two of its four parts, are
-built (D200, D202). Every
+(section 11). The first three of its four parts are built: the layout, your
+marks and the shared mouse (D200, D202, D204). Every
 price in the pictures is made up. The "after" pictures are a rough mock in
 the app's real theme and fonts, not the build.
 
@@ -202,6 +202,15 @@ labs. All of them only watch the mouse today.
 - **Not changed:** charts over price, strike or days to expiry, whose axis
   isn't time.
 
+**As built** (D204), with made-up prices. One zoom and one crosshair move both
+charts:
+
+![Ratio zoomed to eight months: the prices and the ratio show the same dates, with one crosshair](images/shared-mouse-ratio.png)
+
+- **Fixed scales stay.** A probability's 0 to 1 doesn't refit.
+- **Also over time, and not changed:** the Dashboard's price chart and the
+  forecast fans, which this section didn't count.
+
 ## 8. The speed
 
 A step has to stay under 33 ms. D185 measured Chart's at 17 to 27. I timed the
@@ -232,6 +241,10 @@ against D185.
 - **The date axis** costs more than eight lines at 20 years. Chart's own axis
   finds its dates once per series, so the others get one like it. The last row
   has no axis at all, so the real figure will be a little higher.
+
+**As built** (D204), measured again by turns: the date axis was nearly all of
+it, about 32 ms a chart at 20 years, so Ratio paid it five times over. A step on
+that page went from about 87 to 18 ms at 20 years, with two charts in view.
 
 ## 9. What's shared, and what's Chart's
 

@@ -14,9 +14,10 @@ what makes the crosshair track the mouse at frame rate.
 
 Hover layer: every chart with a plot gets a snapped crosshair and a readout
 line above the plot (date + values in text ink), per the data-viz method.
-Charts are view-only — range is driven by the page's controls, so mouse pan/
-zoom and pyqtgraph's context menu are disabled. ``candles.py``'s chart is the
-exception: its wheel zooms and its drag pans, in time only (D183).
+Most are view-only: the page's controls drive the range, and pyqtgraph's own
+pan, zoom and context menu are off. The mouse moves two of them, in time only
+(``time_view.py``): ``candles.py``'s chart (D183), and ``StackedTimeSeries``
+with Ctrl held, since its pages scroll (D204).
 """
 
 from __future__ import annotations
@@ -51,11 +52,15 @@ from PySide6.QtWidgets import (
 from quant_hub.data.treemap import Rect, two_level
 from quant_hub.gui.components import label
 from quant_hub.gui.theme import FONT_UI, PALETTE, SPACE_XS, font_family
+from quant_hub.gui.time_view import DateAxis, TimeBox, TimeWindow, pass_wheel
 
 _DAY_S = 86_400
 _TICK_FONT_PX = 11
 _SHADE_ALPHA = 0.32   # a background tint's opacity at value 1 (Shade)
 _STACK_ALPHA = 0.5    # fill opacity of a stacked panel's areas
+_MIN_DATES = 10       # the closest zoom of a chart over time
+_ENDS = 0.01          # the room at each end of one, of its dates' length
+_PANEL_PAD = 0.06     # and above and below what a panel draws
 
 
 # ----------------------------------------------------------------- helpers
@@ -598,8 +603,12 @@ class Panel:
     ``(label, value)`` drawn dotted with their label at the right.
 
     ``y_range`` fixes the value axis instead of fitting everything drawn,
-    for series whose early values would flatten the rest (a filter's
-    diffuse start).
+    for a scale of its own.
+
+    ``y_limits`` is the widest the value axis goes: the unzoomed chart shows
+    all of it, and a zoomed one fits what's in view inside it. ``y_range``
+    stays as it is at any zoom, for a scale that means something whole
+    (a probability's 0 to 1).
 
     ``stacked`` draws the series as stacked areas, each on top of the ones
     before (shares that sum to one, such as regime probabilities), while
@@ -629,6 +638,7 @@ class Panel:
     log_scale: bool = False
     bars: Sequence[Bars] = ()
     marks: Sequence[pd.Timestamp] = ()
+    y_limits: tuple[float, float] | None = None
 
 
 def _days(dte: float) -> str:
@@ -642,9 +652,43 @@ def _swatch(series: Series) -> str:
     return f"<span style='color:{series.color}'>{glyph}</span>"
 
 
+class _PanelAxis(_ValueAxis):
+    """A value axis whose wheel is the chart's, or the page's."""
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        pass_wheel(self, event)
+
+
+@dataclass
+class _Fit:
+    """What sets a zoomed panel's height: values as drawn, on their dates.
+    ``joined`` for a line, which is also in view between two dates."""
+
+    x: np.ndarray
+    y: np.ndarray
+    joined: bool = True
+
+    def between(self, left: float, right: float) -> np.ndarray:
+        shown = self.y[np.searchsorted(self.x, left):np.searchsorted(self.x, right, "right")]
+        if not self.joined or not len(self.x):
+            return shown
+        ends = [x for x in (left, right) if self.x[0] <= x <= self.x[-1]]
+        return np.r_[shown, np.interp(ends, self.x, self.y)]
+
+
 class StackedTimeSeries(QWidget):
     """Panels sharing one date axis, with a single crosshair across all of
     them and a readout of every series at the hovered date.
+
+    **The mouse moves it in time** (D204): Ctrl and the wheel zoom about the
+    pointer, a drag pans once zoomed, and a double click shows all of it
+    again. The plain wheel is the page's. Each step refits every panel to
+    what's in view, except one with a ``y_range``. ``link_time`` gives several
+    charts of the same dates one zoom and one crosshair. Drawing the same
+    dates again keeps the zoom; other dates start whole.
+
+    Lines are 1 px wide while it moves and get their width back at rest: Qt
+    strokes a wider antialiased line much more slowly.
 
     ``readout_per_panel`` gives each panel its own readout line, for charts
     with more values than one line holds. ``readout_columns`` breaks a
@@ -670,22 +714,36 @@ class StackedTimeSeries(QWidget):
         self._panels: Sequence[Panel] = ()
         self._x = np.empty(0)
         self._dates: pd.DatetimeIndex | None = None
+        self._fits: list[list[_Fit]] = []           # a panel's, for its height
+        self._wide: list[tuple[pg.PlotDataItem, QPen, QPen]] = []   # its pens at rest, moving
+        self._thin = False
+        self._pointer: QPointF | None = None        # the mouse, in the scene; None off it
+        self._time = TimeWindow(self)
+        self._time.add(self)
         self._canvas.scene().sigMouseMoved.connect(self._on_mouse_moved)
         self._canvas.left.connect(self._on_leave)
 
     def set_panels(self, dates: pd.DatetimeIndex, panels: Sequence[Panel]) -> None:
+        same = self._dates is not None and self._dates.equals(dates)
         self._canvas.ci.clear()
-        self._plots, self._vlines = [], []
+        self._plots, self._vlines, self._fits, self._wide = [], [], [], []
+        self._thin = False
         self._panels, self._dates, self._x = panels, dates, epoch_seconds(dates)
         last = len(panels) - 1
         for row, panel in enumerate(panels):
             draw = _ln if panel.log_scale else np.asarray
+            box = TimeBox(ctrl=True)
+            box.zoomed.connect(lambda factor, about: self._time.zoom(self, factor, about))
+            box.panned.connect(lambda by: self._time.pan(by))
+            box.reset.connect(lambda: self._time.reset())
             plot = self._canvas.addPlot(
-                row=row, col=0,
-                axisItems={"bottom": pg.DateAxisItem("bottom", utcOffset=0),
-                           "right": _ValueAxis("right", "ln" if panel.log_scale else panel.axis)})
+                row=row, col=0, viewBox=box,
+                axisItems={"bottom": DateAxis(),
+                           "right": _PanelAxis("right", "ln" if panel.log_scale else panel.axis)})
             _view_only(plot)
-            plot.vb.setDefaultPadding(0.06)
+            plot.vb.setDefaultPadding(_PANEL_PAD)
+            fits: list[_Fit] = []
+            self._fits.append(fits)
             plot.hideAxis("left")
             plot.showAxis("right")
             plot.getAxis("right").setWidth(58)
@@ -710,16 +768,19 @@ class StackedTimeSeries(QWidget):
                 plot.addItem(lower)
                 plot.addItem(upper)
                 plot.addItem(pg.FillBetweenItem(lower, upper, brush=_color(band.color, 0.18)))
+                fits += [_Fit(self._x, draw(band.lower)), _Fit(self._x, draw(band.upper))]
             for bars in panel.bars:
                 plot.addItem(pg.BarGraphItem(
                     x=epoch_seconds(bars.dates), height=np.asarray(bars.values, dtype=float),
                     width=bars.width_days * _DAY_S, brush=_color(bars.color, 0.85),
                     pen=pg.mkPen(None)))
+                fits += [_Fit(epoch_seconds(bars.dates), np.asarray(bars.values, dtype=float),
+                              joined=False), _Fit(self._x, np.zeros(len(self._x)))]
             if panel.stacked:
-                self._add_stack(plot, panel)
+                fits += self._add_stack(plot, panel)
             for series in () if panel.stacked else panel.series:
-                pen = pg.mkPen(series.color, width=series.width,
-                               style=Qt.DashLine if series.dashed else Qt.SolidLine)
+                style = Qt.DashLine if series.dashed else Qt.SolidLine
+                pen = pg.mkPen(series.color, width=series.width, style=style)
                 x, y = self._x, draw(series.values)
                 if series.bridge:
                     drawn = np.isfinite(y)
@@ -728,12 +789,16 @@ class StackedTimeSeries(QWidget):
                 if series.fill:
                     curve.setFillLevel(0.0)
                     curve.setBrush(_color(series.color, 0.22))
+                    fits.append(_Fit(self._x, np.zeros(len(self._x))))
                 plot.addItem(curve)
                 # Enable clipping/downsampling only once parented: pyqtgraph
                 # 0.14 adds an item to the scene before its ViewBox, and a
                 # clipToView item queried in that window crashes.
                 curve.setClipToView(True)
                 curve.setDownsampling(auto=True, method="peak")
+                fits.append(_Fit(x, y))
+                if series.width > 1:
+                    self._wide.append((curve, pen, pg.mkPen(series.color, width=1, style=style)))
             # References after the series, so their labels paint on top.
             for name, value in panel.references:
                 plot.addItem(pg.InfiniteLine(
@@ -742,17 +807,80 @@ class StackedTimeSeries(QWidget):
                     label=name, labelOpts={"position": 0.99, "color": PALETTE.text_secondary,
                                            "fill": _color(PALETTE.surface, 0.85),
                                            "anchors": [(1, 1), (1, 1)]}))
-            if panel.y_range is not None:
-                plot.setYRange(*(float(draw(v)) for v in panel.y_range), padding=0.0)
             vline = pg.InfiniteLine(angle=90, pen=_crosshair_pen(), movable=False)
             vline.setVisible(False)
             plot.addItem(vline, ignoreBounds=True)
             self._plots.append(plot)
             self._vlines.append(vline)
             self._canvas.ci.layout.setRowStretchFactor(row, panel.stretch)
-        if self._plots:
-            self._plots[0].setXRange(self._x[0], self._x[-1], padding=0.01)
-        self._show_readout(len(self._x) - 1)
+        if same:
+            self.show_window()
+        else:
+            self._time.new_dates()
+
+    # -- moving (``TimeWindow`` calls these) ---------------------------------
+    def time_span(self) -> tuple[float, float] | None:
+        if len(self._x) < 2:
+            return None
+        room = _ENDS * (self._x[-1] - self._x[0])
+        return self._x[0] - room, self._x[-1] + room
+
+    def closest(self) -> float:
+        """``_MIN_DATES`` dates, at their usual spacing."""
+        apart = self._x[_MIN_DATES - 1:] - self._x[:len(self._x) - _MIN_DATES + 1]
+        return float(np.median(apart)) if len(self._x) > _MIN_DATES else np.inf
+
+    def show_window(self) -> None:
+        if not self._plots or not len(self._x):
+            return
+        edges = self._time.edges
+        if self._time.moving and not self._thin:
+            self._set_thin(True)
+        if edges is None:
+            self._plots[0].setXRange(self._x[0], self._x[-1], padding=_ENDS)
+        else:
+            self._plots[0].setXRange(*edges, padding=0)
+        for plot, panel, fits in zip(self._plots, self._panels, self._fits, strict=True):
+            plot.vb.movable = edges is not None
+            draw = _ln if panel.log_scale else np.asarray
+            fixed = panel.y_range or (panel.y_limits if edges is None else None)
+            if fixed is not None:
+                plot.setYRange(*(float(draw(v)) for v in fixed), padding=0.0)
+            elif edges is None:
+                plot.enableAutoRange(axis="y")
+            else:
+                self._fit(plot, fits, edges, None if panel.y_limits is None else
+                          tuple(float(draw(v)) for v in panel.y_limits))
+        if self._pointer is not None:
+            self._on_mouse_moved(self._pointer)      # another date may be under it now
+        else:
+            self.show_pointer()
+
+    @staticmethod
+    def _fit(plot: pg.PlotItem, fits: Sequence[_Fit], edges: tuple[float, float],
+             limits: tuple[float, float] | None) -> None:
+        """The panel's height, for what it draws between ``edges``. With
+        nothing there it stays as it was. A reference doesn't hold it open."""
+        values = np.concatenate([fit.between(*edges) for fit in fits] or [np.empty(0)])
+        values = values[np.isfinite(values)]
+        if not len(values):
+            return
+        low, high = float(values.min()), float(values.max())
+        if limits is not None:
+            low, high = np.clip((low, high), *limits)
+        if high <= low:
+            half = max(abs(high) * 0.01, 1e-6)
+            low, high = low - half, high + half
+        plot.setYRange(low, high, padding=_PANEL_PAD)
+
+    def at_rest(self) -> None:
+        if self._thin:
+            self._set_thin(False)
+
+    def _set_thin(self, thin: bool) -> None:
+        self._thin = thin
+        for curve, wide, narrow in self._wide:
+            curve.setPen(narrow if thin else wide)
 
     def _add_shades(self, plot: pg.PlotItem, panel: Panel) -> None:
         """One image with a pixel per calendar day, each holding its latest
@@ -804,8 +932,9 @@ class StackedTimeSeries(QWidget):
             return "—"
         return bars.fmt.format(abs(value) if bars.readout_magnitude else value)
 
-    def _add_stack(self, plot: pg.PlotItem, panel: Panel) -> None:
+    def _add_stack(self, plot: pg.PlotItem, panel: Panel) -> list[_Fit]:
         base = np.zeros(len(self._x))
+        fits = [_Fit(self._x, base)]
         for series in panel.series:
             top = base + np.nan_to_num(np.asarray(series.values, dtype=float))
             lower = pg.PlotCurveItem(self._x, base, pen=pg.mkPen(None))
@@ -814,32 +943,63 @@ class StackedTimeSeries(QWidget):
             plot.addItem(upper)
             fill = _color(series.color, _STACK_ALPHA)
             plot.addItem(pg.FillBetweenItem(lower, upper, brush=fill))
+            fits.append(_Fit(self._x, top))
             base = top
+        return fits
 
     def clear(self) -> None:
         self._canvas.ci.clear()
         self._plots, self._vlines, self._panels = [], [], ()
+        self._fits, self._wide, self._dates = [], [], None
         self._x = np.empty(0)
         self._readout.setText("")
 
+    # -- hover ----------------------------------------------------------------
+    def _in_view(self) -> tuple[int, int] | None:
+        """The first and last date in view, or None when none is."""
+        if not len(self._x):
+            return None
+        left, right = self._time.edges or (self._x[0], self._x[-1])
+        first = int(np.searchsorted(self._x, left))
+        last = int(np.searchsorted(self._x, right, "right")) - 1
+        return (first, last) if first <= last else None
+
     def _on_mouse_moved(self, pos: QPointF) -> None:
         plot = next((p for p in self._plots if p.sceneBoundingRect().contains(pos)), None)
-        if plot is None or len(self._x) == 0:
+        view = self._in_view()
+        if plot is None or view is None:
             self._on_leave()
             return
-        x = plot.vb.mapSceneToView(pos).x()
-        i = int(np.clip(np.searchsorted(self._x, x), 1, len(self._x) - 1))
-        i = i if abs(self._x[i] - x) < abs(self._x[i - 1] - x) else i - 1
-        for vline in self._vlines:
-            vline.setPos(self._x[i])
-            vline.setVisible(True)
-        self._show_readout(i)
+        self._pointer = pos
+        i = self._nearest(plot.vb.mapSceneToView(pos).x())
+        self._time.point(float(self._x[min(max(i, view[0]), view[1])]))
 
     def _on_leave(self) -> None:
+        self._pointer = None
+        self._time.point(None)
+
+    def _nearest(self, x: float) -> int:
+        i = int(np.clip(np.searchsorted(self._x, x), 1, max(len(self._x) - 1, 1)))
+        return i - 1 if i >= len(self._x) or x - self._x[i - 1] <= self._x[i] - x else i
+
+    def show_pointer(self) -> None:
+        """The crosshair on the date nearest the one pointed at here or on a
+        linked chart, and its values. Off the chart, or on a date this one
+        doesn't reach, it's the last date in view."""
+        at, view = self._time.at, self._in_view()
+        i = None
+        if at is not None and view is not None:
+            i = self._nearest(at)
+            near = np.diff(self._x[max(i - 1, 0):i + 2]).max(initial=0.0)
+            if abs(self._x[i] - at) > near or not view[0] <= i <= view[1]:
+                i = None
         for vline in self._vlines:
-            vline.setVisible(False)
-        if len(self._x):
-            self._show_readout(len(self._x) - 1)
+            if i is not None:
+                vline.setPos(self._x[i])
+            vline.setVisible(i is not None)
+        if i is None:
+            i = view[1] if view is not None else len(self._x) - 1
+        self._show_readout(i)
 
     def _show_readout(self, i: int) -> None:
         if self._dates is None or not len(self._x):
@@ -870,6 +1030,15 @@ class StackedTimeSeries(QWidget):
                 lines.append(sep.join(parts))
         date = f"<b style='{strong}'>{self._dates[i]:%b %d, %Y}</b>{sep}"
         self._readout.setText(date + ("<br>" if self._per_panel else sep).join(lines))
+
+
+def link_time(*charts: StackedTimeSeries) -> None:
+    """One zoom and one crosshair for ``charts``, whose dates are the same or
+    nearly: call it once, when they're built."""
+    shared = TimeWindow(charts[0])
+    for chart in charts:
+        chart._time = shared
+        shared.add(chart)
 
 
 # --------------------------------------------------------------- histogram
