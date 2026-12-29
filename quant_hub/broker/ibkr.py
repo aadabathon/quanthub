@@ -21,10 +21,10 @@ changes are pushed to the GUI via ``ConnectionEvent`` on the event bus (the
 one sanctioned thread crossing).
 
 Safety posture: read-only. No order methods exist here. It reads quotes,
-history, chains and, since E1, accounts, positions and balances. Orders,
-from E2, live only in ``broker/orders.py`` (D52, hard rule 1). No automatic
-reconnection: a dropped connection flips state and logs; reconnecting is a
-deliberate user action.
+history, chains, accounts, positions and balances. No module in Quant Hub
+places or cancels an order (hard rule 1). No automatic reconnection: a
+dropped connection flips state and logs; reconnecting is a deliberate user
+action.
 
 ``ibapi`` versions: PyPI ships the old 9.81 build; IBKR distributes the
 current 10.x API from its own site. Two callbacks differ between them:

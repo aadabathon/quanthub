@@ -53,7 +53,7 @@ The chart addition
   not 0.223).
 
 Plotting the transformed values directly also avoids pyqtgraph's
-log-mode traps (AGENTS.md: ``PlotCurveItem`` ignores log mode).
+log-mode traps (``.claude/rules/gui.md``: ``PlotCurveItem`` ignores it).
 
 **Review (A), approved:** no Sync history card on this page. The Regression page has
 one, and the data line here points to it when a leg is short. The
