@@ -16,6 +16,10 @@ The generic layout
 
 * ``symbol`` and ``quantity`` are required. ``price``, ``value``,
   ``cost_basis``, ``account`` and ``description`` are optional.
+* Blank lines are skipped, in every layout. Below the first one a file may
+  hold text (a grand total, a disclaimer), so a row there whose symbol
+  doesn't look like one is skipped if it has no quantity; a phrase with a
+  quantity is refused. Any other row is checked as above the blank line.
 * ``CASH``, or a symbol ending in ``**`` (Fidelity's mark for its core
   money-market fund), is cash, its quantity in dollars.
 * An option is written ``ROOT YYMMDD C|P STRIKE`` run together, with or
@@ -81,6 +85,14 @@ _DOWNLOADED = re.compile(r"date downloaded\s+([A-Za-z]{3}-\d{1,2}-\d{4})", re.IG
 _AS_OF = re.compile(r"as of\s+(\d{1,2}/\d{1,2}/\d{4})", re.IGNORECASE)
 _CASH = re.compile(r"^cash\s*\(([^)]*)\)$", re.IGNORECASE)          # "Cash (SPAXX)"
 _SKIPPED = re.compile(r"^(pending\b|totals?$)", re.IGNORECASE)       # not holdings
+# What a symbol looks like, to tell a holding from text below a blank line:
+# MSFT, brk.b, BRK B, 91282CAB7, -AAPL260116C250, SPAXX**; not Notes or 2026.
+_SYMBOL = re.compile(r"(?![A-Z][a-z]+$)-?(?:[A-Za-z]{1,6}|(?=\d*[A-Za-z])[A-Za-z]*\d[A-Za-z0-9]*)"
+                     r"(?:[./-][A-Za-z0-9]{1,4})?\**|[A-Z]{1,5} [A-Z]")
+_QUANTITY = re.compile(r"[-+$(\s]*[\d,.]*\d[\d,.]*\)?")
+# "Prices as of Dec 30, 2026", split at its comma: the 2026 isn't a quantity.
+_SPLIT_DATE = re.compile(r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},"
+                         r"\s*20\d\d\.?$", re.IGNORECASE)
 _EMPTY = {"", "--", "n/a", "na"}
 _FIDELITY = {"account number", "symbol", "quantity", "current value"}
 _FIDELITY_VIEW = {"symbol", "quantity", "last", "value", "basis"}
@@ -134,11 +146,8 @@ def read_positions_csv(source: str | Path | IO[str], name: str = "") -> Position
                       if "symbol" in line.lower() and "quantity" in line.lower()), None)
     if header_at is None:
         raise PositionFileError("no header row with symbol and quantity columns")
-    end = next((i for i in range(header_at + 1, len(lines))
-                if not lines[i].strip().strip(",").strip()), len(lines))
-    rows = list(csv.reader(io.StringIO("\n".join(lines[header_at:end]))))
-    columns = [column.strip().lower() for column in rows[0]]
-    records = [dict(zip(columns, row)) for row in rows[1:] if any(cell.strip() for cell in row)]
+    rows = csv.reader(io.StringIO("\n".join(lines[header_at:])))
+    columns = [column.strip().lower() for column in next(rows)]
 
     if _FIDELITY <= set(columns):
         layout = _FIDELITY_LAYOUT
@@ -150,10 +159,20 @@ def read_positions_csv(source: str | Path | IO[str], name: str = "") -> Position
     view_account = (next((text for text in preamble if text and text.lower() != "positions"
                           and not _AS_OF.search(text)), "")
                     if layout is _FIDELITY_VIEW_LAYOUT else "")
-    positions = [p for p in (_position(record, layout, view_account) for record in records) if p]
+    positions = []
+    after_blank = False
+    for row in rows:
+        if not any(cell.strip() for cell in row):
+            after_blank = True
+            continue
+        record = dict(zip(columns, row))
+        if after_blank and _is_text(record):
+            continue
+        if position := _position(record, layout, view_account):
+            positions.append(position)
     if not positions:
         raise PositionFileError("no positions in the file")
-    downloaded = next((m.group(1) for line in lines[end:] if (m := _DOWNLOADED.search(line))),
+    downloaded = next((m.group(1) for line in lines[header_at + 1:] if (m := _DOWNLOADED.search(line))),
                       None)
     stamped = next((m.group(1) for text in preamble if (m := _AS_OF.search(text))), None)
     if downloaded:
@@ -185,6 +204,27 @@ def read_positions_files(paths: Sequence[str | Path]) -> PositionSnapshot:
         raise PositionFileError(str(exc)) from exc
 
 
+def _is_cash(symbol: str, description: str) -> bool:
+    return bool(_CASH.match(symbol) or symbol.upper() == "CASH" or symbol.endswith("**")
+                or "money market" in description.lower())
+
+
+def _is_text(record: dict[str, str]) -> bool:
+    """Whether a row below a blank line is text, not a holding (module
+    docstring). Raises ``PositionFileError`` for a phrase with a quantity:
+    it may be a total, which would count every holding twice."""
+    symbol = record.get("symbol", "").strip()
+    if (not symbol or _SKIPPED.match(symbol) or _SYMBOL.fullmatch(symbol)
+            or _is_cash(symbol, record.get("description", ""))):
+        return False
+    quantity = record.get("quantity", "").strip()
+    if not _QUANTITY.fullmatch(quantity) or _SPLIT_DATE.search(f"{symbol},{quantity}"):
+        return True
+    if " " in symbol:
+        raise PositionFileError(f"{symbol}: has a quantity after a blank line, but isn't a symbol")
+    return False
+
+
 def _position(record: dict[str, str], layout: _Layout, view_account: str) -> Position | None:
     symbol = record.get("symbol", "").strip()
     if not symbol or _SKIPPED.match(symbol):
@@ -198,8 +238,7 @@ def _position(record: dict[str, str], layout: _Layout, view_account: str) -> Pos
     cost = _number(record.get(layout.cost))
 
     cash = _CASH.match(symbol)
-    if (cash or symbol.upper() == "CASH" or symbol.endswith("**")
-            or "money market" in description.lower()):
+    if _is_cash(symbol, description):
         dollars = value if value is not None else quantity
         if dollars is None:
             raise PositionFileError(f"{symbol}: a cash line needs an amount")
