@@ -223,7 +223,9 @@ class HedgeService:
                     self._vix(market.index))
 
     def mix_book(self, view: PortfolioView, rate: float) -> Book:
-        """Today's mix, as Portfolio replays it, plus its cash's interest."""
+        """Today's mix, as Portfolio replays it, plus its cash's interest.
+        Raises ``HedgeDataError`` when the replay gives it no β: a hedge
+        is sized on β, so none is assumed."""
         if view.returns is None or view.benchmark not in view.returns.columns:
             raise HedgeDataError(f"no {view.benchmark} history in the replay")
         if not math.isfinite(rate):
@@ -233,7 +235,10 @@ class HedgeService:
         returns = report.pnl / report.equity + (view.cash / report.equity) * bills
         market = view.returns[view.benchmark].reindex(returns.index)
         beta = (view.regressions.beta(PORTFOLIO_ROW)[0] if view.regressions is not None
-                else float(report.beta if report.beta is not None else 1.0))
+                else report.beta)
+        if beta is None:
+            raise HedgeDataError(f"{view.benchmark}'s returns don't vary, so today's mix has no β "
+                                 "to size a hedge with: change Portfolio's Benchmark")
         return Book("today's mix", beta, returns, market, bills, self._vix(returns.index))
 
     def stream(self, symbol: str) -> pd.Series:

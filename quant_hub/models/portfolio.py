@@ -60,6 +60,10 @@ Beta
 benchmark :math:`m` (SPY by default), and by linearity
 :math:`\beta_p = \sum_i w_i \beta_i = \mathrm{Cov}(R_p, R_m)/\mathrm{Var}(R_m)`.
 A market move of :math:`x` costs about :math:`\beta_p\,x\,E`.
+With constant benchmark returns, :math:`\mathrm{Var}(R_m) = 0` and
+both holding and portfolio betas are undefined. When returns are computed
+from close ratios, a spread within floating-point roundoff also counts as
+constant for beta.
 
 Value at risk and expected shortfall
 ------------------------------------
@@ -522,10 +526,16 @@ def risk_report(exposures: Exposures, returns: pd.DataFrame, benchmark: pd.Serie
         m = benchmark.reindex(returns.index).to_numpy(dtype=float)
         if not np.isfinite(m).all():
             raise ValueError("the benchmark needs a return on every day")
-        market_var = float(np.var(m, ddof=1))
-        betas = np.array([np.cov(r[:, i], m, ddof=1)[0, 1] for i in range(len(symbols))])
-        betas = betas / market_var
-        beta = float(w @ betas)
+        # Rounding two closes and their quotient can shift each ratio by
+        # about three unit roundoffs. Allow four machine epsilons of spread
+        # across the sample, on the scale of the close ratios (1 + return).
+        ratio_scale = max(1.0, float(np.abs(1.0 + m).max()))
+        roundoff = 4 * np.finfo(m.dtype).eps * ratio_scale
+        if np.ptp(m) > roundoff:
+            market_var = float(np.var(m, ddof=1))
+            betas = np.array([np.cov(r[:, i], m, ddof=1)[0, 1] for i in range(len(symbols))])
+            betas = betas / market_var
+            beta = float(w @ betas)
 
     # The historical replay: stocks linear, options repriced in full. Kept
     # position by position too (W3), each option under a unique label.

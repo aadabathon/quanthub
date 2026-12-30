@@ -702,9 +702,10 @@ vector is stored as positions.
 - "Crash stress needs Ken French's daily market: french/ff3.mkt_rf hasn't
   been fetched yet (Fetch Ken French on the Data page, or Ctrl+K: Fetch
   Ken French factors).": do either.
-- "No β to replay: the vector has no benchmark history.", "no β for the
-  core `<SYM>`: it isn't held today" and "no returns over the lookback for
-  the references" *(from the code)*.
+- "No β to replay: the benchmark has no history, or its returns don't
+  vary.", "no β for the core `<SYM>`: it isn't held today, or the benchmark
+  gives it none" and "no returns over the lookback for the references"
+  *(from the code)*.
 
 ## Hedge Lab
 
@@ -772,6 +773,9 @@ saved in every crash. It doesn't pick a hedge.
   massive, ibkr or file in Portfolio's Prices from." *(from the code)*:
   Today's mix ran on your import priced from `synthetic`. Pick a real
   source on Portfolio, and run again.
+- "`<SYM>`'s returns don't vary, so today's mix has no β to size a hedge
+  with: change Portfolio's Benchmark" *(from the code)*: the benchmark's
+  price never moves, or grows at a fixed rate. Pick another on Portfolio.
 - "`<n>` windows, each the market down 15% or more; …", with 0: the
   window holds no crash. Use the β proxy.
 - "no `<SYM>` bars are stored: sync it on the Regression page" and

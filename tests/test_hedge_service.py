@@ -128,6 +128,31 @@ def test_todays_mix_is_portfolios_replay_and_h_zero_changes_nothing(world):
     assert result.assessment.growth == 0.0 and result.assessment.cost == 0.0
 
 
+def test_todays_mix_against_a_flat_benchmark_is_refused_not_given_a_beta(world, tmp_path):
+    from book_fixtures import NOW as RNOW
+    from book_fixtures import export
+    from quant_hub.data.sources import SyntheticSource
+    from quant_hub.importers.positions_csv import read_positions_csv
+    from quant_hub.services.file_import import FileSource
+    from quant_hub.services.market_service import MarketService
+    from quant_hub.services.portfolio import PortfolioService
+    from quant_hub.storage.position_store import PositionStore
+    service, _, _, store_of_bars, _ = world
+    days = pd.bdate_range(end=RNOW.date(), periods=300)
+    moving = 100 * np.cumprod(np.tile([0.98, 1.03], 150))
+    for symbol, closes in (("MSFT", moving), ("AAPL", np.full(300, 100.0))):
+        store_of_bars.insert_bars(InstrumentKey(symbol), "file", "1 day",
+                                  pd.DataFrame({"close": closes}, index=days))
+    portfolio = PortfolioService(MarketService(sources=[SyntheticSource(), FileSource(store_of_bars)]),
+                                 PositionStore(":memory:"))
+    path = tmp_path / "p.csv"
+    path.write_text(export("10/22/2026", {"MSFT": 40}, 1000), encoding="utf-8")
+    view = portfolio.analyse(read_positions_csv(path), None, "file", "AAPL", 730, 0.04, now=RNOW)
+    assert view.report.beta is None and view.regressions is None
+    with pytest.raises(HedgeDataError, match="^AAPL's returns don't vary, so today's mix has no β"):
+        service.mix_book(view, 0.04)
+
+
 # ------------------------------------------------------------------ shape
 
 def test_todays_shape_comes_from_the_stored_index_surface(world):

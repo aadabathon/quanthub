@@ -20,6 +20,7 @@ from quant_hub.services.file_import import FileSource
 from quant_hub.services.market_service import MarketService
 from quant_hub.services.portfolio import PortfolioService
 from quant_hub.services.whatif import MAX_SHARPE, REFERENCES, WhatIfService
+from quant_hub.storage.bar_store import BarStore, InstrumentKey
 from quant_hub.storage.position_store import PositionStore
 from quant_hub.storage.series_store import SeriesStore
 from quant_hub.storage.state_store import ViewStateStore
@@ -89,6 +90,34 @@ def test_the_crash_replay_is_the_vectors_beta_through_the_stored_market(world):
     expected = crash_stress(market, bills, beta, error)
     assert row.crash_note == "" and row.crash.worst.depth == pytest.approx(expected.worst.depth)
     assert row.crash.band is not None                       # β's error gives the band
+
+
+@pytest.mark.parametrize("held", ["MSFT", "AAPL"])
+def test_a_flat_benchmark_gives_no_beta_to_replay_or_net_with(world, tmp_path, held):
+    store = BarStore(":memory:")
+    days = pd.bdate_range(end=NOW.date(), periods=300)
+    moving = 100 * np.cumprod(np.tile([0.98, 1.03], 150))
+    for symbol, closes in (("MSFT", moving), ("AAPL", np.full(300, 100.0))):
+        store.insert_bars(InstrumentKey(symbol), "file", "1 day",
+                          pd.DataFrame({"close": closes}, index=days))
+    market = MarketService(sources=[SyntheticSource(), FileSource(store)])
+    portfolio = PortfolioService(market, PositionStore(":memory:"))
+    state, series = world[2], world[3]
+    state.save(PORTFOLIO_STATE_KEY, {"source": "file", "benchmark": "AAPL", "lookback": "730",
+                                     "rate": "4.0"})
+    path = tmp_path / "flat.csv"
+    path.write_text(export("10/22/2026", {held: 40}, 1000), encoding="utf-8")
+    portfolio.import_positions(path)
+    french(series)
+    book = PortfolioBook(portfolio, market, state, now=lambda: NOW)
+    whatif = service((portfolio, book, state, series))
+    ctx = whatif.context()
+    with pytest.raises(ValueError, match=f"no β for .*{held}"):
+        whatif.netted(ctx, target=0.5)
+    (row,) = whatif.compare(ctx, {"Today": {"MSFT": 0.8}}).rows
+    assert row.beta is None and row.crash is None
+    assert row.crash_note == ("No β to replay: the benchmark has no history, "
+                              "or its returns don't vary.")
 
 
 def test_without_a_grader_nothing_is_graded(world):
