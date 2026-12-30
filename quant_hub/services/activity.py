@@ -6,7 +6,9 @@
 
 * **All or nothing.** Every file is read before any is stored. If any row of
   any file fails its checks, nothing is stored, and the error lists every
-  bad row with its file and line, so one pass fixes them all.
+  bad row with its file and line, so one pass fixes them all. The store
+  commits the files in one transaction, so a write failure also leaves the
+  stored history as it was.
 * **Overlap is safe.** Exports covering the same days, or the same file
   twice, add only transactions the store doesn't hold yet (the occurrence
   rule in ``data/activity.py``). Each file's result says how many of its
@@ -131,7 +133,8 @@ class ActivityService:
 
     def import_activity(self, paths: str | Path | Sequence[str | Path]) -> list[FileImported]:
         """Read every file, then store them all, or none (module docstring).
-        Raises ``ActivityImportError``."""
+        Raises ``ActivityImportError`` for invalid input and
+        ``ActivityStoreError`` for SQLite write failures."""
         if isinstance(paths, (str, Path)):
             paths = [paths]
         paths = [Path(p) for p in paths]
@@ -149,12 +152,11 @@ class ActivityService:
             files.append(file)
         if problems:
             raise ActivityImportError(problems)
-        results = []
-        for path, file in zip(paths, files):
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            seen = bool(self._store.with_hash(digest))
-            results.append(FileImported(self._store.save(file, digest), seen, file.unrecognized))
-        return results
+        batch = [(file, hashlib.sha256(path.read_bytes()).hexdigest())
+                 for path, file in zip(paths, files)]
+        saved = self._store.save_batch(batch)
+        return [FileImported(summary, seen, file.unrecognized)
+                for file, (summary, seen) in zip(files, saved)]
 
     def transactions(self, account: str | None = None, start: date | None = None,
                      end: date | None = None) -> list[Transaction]:
