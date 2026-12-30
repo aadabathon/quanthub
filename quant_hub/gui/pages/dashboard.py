@@ -15,6 +15,10 @@ Threading: three kinds of TaskRunner job — the overview, a windowed history,
 and a forecast. The worker is FIFO, but the user can change symbol faster
 than jobs finish, so each series request carries a token and results for a
 superseded token are dropped rather than painted over newer ones.
+
+Each visit reads the charted bars again: one stored again with a corrected
+close changes neither the series' dates nor its number of bars. The chart is
+redrawn when its bars changed, and the sandbox fitted again when its closes did.
 """
 
 from __future__ import annotations
@@ -91,6 +95,10 @@ def _empty_text() -> tuple[str, str]:
             "bars on the Regression page (Massive or IBKR).")
 
 
+def _same_series(a: PriceHistory, b: PriceHistory) -> bool:
+    return (a.symbol, a.source, a.basis) == (b.symbol, b.source, b.basis)
+
+
 class DashboardPage(ScrollPage):
     def __init__(self, shell: Shell, workstation: WorkstationService,
                  file_import: FileImportService, tasks: TaskRunner,
@@ -112,7 +120,8 @@ class DashboardPage(ScrollPage):
         self._series_by_key: dict[str, SeriesSnapshot] = {}
         self._pick: tuple[str, str] | None = None   # (symbol, source) to chart next
         self._asked: str | None = None              # select_symbol before it's listed
-        self._loaded_key: tuple | None = None   # (symbol, n_bars, last) currently charted
+        self._charted: PriceHistory | None = None   # what the explorer's chart shows
+        self._forecast: GBMForecast | None = None   # what the sandbox shows
         self._token = 0
 
         self._header = PageHeader("Workstation overview",
@@ -343,10 +352,7 @@ class DashboardPage(ScrollPage):
             self._sandbox_stack.setCurrentWidget(self._fan_empty)
             return
         self._symbol = wanted
-        snapshot = self._snapshot(wanted)
-        key = (wanted, snapshot.summary.n_bars, snapshot.summary.last)
-        if key != self._loaded_key:
-            self._load_series(forecast=True)
+        self._load_series()
 
     def _watch_row(self, key: str, s: SeriesSnapshot) -> list:
         if math.isnan(s.change_1d):
@@ -367,51 +373,68 @@ class DashboardPage(ScrollPage):
     def _on_symbol_chosen(self, symbol: str) -> None:
         if symbol and symbol != self._symbol and self._overview is not None:
             self._symbol = symbol
-            self._load_series(forecast=True)
+            self._load_series()
 
     def _on_window_chosen(self, window: str) -> None:
         if window != self._window:
             self._window = window
             if self._symbol and self._overview is not None:
-                self._load_series(forecast=False)
+                self._load_series()
 
     def _on_watch_row(self, row: int) -> None:
         item = self._watchlist.item(row, 0)
         if item is not None:
             self.select_symbol(item.text())
 
-    def _load_series(self, forecast: bool) -> None:
+    def _load_series(self) -> None:
+        """Read the explorer's symbol for the chart and the sandbox. The new
+        token drops a fit still under way, so each call checks the sandbox too."""
         snapshot = self._snapshot(self._symbol)
         summary = snapshot.summary
-        self._loaded_key = (summary.symbol, summary.n_bars, summary.last)
         self._series_meta.set_full_text(
             f"{summary.bar_size} · {summary.source.upper()} · {summary.n_bars:,} bars")
         self._token += 1
         token = self._token
         window = self._window
+        shown = self._forecast
+
+        def fit() -> GBMForecast | None:
+            history = self._workstation.history(summary, _FORECAST_WINDOW)
+            if (shown is not None and _same_series(shown.history, history)
+                    and shown.history.closes.equals(history.closes)):
+                return None                  # the fit shown is on these closes
+            return gbm_forecast(history)
+
         self._tasks.submit(
             lambda: self._workstation.history(summary, window),
             on_done=lambda history: self._render_history(token, history),
             on_error=self._overview_failed,
         )
-        if forecast:
-            self._tasks.submit(
-                lambda: gbm_forecast(self._workstation.history(summary, _FORECAST_WINDOW)),
-                on_done=lambda fc: self._render_forecast(token, fc),
-                on_error=lambda exc: self._forecast_failed(token, exc),
-            )
+        self._tasks.submit(
+            fit,
+            on_done=lambda fc: self._render_forecast(token, fc),
+            on_error=lambda exc: self._forecast_failed(token, exc),
+        )
 
     def _render_history(self, token: int, history: PriceHistory) -> None:
         if token != self._token:
             return   # superseded by a newer symbol/window choice
-        frame = history.frame
-        volume = frame["volume"].to_numpy(dtype=float) if "volume" in frame else None
-        self._price_chart.set_series(frame.index, frame["close"].to_numpy(dtype=float), volume)
+        shown, frame = self._charted, history.frame
+        if shown is None or not (_same_series(shown, history) and shown.frame.equals(frame)):
+            volume = frame["volume"].to_numpy(dtype=float) if "volume" in frame else None
+            self._price_chart.set_series(frame.index, frame["close"].to_numpy(dtype=float),
+                                         volume)
+            self._charted = history
         self._explorer_stack.setCurrentWidget(self._price_chart)
 
-    def _render_forecast(self, token: int, forecast: GBMForecast) -> None:
+    def _render_forecast(self, token: int, forecast: GBMForecast | None) -> None:
+        """Draw a new fit; None keeps the one drawn, whose closes still hold."""
         if token != self._token:
             return
+        self._sandbox_stack.setCurrentWidget(self._fan)
+        if forecast is None:
+            return
+        self._forecast = forecast
         est = forecast.estimate
         history = forecast.history
         self._sandbox.set_subtitle(
@@ -420,10 +443,10 @@ class DashboardPage(ScrollPage):
         self._fan.set_fan(forecast.dates, forecast.paths, forecast.percentiles,
                           forecast.n_paths, hist_dates=history.frame.index,
                           hist_close=history.closes.to_numpy(dtype=float))
-        self._sandbox_stack.setCurrentWidget(self._fan)
 
     def _forecast_failed(self, token: int, exc: Exception) -> None:
         if token != self._token:
             return
+        self._forecast = None
         self._fan_empty.set_text("Couldn't fit a forecast", str(exc))
         self._sandbox_stack.setCurrentWidget(self._fan_empty)
