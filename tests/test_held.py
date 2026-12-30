@@ -1,15 +1,16 @@
 """Returns as held (TR6): the cash rule, the book day by day, the two returns."""
 
+import json
 import math
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from quant_hub.data.activity import Kind, Transaction
-from quant_hub.data.positions import Holding, Position, PositionSnapshot
+from quant_hub.data.positions import Holding, OptionContract, Position, PositionSnapshot
 from quant_hub.models import held as H
 from quant_hub.models.ledger import cash_lines, margin_lines, reconcile
 
@@ -186,6 +187,210 @@ def test_the_whole_report_end_to_end():
     assert report.deposits == pytest.approx(550.0)
     assert report.market.value_end == pytest.approx(15 * 121.0)     # the market is AAA here
     assert report.returns.mwr == pytest.approx(report.market.mwr)
+
+
+@pytest.fixture
+def unpriced_transfer():
+    sessions = pd.bdate_range(end=date.today(), periods=5)
+    history = [row(sessions[0].date(), Kind.DEPOSIT, 1000.0),
+               row(sessions[0].date(), Kind.BUY, -1000.0, "MSFT", 10, 100.0),
+               row(sessions[1].date(), Kind.TRANSFER_IN, 0.0, "AAPL", 5)]
+    prices = {"MSFT": pd.Series(100.0, index=sessions)}
+    return sessions, history, prices
+
+
+def test_an_unpriced_transfer_delays_the_window_until_its_first_close(unpriced_transfer):
+    sessions, history, prices = unpriced_transfer
+    prices["AAPL"] = pd.Series(100.0, index=sessions[2:])
+
+    valued = H.value(H.book(history, set(), sessions), prices)
+    assert valued.value.iloc[0] == pytest.approx(1000.0)
+    assert pd.isna(valued.value.iloc[1])
+    assert pd.isna(valued.carried.iloc[1])
+    assert H.window_start(valued) == 2
+
+    report = H.held(history, set(), sessions, prices)
+    assert (report.start, report.end) == (sessions[2].date(), sessions[4].date())
+    assert report.value.iloc[0] == pytest.approx(1500.0)
+    assert report.returns is not None and report.returns.twr == pytest.approx(0.0)
+    assert report.carried_names == ()
+
+
+@pytest.mark.parametrize("quantity", [5, 1e-9])
+def test_a_transfer_that_stays_unpriced_leaves_no_return_window(unpriced_transfer, quantity):
+    from quant_hub.services import trades_report
+
+    sessions, history, prices = unpriced_transfer
+    history[2] = replace(history[2], quantity=quantity)
+    valued = H.value(H.book(history, set(), sessions), prices)
+    assert pd.isna(valued.value.iloc[1])
+    assert H.window_start(valued) is None
+
+    report = H.held(history, set(), sessions, prices)
+    assert report.start is None and report.end is None and report.returns is None
+    assert report.value.empty and report.flow.empty and report.carried.empty
+    assert report.reason == "no stretch of sessions is 90% priced by closes"
+    assert report.carried_names == ()
+    doc = trades_report.held(report, {}, datetime.now())
+    assert doc["carried_share_end"] is None
+    json.dumps(doc, allow_nan=False)
+
+
+@pytest.mark.parametrize("first_quantity, total_quantity", [
+    (0.1, 0.3),
+    (10_000_000.1, 10_000_000.3),
+])
+def test_a_full_fractional_transfer_out_reopens_the_priced_window(
+        unpriced_transfer, first_quantity, total_quantity):
+    sessions, history, prices = unpriced_transfer
+    history[2:] = [row(sessions[1].date(), Kind.TRANSFER_IN, 0.0, "AAPL", first_quantity),
+                   row(sessions[1].date(), Kind.TRANSFER_IN, 0.0, "AAPL", 0.2),
+                   row(sessions[2].date(), Kind.TRANSFER_OUT, 0.0, "AAPL", -total_quantity)]
+
+    valued = H.value(H.book(history, set(), sessions), prices)
+    assert pd.isna(valued.value.iloc[1])
+    assert H.window_start(valued) == 2
+
+    report = H.held(history, set(), sessions, prices)
+    assert report.start == sessions[2].date()
+    assert report.value.iloc[0] == pytest.approx(1000.0)
+    assert report.returns is not None and report.returns.twr == pytest.approx(0.0)
+
+
+def test_no_return_window_still_reports_known_carry_at_the_end(unpriced_transfer):
+    from quant_hub.services import trades_report
+
+    sessions, history, _ = unpriced_transfer
+    report = H.held(history[:2], set(), sessions, {})
+    assert report.start is None and report.returns is None
+
+    doc = trades_report.held(report, {}, datetime.now())
+    assert doc["carried_at_cost"] == ["MSFT"]
+    assert doc["carried_share_end"] == pytest.approx(1.0)
+    json.dumps(doc, allow_nan=False)
+
+
+def test_a_transfer_with_a_same_day_close_keeps_the_window(unpriced_transfer):
+    sessions, history, prices = unpriced_transfer
+    prices["AAPL"] = pd.Series(100.0, index=sessions[1:])
+    report = H.held(history, set(), sessions, prices)
+    assert report.start == sessions[0].date()
+    assert report.flow.iloc[1] == pytest.approx(500.0)
+    assert report.returns is not None and report.returns.twr == pytest.approx(0.0)
+
+
+FIDELITY_HEADER = ("Run Date,Account,Account Number,Action,Symbol,Description,Type,Price ($),"
+                   "Quantity,Commission ($),Fees ($),Accrued Interest ($),Amount ($),"
+                   "Settlement Date\n")
+
+
+@pytest.fixture
+def held_from_fidelity(tmp_path):
+    """Rows (newest first, as the broker writes them) through the real import
+    and service, with AAPL going from $100 to $106 and no other closes."""
+    from quant_hub.data.trading_calendar import trading_days
+    from quant_hub.data.types import PriceHistory
+    from quant_hub.services.activity import ActivityService
+    from quant_hub.services.market_service import MarketService
+    from quant_hub.storage.activity_store import ActivityStore
+
+    today = date.today()
+    sessions = pd.DatetimeIndex(
+        trading_days(today - timedelta(days=60), today - timedelta(days=1))[-30:])
+    call = f" -AAPL{sessions[20]:%y%m%d}C250"
+
+    class Source:
+        name = "test"
+
+        def get_history(self, symbol, start, end, basis):
+            if symbol != "AAPL":
+                raise ValueError(f"no bars for {symbol}")
+            c = np.linspace(100, 106, len(sessions))
+            return PriceHistory(symbol, "test", pd.DataFrame(
+                {"open": c, "high": c, "low": c, "close": c, "volume": np.full(len(c), 1e6)},
+                index=sessions), basis)
+
+        def get_quote(self, symbol):
+            raise NotImplementedError
+
+    store = ActivityStore(":memory:")
+
+    def measure(*rows):
+        lines = []
+        for k, action, symbol, price, quantity, amount in rows:
+            symbol = call if "CALL" in action else symbol
+            lines.append(f"{sessions[k]:%m/%d/%Y},Individual,Z12345678,{action} (Margin),{symbol},"
+                         f'x,Margin,{price},{quantity},"","","",{amount},\n')
+        path = tmp_path / "history.csv"
+        path.write_text("\n\n" + FIDELITY_HEADER + "".join(lines) + "\n", encoding="utf-8")
+        service = ActivityService(store)
+        service.import_activity(path)
+        report, _ = service.held(MarketService([Source()]), "test", now=datetime.now())
+        return sessions, report
+
+    yield measure
+    store.close()
+
+
+FUNDED = ((0, "YOU BOUGHT APPLE INC (AAPL)", "AAPL", 100, 100, -10000),
+          (0, "Electronic Funds Transfer Received", "", "", 0, 10000))
+
+
+def test_an_expiry_whose_opening_sale_wasnt_read_holds_nothing(held_from_fidelity):
+    # The importer reads the opening sale as "other": its cash counts, its units
+    # don't. The expiry then has nothing to close, and must not open a contract.
+    sessions, report = held_from_fidelity(
+        (20, "EXPIRED CALL (AAPL) APPLE INC $250 (100 SHS)", "", "", 1, "0.00"),
+        (10, "YOU SOLD OPENING TRANSACTION CALL (AAPL) APPLE INC $250 (100 SHS)", "",
+         0.60, -1, "60.00"),
+        *FUNDED)
+    assert report.reason == "" and report.start == sessions[0].date()
+    assert report.returns.twr == pytest.approx(0.066)          # 6% on AAPL, $60 of premium
+    assert report.carried_names == () and report.unpriced_names == ()
+
+
+def test_an_expiry_closes_the_contract_that_was_bought(held_from_fidelity):
+    # Bought and expired the same day, the expiry's row first.
+    sessions, report = held_from_fidelity(
+        (20, "EXPIRED CALL (AAPL) APPLE INC $250 (100 SHS)", "", "", -1, "0.00"),
+        (20, "YOU BOUGHT OPENING TRANSACTION CALL (AAPL) APPLE INC $250 (100 SHS)", "",
+         0.60, 1, "-60.00"),
+        *FUNDED)
+    assert report.start == sessions[0].date()
+    assert report.returns.twr == pytest.approx(0.054)          # 6% on AAPL, less the $60
+    assert report.carried_names == () and report.unpriced_names == ()
+
+
+def test_an_option_event_only_closes_and_only_in_its_own_account():
+    def option(k, kind, quantity, account, price=None):
+        return Transaction(day(k), kind, 0.0 if price is None else -quantity * price * 100,
+                           account=account, symbol="AAPL260918C250", quantity=quantity,
+                           price=price, option=OptionContract("AAPL", "call", 250.0, date(2026, 9, 18)))
+
+    history = [option(0, Kind.BUY, 2, "A", 1.0), option(0, Kind.SHORT, -1, "B", 1.0),
+               option(3, Kind.ASSIGN, 1, "C"),                 # C's opening sale wasn't read
+               option(5, Kind.EXERCISE, -1, "A"),
+               option(7, Kind.EXPIRE, -3, "A"),                # two of the three weren't read
+               option(9, Kind.EXPIRE, 1, "B")]
+    units = H.book(history, set(), SESSIONS).units["AAPL260918C250"]
+    assert [units.iloc[k] for k in (0, 3, 5, 7, 9)] == [1, 1, 0, -1, 0]
+
+
+def test_a_position_with_no_price_is_named_to_the_reader(unpriced_transfer):
+    from quant_hub import trades as cli
+    from quant_hub.services import trades_report
+
+    sessions, history, prices = unpriced_transfer
+    report = H.held(history, set(), sessions, prices)          # never priced: no returns
+    assert report.returns is None and report.unpriced_names == ("AAPL",)
+    doc = trades_report.held(report, {}, datetime.now())
+    assert doc["held_without_price"] == ["AAPL"]
+    assert "held with no price: AAPL" in cli.text_held(doc)
+
+    prices["AAPL"] = pd.Series(100.0, index=sessions[2:])      # priced late: a later window
+    report = H.held(history, set(), sessions, prices)
+    assert report.returns is not None and report.unpriced_names == ("AAPL",)
+    assert "no usable price (AAPL)" in H.unpriced(report).why
 
 
 def test_the_service_measures_from_the_stored_history(tmp_path):

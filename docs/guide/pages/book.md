@@ -602,7 +602,9 @@ date,account,kind,symbol,quantity,price,commission,fees,amount
   D162). Store its adjusted closes for the total return.
 - "No returns: `<reason>`." and "No stretch of history could be priced."
   *(from the code)*: no stretch of the history has prices for what was
-  held.
+  held. "Held with no price: `<SYM>`." names a holding with neither a
+  close nor a trade price, such as shares transferred in. **Sync** its
+  closes on Regression.
 - "the rate is outside −99% to +1,000% a year", for the money-weighted
   return: the window is too short for an annual rate to mean anything.
 
