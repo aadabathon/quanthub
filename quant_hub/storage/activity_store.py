@@ -29,6 +29,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -105,6 +106,40 @@ class ActivityStore:
         """Keep a file's transactions; those already stored are left as
         they are (module docstring). Returns the import, with how many rows
         were new."""
+        ((summary, _),) = self.save_batch([(file, sha256)], imported_at)
+        return summary
+
+    def save_batch(self, files: Sequence[tuple[ActivityFile, str]],
+                   imported_at: datetime | None = None) -> list[tuple[ActivityImportSummary, bool]]:
+        """Commit all (file, hash) pairs together. Return each summary and
+        whether its hash was already stored, in input order."""
+        if not files:
+            return []
+        results = []
+        name = files[0][0].name or "the file"
+        with self._lock:
+            try:
+                with self._conn:
+                    # Take the write lock before checking hashes, including
+                    # when another store instance is using this database.
+                    self._conn.execute("BEGIN IMMEDIATE")
+                    for file, sha256 in files:
+                        name = file.name or "the file"
+                        seen = bool(sha256) and self._conn.execute(
+                            "SELECT 1 FROM activity_imports WHERE sha256 = ? LIMIT 1",
+                            (sha256,)).fetchone() is not None
+                        results.append((self._save_file(file, sha256, imported_at), seen))
+            except sqlite3.Error as exc:
+                raise ActivityStoreError(f"could not save {name}: {exc}") from exc
+        for summary, _ in results:
+            _logger.info("imported activity from %s: %d rows, %d new (%s to %s)",
+                         summary.name or "a file", summary.rows, summary.added,
+                         summary.first_date, summary.last_date)
+        return results
+
+    def _save_file(self, file: ActivityFile, sha256: str,
+                   imported_at: datetime | None) -> ActivityImportSummary:
+        """Write one file inside the batch's locked transaction."""
         if not file.transactions:
             raise ActivityStoreError(f"{file.name or 'the file'} has no transactions to save")
         imported_at = imported_at or datetime.now()
@@ -112,28 +147,17 @@ class ActivityStore:
         rows = [(t.key, n, seq, *_values(t))
                 for seq, (t, n) in enumerate(zip(file.transactions,
                                                  occurrences(file.transactions)))]
-        with self._lock:
-            try:
-                with self._conn:
-                    cursor = self._conn.execute(
-                        "INSERT INTO activity_imports (source, name, sha256, first_date,"
-                        " last_date, rows, added, imported_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
-                        (file.source, file.name, sha256, first.isoformat(), last.isoformat(),
-                         len(rows), imported_at.strftime(_TIME_FORMAT)))
-                    import_id = int(cursor.lastrowid)
-                    before = self._conn.total_changes
-                    self._conn.executemany(
-                        f"INSERT OR IGNORE INTO activity (row_key, occurrence, seq, {_COLUMNS},"
-                        f" import_id) VALUES (?, ?, ?, {', '.join('?' * 15)}, {import_id})",
-                        rows)
-                    added = self._conn.total_changes - before
-                    self._conn.execute("UPDATE activity_imports SET added = ? WHERE id = ?",
-                                       (added, import_id))
-            except sqlite3.Error as exc:
-                raise ActivityStoreError(f"could not save {file.name or 'the file'}: "
-                                         f"{exc}") from exc
-        _logger.info("imported activity from %s: %d rows, %d new (%s to %s)",
-                     file.name or "a file", len(rows), added, first, last)
+        cursor = self._conn.execute(
+            "INSERT INTO activity_imports (source, name, sha256, first_date,"
+            " last_date, rows, added, imported_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+            (file.source, file.name, sha256, first.isoformat(), last.isoformat(),
+             len(rows), imported_at.strftime(_TIME_FORMAT)))
+        import_id = int(cursor.lastrowid)
+        added = self._conn.executemany(
+            f"INSERT OR IGNORE INTO activity (row_key, occurrence, seq, {_COLUMNS},"
+            f" import_id) VALUES (?, ?, ?, {', '.join('?' * 15)}, {import_id})",
+            rows).rowcount
+        self._conn.execute("UPDATE activity_imports SET added = ? WHERE id = ?", (added, import_id))
         return ActivityImportSummary(import_id, file.source, file.name, sha256, first, last,
                                      len(rows), added, imported_at.replace(microsecond=0))
 
