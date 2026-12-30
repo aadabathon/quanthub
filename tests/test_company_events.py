@@ -20,6 +20,7 @@ from quant_hub.data.company_events import (
     CAPITAL,
     CATEGORIES,
     CLOSED,
+    DEFAULT_CATEGORIES,
     DURING,
     GOVERNANCE,
     HOLDERS,
@@ -490,3 +491,45 @@ def test_evt_shows_next_up_the_timeline_and_whats_missing(events_app):
     assert window._active == "Insiders"
     window._top.search._commands["EVT: go to Events"]()
     assert window._active == "Events"
+
+
+def test_a_failed_lookup_clears_the_companies_shown_before(events_app):
+    from test_gui_smoke import wait_for
+    app, window = events_app
+    page = window.show_page("Events")
+    page._service._today = lambda: TODAY
+    page._service._watchlist = list
+    why = "the Markets watchlist is empty: add symbols on Markets"
+    stacks = ((page._next_stack, page._next, page._next_empty),
+              (page._table_stack, page._table, page._table_empty))
+    page.show_ticker("MSFT")
+    wait_for(app, lambda: page.timeline is not None)
+    before = page.table_rows(), page.next_rows(), page.stored_text()
+    assert before[0] and all(stack.currentWidget() is full for stack, full, _empty in stacks)
+
+    page._scope.select.set_current("Markets watchlist")
+    wait_for(app, lambda: page._header._status.full_text() == why)
+    assert page.timeline is None and page.shown == []
+    page.set_categories(["Insiders"])                         # nothing to filter
+    page.set_categories(DEFAULT_CATEGORIES)
+    for stack, _full, empty in stacks:
+        assert stack.currentWidget() is empty
+        assert (empty._title.text(), empty._body.text()) == ("Couldn't show the events", why)
+    assert page.stored_text() == "Show reads the store; what's missing is named here."
+    assert [card.subtitle.full_text() for card in (page._next_card, page._table_card)] == ["", ""]
+
+    # Back to the companies entered: they show again without pressing Show.
+    page._scope.select.set_current("Companies entered")
+    wait_for(app, lambda: page.timeline is not None)
+    assert (page.table_rows(), page.next_rows(), page.stored_text()) == before
+    assert all(stack.currentWidget() is full for stack, full, _empty in stacks)
+    # A superseded lookup's failure changes nothing.
+    page._on_failed(page._token - 1, ValueError(why))
+    assert page.timeline is not None and page._table_stack.currentWidget() is page._table
+
+    # The reason doesn't stay when a later company has nothing ahead.
+    page._scope.select.set_current("Markets watchlist")
+    wait_for(app, lambda: page.timeline is None)
+    page.show_ticker("AAPL")
+    wait_for(app, lambda: page.timeline is not None)
+    assert page._next_empty._title.text() == "Nothing ahead stored"

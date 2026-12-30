@@ -389,6 +389,9 @@ Lab, the daily collection, or this page's **Fetch the release's chain**.
 **Shows nothing?**
 - "No company yet" / "Enter a ticker or CIK on the right.": enter one.
   "Enter a ticker or CIK." says the same after **Show** with none.
+- "Couldn't show the earnings", with the reason, such as "fundamentals read
+  failed: database is locked": the store couldn't be read, so the company
+  shown before is cleared. Press **Show** again.
 - "No reactions yet" / "They need the releases and the stored closes.":
   the moves need both. **Not stored** says which is missing.
 - "Fetching needs [sec] identity = "Your Name you@example.com" in
@@ -950,8 +953,11 @@ and skips a part whose setting is missing. Or fetch each on its own page.
 
   Without the setting in brackets, press **Fetch**; with it, add the
   setting first.
-- "the Markets watchlist is empty: add symbols on Markets": **Add** them
-  on the Markets page.
+- "Couldn't show the events", with the reason:
+  - "the Markets watchlist is empty: add symbols on Markets": **Add** them
+    on the Markets page;
+  - a failed read, such as "fundamentals read failed: database is locked":
+    press **Show** again.
 - "Fetching events: Couldn't start: fetching needs [sec] identity for the
   SEC's parts and [massive] key for Massive's: add either to
   settings.toml and restart.": Fetch had neither.

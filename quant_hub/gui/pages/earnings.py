@@ -90,6 +90,8 @@ SHORT_SESSION = {"before the open": "before open", "after the close": "after clo
 PAIRS = [("", "left"), ("", "left")]
 # Up and down as Insiders' bought and sold; the priced band a quiet gray behind.
 UP_INK, DOWN_INK, PRICED_INK = PALETTE.diverging[7], PALETTE.diverging[1], PALETTE.diverging[4]
+NO_REACTIONS = ("No reactions yet", "They need the releases and the stored closes.")
+NOT_STORED = "Show reads the store; what's missing is named here."
 NO_COMPANY = ("No company yet", "Enter a ticker or CIK on the right.")
 NO_IDENTITY = ('Fetching needs [sec] identity = "Your Name you@example.com" in settings.toml '
                "(then restart). What's stored shows either way.")
@@ -149,6 +151,9 @@ class EarningsPage(ScrollPage):
         announced = saved.get("announced")
         self._announced: dict = dict(announced) if isinstance(announced, dict) else {}
         self._view: EarningsView | None = None
+        # The names (as entered, and the ticker) of the company whose date the
+        # box holds. Kept when a lookup fails and there's no view.
+        self._dated: tuple[str, ...] = ()
         self._token = 0
         self._shown_once = False
         self._chain = StepChain(tasks, fatal, self, spacing_scale)
@@ -190,8 +195,7 @@ class EarningsPage(ScrollPage):
         self._chart_card = Card("Reactions", "")
         self._chart_stack = QStackedWidget()
         self._chart = StackedTimeSeries()
-        self._chart_empty = EmptyState("ph.chart-bar", "No reactions yet",
-                                       "They need the releases and the stored closes.")
+        self._chart_empty = EmptyState("ph.chart-bar", *NO_REACTIONS)
         self._chart_stack.addWidget(self._chart)
         self._chart_stack.addWidget(self._chart_empty)
         self._chart_stack.setCurrentWidget(self._chart_empty)
@@ -272,7 +276,7 @@ class EarningsPage(ScrollPage):
     def _build_stored(self) -> Card:
         card = Card("Not stored", "What the company lacks, and the fetch")
         self._stored_note = Note("ph.info", "info", width=_NOTE_WIDTH, reading=True)
-        self._stored_text = "Show reads the store; what's missing is named here."
+        self._stored_text = NOT_STORED
         self._stored_note.set_text(self._stored_text)
         card.body.addWidget(self._stored_note)
         return card
@@ -340,7 +344,7 @@ class EarningsPage(ScrollPage):
         self._header.set_status("Reading the store…")
         self._tasks.submit(lambda: self._service.load(identifier),
                            on_done=lambda view: self._on_done(token, view),
-                           on_error=lambda exc: self._on_failed(token, exc))
+                           on_error=lambda exc: self._on_failed(token, identifier, exc))
 
     def fetch(self) -> None:
         """Public: the SEC filing index and facts, then show."""
@@ -410,25 +414,47 @@ class EarningsPage(ScrollPage):
         self._progress.set_text(text)
         self._progress.setVisible(True)
 
-    def _on_failed(self, token: int, exc: Exception) -> None:
+    def _on_failed(self, token: int, identifier: str, exc: Exception) -> None:
         if token != self._token:
             return
+        self._view = None
+        if identifier not in self._dated:
+            # The box may hold the last company's date, which "Use the date"
+            # would now store for this one.
+            if self._dated:
+                self._fill_date(self._announced.get(identifier) or {})
+            self._dated = (identifier,)
+        why = str(exc)
+        for card, stack, empty in (
+                (self._next_card, self._next_stack, self._next_empty),
+                (self._chart_card, self._chart_stack, self._chart_empty),
+                (self._table_card, self._table_stack, self._table_empty)):
+            card.set_subtitle("")
+            empty.set_text("Couldn't show the earnings", why)
+            stack.setCurrentWidget(empty)
+        self._history_card.set_subtitle("")
+        self._history.set_rows([])
+        self._set_stored_text(NOT_STORED)
+        self._header.set_status(why, error=True)
         _logger.warning("earnings: %s", exc)
-        self._header.set_status(str(exc), error=True)
+
+    def _fill_date(self, typed: dict) -> None:
+        """The date box and its session from a stored entry; {} empties it."""
+        self._announced_day.set_text(typed.get("date", ""))
+        label = typed.get("session")
+        self._announced_session.select.set_current(label if label in SESSIONS else AFTER_CLOSE)
 
     def _on_done(self, token: int, view: EarningsView) -> None:
         if token != self._token:
             return
-        switched = self._view is not None and self._view.company != view.company
-        self._view = view
+        names = (view.identifier, view.company)
+        switched = bool(self._dated) and not set(names) & set(self._dated)
+        self._view, self._dated = view, names
         # The box holds this company's date, while the page uses it.
         used = view.next is not None and not view.next.release.estimated
         typed = (self._announced.get(view.company) if used else None) or {}
         if switched or (typed and not self._announced_day.text()):
-            self._announced_day.set_text(typed.get("date", ""))
-            label = typed.get("session")
-            self._announced_session.select.set_current(label if label in SESSIONS
-                                                       else AFTER_CLOSE)
+            self._fill_date(typed)
         measured = sum(1 for r in view.rows if r.reaction.stock is not None)
         self._header.set_status(
             f"{view.company} · {view.name} · {len(view.rows)} releases, {measured} with "
@@ -504,6 +530,7 @@ class EarningsPage(ScrollPage):
                     and r.release.reacting is not None]
         if not measured:
             self._chart_card.set_subtitle("")
+            self._chart_empty.set_text(*NO_REACTIONS)
             self._chart_stack.setCurrentWidget(self._chart_empty)
             return
         days = pd.DatetimeIndex([pd.Timestamp(r.release.reacting) for r in measured])
@@ -612,9 +639,12 @@ class EarningsPage(ScrollPage):
         lines = list(view.gaps)
         if view.closes_note:
             lines.append(view.closes_note)
-        self._stored_text = ("\n".join(lines) if lines else
-                             "Everything ER reads is stored for this company.")
-        self._stored_note.set_text(self._stored_text)
+        self._set_stored_text("\n".join(lines) if lines else
+                              "Everything ER reads is stored for this company.")
+
+    def _set_stored_text(self, text: str) -> None:
+        self._stored_text = text
+        self._stored_note.set_text(text)
 
     # -------------------------------------------------------------- open
     def _link(self, row: int) -> str:
