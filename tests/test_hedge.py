@@ -107,6 +107,48 @@ def test_crash_windows_are_found_by_rule():
     assert len(H.crash_windows(market, depth=0.09)) == 2
 
 
+@pytest.mark.parametrize("second_return, trough, loss", [(0.0, 0, -0.20), (-0.10, 1, -0.28)])
+@pytest.mark.parametrize("use_explicit_windows", [False, True], ids=["detected", "supplied"])
+def test_an_opening_crash_includes_the_first_return(second_return, trough, loss,
+                                                    use_explicit_windows):
+    dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=4)
+    market = pd.Series([-0.20, second_return, 0.0, 0.0], index=dates)
+    hedged = pd.Series([-0.10, 0.0, 0.0, 0.0], index=dates)
+    windows = H.crash_windows(market)
+    (window,) = windows
+    assert (window.peak, window.trough) == (dates[0].date(), dates[trough].date())
+    assert window.depth == pytest.approx(-loss)
+
+    a = H.assess(market, hedged, market, windows=windows if use_explicit_windows else None)
+    (row,) = a.crashes
+    assert row.unhedged == pytest.approx(loss)
+    assert row.hedged == pytest.approx(-0.10)
+    assert row.paid == pytest.approx(-0.10 - loss)
+    assert a.saved == pytest.approx(row.paid)
+    assert a.cost == pytest.approx(0.0)
+
+
+def test_a_crash_from_the_first_observed_peak_excludes_the_peak_return():
+    dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=4)
+    market = pd.Series([0.10, -0.20, 0.0, 0.0], index=dates)
+    hedged = pd.Series([0.0, -0.10, 0.0, 0.0], index=dates)
+    a = H.assess(market, hedged, market)
+    (row,) = a.crashes
+    assert row.window.peak == dates[0].date()
+    assert row.unhedged == pytest.approx(-0.20)
+    assert row.hedged == pytest.approx(-0.10)
+    assert a.cost == pytest.approx(252 * 0.10 / 3)
+
+
+def test_an_explicit_empty_window_list_treats_every_session_as_calm():
+    dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=4)
+    market = pd.Series([-0.20, 0.0, 0.0, 0.0], index=dates)
+    hedged = pd.Series([-0.10, 0.0, 0.0, 0.0], index=dates)
+    a = H.assess(market, hedged, market, windows=[])
+    assert a.crashes == ()
+    assert a.cost == pytest.approx(252 * -0.10 / 4)
+
+
 def test_cost_counts_only_the_calm_days_and_the_table_counts_the_crash():
     dates = pd.bdate_range("2000-01-03", periods=600)
     r = np.full(600, 0.0008)

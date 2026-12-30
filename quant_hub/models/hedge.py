@@ -127,8 +127,10 @@ The yardstick (§5)
 
 **Crash windows, by rule.** A crash is each spell in which the market's
 total-return level fell at least 15% from a peak (``models/stress.falls``).
-Its window is the days after the peak through the trough. None are
-chosen by hand.
+Initial wealth is 1 before the first observed return. The window runs
+from the session after an observed peak through the trough, or from the
+first session through the trough for a fall from initial wealth. Such a
+fall uses the first session's date as its peak label.
 
 **Cost:** what the hedge gives up while nothing happens, the annualized
 mean of :math:`R_{B,t} - R_{H,t}` over the days outside every crash window,
@@ -178,7 +180,7 @@ What it can't say
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -562,6 +564,13 @@ def option_program(book: pd.Series, spot: pd.Series, rate: pd.Series, vix: pd.Se
 # --------------------------------------------------------------- yardstick
 
 @dataclass(frozen=True)
+class CrashWindow(Fall):
+    """A market fall whose peak date labels the first session if it began at initial wealth."""
+
+    from_initial_wealth: bool = False
+
+
+@dataclass(frozen=True)
 class CrashRow:
     """One crash window: the book's return over it, unhedged and hedged."""
 
@@ -597,21 +606,27 @@ class Assessment:
         return float(np.mean([c.paid for c in self.crashes])) if self.crashes else None
 
 
-def crash_windows(market: pd.Series, depth: float = CRASH_DEPTH) -> tuple[Fall, ...]:
+def crash_windows(market: pd.Series, depth: float = CRASH_DEPTH) -> tuple[CrashWindow, ...]:
     """Every spell in which the market's level fell at least ``depth`` from
-    a peak, by date."""
+    a peak, by date, marking any fall from initial wealth."""
     (market,) = _same_days(market=market)
     if not 0.0 < depth < 1.0:
         raise ValueError("the crash depth is a fraction between 0 and 1")
     level = pd.Series(np.cumprod(1.0 + market.to_numpy()), index=market.index)
     _, spells = falls(level, top=len(level))
-    return tuple(sorted((f for f in spells if f.depth >= depth), key=lambda f: f.peak))
+    first_date = level.index[0].date()
+    starts_below_initial = bool(level.iloc[0] < 1.0)
+    windows = (CrashWindow(f.depth, f.peak, f.trough, f.recovered,
+                           from_initial_wealth=starts_below_initial and f.peak == first_date)
+               for f in spells if f.depth >= depth)
+    return tuple(sorted(windows, key=lambda w: w.peak))
 
 
 def assess(book: pd.Series, hedged: pd.Series, market: pd.Series,
-           windows: tuple[Fall, ...] | None = None) -> Assessment:
+           windows: Sequence[Fall] | None = None) -> Assessment:
     """The yardstick (module docstring) for ``hedged`` against ``book``.
-    ``windows`` defaults to the market's own crash windows."""
+    ``windows`` defaults to the market's own crash windows. An empty sequence
+    treats every session as calm."""
     book, hedged, market = _same_days(book=book, hedged=hedged, market=market)
     if len(book) < 3:
         raise ValueError("the yardstick needs at least three days")
@@ -620,7 +635,10 @@ def assess(book: pd.Series, hedged: pd.Series, market: pd.Series,
     inside = np.zeros(len(book), dtype=bool)
     rows = []
     for w in windows:
-        days = (dates > w.peak) & (dates <= w.trough)
+        after_peak = dates > w.peak
+        if isinstance(w, CrashWindow) and w.from_initial_wealth:
+            after_peak |= dates == w.peak
+        days = after_peak & (dates <= w.trough)
         inside |= days
         if days.any():
             rows.append(CrashRow(w, _compound(book[days]), _compound(hedged[days])))
