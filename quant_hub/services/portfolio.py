@@ -9,8 +9,10 @@
   (``models/portfolio.py``):
 
   - **Values** are the export's own (its price and value columns), so the
-    weights are the account's as of the file. A holding without them is
-    valued at the source's last close.
+    weights are the account's as of the file. For a modelled position
+    without an export value, equity includes the stock's value at the
+    source's last close or the option's signed value from
+    ``OptionExposure.market_value``.
   - **Returns** are adjusted closes from the named source, over the
     lookback (D38; traded where an import has no adjusted prices). The
     benchmark's too.
@@ -25,6 +27,10 @@
     equity it leaves unmodelled. Its value still counts in the equity. Left
     in, one short history would shrink every holding's window to its own,
     since returns are aligned on the days every holding traded.
+  - Equity and the unmodelled share exclude any left-out position with no
+    value, including an expired option. ``left_out`` gives each such position's
+    number in the selected positions, quantity and account when available, and
+    says its value is unknown.
   - When no holding loads at all, the error says so and gives the first
     reason (for IBKR, usually that the app isn't connected: TWS being open
     isn't enough). An account of nothing but cash has no market risk to
@@ -321,12 +327,14 @@ class PortfolioService:
         options: list[OptionExposure] = []
         file_prices = {p.symbol: p.price for p in positions
                        if p.kind is Holding.EQUITY and p.price}
-        for p in positions:
+        for number, p in enumerate(positions, start=1):
             if p.kind is Holding.CASH:
                 continue
             underlying = p.option.underlying if p.option else p.symbol
             if underlying not in closes:
                 unmodelled += abs(p.market_value or 0.0)
+                if p.market_value is None:
+                    left_out.append(_unvalued(p, number))
                 continue
             last = float(closes[underlying].iloc[-1])
             if p.kind is Holding.EQUITY:
@@ -337,12 +345,17 @@ class PortfolioService:
                 continue
             days = p.option.days_to_expiry(snapshot.as_of.date())
             if days <= 0:
-                left_out.append(f"{p.symbol}: expired {p.option.expiry}")
+                line = f"{p.symbol}: expired {p.option.expiry}"
+                left_out.append(line if p.market_value is not None
+                                else f"{line}; {_unvalued(p, number)}")
                 continue
-            options.append(OptionExposure(
+            option = OptionExposure(
                 underlying, p.option.option_type, p.option.strike, days, p.quantity,
                 file_prices.get(underlying, last), _realized_vol(closes[underlying]), rate,
-                value=p.market_value))
+                value=p.market_value)
+            options.append(option)
+            if p.market_value is None:
+                equity += option.market_value()
         if equity <= 0:
             raise ValueError("the positions add up to no equity")
 
@@ -402,6 +415,12 @@ class PortfolioService:
                              book_greeks(options) if options else None, returns,
                              offline_reason=offline, sessions_missed=missed,
                              split_gaps=gaps)
+
+
+def _unvalued(position: Position, number: int) -> str:
+    account = f" in account {position.account!r}" if position.account else ""
+    return (f"{position.symbol} position {number}{account} (quantity {position.quantity:g}) "
+            "is excluded from equity and the unmodelled share because its value is unknown")
 
 
 def _growth(report: RiskReport, rate: float,

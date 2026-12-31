@@ -1,11 +1,12 @@
 """Portfolio service and position store (P2, P3): snapshots kept, holdings
 valued and risked, gaps named rather than hidden."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import pytest
 
+from book_fixtures import export
 from quant_hub.data.positions import Holding, OptionContract, Position, PositionSnapshot
 from quant_hub.data.sources import SyntheticSource
 from quant_hub.services.market_service import MarketService
@@ -178,6 +179,167 @@ class TestAnalyse:
         both = service.analyse(snap, None, "synthetic", "SPY", 730, 0.04, now=NOW)
         roth = service.analyse(snap, "ROTH IRA", "synthetic", "SPY", 730, 0.04, now=NOW)
         assert both.equity == pytest.approx(2 * roth.equity)           # identical made-up files
+
+
+class TestPositionsWithoutAValue:
+    """A position the file gives no price or value for: the equity takes the
+    risk model's own value for it, and one outside the model is named."""
+
+    AS_OF = datetime.combine(date.today(), datetime.min.time())
+    AS_OF -= timedelta(days=(AS_OF.weekday() - 4) % 7)  # Most recent Friday
+    EXPIRY = AS_OF.date() + timedelta(days=63)
+    EXPIRED = AS_OF.date() - timedelta(days=1)
+    LOOKBACK = 730
+    CASH = Position("CASH", Holding.CASH, 1_000.0, "Brokerage", value=1_000.0)
+    CALL = 2_969.46       # ten AAPL calls: spot and strike 100, 63 days, 4%, AAPL's realized vol
+
+    @pytest.fixture
+    def make_bars_service(self, store):
+        """MSFT, SPY and optionally AAPL end at 100. AAPL alternates 100 and 101."""
+        import pandas as pd
+
+        from quant_hub.services.file_import import FileSource
+        from quant_hub.storage.bar_store import BarStore, InstrumentKey
+
+        bars = BarStore(":memory:")
+        dates = pd.bdate_range(self.AS_OF - timedelta(days=self.LOOKBACK), self.AS_OF)
+
+        def make_service(*, include_aapl=True):
+            rng = np.random.default_rng(3)
+            paths = {}
+            for symbol in ("MSFT", "SPY"):
+                walk = np.cumsum(rng.normal(0, 0.01, len(dates)))
+                paths[symbol] = 100 * np.exp(walk - walk[-1])
+            if include_aapl:
+                paths["AAPL"] = np.where(np.arange(len(dates))[::-1] % 2, 101.0, 100.0)
+            for symbol, closes in paths.items():
+                bars.insert_bars(InstrumentKey(symbol), "file", "1 day",
+                                 pd.DataFrame({"close": closes}, index=dates))
+            return PortfolioService(MarketService(sources=[FileSource(bars)]), store)
+
+        yield make_service
+        bars.close()
+
+    @staticmethod
+    def call(contracts, value=None, underlying="AAPL", expiry=EXPIRY):
+        return Position(f"{underlying}{expiry:%y%m%d}C100", Holding.OPTION, contracts,
+                        "Brokerage", None, value, None, "",
+                        OptionContract(underlying, "call", 100.0, expiry))
+
+    def view(self, service, *positions):
+        return service.analyse(snapshot(equity("MSFT", 100, 100.0), self.CASH, *positions,
+                                        as_of=self.AS_OF),
+                               None, "file", "SPY", self.LOOKBACK, 0.04, now=self.AS_OF)
+
+    @pytest.mark.parametrize("contracts, value", [(10, CALL), (-10, -CALL)])
+    def test_unpriced_options_use_the_models_value(self, make_bars_service, contracts, value):
+        view = self.view(make_bars_service(), self.call(contracts))
+        call_value = view.report.position_value["AAPL 100 call 63d"]
+        assert call_value == pytest.approx(value, abs=0.01)
+        assert view.equity == pytest.approx(11_000 + call_value, abs=0.01)
+        weights = {r.symbol: r.weight for r in view.rows}
+        assert weights["MSFT"] == pytest.approx(10_000 / view.equity)
+        assert view.left_out == () and view.unmodelled == 0
+
+    def test_an_options_own_value_is_kept(self, make_bars_service):
+        assert self.view(make_bars_service(), self.call(10, 3_000.0)).equity == 14_000.0
+
+    def test_an_unpriced_stock_is_added_once_at_its_last_close(self, make_bars_service):
+        view = self.view(make_bars_service(), Position("AAPL", Holding.EQUITY, 10, "Brokerage"))
+        assert view.equity == pytest.approx(12_000.0)
+
+    def test_no_history_and_no_value_is_said_not_guessed(self, make_bars_service):
+        view = self.view(make_bars_service(), Position("ZZZ", Holding.EQUITY, 100, "Brokerage"))
+        history, note = view.left_out
+        assert history.startswith("ZZZ: no history from file")
+        assert note == ("ZZZ position 3 in account 'Brokerage' (quantity 100) is excluded from "
+                        "equity and the unmodelled share because its value is unknown")
+        assert view.equity == 11_000.0 and view.unmodelled == 0
+
+    def test_only_the_position_without_a_value_is_named(self, make_bars_service):
+        call = self.call(1, underlying="ZZZ")
+        view = self.view(make_bars_service(), equity("ZZZ", 10, 100.0), call)
+        history, note = view.left_out
+        assert history.startswith("ZZZ: no history from file")
+        assert f"{call.symbol} position 4 in account 'Brokerage' (quantity 1) is excluded" in note
+        assert note.count("value is unknown") == 1
+        assert view.equity == 12_000.0 and view.unmodelled == pytest.approx(1 / 12)
+
+    def test_only_the_unvalued_account_position_is_named(self, make_bars_service, tmp_path):
+        path = tmp_path / "positions.csv"
+        path.write_text("symbol,quantity,price,value,account\n"
+                        "MSFT,100,100,10000,Account A\n"
+                        "CASH,1000,,1000,Account A\n"
+                        "AAPL,10,100,1000,Account A\n"
+                        "AAPL,10,,,Account B\n", encoding="utf-8")
+        service = make_bars_service(include_aapl=False)
+        _, snap = service.import_positions(path)
+        view = service.analyse(snap, None, "file", "SPY", self.LOOKBACK, 0.04, now=self.AS_OF)
+
+        assert view.equity == 12_000.0
+        assert view.unmodelled == pytest.approx(1 / 12)
+        history, note = view.left_out
+        assert history.startswith("AAPL: no history from file")
+        assert note == ("AAPL position 4 in account 'Account B' (quantity 10) is excluded from "
+                        "equity and the unmodelled share because its value is unknown")
+
+    @pytest.mark.parametrize("values, quantities, excluded", [
+        ((1_000, None), (10, 20), (4,)),
+        ((None, 1_000), (10, 20), (3,)),
+        ((None, None), (10, 20), (3, 4)),
+        ((None, None), (10, 10), (3, 4)),
+    ])
+    def test_unvalued_rows_in_fidelity_all_accounts_are_identified(
+            self, make_bars_service, tmp_path, values, quantities, excluded):
+        path = tmp_path / "positions.csv"
+        content = export(self.AS_OF.strftime("%m/%d/%Y"), {"MSFT": 100}, 1_000)
+        for quantity, value in zip(quantities, values):
+            content += f"AAPL,{quantity},--,0,0,0,--,--,--,--,{value or '--'},--,--,--,--,--,--\n"
+        path.write_text(content, encoding="utf-8")
+        service = make_bars_service(include_aapl=False)
+        _, snap = service.import_positions(path)
+        view = service.analyse(snap, None, "file", "SPY", self.LOOKBACK, 0.04, now=self.AS_OF)
+
+        assert snap.accounts == ("All Accounts",)
+        known_value = sum(value for value in values if value is not None)
+        assert view.equity == 11_000 + known_value
+        assert view.unmodelled == pytest.approx(known_value / view.equity)
+        history, *warnings = view.left_out
+        assert history.startswith("AAPL: no history from file")
+        assert warnings == [
+            f"AAPL position {number} in account 'All Accounts' (quantity {quantities[number - 3]}) "
+            "is excluded from equity and the unmodelled share because its value is unknown"
+            for number in excluded
+        ]
+        assert "value is unknown" not in history
+
+    def test_a_held_benchmark_without_history_or_value_is_named(self, make_bars_service):
+        snap = snapshot(equity("MSFT", 100, 100.0), Position("QQQ", Holding.EQUITY, 5, "A"),
+                        Position("QQQ", Holding.EQUITY, 5, "B"), as_of=self.AS_OF)
+        view = make_bars_service().analyse(snap, None, "file", "QQQ", self.LOOKBACK, 0.04,
+                                           now=self.AS_OF)
+        notes = [note for note in view.left_out if "value is unknown" in note]
+        assert len(notes) == 2
+        assert all(note.startswith(f"QQQ position {number} in account '{account}' (quantity 5)")
+                   for note, (number, account) in zip(notes, ((2, "A"), (3, "B"))))
+
+    def test_an_unpriced_expired_option_says_so_too(self, make_bars_service):
+        old = self.call(1, expiry=self.EXPIRED)
+        view = self.view(make_bars_service(), old)
+        assert view.left_out == (
+            f"{old.symbol}: expired {self.EXPIRED}; {old.symbol} position 3 in account "
+            "'Brokerage' (quantity 1) is excluded from equity and the unmodelled share because "
+            "its value is unknown",)
+        assert view.equity == 11_000.0
+
+    def test_a_left_out_holding_with_a_value_keeps_its_line(self, make_bars_service):
+        view = self.view(make_bars_service(), equity("ZZZ", 10, 100.0),
+                         self.call(1, 0.0, expiry=self.EXPIRED))
+        missing, expired = view.left_out
+        assert missing.startswith("ZZZ: no history from file")
+        assert expired.endswith(f": expired {self.EXPIRED}")
+        assert "value is unknown" not in missing
+        assert view.unmodelled == pytest.approx(1 / 12)
 
 
 class TestRegressions:
