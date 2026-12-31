@@ -198,9 +198,10 @@ class WhatIfService:
         core = (core or (next(iter(sorted(ctx.core))) if len(ctx.core) == 1 else ctx.benchmark))
         core = core.upper()
         picks = {s: w for s, w in ctx.today.items() if s not in ctx.core and s != core}
-        core_beta = ctx.betas.get(core, 1.0 if core == ctx.benchmark else None)
+        core_beta = ctx.betas.get(core, 1.0 if core == ctx.benchmark and core not in ctx.today
+                                  else None)
         if core_beta is None:
-            raise ValueError(f"no β for the core {core}: it isn't held today")
+            raise ValueError(f"no β for the core {core}: it isn't held today, or the benchmark gives it none")
         return W.net_into_core(picks, ctx.betas, core, core_beta, target)
 
     def references(self, ctx: Context) -> dict[str, dict[str, float]]:
@@ -253,7 +254,7 @@ class WhatIfService:
         elif view.report.beta is not None:
             beta, error = view.report.beta, None
         else:
-            return None, "No β to replay: the vector has no benchmark history."
+            return None, "No β to replay: the benchmark has no history, or its returns don't vary."
         try:
             return crash_stress(market, bills, beta, error), ""
         except ValueError as exc:

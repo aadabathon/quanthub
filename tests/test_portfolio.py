@@ -85,6 +85,47 @@ class TestIdentities:
         assert risk_report(lopsided, returns, None, 0.04).n_effective < 1.1
 
 
+class TestBenchmarkBeta:
+    @pytest.mark.parametrize("benchmark_return", [0.0, 0.01])
+    @pytest.mark.filterwarnings("error::RuntimeWarning")
+    def test_constant_benchmark_leaves_beta_unavailable(self, benchmark_return):
+        dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=60)
+        stock = np.tile([-0.02, 0.03], 30)
+        returns = pd.DataFrame({"MSFT": stock, "AAPL": benchmark_return}, index=dates)
+        report = risk_report(Exposures(1000, {"MSFT": 1000}), returns, returns["AAPL"], rate=0)
+
+        assert report.beta is None
+        assert report.betas is None
+        expected_path = pd.Series((1 + benchmark_return) ** np.arange(1, 61), index=dates)
+        pd.testing.assert_series_equal(report.benchmark_path, expected_path)
+        assert report.vol == pytest.approx(0.025 * math.sqrt(60 / 59))
+        assert report.var_historical == pytest.approx({0.95: 20.0, 0.99: 20.0})
+
+    @pytest.mark.filterwarnings("error::RuntimeWarning")
+    def test_fixed_rate_benchmark_closes_leave_beta_unavailable(self):
+        dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=61)
+        stock = pd.Series(100 * np.cumprod([1.0] + [0.98, 1.03] * 30), index=dates)
+        benchmark = pd.Series(100 * 1.0001 ** np.arange(len(dates)), index=dates)
+        returns = simple_returns({"MSFT": stock, "AAPL": benchmark})
+        report = risk_report(Exposures(1000, {"MSFT": 1000}), returns, returns["AAPL"], rate=0)
+
+        assert report.beta is None
+        assert report.betas is None
+        pd.testing.assert_series_equal(report.benchmark_path, benchmark.iloc[1:] / benchmark.iloc[0])
+        assert report.vol == pytest.approx(0.025 * math.sqrt(60 / 59))
+        assert report.var_historical == pytest.approx({0.95: 20.0, 0.99: 20.0})
+
+    @pytest.mark.parametrize("scale", [1.0, 1e-10])
+    def test_holding_beta_is_weighted_by_its_share_of_equity(self, scale):
+        dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=60)
+        market = np.tile([-0.01, 0.015], 30) * scale
+        returns = pd.DataFrame({"MSFT": 2 * market, "AAPL": market}, index=dates)
+        report = risk_report(Exposures(1000, {"MSFT": 500}), returns, returns["AAPL"], rate=0)
+
+        assert report.betas == pytest.approx([2.0])
+        assert report.beta == pytest.approx(1.0)
+
+
 class TestValueAtRisk:
     def test_gaussian_var_and_es_closed_forms(self, report):
         for alpha in (0.95, 0.99):

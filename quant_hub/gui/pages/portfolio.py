@@ -733,7 +733,9 @@ class PortfolioPage(ScrollPage):
             _money(r.es_historical[0.99]), "critical",
             hint=f"historical · Gaussian {_money(r.es_gaussian[0.99])}")
         if r.beta is None:
-            self._tiles["beta"].set_value("—", hint=f"no {view.benchmark} history")
+            hint = (f"no {view.benchmark} history" if r.benchmark_path is None
+                    else f"{view.benchmark} has no return variation")
+            self._tiles["beta"].set_value("—", hint=hint)
         else:
             self._tiles["beta"].set_value(
                 f"{r.beta:.2f}", hint=f"{view.benchmark} −1% ≈ {_money(-0.01 * r.beta * e)}")
