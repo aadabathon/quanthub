@@ -93,6 +93,16 @@ fiscal years. The forward ones need estimates. So here (Review D):
 - **The balances** are at the latest quarter end, or at the fiscal year's
   end.
 
+The stored traded closes are split-adjusted (D38), while cover counts are
+as filed. Keep the last filed count for each cover date and compare
+consecutive positive counts. If the larger is at least 1.2 times the
+smaller, with the later date after the column's count and the earlier date
+on or before the last stored close, leave market cap missing. A jump can
+also be a large issue, so it cannot supply a split factor. A weighted-average
+stand-in is dated at its period end for this check. This misses stock
+dividends under 20% and a split in "Last 4Q" before the next cover page
+supplies a count.
+
 **Market cap and enterprise value (Review B):**
 
 .. math::
@@ -124,8 +134,7 @@ Dividend yield          dividends paid :math:`/ M`
 of four quarterly EPS. FA1 never derives a per-share quarter, so that sum
 is often missing. It's also not exact, since each quarter has its own
 share count. Market cap over net income is the same ratio up to the share
-count, and it can always be computed. Its note says which shares were
-used.
+count. Its note says which shares were used.
 
 **A multiple is "n/m" (Review C)** when its denominator is zero or
 negative: a P/E on a loss, or EV/EBITDA on a negative EBITDA. Its note
@@ -248,6 +257,8 @@ LATEST = "Last 4Q"
 CLOSE_SLACK_DAYS = 7
 #: A cover page dated this long after a year's end is that year's 10-K's.
 COVER_WINDOW_DAYS = 150
+#: A 5-for-4 split qualifies, well above an ordinary quarter's buyback or issue.
+SHARE_JUMP_FACTOR = 1.2
 NM = "n/m"
 
 
@@ -433,35 +444,65 @@ def _close(closes: pd.Series | None, on_or_before: date | None) -> tuple[date, f
     return day, float(usable.iloc[-1])
 
 
-def _shares(cover: Sequence[Fact], after: date | None, weighted: Cell
-            ) -> tuple[float, str, tuple[Fact, ...]] | None:
+def _cover_counts(cover: Sequence[Fact]) -> list[tuple[date, Fact]]:
+    by_date = {date.fromisoformat(f.end): f
+               for f in sorted(cover, key=lambda f: (f.filed, f.accession))
+               if f.unit == "shares"}
+    return sorted((day, f) for day, f in by_date.items() if f.value > 0)
+
+
+def _share_jumps(cover: Sequence[tuple[date, Fact]], last_close: date) -> list[tuple[date, str]]:
+    jumps = []
+    for (before, old), (after, new) in zip(cover, cover[1:]):
+        if before > last_close:
+            break
+        if max(old.value, new.value) / min(old.value, new.value) >= SHARE_JUMP_FACTOR:
+            jumps.append((after, f"the share count went from {old.value:,.0f} ({before}) to "
+                                 f"{new.value:,.0f} ({after}), a split or a large issue: "
+                                 "stored closes are adjusted for later splits and this count isn't"))
+    return jumps
+
+
+@dataclass(frozen=True)
+class _ShareCount:
+    day: date
+    value: float
+    note: str
+    facts: tuple[Fact, ...]
+
+
+def _shares(cover: Sequence[tuple[date, Fact]], period_end: date, weighted: Cell,
+            *, latest: bool = False) -> _ShareCount | None:
     """N (section 5): the cover page's shares outstanding (the latest, or
     the first dated after a year's end), else the weighted-average diluted
     shares, labelled."""
-    dated = sorted((date.fromisoformat(f.end), f) for f in cover if f.unit == "shares")
-    if after is None:
-        chosen = dated[-1] if dated else None
+    if latest:
+        chosen = cover[-1] if cover else None
     else:
-        chosen = next(((d, f) for d, f in dated
-                       if after < d <= after + timedelta(days=COVER_WINDOW_DAYS)), None)
+        cutoff = period_end + timedelta(days=COVER_WINDOW_DAYS)
+        chosen = next(((d, f) for d, f in cover if period_end < d <= cutoff), None)
     if chosen is not None:
         d, f = chosen
-        return f.value, f"{f.value:,.0f} shares outstanding (cover page, {d})", (f,)
-    if weighted.value is not None:
-        return (weighted.value, f"{weighted.value:,.0f} weighted-average diluted shares (no "
-                "cover-page count, so a stand-in)", weighted.facts)
+        return _ShareCount(d, f.value, f"{f.value:,.0f} shares outstanding (cover page, {d})", (f,))
+    if weighted.value is not None and weighted.value > 0:
+        return _ShareCount(period_end, weighted.value,
+                           f"{weighted.value:,.0f} weighted-average diluted shares (no "
+                           "cover-page count, so a stand-in)", weighted.facts)
     return None
 
 
-def _market_cap(close: tuple[date, float] | None, shares) -> Cell:
+def _market_cap(close: tuple[date, float] | None, shares: _ShareCount | None,
+                jumps: Sequence[tuple[date, str]]) -> Cell:
     if close is None:
         return _missing("no stored close for the date")
     if shares is None:
         return _missing("no share count: neither the cover page nor the income statement has one")
+    reason = next((note for day, note in jumps if day > shares.day), None)
+    if reason is not None:
+        return _missing(reason)
     day, price = close
-    count, note, facts = shares
-    return Cell(Status.COMPUTED, price * count, facts,
-                f"computed: the close {price:,.2f} on {day} × {note}")
+    return Cell(Status.COMPUTED, price * shares.value, shares.facts,
+                f"computed: the close {price:,.2f} on {day} × {shares.note}")
 
 
 def _enterprise_value(cap: Cell, balances: Mapping[str, Cell]) -> Cell:
@@ -491,6 +532,8 @@ def _enterprise_value(cap: Cell, balances: Mapping[str, Cell]) -> Cell:
 
 def _ratio(key: str, numerator: Cell, denominator: Cell, num: str, den: str, column: str
            ) -> Cell:
+    if den == "market_cap" and denominator.value is None:
+        return _missing(f"no market cap: {denominator.note}")
     if numerator.value is None:
         return _missing(f"no {_NAMES[num]}: {numerator.note}")
     if denominator.value is None:
@@ -503,8 +546,7 @@ def _ratio(key: str, numerator: Cell, denominator: Cell, num: str, den: str, col
 
 
 def _column(label: str, flows: Mapping[str, Cell], balances: Mapping[str, Cell],
-            close, shares, context: str) -> MultipleColumn:
-    cap = _market_cap(close, shares)
+            cap: Cell, context: str) -> MultipleColumn:
     ev = _enterprise_value(cap, balances)
     inputs = {"market_cap": cap, "enterprise_value": ev, **flows, "equity": balances["equity"]}
     ratios = {key: _ratio(key, inputs[num], inputs[den], num, den, context)
@@ -520,31 +562,36 @@ def multiples(quarterly: Statements, yearly: Statements, closes: pd.Series | Non
               cover: Sequence[Fact], years: int = YEARS, closes_currency: str = "USD"
               ) -> tuple[MultipleColumn, ...]:
     """"Last 4Q", then one column per past fiscal year, latest first
-    (section 5). ``closes`` are the stored closes as quoted, by date."""
+    (section 5). ``closes`` are the stored split-adjusted traded closes, by date."""
     columns = []
     if quarterly.currency != closes_currency:
         why = (f"the statements are in {quarterly.currency} and the closes in "
                f"{closes_currency}: no FX rate is stored")
         empty = MappingProxyType({key: _missing(why) for key, *_ in MULTIPLES})
         return (MultipleColumn(LATEST, _missing(why), _missing(why), empty),)
+    cover_counts = _cover_counts(cover)
+    latest_close = _close(closes, None)
+    jumps = _share_jumps(cover_counts, latest_close[0]) if latest_close is not None else []
     if quarterly.periods:
         flows = {k: trailing_twelve_months(quarterly, k) for k in _FLOWS}
         flows["ebitda"] = _ebitda(trailing_twelve_months(quarterly, "operating_income"),
                                   trailing_twelve_months(quarterly, "depreciation_amortization"))
         balances = {k: quarterly.row(k)[-1] for k in _BALANCES}
-        shares = _shares(cover, None, quarterly.row("shares_diluted")[-1])
+        shares = _shares(cover_counts, quarterly.periods[-1].end,
+                         quarterly.row("shares_diluted")[-1], latest=True)
         span = (f"last 4Q, {quarterly.periods[-4].label} to {quarterly.periods[-1].label}"
                 if len(quarterly.periods) >= 4 else "last 4Q")
-        columns.append(_column(LATEST, flows, balances, _close(closes, None), shares, span))
+        columns.append(_column(LATEST, flows, balances, _market_cap(latest_close, shares, jumps),
+                               span))
     for i in range(len(yearly.periods) - 1, max(len(yearly.periods) - 1 - years, -1), -1):
         period = yearly.periods[i]
         flows = {k: yearly.row(k)[i] for k in _FLOWS}
         flows["ebitda"] = _ebitda(yearly.row("operating_income")[i],
                                   yearly.row("depreciation_amortization")[i])
         balances = {k: yearly.row(k)[i] for k in _BALANCES}
-        shares = _shares(cover, period.end, yearly.row("shares_diluted")[i])
-        columns.append(_column(period.label, flows, balances, _close(closes, period.end),
-                               shares, period.label))
+        shares = _shares(cover_counts, period.end, yearly.row("shares_diluted")[i])
+        cap = _market_cap(_close(closes, period.end), shares, jumps)
+        columns.append(_column(period.label, flows, balances, cap, period.label))
     return tuple(columns)
 
 
