@@ -296,7 +296,9 @@ class PortfolioPage(ScrollPage):
 
     def _render_held(self, report: HeldReport) -> None:
         if report.returns is None:
-            self._replay_card.set_subtitle(f"As held: {report.reason}")
+            names = ", ".join(report.unpriced_names[:8])
+            self._replay_card.set_subtitle(f"As held: {report.reason}"
+                                           + (f"; held with no price: {names}" if names else ""))
             return
         dates = report.value.index
         mine = growth(report.returns.daily, dates[0]).reindex(dates)

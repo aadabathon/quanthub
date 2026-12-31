@@ -47,6 +47,8 @@ UNITS = {
     "twr": "time-weighted return over the window; mwr, money-weighted, is a year",
     "carried": "names without closes, carried at their last trade price; carried_share_end "
                "is their share of the book's gross value on the last day",
+    "held_without_price": "names held on some day with neither a close nor a trade price; "
+                          "no return is measured until every holding has one",
     "numbers": "rounded to 7 significant figures",
 }
 TRADED = (Kind.BUY, Kind.SELL, Kind.SHORT, Kind.COVER)
@@ -151,5 +153,6 @@ def held(report, missing: dict[str, str], now: datetime) -> dict:
         market=({"symbol": m.symbol, "value_end_usd": m.value_end, "twr": m.twr,
                  "mwr_annual": m.mwr, "mwr_note": m.mwr_note or None} if m else None),
         carried_at_cost=list(report.carried_names),
+        held_without_price=list(report.unpriced_names),
         carried_share_end=float(report.carried.iloc[-1]) if len(report.carried) else None,
         reason=report.reason or None, not_priced=dict(missing))

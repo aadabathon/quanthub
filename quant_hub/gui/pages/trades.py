@@ -391,7 +391,9 @@ class TradesPage(ScrollPage):
                         "spy_twr", "spy_mwr", "diff", "carried"):
                 s.set_value(key, "—")
             self._held_chart.clear()
-            self._held_note.set_text(f"No returns: {report.reason}.")
+            names = ", ".join(report.unpriced_names[:8])
+            self._held_note.set_text(f"No returns: {report.reason}."
+                                     + (f" Held with no price: {names}." if names else ""))
             self._header.set_status("No stretch of history could be priced.")
             return
         r, v = report.returns, report.value

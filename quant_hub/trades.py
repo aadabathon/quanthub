@@ -102,7 +102,9 @@ def text_held(doc: dict) -> str:
     if doc["reason"]:
         return (f"no returns as held: {doc['reason']}"
                 + (f" (the price source serves closes from {doc['served_from']} only)"
-                   if doc["served_from"] else ""))
+                   if doc["served_from"] else "")
+                + (f"\n  held with no price: {', '.join(doc['held_without_price'])}"
+                   if doc["held_without_price"] else ""))
     m = doc["market"]
     lines = [f"as held, {doc['start']} to {doc['end']}: time-weighted {_pct(doc['twr'])} "
              f"({_pct(doc['twr_annual'])} a year), money-weighted "

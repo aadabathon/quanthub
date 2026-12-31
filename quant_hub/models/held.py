@@ -53,6 +53,24 @@ reinvestments, transfers, splits and option events (``models/ledger.py``'s
 replay, from zero; the replay already checks that it reaches every
 export).
 
+Each symbol's balance is the exact sum of its signed transaction quantities
+as decimal numbers. The closing balance is converted to a float for
+valuation only after summing, so a complete exit cancels to zero and even
+a tiny residual represents a position.
+
+**An option event only closes.** An expiry, assignment or exercise moves
+an account's units toward zero and never past it:
+
+.. math::  \Delta = \operatorname{sign}(q)\,\min(|q|, |N|)
+           \ \text{ if } qN < 0, \text{ else } 0
+
+for the event's quantity q and the account's units N, after that day's
+other rows (a file can list an expiry above the purchase it closes). Any
+excess closed a contract whose opening the history didn't read, such as
+an opening sale kept as ``other``. Counting it would open a position
+nobody holds. It's per account, as one account's expiry can't close
+another's contract.
+
 **Core funds are cash, not holdings** (section 0, point 3): their units
 are dollars, and they sit in :math:`C_t`.
 
@@ -76,8 +94,10 @@ are dollars, and they sit in :math:`C_t`.
 - **The book is every account together.** A transfer between two of your
   accounts cancels.
 - **A holding with no close that day** (a name without bars, an option
-  without option prices, crypto) is carried at its **last trade price**,
-  and that day is marked "partly at cost".
+  without option prices, crypto) is carried at its **last trade price**
+  when one is available, and that day is marked "partly at cost".
+  If a position has neither price, the session's value and carried share
+  are unknown. Any nonzero balance requires a price.
 
   **Review:** carrying, rather than dropping the day, keeps the chain of
   returns unbroken. The share of value carried is shown, so a day that's
@@ -141,6 +161,9 @@ prices.
 
 **Review:** the start is the first session on which the book is at least
 90% priced by closes, not carried. An IBKR backfill extends it back.
+A session with an unpriced position is ineligible, and the window begins
+after the last ineligible session. When a transferred holding first gets
+a price, its value is included in the opening book for the new window.
 
 **For review (2026-11-28): and the market's.** Section 6 needs the
 market's adjusted close on the window's first session. So the window
@@ -154,7 +177,8 @@ The report names what it couldn't price: the sessions from the history's
 first (``history_start``) to the window's start. When the source's plan
 is why, it also gives the first day the source serves (``served_from``,
 from the service). The names "carried at a last trade price" are those
-carried inside the window.
+carried inside the window. The names held with no price at all
+(``unpriced_names``) are always from before it, or why there's none.
 
 8. The page
 -----------
@@ -168,11 +192,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from fractions import Fraction
 
 import numpy as np
 import pandas as pd
 
-from quant_hub.data.activity import TRADES, Kind, Transaction
+from quant_hub.data.activity import OPTION_EVENTS, TRADES, Kind, Transaction
 from quant_hub.data.types import PriceBasis
 
 CARRIED_LIMIT = 0.10             # the window starts at 90% priced by closes (section 7)
@@ -207,13 +232,15 @@ def book(transactions: Iterable[Transaction], cash_funds: set[str],
     """Sections 1 and 2: units and cash at each session's close, by trade
     date, from the first row of the history. Cash funds are cash (their
     share moves are cash into cash); a row the importer couldn't read
-    (``other``) moves its cash, as the broker did, but no shares."""
+    (``other``) moves its cash, as the broker did, but no shares, and an
+    option event closes at most what its account holds."""
     n = len(sessions)
-    units: dict[str, np.ndarray] = {}
+    unit_changes: dict[str, dict[int, Fraction]] = {}
     prices: dict[str, list[tuple[int, float]]] = {}
     multipliers: dict[str, float] = {}
+    in_account: dict[tuple[str, str], Fraction] = {}
     cash = np.zeros(n)
-    for t in transactions:
+    for t in sorted(transactions, key=lambda t: (t.trade_date, t.kind in OPTION_EVENTS)):
         i = _session(sessions, t.trade_date)
         if i >= n:
             continue
@@ -221,11 +248,28 @@ def book(transactions: Iterable[Transaction], cash_funds: set[str],
         if not in_fund:
             cash[i] += t.amount
         if t.quantity != 0 and not in_fund and t.kind is not Kind.OTHER:
-            units.setdefault(t.symbol, np.zeros(n))[i] += t.quantity
+            key = (t.account, t.symbol)
+            balance, change = in_account.get(key, Fraction(0)), Fraction(str(t.quantity))
+            if t.kind in OPTION_EVENTS:
+                change = _closing(balance, change)
+            in_account[key] = balance + change
+            changes = unit_changes.setdefault(t.symbol, {})
+            changes[i] = changes.get(i, 0) + change
             multipliers[t.symbol] = t.multiplier
             if t.kind in TRADES and t.price is not None:
                 prices.setdefault(t.symbol, []).append((i, t.price * t.multiplier))
-    held = pd.DataFrame({s: np.cumsum(q) for s, q in units.items()}, index=sessions)
+    units: dict[str, np.ndarray] = {}
+    for symbol, changes in unit_changes.items():
+        balances = np.empty(n)
+        balance = Fraction(0)
+        start = 0
+        for i, change in sorted(changes.items()):
+            balances[start:i] = float(balance)
+            balance += change
+            start = i
+        balances[start:] = float(balance)
+        units[symbol] = balances
+    held = pd.DataFrame(units, index=sessions)
     last = pd.DataFrame(index=sessions, columns=list(held.columns), dtype=float)
     for symbol, points in prices.items():
         for i, p in points:
@@ -234,41 +278,59 @@ def book(transactions: Iterable[Transaction], cash_funds: set[str],
                 multipliers)
 
 
+def _closing(balance: Fraction, change: Fraction) -> Fraction:
+    """The part of an option event's ``change`` that closes ``balance``
+    (section 1): none if it points away from zero, never past zero."""
+    if balance * change >= 0:
+        return Fraction(0)
+    return change if abs(change) <= abs(balance) else -balance
+
+
 @dataclass(frozen=True)
 class Valued:
     """Section 2 on the sessions."""
 
-    value: pd.Series               # V_t
-    carried: pd.Series             # the share of gross value at a carried price
+    value: pd.Series               # V_t, NaN on sessions with an unpriced position
+    carried: pd.Series             # the share of gross value at a carried price, or NaN
     price: pd.DataFrame            # session x symbol: the price used, per unit
-    carried_names: tuple[str, ...]  # held on some session without a close, any session
+    carried_names: tuple[str, ...]  # held at the last trade price on some session
     is_close: pd.DataFrame | None = None   # session x symbol: priced by a close that day
+    unpriced_names: tuple[str, ...] = ()   # held with neither price on some session
 
 
 def value(b: Book, closes: Mapping[str, pd.Series]) -> Valued:
     """Section 2: units at each session's traded close, a name without one
-    that day at its last trade price (carried), plus all the cash."""
+    that day at its last trade price (carried), plus all the cash. The book's
+    value is unknown when a held name has neither price."""
     used = pd.DataFrame(index=b.sessions, columns=b.units.columns, dtype=float)
     is_close = pd.DataFrame(False, index=b.sessions, columns=b.units.columns)
     for symbol in b.units.columns:
         close = closes.get(symbol)
         on_day = (close.reindex(b.sessions) * b.multipliers.get(symbol, 1.0)
                   if close is not None else pd.Series(np.nan, index=b.sessions))
+        on_day = on_day.where(np.isfinite(on_day) & (on_day > 0))
+        last = b.last_price[symbol]
+        last = last.where(np.isfinite(last) & (last > 0))
         is_close[symbol] = on_day.notna()
-        used[symbol] = on_day.fillna(b.last_price[symbol])
+        used[symbol] = on_day.fillna(last)
+    no_price = b.units.ne(0) & used.isna()
+    complete = ~no_price.any(axis=1)
+    without = no_price.any(axis=0)
     exposure = (b.units * used).fillna(0.0)
     held_value = exposure.sum(axis=1)
     gross = exposure.abs().sum(axis=1)
     carried_value = exposure.where(~is_close, 0.0).abs().sum(axis=1)
     carried = (carried_value / gross).where(gross > 0, 0.0)
-    return Valued(held_value + b.cash, carried, used, _carried_names(b.units, is_close),
-                  is_close)
+    return Valued((held_value + b.cash).where(complete), carried.where(complete), used,
+                  _carried_names(b.units, is_close, used), is_close,
+                  tuple(sorted(without[without].index)))
 
 
-def _carried_names(units: pd.DataFrame, is_close: pd.DataFrame) -> tuple[str, ...]:
-    """The names held on some session without a close that day."""
-    held_any = units != 0
-    return tuple(sorted(s for s in units.columns if (held_any[s] & ~is_close[s]).any()))
+def _carried_names(units: pd.DataFrame, is_close: pd.DataFrame,
+                   price: pd.DataFrame) -> tuple[str, ...]:
+    """The names held at a last trade price on some session."""
+    carried = (units.ne(0) & ~is_close & price.notna()).any(axis=0)
+    return tuple(sorted(carried[carried].index))
 
 
 # ------------------------------------------------------------ 3
@@ -410,13 +472,12 @@ def drawdown(path: pd.Series) -> pd.Series:
 
 
 def window_start(valued: Valued, limit: float = CARRIED_LIMIT) -> int | None:
-    """Section 7: the first session with something held, at most ``limit``
-    of it carried, from which every later session is too."""
-    ok = ((valued.carried <= limit) & (valued.value.abs() > 0)).to_numpy()
-    for k in range(len(ok)):
-        if ok[k:].all():
-            return k
-    return None
+    """Section 7: the first session from which every session has a known,
+    nonzero value with at most ``limit`` of its gross exposure carried."""
+    ok = valued.value.notna() & valued.value.ne(0) & valued.carried.le(limit)
+    ineligible = np.flatnonzero(~ok.to_numpy(dtype=bool, na_value=False))
+    start = int(ineligible[-1]) + 1 if len(ineligible) else 0
+    return start if start < len(ok) else None
 
 
 @dataclass(frozen=True)
@@ -437,6 +498,7 @@ class HeldReport:
     history_start: date | None = None   # the first session replayed (section 7)
     served_from: date | None = None     # the source's first served day, when it limits
     market_basis: PriceBasis | None = None   # the market's closes: adjusted, else traded (D38)
+    unpriced_names: tuple[str, ...] = ()     # held with no price on some session (section 7)
 
 
 @dataclass(frozen=True)
@@ -455,7 +517,9 @@ def unpriced(report: HeldReport) -> Unpriced | None:
     first, start = report.history_start, report.start
     if first is None or start is None or start <= first:
         return None
-    why = "until then, closes covered under 90% of the book's value, or the market had none"
+    names = f" ({', '.join(report.unpriced_names[:8])})" if report.unpriced_names else ""
+    why = (f"until then, some holdings had no usable price{names}, closes covered under 90% "
+           "of the book's value, or the market had no close")
     if report.served_from is not None and report.served_from > first:
         why += (f"; the price source serves closes from {report.served_from} only, so older "
                 "ones need another source, such as IBKR's history or an imported file")
@@ -484,14 +548,18 @@ def held(transactions: Sequence[Transaction], cash_funds: set[str],
         else:
             k = max(k, m)
     if k is None or k >= len(sessions) - 1:
-        return HeldReport(None, None, valued.value.iloc[:0], flow.iloc[:0], valued.carried,
+        # Trades reports the final session's carried share even without returns.
+        carried = valued.carried if valued.carried.iloc[-1:].notna().any() else valued.carried.iloc[:0]
+        return HeldReport(None, None, valued.value.iloc[:0], flow.iloc[:0], carried,
                           None, None, valued.carried_names, 0.0, 0.0,
-                          "no stretch of sessions is 90% priced by closes", first)
+                          "no stretch of sessions is 90% priced by closes", first,
+                          unpriced_names=valued.unpriced_names)
     v, f = valued.value.iloc[k:], flow.iloc[k:]
     r = returns(v, f)
     later = f.iloc[1:]
     bench = market_book(market[0], v, f, market[1]) if market is not None else None
-    names = _carried_names(b.units.iloc[k:], valued.is_close.iloc[k:])
+    names = _carried_names(b.units.iloc[k:], valued.is_close.iloc[k:], valued.price.iloc[k:])
     return HeldReport(v.index[0].date(), v.index[-1].date(), v, f, valued.carried.iloc[k:], r,
                       bench, names, float(later[later > 0].sum()),
-                      float(later[later < 0].sum()), "", first)
+                      float(later[later < 0].sum()), "", first,
+                      unpriced_names=valued.unpriced_names)
