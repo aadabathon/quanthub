@@ -44,6 +44,10 @@ actually held (TR6, ``models/held.py``).
   the trip's own split and what it offered (MFE, MAE, capture).
 - **Transactions:** the whole history, newest first.
 
+An import that adds transactions clears both measurements, which were of the
+history before it. They aren't run again by themselves: a run can fetch for
+minutes.
+
 One TaskRunner job loads everything; a few thousand rows take well under a
 second.
 """
@@ -88,6 +92,12 @@ _ROW = 30
 _EMPTY = ("No history yet. Import your broker's activity: Fidelity's Activity & Orders "
           "download, or a CSV in the generic layout (date, account, kind, symbol, quantity, "
           "price, commission, fees, amount).")
+_TIMING_NOTE = ("Better days: the closes around each decision that were a better price, out of "
+                "the window; luck averages half (10/20, 5/10). After: what the stock did next, "
+                "beyond the market, and how many went your way.")
+_HELD_NOTE = ("Time-weighted: what the holdings did, deposits and withdrawals left out. "
+              "Money-weighted: the rate your actual dollars earned, timing in. Measured over the "
+              "price source's history; the first run fetches every symbol's closes.")
 
 
 @dataclass(frozen=True)
@@ -123,6 +133,7 @@ class TradesPage(ScrollPage):
         self._activity, self._market, self._tasks = activity, market, tasks
         self._timing: dict[Piece, PieceTiming] = {}
         self._trips: list[RoundTrip] = []
+        self._history_version = 0         # up one with each import that adds (worker thread)
         self._import_dir = str(Path.home())
         self._loaded_once = False
         self._import_reported = False     # the note shows an import's result, not a summary
@@ -206,10 +217,7 @@ class TradesPage(ScrollPage):
                                      on_click=self.measure)
         card.body.addWidget(self._timing_button)
         self._timing_note = Note("ph.info", "info", width=_NOTE, reading=True)
-        self._timing_note.set_text("Better days: the closes around each decision that were a "
-                                   "better price, out of the window; luck averages half (10/20, "
-                                   "5/10). After: what the stock did next, beyond the market, "
-                                   "and how many went your way.")
+        self._timing_note.set_text(_TIMING_NOTE)
         card.body.addWidget(self._timing_note)
         rows = []
         for side, prefix in (("Entries", "e"), ("Exits", "x")):
@@ -282,10 +290,7 @@ class TradesPage(ScrollPage):
         ])
         self._held_card.body.addWidget(self._held_stats)
         self._held_note = Note("ph.info", "info", reading=True)
-        self._held_note.set_text("Time-weighted: what the holdings did, deposits and "
-                                 "withdrawals left out. Money-weighted: the rate your actual "
-                                 "dollars earned, timing in. Measured over the price source's "
-                                 "history; the first run fetches every symbol's closes.")
+        self._held_note.set_text(_HELD_NOTE)
         self._held_card.body.addWidget(self._held_note)
         return self._held_card
 
@@ -319,6 +324,33 @@ class TradesPage(ScrollPage):
         self._import_button.setEnabled(True)
         self._header.set_status(str(exc), error=True)
 
+    # ----------------------------------------------------------- measuring
+    def _submit_measurement(self, measure, render, on_error, run_button) -> None:
+        """Run ``measure`` on the worker and ``render`` its result, unless an
+        import has changed the history since the run began. The version is
+        read when the run starts, not when it's asked for: a run queued
+        behind an import reads the new history, so it counts."""
+        def job():
+            return self._history_version, measure()
+
+        def done(measured) -> None:
+            version, result = measured
+            if version == self._history_version:
+                render(result)
+            else:
+                run_button.setEnabled(True)
+
+        self._tasks.submit(job, on_done=done, on_error=on_error)
+
+    def _clear_measured(self) -> None:
+        """Both measurements' cards as they were before any was run."""
+        self._timing = {}
+        for stats in (self._timing_stats, self._trip_timing, self._held_stats):
+            stats.clear()
+        self._held_chart.clear()
+        self._timing_note.set_text(_TIMING_NOTE)
+        self._held_note.set_text(_HELD_NOTE)
+
     # -------------------------------------------------------------- timing
     def measure(self) -> None:
         """Measure every trade's timing on the worker thread (module docstring)."""
@@ -326,8 +358,8 @@ class TradesPage(ScrollPage):
         self._timing_button.setEnabled(False)
         self._header.set_status(f"Measuring timing from {source}: the first run fetches every "
                                 "symbol's bars, seconds each on a free plan…")
-        self._tasks.submit(lambda: self._activity.timing(self._market, source),
-                           on_done=self._render_timing, on_error=self._timing_error)
+        self._submit_measurement(lambda: self._activity.timing(self._market, source),
+                                 self._render_timing, self._timing_error, self._timing_button)
 
     def _timing_error(self, exc: Exception) -> None:
         self._timing_button.setEnabled(True)
@@ -374,9 +406,9 @@ class TradesPage(ScrollPage):
         self._held_button.setEnabled(False)
         self._header.set_status(f"Measuring returns as held from {source}: every symbol's "
                                 "closes, then the account day by day…")
-        self._tasks.submit(lambda: self._activity.held(self._market, source),
-                           on_done=lambda result: self._render_held(result, source),
-                           on_error=self._held_error)
+        self._submit_measurement(lambda: self._activity.held(self._market, source),
+                                 lambda result: self._render_held(result, source),
+                                 self._held_error, self._held_button)
 
     def _held_error(self, exc: Exception) -> None:
         self._held_button.setEnabled(True)
@@ -470,8 +502,15 @@ class TradesPage(ScrollPage):
         """Import history files (all or none), then reload the page."""
         self._import_button.setEnabled(False)
         self._header.set_status(f"Importing {', '.join(p.name for p in paths)}…")
-        self._tasks.submit(lambda: self._activity.import_activity(paths),
+        self._tasks.submit(lambda: self._import_job(paths),
                            on_done=self._on_imported, on_error=self._on_import_error)
+
+    def _import_job(self, paths: list[Path]) -> list[FileImported]:
+        """Worker thread: the import, and whether it changed the history."""
+        results = self._activity.import_activity(paths)
+        if any(r.summary.added for r in results):
+            self._history_version += 1
+        return results
 
     def _on_imported(self, results: list[FileImported]) -> None:
         self._import_button.setEnabled(True)
@@ -485,6 +524,8 @@ class TradesPage(ScrollPage):
                      + "; ".join(unrecognized[:5]) + ("…" if len(unrecognized) > 5 else ""))
         self._import_note.set_text(text)
         self._import_reported = True
+        if added:
+            self._clear_measured()
         self._header.set_status(f"Imported {added:,} new transactions.")
         self.reload()
 
