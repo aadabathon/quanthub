@@ -78,6 +78,7 @@ from quant_hub.services.valuation import (
     Price,
     ScreenRow,
     ValuationService,
+    price_gap,
     refusal,
     valuation_years,
 )
@@ -94,6 +95,9 @@ _TERMINAL = {"Last year (original)": LAST_YEAR, "Steady state": STEADY_STATE}
 _AS_OF = ("Fiscal year end", "Today")
 _SECURITIES = ("Not netted", "Netted")
 _TYPED = "typed"
+_SAVED_PRICE_PREFIX = "saved · "
+_OVERRIDES = (("net_debt", "net_debt_override"), ("shares", "shares_override"),
+              ("base_revenue", "base_revenue_override"))
 _WACC_STEPS = (-0.02, -0.01, 0.0, 0.01, 0.02)       # the original CLI's grid around WACC
 _GROWTH_STEPS = (-0.01, -0.005, 0.0, 0.005, 0.01)   # and around terminal growth
 _TERMINAL_WARN = 0.75                               # the plan's flag: most value past the horizon
@@ -121,10 +125,17 @@ def _money(value: float | None, currency: str = "USD") -> str:
 
 
 def _per_share(value: float, currency: str = "USD") -> str:
+    value = float(value)
     if not math.isfinite(value):
         return "—"
     prefix = "$" if currency == "USD" else f"{currency} "
     return f"−{prefix}{-value:,.2f}" if value < 0 else f"{prefix}{value:,.2f}"
+
+
+def _saved_price_currency(payload: dict) -> str:
+    price = payload["price"]
+    typed = price["basis"].split(" · ")[-1] == _TYPED
+    return price.get("currency") or (payload.get("currency", "USD") if typed else "USD")
 
 
 def _pct(value: float | None, digits: int = 1) -> str:
@@ -144,10 +155,14 @@ class ValuationPage(ScrollPage):
         self._tasks = tasks
         self._state_store = state_store
         self._history: FinancialHistory | None = None
+        self._company_cik: str | None = None
         self._result: ValuationResult | None = None
         self._assumed: Assumptions | None = None
         self._price_basis = _TYPED
-        self._price_source = ""
+        self._price_source = _TYPED
+        self._price_currency: str | None = None  # A live typed price follows the filing currency.
+        self._price_as_of: datetime | None = None
+        self._price_token = 0
         self._screen_rows: list[ScreenRow] = []
         self._saved_ids: list[int] = []
         self._token = 0
@@ -299,8 +314,8 @@ class ValuationPage(ScrollPage):
     def _build_sensitivity(self) -> Card:
         self._sensitivity_card = Card("Sensitivity: WACC × terminal growth", "")
         # Growth in percent units, so the numeric axis reads 2.5 rather than 0.025.
-        self._heatmap = Heatmap(x_name="terminal growth", x_fmt="{:.1f}%", value_fmt="${:,.2f}",
-                                value_axis="money", value_name="value per share")
+        self._heatmap = Heatmap(x_name="terminal growth", x_fmt="{:.1f}%", value_fmt="{:,.2f}",
+                                value_axis="price", value_name="value per share")
         self._heatmap.setMinimumHeight(220)
         self._sensitivity_card.body.addWidget(self._heatmap)
         return self._sensitivity_card
@@ -382,12 +397,24 @@ class ValuationPage(ScrollPage):
         self._header.set_status(f"{'Refreshing' if refresh else 'Loading'} {identifier}…")
         self._tasks.submit(lambda: self._valuation.company(identifier, refresh),
                            on_done=lambda hist: self._on_company(token, hist, seed=True),
-                           on_error=self._on_error)
+                           on_error=lambda exc: self._on_company_error(token, exc))
 
     def _on_company(self, token: int, hist: FinancialHistory, seed: bool) -> None:
         if token != self._token:
             return                                   # superseded by a later load
+        previous_cik = self._company_cik
+        changed = hist.cik != previous_cik
         self._history = hist
+        self._company_cik = hist.cik
+        if seed and changed:
+            self._price_token += 1
+            if previous_cik is not None:
+                self._clear_price()
+                for key, _ in _OVERRIDES:
+                    self._fields[key].set_text("")
+                self._clear_result("")
+        if self._price_currency is None and self._price.text():
+            self._show_typed_price_caption()
         self._header.set_status(f"{hist.company or hist.cik} · {len(hist.years)} fiscal years · "
                                 f"{hist.sources.get('data', '')}")
         self._render_filings(hist)
@@ -432,9 +459,7 @@ class ValuationPage(ScrollPage):
     def _assumptions(self, hist: FinancialHistory) -> tuple[Assumptions, str]:
         years = int(self._fields["years"].number(integer=True, minimum=1))
         overrides = {name: self._fields[key].number(allow_blank=True)
-                     for key, name in (("net_debt", "net_debt_override"),
-                                       ("shares", "shares_override"),
-                                       ("base_revenue", "base_revenue_override"))}
+                     for key, name in _OVERRIDES}
         s, note = (valuation_years(hist, date.today()) if self._as_of.current() == "Today"
                    else (0.0, ""))
         return Assumptions(
@@ -466,11 +491,13 @@ class ValuationPage(ScrollPage):
         self._refused.setVisible(False)
         currency = hist.currency
         price = self._price_value()
-        self._render_tiles(result, price, currency)
+        price_currency = self._price_currency or currency
+        gap = price_gap(currency, price_currency) if price is not None else ""
+        self._render_tiles(result, price, currency, price_currency, gap)
         self._render_bridge(result, currency)
         self._render_projection(result, currency)
         self._render_sensitivity(hist, a)
-        self._render_implied(hist, a, result, price)
+        self._render_implied(hist, a, result, price, gap)
         latest = hist.latest()
         year_end = latest.period_end if latest else "latest"
         dated = (f"as of {a.valuation_years:.2f} years after the {year_end} year end"
@@ -488,7 +515,8 @@ class ValuationPage(ScrollPage):
         self._projection.set_rows([])
         self._projection.setFixedHeight(36)
         self._refused.set_text(message)
-        self._refused.setVisible(self._history is not None)
+        self._refused.setVisible(bool(message) and self._history is not None)
+        self._heatmap.hide()
         self._implied.set_rows([])
         for card in (self._result_card, self._sensitivity_card, self._implied_card):
             card.set_subtitle(message if self._history is None else "")
@@ -501,20 +529,25 @@ class ValuationPage(ScrollPage):
             price = float(text.replace("$", "").replace(",", ""))
         except ValueError:
             return None
-        return price if price > 0 else None
+        return price if math.isfinite(price) and price > 0 else None
 
-    def _render_tiles(self, r: ValuationResult, price: float | None, currency: str) -> None:
+    def _render_tiles(self, r: ValuationResult, price: float | None, currency: str,
+                      price_currency: str, gap: str) -> None:
         self._tiles["value"].set_value(_per_share(r.value_per_share, currency),
                                        hint=f"equity {_money(r.equity_value, currency)}")
         if price is None:
             self._tiles["price"].set_value("—", hint="fetch or type a price")
             self._tiles["margin"].set_value("—", hint="needs a price")
         else:
-            mc = market_comparison(r, price)
-            self._tiles["price"].set_value(_per_share(price, currency), hint=self._price_basis)
-            self._tiles["margin"].set_value(
-                _pct(mc.margin_of_safety), "good" if mc.margin_of_safety > 0 else "critical",
-                hint=f"upside {mc.upside:+.1%}")
+            self._tiles["price"].set_value(_per_share(price, price_currency),
+                                           hint=self._price_basis)
+            if gap:
+                self._tiles["margin"].set_value("—", hint=gap)
+            else:
+                mc = market_comparison(r, price)
+                self._tiles["margin"].set_value(
+                    _pct(mc.margin_of_safety), "good" if mc.margin_of_safety > 0 else "critical",
+                    hint=f"upside {mc.upside:+.1%}")
         share = r.terminal_share
         self._tiles["terminal"].set_value(
             _pct(share), "critical" if share > _TERMINAL_WARN else "",
@@ -548,19 +581,22 @@ class ValuationPage(ScrollPage):
         growths = [a.terminal_growth + d for d in _GROWTH_STEPS]
         table = sensitivity(hist, a, waccs, growths)
         if np.isnan(table.grid).all():
+            self._heatmap.hide()
             self._sensitivity_card.set_subtitle("Every cell has terminal growth at or above WACC.")
             return
         self._heatmap.set_grid(100 * np.array(growths), [f"WACC {w:.1%}" for w in waccs],
                                table.grid)
+        self._heatmap.show()
         self._sensitivity_card.set_subtitle(
-            "Value per share across ±2 points of WACC (rows) and ±1 point of terminal growth "
+            f"Value per share in {hist.currency} across ±2 points of WACC (rows) "
+            "and ±1 point of terminal growth "
             "(across, %); blank where growth reaches WACC · hover a cell")
 
     def _render_implied(self, hist: FinancialHistory, a: Assumptions, r: ValuationResult,
-                        price: float | None) -> None:
-        if price is None:
+                        price: float | None, gap: str) -> None:
+        if price is None or gap:
             self._implied.set_rows([])
-            self._implied_card.set_subtitle("Fetch or type a price to see what it implies.")
+            self._implied_card.set_subtitle(gap or "Fetch or type a price to see what it implies.")
             return
         growths = implied_growth(hist, a, price)
         waccs = implied_wacc(hist, a, price)
@@ -613,22 +649,45 @@ class ValuationPage(ScrollPage):
         self._sources.setVisible(bool(wanted))
 
     # --------------------------------------------------------------- price
+    def _clear_price(self) -> None:
+        self._price.set_text("")
+        self._price_basis = self._price_source = _TYPED
+        self._price_currency = None
+        self._price_as_of = None
+        self._price_caption.clear()
+
     def _on_price_typed(self, _text: str) -> None:
-        self._price_basis = _TYPED
-        self._price_caption.setText("Typed by hand.")
+        self._price_token += 1
+        self._price_basis = self._price_source = _TYPED
+        self._price_currency = None
+        self._price_as_of = None
+        self._show_typed_price_caption()
         self._recompute_soon()
+
+    def _show_typed_price_caption(self) -> None:
+        currency = self._history.currency if self._history is not None else "USD"
+        self._price_caption.setText(f"Typed by hand, in {currency}." if currency != "USD"
+                                    else "Typed by hand.")
 
     def _get_price(self) -> None:
         symbol = (self._history.ticker if self._history else "") or self._identifier.text()
         source = self._source.current()
+        self._price_token += 1
+        token = self._price_token
         self._header.set_status(f"Pricing {symbol} from {source}…")
         self._tasks.submit(lambda: self._valuation.price(symbol, source),
-                           on_done=lambda price: self._on_price(price, symbol),
-                           on_error=self._on_error)
+                           on_done=lambda price: self._on_price(token, price, symbol),
+                           on_error=lambda exc: self._on_error(exc)
+                           if token == self._price_token else None)
 
-    def _on_price(self, price: Price, symbol: str) -> None:
-        self._price.set_text(f"{price.value:.2f}")
+    def _on_price(self, token: int, price: Price, symbol: str) -> None:
+        if token != self._price_token:
+            return
+        self._price.set_text(f"{float(price.value):.2f}")
         self._price_basis = price.basis
+        self._price_source = price.source
+        self._price_currency = price.currency
+        self._price_as_of = price.as_of
         self._price_caption.setText(f"{price.source}: {price.basis}, {price.as_of:%Y-%m-%d %H:%M}")
         if price.source == SYNTHETIC:      # a made-up price says so (D162)
             self._header.set_status(self._made_up(f"{symbol.strip().upper()}'s"), error=True)
@@ -692,11 +751,12 @@ class ValuationPage(ScrollPage):
         table = []
         for r in rows:
             margin = r.margin_of_safety
-            note = r.error or (f"missing {r.missing_fields}" if r.missing_fields else "")
+            issue = r.error or (f"missing {r.missing_fields}" if r.missing_fields else "")
+            note = " · ".join(filter(None, (issue, r.note)))
             table.append([
                 r.ticker,
                 _per_share(r.price) if math.isfinite(r.price) else ("—", PALETTE.muted),
-                _per_share(r.value_per_share) if math.isfinite(r.value_per_share)
+                _per_share(r.value_per_share, r.currency) if math.isfinite(r.value_per_share)
                 else ("—", PALETTE.muted),
                 (_pct(margin), PALETTE.good if margin > 0 else PALETTE.critical)
                 if math.isfinite(margin) else ("—", PALETTE.muted),
@@ -740,8 +800,9 @@ class ValuationPage(ScrollPage):
         hist, assumed, result = self._history, self._assumed, self._result
         price_value = self._price_value()
         price = (None if price_value is None else
-                 Price(price_value, self._price_basis, self._source.current()
-                       if self._price_basis != _TYPED else _TYPED, datetime.now()))
+                 Price(price_value, self._price_basis, self._price_source,
+                       self._price_as_of or datetime.now(),
+                       currency=self._price_currency or hist.currency))
         self._tasks.submit(lambda: self._valuation.save(hist, assumed, result, price),
                            on_done=self._on_saved, on_error=self._on_error)
 
@@ -762,7 +823,8 @@ class ValuationPage(ScrollPage):
             rows.append([f"{r.saved_at:%Y-%m-%d %H:%M}", r.ticker,
                          _per_share(r.payload["result"]["value_per_share"],
                                     r.payload.get("currency", "USD")),
-                         _per_share(price["value"]) if price else ("—", PALETTE.muted),
+                         _per_share(price["value"], _saved_price_currency(r.payload))
+                         if price else ("—", PALETTE.muted),
                          (_pct(margin), PALETTE.good if margin > 0 else PALETTE.critical)
                          if margin is not None else ("—", PALETTE.muted)])
         self._saved.set_rows(rows)
@@ -774,13 +836,21 @@ class ValuationPage(ScrollPage):
         valuation_id = self._saved_ids[row]
         self._token += 1
         token = self._token
+        self._price_token += 1
         self._header.set_status(f"Reopening valuation #{valuation_id}…")
         self._tasks.submit(lambda: self._valuation.reopen(valuation_id),
                            on_done=lambda result: self._on_reopened(token, result),
-                           on_error=self._on_error)
+                           on_error=lambda exc: self._on_company_error(token, exc))
 
     def _on_reopened(self, token: int, result) -> None:
+        if token != self._token:
+            return
         record, assumptions, hist, note = result
+        self._price_token += 1
+        # Setting the conventions can trigger recomputation.
+        self._history = None
+        self._clear_result(note if hist is None else "")
+        self._clear_price()
         self._identifier.set_text(record.ticker)
         for key, _caption, name in _PATHS:
             path = getattr(assumptions, name)
@@ -789,17 +859,21 @@ class ValuationPage(ScrollPage):
         self._fields["years"].set_text(str(assumptions.projection_years))
         self._fields["wacc"].set_text(f"{100 * assumptions.wacc:g}")
         self._fields["terminal"].set_text(f"{100 * assumptions.terminal_growth:g}")
-        for key, name in (("net_debt", "net_debt_override"), ("shares", "shares_override"),
-                          ("base_revenue", "base_revenue_override")):
+        for key, name in _OVERRIDES:
             override = getattr(assumptions, name)
-            self._fields[key].set_text("" if override is None else f"{override:g}")
+            self._fields[key].set_text("" if override is None else
+                                       repr(float(override)).removesuffix(".0"))
         self._terminal_method.select.set_current(_TERMINAL_LABEL_REVERSE[assumptions.terminal_method])
         self._securities.select.set_current(_SECURITIES[int(assumptions.net_marketable_securities)])
         price = record.payload.get("price")
         if price:
-            self._price.set_text(f"{price['value']:.2f}")
-            self._price_basis = f"saved · {price['basis']}"
-            self._price_caption.setText(f"The saved price: {price['source']}, {price['basis']}, "
+            basis = price["basis"].removeprefix(_SAVED_PRICE_PREFIX)
+            self._price.set_text(f"{float(price['value']):.2f}")
+            self._price_basis = _SAVED_PRICE_PREFIX + basis
+            self._price_source = price["source"]
+            self._price_currency = _saved_price_currency(record.payload)
+            self._price_as_of = datetime.fromisoformat(price["as_of"])
+            self._price_caption.setText(f"The saved price: {price['source']}, {basis}, "
                                         f"{price['as_of'][:16]}")
         saved_value = _per_share(record.payload["result"]["value_per_share"],
                                  record.payload.get("currency", "USD"))
@@ -809,7 +883,17 @@ class ValuationPage(ScrollPage):
         if hist is not None:
             self._on_company(token, hist, seed=False)
         else:
+            self._company_cik = record.payload.get("cik")
+            self._filings.set_rows([])
+            self._filings.setFixedHeight(36)
+            self._filings_card.set_subtitle(note)
+            self._missing.hide()
+            self._sources.hide()
             self._header.set_status(note, error=True)
+
+    def _on_company_error(self, token: int, exc: Exception) -> None:
+        if token == self._token:
+            self._on_error(exc)
 
     def _on_error(self, exc: Exception) -> None:
         self._header.set_status(str(exc), error=True)
