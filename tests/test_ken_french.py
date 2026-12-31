@@ -77,6 +77,32 @@ def test_a_malformed_file_is_named_not_guessed(payload, message):
         parse_dataset(FF3, payload)
 
 
+@pytest.mark.parametrize("bad_line, shown", [
+    ("1926070,0.17,0.29,-0.38,0.01", "'1926070,"),            # the date lost a digit
+    ("", "blank"),
+])
+@pytest.mark.parametrize("before", [ROWS, ""], ids=["mid-block", "first-row"])
+def test_daily_rows_after_the_line_that_ended_the_block_are_refused(before, bad_line, shown):
+    after = "19260707,0.09,0.01,0.02,0.01\n19260708,0.21,0.01,0.02,0.01\n"
+    with pytest.raises(FrenchError) as raised:
+        parse_dataset(FF3, ff3_file(before + bad_line + "\n" + after))
+    line = (PREAMBLE + ",Mkt-RF\n" + before).count("\n") + 1
+    assert FF3.file in str(raised.value) and shown in str(raised.value)
+    assert f"line {line} " in str(raised.value)
+
+
+@pytest.mark.parametrize("ending", [
+    "",
+    "\n\n",
+    "Copyright 2026 Eugene F. Fama and Kenneth R. French\n",
+    "\n Annual Factors: January-December \n,Mkt-RF,SMB,HML,RF\n"
+    "  1927,   29.47,   -2.04,   -4.54,    3.12\n\nCopyright\n",
+])
+def test_a_file_may_end_its_daily_rows_in_any_way_but_more_daily_rows(ending):
+    mkt = parse_dataset(FF3, zipped(PREAMBLE + ",Mkt-RF,SMB,HML,RF\n" + ROWS + ending))[0]
+    assert mkt.dates == ("1926-07-01", "1926-07-02", "1926-07-06")
+
+
 @pytest.mark.parametrize("name, expected", [("Mkt-RF", "mkt_rf"), ("Mom   ", "mom"),
                                             ("RF", "rf"), ("Lo 30", "lo_30")])
 def test_column_ids(name, expected):

@@ -28,7 +28,10 @@ key       file                                            from
 header row that starts with a comma (",Mkt-RF,SMB,HML,RF"), then one row per
 trading day, "YYYYMMDD, value, ...", then a blank line and a copyright line.
 The parser keys on that header row and on 8-digit date fields, never on line
-numbers, so a longer preamble doesn't break it.
+numbers, so a longer preamble doesn't break it. The daily block ends at the
+first line without such a date, whatever that line is. If a daily row comes
+after it, the line was damage, not the end, and the file is refused: reading
+only the rows above it would cut the history short.
 
 **Units.** The file's values are percent per day. They're stored as
 fractions (÷ 100), so 0.45 becomes 0.0045. RF is the simple daily T-bill
@@ -111,6 +114,11 @@ def column_id(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.strip().lower()).strip("_")
 
 
+def _is_day(field: str) -> bool:
+    """Whether a row's first field is written like a date, YYYYMMDD."""
+    return len(field) == 8 and field.isdigit()
+
+
 def parse_dataset(dataset: Dataset, payload: bytes) -> list[FetchedSeries]:
     """The zip's one CSV as one ``FetchedSeries`` per column (module docstring).
     Raises ``FrenchError`` naming what's wrong with the file."""
@@ -132,10 +140,14 @@ def parse_dataset(dataset: Dataset, payload: bytes) -> list[FetchedSeries]:
         raise FrenchError(f"{dataset.file}: the header row names no columns")
 
     columns: list[tuple[list[str], list[float]]] = [([], []) for _ in names]
-    for line in lines[header + 1:]:
+    for i, line in enumerate(lines[header + 1:], start=header + 1):
         fields = [f.strip() for f in line.split(",")]
-        if not (len(fields[0]) == 8 and fields[0].isdigit()):
-            break                         # the daily block ends at its first non-date line
+        if not _is_day(fields[0]):        # the daily block ends at its first non-date line
+            if any("," in rest and _is_day(rest.split(",")[0].strip()) for rest in lines[i + 1:]):
+                found = f"reads {line.strip()[:40]!r}" if line.strip() else "is blank"
+                raise FrenchError(f"{dataset.file}: line {i + 1} {found}, but daily rows follow "
+                                  "it; the file looks damaged, so fetch it again")
+            break
         if len(fields) - 1 != len(names):
             raise FrenchError(f"{dataset.file}: {fields[0]} has {len(fields) - 1} values, "
                               f"the header names {len(names)}")
