@@ -276,6 +276,27 @@ class TestOffline:
         assert history.end == datetime(2024, 3, 14)
 
 
+class TestStored:
+    """``get_stored`` (D207): the offline rules, with nothing asked."""
+
+    def test_it_serves_the_stored_stretch_and_asks_nothing(self, cached, fake):
+        cached.get_history("SPY", datetime(2024, 1, 1), datetime(2024, 1, 31))
+        fake.fetch_calls.clear()
+        history = cached.get_stored("spy", datetime(2024, 1, 1), datetime(2024, 2, 29))
+        assert fake.fetch_calls == [] and history.offline_reason is None
+        assert history.end == datetime(2024, 1, 31)
+        expected = master_frame().loc["2024-01-01":"2024-01-31", "close"]
+        assert history.closes.tolist() == expected.tolist()
+
+    def test_nothing_stored_and_a_hole_say_so(self, cached, fake):
+        with pytest.raises(SourceOfflineError, match="no SPY closes stored from fake"):
+            cached.get_stored("SPY", datetime(2024, 1, 1), datetime(2024, 1, 31))
+        cached.get_history("SPY", datetime(2024, 1, 1), datetime(2024, 1, 31))
+        cached.get_history("SPY", datetime(2024, 3, 1), datetime(2024, 3, 29))
+        with pytest.raises(SourceOfflineError, match="wasn't asked.*2024-01-31.*2024-03-01.*; fetch"):
+            cached.get_stored("SPY", datetime(2024, 1, 1), datetime(2024, 3, 29))
+
+
 class TestPersistenceAcrossRestart:
     def test_new_process_full_hits_from_disk(self, tmp_path):
         """The milestone's relaunch scenario, as a deterministic test."""

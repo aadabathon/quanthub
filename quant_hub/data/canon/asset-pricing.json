@@ -454,5 +454,18 @@
     "lives_in": ["quant_hub/models/regression.py"],
     "links": [{"to": "blume1971", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-30", "matched": ["title", "first_author", "year"]}
+  },
+  {
+    "id": "roll1988",
+    "title": "R2",
+    "authors": ["Richard Roll"],
+    "year": 1988,
+    "venue": "The Journal of Finance",
+    "doi": "10.1111/j.1540-6261.1988.tb04591.x",
+    "question": "How much of a stock's movement do the market and its industry explain?",
+    "changed": "Even in hindsight, about a fifth of large stocks' daily moves and a third of their monthly ones: most of what a stock does is its own.",
+    "lives_in": ["quant_hub/models/quick_look.py"],
+    "links": [{"to": "ross1976", "kind": "builds_on"}],
+    "verified": {"via": "crossref", "checked": "2026-12-30", "matched": ["title", "first_author", "year"]}
   }
 ]

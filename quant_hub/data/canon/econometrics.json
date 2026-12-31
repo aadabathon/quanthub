@@ -206,7 +206,7 @@
     "doi": "10.2307/1913610",
     "question": "How do you get standard errors when errors are also autocorrelated?",
     "changed": "Bartlett-weighted autocovariances give a HAC covariance that is always positive semi-definite.",
-    "lives_in": ["quant_hub/models/growth.py", "quant_hub/models/regression.py", "quant_hub/models/variance_premium.py"],
+    "lives_in": ["quant_hub/models/growth.py", "quant_hub/models/quick_look.py", "quant_hub/models/regression.py", "quant_hub/models/variance_premium.py"],
     "links": [{"to": "white1980", "kind": "generalizes"}, {"to": "hansen1982", "kind": "builds_on"}],
     "verified": {"via": "crossref", "checked": "2026-11-02", "matched": ["title", "first_author", "year"]}
   },

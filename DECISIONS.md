@@ -5643,3 +5643,81 @@ screen, and a real split: that rule is tested on made-up prices.
 **Not included:** rectangles, Fibonacci levels, text notes, a line shared between
 tickers, an alert set from the chart, the new layout on other pages, signals, and
 any order.
+
+## D207 — The quick look: one page on a stock before you forecast it (2026-12-30)
+
+**Asked** by the maintainer, who merged [the design](docs/quick-look-design.md)
+(PR #141) with its four questions answered as recommended. It's the second piece
+of the weekly search for stock ideas, after the idea record (D197).
+
+**What it does.** `python -m quant_hub.look AAPL` prints five blocks, each fact
+with its date and source: what's on file with the SEC, the no-edge range, how
+much of the stock's movement is its own, what's dated ahead, and short interest.
+It reads the store, and `--fetch` gets what's missing first. It never says
+whether the idea is good.
+
+**The code, in reading order:**
+1. `models/quick_look.py`: the only new math, derived in its docstring. The own
+   share is 1 − ρ² against SPY, with a 95% range. This is the part to read
+   closely.
+2. `data/quick_look.py`: which filings mean "stop and read", the share count's
+   change, and months of cash. `Missing` is a fact that can't be given, with
+   its reason.
+3. `services/paired_closes.py`: the idea record's step that lines a stock up with
+   SPY, moved out of `services/ideas.py`, which now calls it. It can also read
+   the store alone.
+4. `services/quick_look.py`: asks each service in turn. One that fails costs
+   only its own lines.
+5. `look.py`: the page as text and as JSON.
+6. Small changes: `cached_source.py` and `market_service.py` gain a read that
+   never asks the network, and `data/description.py` refuses two kinds of share
+   count (below).
+
+**What it assumes:**
+- The last 252 sessions describe the stock. The range covers the year's own
+  luck, not a change in the business.
+- An 8-K's item numbers and a filing's form say what it's about. No filing is
+  opened.
+- A year of operating cash flow is the pace the next one keeps.
+- SPY is the market, as in the idea record.
+
+**Decided while building:**
+1. **The page and the record read closes through the same code,** so an idea
+   recorded on the same closes gets the range you saw. A test holds them
+   together.
+2. **The share count's change needs both columns from one report.** If the
+   newest report has none for the year before, the line says so instead of
+   reaching into an older report, which may be from before a split.
+3. **A foreign company never reads as clean.** Its 6-Ks carry no item numbers,
+   so the page says it can't say.
+4. **The signs of a bid name the day and say to find out what happened.** The
+   design said to look for a bid. But on 107 real stock-years, many overlapping,
+   one day made most of 14 and 7 had gone quiet, and a bid can't be behind them
+   all.
+5. **Read from the store alone, the closes end a day before the last fetch.** A
+   bar stored on its own day may not be the final one.
+6. **The two information statements for mergers** (DEFM14C, PREM14C) count as
+   merger papers too.
+
+**Found on the way:** the first runs on real companies showed a wrong number that
+Description shows too. Shares short were divided by the newest share count in
+the SEC's data, however old. BRK.B's is from 2011 and counts one class, so it
+read 1,804% of shares short. A count over 200 days older than the report isn't
+used now. Nor is one from a foreign company's 20-F: TSM's counts ordinary shares,
+and what's sold short here are ADRs of five. Market cap on Description and
+Earnings matrix, and the institutions' share on Holders, use the same counts and
+aren't changed here.
+
+**Checked:** the command on a copy of the store, fetching AAPL, MSFT, BRK.B, TSM,
+QQQ and a ticker that doesn't exist, 76 seconds each. AAPL's and MSFT's betas
+and errors, own shares, biggest days, share counts and short interest match a
+separate calculation from the raw rows. Of 32 deliberate mistakes in copies of
+the code, the tests caught 30. Two tests were added, and all are caught.
+
+**Not verified:** a real takeover bid, a real company running out of cash, and a
+page read by an agent before a forecast. The own share's range was tested on
+made-up worlds only.
+
+**Not included:** a page in the app, position size, dividends and splits ahead,
+the industry's part, a verdict, and any order. When to run it, and whose forecast
+goes first, are the third piece.
