@@ -1,7 +1,7 @@
 """Positions from CSV (P2): the Fidelity preset and the generic layout."""
 
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -199,6 +199,95 @@ class TestGeneric:
         assert put.option.option_type == "put"
         assert put.market_value == pytest.approx(2 * 100 * 8.40)
         assert cash.kind is Holding.CASH and cash.market_value == 1250
+
+    def test_positions_survive_a_blank_line(self):
+        snapshot = read_positions_csv(io.StringIO(
+            "symbol,quantity,price\nMSFT,2,100\n\nAAPL,3,100\n"))
+        assert [p.symbol for p in snapshot.positions] == ["MSFT", "AAPL"]
+        assert sum(p.market_value for p in snapshot.positions) == 500
+
+    def test_a_quoted_header_can_span_lines(self):
+        snapshot = read_positions_csv(io.StringIO(
+            'symbol,quantity,price,"Broker\nnotes",account\n'
+            "MSFT,2,100,,Brokerage\n"
+            "AAPL,3,100,,Brokerage\n"))
+        assert [p.symbol for p in snapshot.positions] == ["MSFT", "AAPL"]
+        assert snapshot.accounts == ("Brokerage",)
+        assert sum(p.market_value for p in snapshot.positions) == 500
+
+    @pytest.mark.parametrize("padding", ["", ",,"])
+    def test_generic_columns_can_keep_the_fidelity_footer(self, padding):
+        yesterday = date.today() - timedelta(days=1)
+        _, separator, footer = FIDELITY.partition("\n\n")
+        footer = footer.replace("Oct-16-2026", yesterday.strftime("%b-%d-%Y"))
+        footer = "".join(f"{line}{padding}\n" for line in footer.splitlines())
+        snapshot = read_positions_csv(io.StringIO(
+            "symbol,quantity,price\nMSFT,2,100\n\nAAPL,3,100" + separator + footer))
+        assert [p.symbol for p in snapshot.positions] == ["MSFT", "AAPL"]
+        assert sum(p.market_value for p in snapshot.positions) == 500
+        assert snapshot.as_of.date() == yesterday
+
+    def test_generic_columns_can_keep_the_fidelity_view_disclosure(self):
+        yesterday = date.today() - timedelta(days=1)
+        preamble, _, _ = FIDELITY_VIEW.partition("Symbol,")
+        preamble = preamble.replace("10/21/2026", yesterday.strftime("%m/%d/%Y"))
+        _, separator, disclosure = FIDELITY_VIEW.partition("\n\nDisclosure\n")
+        snapshot = read_positions_csv(io.StringIO(
+            preamble + "symbol,quantity,price\nMSFT,2,100\n\nAAPL,3,100\n"
+            + separator + disclosure))
+        assert [p.symbol for p in snapshot.positions] == ["MSFT", "AAPL"]
+        assert sum(p.market_value for p in snapshot.positions) == 500
+        assert snapshot.as_of.date() == yesterday
+
+    @pytest.mark.parametrize("footer", [
+        "Grand Total,,500",
+        "Prices as of Friday's close",
+        "Prices as of Dec 30, 2026",
+        "Prices as of Dec 30, 2026 4:00 PM ET",
+        "Brokerage services are provided by a broker, 100 Main Street, Springfield",
+        "Securities are offered by a broker, member of an exchange",
+        "Disclosure",
+        "Notes",
+    ])
+    def test_text_after_a_blank_line_is_not_a_position(self, footer):
+        snapshot = read_positions_csv(io.StringIO(
+            f"symbol,quantity,price\nMSFT,2,100\nAAPL,3,100\n\n{footer}\n"))
+        assert [(p.symbol, p.quantity) for p in snapshot.positions] == [("MSFT", 2), ("AAPL", 3)]
+
+    @pytest.mark.parametrize("indent", ["", ","])
+    def test_a_footer_beside_an_account_column(self, indent):
+        yesterday = date.today() - timedelta(days=1)
+        snapshot = read_positions_csv(io.StringIO(
+            "account,symbol,quantity,price\nBrokerage,MSFT,2,100\n\nBrokerage,AAPL,3,100\n\n"
+            f'{indent}Disclosure\n{indent}"Provided to you solely for your use, \nas is."\n\n'
+            f'{indent}"Date downloaded {yesterday:%b-%d-%Y} 10:15 a.m ET"\n'))
+        assert [p.symbol for p in snapshot.positions] == ["MSFT", "AAPL"]
+        assert snapshot.as_of.date() == yesterday
+
+    @pytest.mark.parametrize("symbol", [
+        "AAPL", "aapl", "BRK.B", "BRK B", "-AAPL260116C250", "91282CAB7"])
+    @pytest.mark.parametrize("gap", ["", "\n"])
+    def test_a_symbol_without_a_quantity_is_refused(self, symbol, gap):
+        with pytest.raises(PositionFileError, match=f"{symbol}: no quantity"):
+            read_positions_csv(io.StringIO(f"symbol,quantity\nMSFT,2\n{gap}{symbol},\n"))
+
+    def test_a_quantity_after_a_blank_line_is_never_skipped(self):
+        def after_a_blank(row):
+            return read_positions_csv(io.StringIO(
+                f"symbol,quantity,value\nMSFT,2,200\n\n{row}\n")).positions[1:]
+
+        assert [p.quantity for p in after_a_blank("Bitcoin,3,300")] == [3]
+        assert [p.market_value for p in after_a_blank("Cash (SPAXX),,300")] == [300]
+        assert [p.market_value for p in after_a_blank("Cash,300,")] == [300]
+        with pytest.raises(PositionFileError, match="Grand Total: .*isn't a symbol"):
+            after_a_blank("Grand Total,5,500")
+
+    @pytest.mark.parametrize("export", [FIDELITY, FIDELITY_VIEW], ids=["portfolio", "view"])
+    def test_a_fidelity_holding_after_a_blank_line_is_read(self, export):
+        gapped = export.replace("\nZ12345678,Individual,VTI", "\n\nZ12345678,Individual,VTI")
+        gapped = gapped.replace("\nVTI,", "\n\nVTI,")
+        assert gapped != export
+        assert read_positions_csv(io.StringIO(gapped)) == read_positions_csv(io.StringIO(export))
 
     def test_problems_are_named(self):
         with pytest.raises(PositionFileError, match="no header"):
