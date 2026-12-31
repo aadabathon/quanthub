@@ -2,7 +2,8 @@
 matrix, growth, the multiples and the exports; and its service."""
 import csv
 import json
-from datetime import date, datetime
+from dataclasses import replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -210,6 +211,129 @@ def test_closes_and_shares_that_arent_there():
     assert stand_in.market_cap.value == pytest.approx(12.0 * 98)
     assert "weighted-average diluted shares (no cover-page count, so a stand-in)" \
         in stand_in.market_cap.note
+
+
+@pytest.fixture
+def split_history():
+    """Two calendar years of filings with room for later closes and cover dates."""
+    today = date.today()
+    last_end = today.replace(year=today.year - 2, month=12, day=31)
+    shift = last_end.year - 2024
+
+    def shifted(iso):
+        day = date.fromisoformat(iso)
+        return day.replace(year=day.year + shift).isoformat()
+
+    facts = [replace(f, start=shifted(f.start) if f.start else None, end=shifted(f.end),
+                     filed=shifted(f.filed)) for f in book(net_2023=5_000_000_000)]
+    first_end = last_end.replace(year=last_end.year - 1)
+    closes = pd.Series([100.0, 120.0, 130.0],
+                       index=pd.to_datetime([first_end, last_end, last_end + timedelta(days=90)]))
+    return facts, closes, first_end, last_end
+
+
+@pytest.mark.parametrize("new_count", [4_000_000_000, 100_000_000, 1_200_000_000],
+                         ids=["forward", "reverse", "20-percent-boundary"])
+def test_multiples_are_missing_for_counts_before_a_share_jump(split_history, new_count):
+    facts, closes, first_end, last_end = split_history
+    before = first_end + timedelta(days=30)
+    after = before + timedelta(days=90)
+    counts = cover((before.isoformat(), 1_000_000_000), (after.isoformat(), new_count),
+                   ((last_end + timedelta(days=30)).isoformat(), new_count))
+    latest, after_jump, before_jump = multiples(*statements(facts), closes, counts)
+
+    reason = (f"the share count went from 1,000,000,000 ({before}) to {new_count:,} ({after}), "
+              "a split or a large issue: stored closes are adjusted for later splits "
+              "and this count isn't")
+    assert before_jump.market_cap.note == reason
+    for cell in (before_jump.market_cap, before_jump.enterprise_value, *before_jump.ratios.values()):
+        assert cell.status == Status.MISSING
+        assert cell.value is None
+        assert reason in cell.note
+
+    assert latest.label == LATEST
+    for column, price in ((after_jump, 120.0), (latest, 130.0)):
+        cap = price * new_count
+        assert column.market_cap.value == cap
+        assert column.enterprise_value.value == cap + 60
+        assert column.ratios["pe"].value == pytest.approx(cap / 60)
+        assert all(cell.value is not None for cell in column.ratios.values())
+
+
+def test_quarterly_share_drift_does_not_accumulate_into_a_jump(split_history):
+    facts, closes, first_end, _ = split_history
+    first_cover = first_end + timedelta(days=30)
+    days = [first_cover + timedelta(days=90 * n) for n in range(9)]
+    counts = cover(*[(day.isoformat(), 1_000_000_000 + 40_000_000 * n)
+                     for n, day in enumerate(days)])
+    closes.loc[pd.Timestamp(days[-1])] = 130.0
+    before_drift = multiples(*statements(facts), closes.sort_index(), counts)[-1]
+    assert before_drift.market_cap.value == 100_000_000_000
+
+
+def test_a_jump_between_year_end_and_its_cover_date_is_already_in_the_count(split_history):
+    facts, closes, first_end, _ = split_history
+    counts = cover(((first_end - timedelta(days=60)).isoformat(), 1_000_000_000),
+                   ((first_end + timedelta(days=30)).isoformat(), 4_000_000_000))
+    after_jump = multiples(*statements(facts), closes, counts)[-1]
+    assert after_jump.market_cap.value == 400_000_000_000
+    assert after_jump.ratios["pe"].value == pytest.approx(20.0)
+
+
+@pytest.mark.parametrize("days_after_year_end", [0, 30], ids=["before-pair", "on-first-count"])
+def test_the_share_jump_cutoff_uses_the_earlier_count(split_history, days_after_year_end):
+    facts, closes, first_end, _ = split_history
+    trimmed = closes.iloc[:1].copy()
+    if days_after_year_end:
+        trimmed.loc[pd.Timestamp(first_end + timedelta(days=days_after_year_end))] = 110.0
+    counts = cover(((first_end + timedelta(days=30)).isoformat(), 1_000_000_000),
+                   ((first_end + timedelta(days=120)).isoformat(), 4_000_000_000))
+    before_jump = multiples(*statements(facts), trimmed, counts)[-1]
+    if days_after_year_end:
+        assert before_jump.market_cap.value is None
+        assert "a split or a large issue" in before_jump.market_cap.note
+    else:
+        assert before_jump.market_cap.value == 100_000_000_000
+
+
+def test_dividend_yield_explains_the_share_jump_without_a_dividend_fact(split_history):
+    facts, closes, first_end, _ = split_history
+    facts = [f for f in facts if f.concept != "PaymentsOfDividends"]
+    counts = cover(((first_end + timedelta(days=30)).isoformat(), 1_000_000_000),
+                   ((first_end + timedelta(days=120)).isoformat(), 4_000_000_000))
+    before_jump = multiples(*statements(facts), closes, counts)[-1]
+    dividend_yield = before_jump.ratios["dividend_yield"]
+    assert dividend_yield.value is None
+    assert "a split or a large issue" in dividend_yield.note
+
+
+def test_a_weighted_average_share_count_is_dated_at_its_period_end(split_history):
+    facts, closes, first_end, _ = split_history
+    before = first_end - timedelta(days=60)
+    after = first_end + timedelta(days=180)  # outside the 10-K cover window
+    filed = first_end + timedelta(days=45)
+    weighted = fact("WeightedAverageNumberOfDilutedSharesOutstanding",
+                    first_end.replace(month=1, day=1).isoformat(), first_end.isoformat(),
+                    1_000_000_000, filed.isoformat(), "10-K", "shares")
+    counts = cover((before.isoformat(), 1_000_000_000), (after.isoformat(), 4_000_000_000))
+    q, y = statements(facts + [weighted])
+    assert multiples(q, y, closes, counts[:1])[-1].market_cap.value == 100_000_000_000
+    stand_in = multiples(q, y, closes, counts)[-1].market_cap
+    assert stand_in.value is None
+    assert f"1,000,000,000 ({before}) to 4,000,000,000 ({after})" in stand_in.note
+
+
+def test_cover_counts_use_the_last_filed_on_each_date_and_skip_nonpositive_counts(split_history):
+    facts, closes, first_end, _ = split_history
+    first_cover = first_end + timedelta(days=30)
+    counts = cover((first_cover.isoformat(), 4_000_000_000),
+                   ((first_cover + timedelta(days=60)).isoformat(), 0),
+                   ((first_cover + timedelta(days=90)).isoformat(), 1_000_000_000))
+    amended = replace(counts[0], value=1_000_000_000, form="10-K/A",
+                      filed=(first_cover + timedelta(days=5)).isoformat())
+    column = multiples(*statements(facts), closes, [amended, *counts])[-1]
+    assert column.market_cap.value == 100_000_000_000
+    assert column.market_cap.facts == (amended,)
 
 
 def test_a_filer_in_another_currency_has_no_multiples():
