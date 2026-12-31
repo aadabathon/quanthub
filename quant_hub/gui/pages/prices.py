@@ -16,6 +16,10 @@ falls back to it, and the table's subtitle says so.
 Threading: the series list, each table and each export are TaskRunner
 jobs. Settings can change faster than a table builds, so each build
 carries a token, and a result whose token was superseded is dropped.
+
+Each visit reads the bars again: one stored again with a corrected close
+changes neither the series' dates nor its number of bars, so its summary
+can't say that nothing changed. A table equal to the one shown is left alone.
 """
 
 from __future__ import annotations
@@ -163,6 +167,22 @@ class _Run:
     basis_note: str        # "" or why the basis differs from the one chosen
 
 
+def _same_rows(a: PriceTable, b: PriceTable) -> bool:
+    """Whether two tables hold the same rows. A NaN (a holiday's prices, a
+    source without volume) never equals itself, so two of them count as equal."""
+    return len(a.rows) == len(b.rows) and all(
+        x == y or (x != x and y != y)
+        for p, q in zip(a.rows, b.rows, strict=True)
+        for x, y in zip(vars(p).values(), vars(q).values(), strict=True))
+
+
+def _same_run(a: _Run, b: _Run) -> bool:
+    """Whether ``b`` would draw what ``a`` drew."""
+    return (a.summary == b.summary and a.basis_note == b.basis_note
+            and a.table.window == b.table.window and a.table.summary == b.table.summary
+            and _same_rows(a.table, b.table))
+
+
 class PricesPage(ScrollPage):
     def __init__(self, shell: Shell, workstation: WorkstationService, tasks: TaskRunner,
                  state_store: ViewStateStore) -> None:
@@ -178,6 +198,7 @@ class PricesPage(ScrollPage):
         self._pending: str | None = None     # select_series before the list (DES)
         self._run: _Run | None = None
         self._read: StoredSeriesSummary | None = None    # the series last asked for
+        self._reading = False                # the header says "Reading…"
         self._token = 0
 
         self._header = PageHeader(
@@ -279,9 +300,9 @@ class PricesPage(ScrollPage):
         self._relist()
 
     def _relist(self) -> None:
-        """List the stored series again, and read the chosen one again if its
-        bars have changed: another page or the daily run may have synced some
-        since. Its summary's dates bound the read, so an old one hides them."""
+        """List the stored series again, and read the chosen one again: another
+        page or the daily run may have synced bars since. Its summary's dates
+        bound the read, so an old one hides new days."""
         self._listing += 1
         asked = self._listing
 
@@ -343,8 +364,9 @@ class PricesPage(ScrollPage):
                                  "Sync its daily bars on the Regression page (Massive or IBKR).")
             return                           # what's shown stays
         summary, _note = self._summary()
-        if summary != self._read:            # else it's what's shown, or being read
-            self._build()
+        # The same summary doesn't mean the same bars, so they're read either
+        # way; the header says so only when there's another series to show.
+        self._build(quiet=summary == self._read)
 
     def _summary(self) -> tuple[StoredSeriesSummary, str]:
         """The chosen series on the chosen basis, or on the one stored."""
@@ -374,7 +396,9 @@ class PricesPage(ScrollPage):
             raise self._to.fail("To must be on or after From")
         return bounds[0], bounds[1]
 
-    def _build(self) -> None:
+    def _build(self, quiet: bool = False) -> None:
+        """Read the chosen series and show its table. ``quiet`` leaves the
+        header as it is, for a check that what's shown still holds."""
         if not self._series or self._series_field.current() not in self._series:
             return
         try:
@@ -387,7 +411,9 @@ class PricesPage(ScrollPage):
         self._read = summary
         self._token += 1
         token = self._token
-        self._header.set_status(f"Reading {summary.symbol}…")
+        if not quiet:
+            self._reading = True
+            self._header.set_status(f"Reading {summary.symbol}…")
 
         def work() -> _Run:
             history = self._workstation.history(summary, "ALL")
@@ -399,10 +425,19 @@ class PricesPage(ScrollPage):
     def _on_done(self, token: int, run: _Run) -> None:
         if token != self._token:
             return   # superseded by a newer choice
-        self._run = run
         table, s = run.table, run.table.summary
-        self._header.set_status(
-            f"{s.bars:,} bars · {s.first:%b %d, %Y} – {s.last:%b %d, %Y}")
+        same = self._run is not None and _same_run(self._run, run)
+        if self._reading or not same:
+            self._reading = False
+            self._header.set_status(
+                f"{s.bars:,} bars · {s.first:%b %d, %Y} – {s.last:%b %d, %Y}")
+        if self._window.current() != _DATES:
+            # Switching to Dates then starts from the range shown.
+            self._from.set_text(f"{table.rows[0].day:%Y-%m-%d}")
+            self._to.set_text(f"{table.rows[-1].day:%Y-%m-%d}")
+        if same:
+            return   # what's shown stays, where it was scrolled to
+        self._run = run
         gaps = sum("split-sized" in r.note for r in table.rows)
         gap_note = ("" if not gaps else
                     " · a split-sized gap in the window: check it" if gaps == 1 else
@@ -414,10 +449,6 @@ class PricesPage(ScrollPage):
         self._grid_table.set_rows([row_cells(r) for r in table.newest_first()])
         self._grid_table.scrollToTop()
         self._stack.setCurrentWidget(self._grid_table)
-        if self._window.current() != _DATES:
-            # Switching to Dates then starts from the range shown.
-            self._from.set_text(f"{table.rows[0].day:%Y-%m-%d}")
-            self._to.set_text(f"{table.rows[-1].day:%Y-%m-%d}")
 
     def _render_summary(self, table: PriceTable) -> None:
         s = table.summary
@@ -435,6 +466,7 @@ class PricesPage(ScrollPage):
     def _on_failed(self, token: int, exc: Exception) -> None:
         if token != self._token:
             return
+        self._reading = False
         self._show_empty("Couldn't build the table", str(exc))
         self._header.set_status(str(exc), error=True)
         _logger.error("price table failed: %s", exc)
