@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget
 
-from quant_hub.data.dividends import FREQUENCIES, Figure, summarize, yield_series
+from quant_hub.data.dividends import FREQUENCIES, YEAR, Figure, summarize, yield_series
 from quant_hub.gui.charts import Panel, Series, StackedTimeSeries
 from quant_hub.gui.components import (
     Card,
@@ -234,8 +234,12 @@ class DividendsPage(ScrollPage):
         self._indicated.set_value(_pct(s.indicated_yield), hint=s.indicated_yield.note)
         self._growth_1y.set_value(_pct(s.growth_1y, True), hint=s.growth_1y.note)
         self._growth_3y.set_value(_pct(s.growth_3y, True), hint=s.growth_3y.note)
-        self._frequency.set_value(s.frequency, hint=f"{s.trailing.value:,.4f} a share, the "
-                                                    "last 365 days")
+        trailing_hint = s.trailing.note
+        if s.trailing.value is not None:
+            currency = s.trailing.currency
+            prefix = f"{currency} " if currency and currency != "USD" else ""
+            trailing_hint = f"{prefix}{s.trailing.value:,.4f} a share, the last 365 days"
+        self._frequency.set_value(s.frequency, hint=trailing_hint)
         self._close.set_value("—" if s.close is None else f"{s.close:,.2f}",
                               hint=f"as of {s.as_of}")
         rows, tips = [], []
@@ -260,8 +264,12 @@ class DividendsPage(ScrollPage):
             return
         series = yield_series(data.dividends, closes, data.covers_from)
         if series.empty:
-            self._empty.set_text("No yield to chart", data.closes_note or
-                                 "The stored history doesn't cover a whole year yet.")
+            reason = data.closes_note or "The stored history doesn't cover a whole year yet."
+            # With a full year at the latest stored close, currency can rule out that point.
+            if (s.close is not None and data.covers_from is not None
+                    and as_of - data.covers_from >= YEAR and s.yield_12m.value is None):
+                reason = s.yield_12m.note
+            self._empty.set_text("No yield to chart", reason)
             self._stack.setCurrentWidget(self._empty)
             return
         dates = pd.DatetimeIndex(series.index)
