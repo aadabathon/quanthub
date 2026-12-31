@@ -29,8 +29,9 @@ series are fetched as they are then, in one piece each.
 
 **Files** (``take_file``). A forecast written before it could be recorded
 gets the window and yardstick it would have had when it was written. It
-joins the open idea it belongs to, or starts one. It's marked imported, since
-nothing can prove when a file was written.
+joins the stock's open idea if both windows start on the same session, and
+is refused if they don't. With no open idea, it starts one. It's marked
+imported, since nothing can prove when a file was written.
 """
 
 from __future__ import annotations
@@ -169,7 +170,8 @@ class IdeaService:
         if written.written_at.astimezone() > now.astimezone():
             raise IdeaError(f"it says it was written on {written.written_at:%Y-%m-%d %H:%M}, "
                             "which hasn't come yet")
-        end = resolves_on(starts_on(written.written_at), HORIZON)
+        start = starts_on(written.written_at)
+        end = resolves_on(start, HORIZON)
         if closing(end) <= now.astimezone():
             raise IdeaError(f"its window ended on {end}: what happened is already known")
         match = self._open(written.symbol)
@@ -180,6 +182,9 @@ class IdeaService:
                                 f"{written.direction}, from {written.source}")
             if closing(match.start) <= written.written_at.astimezone():
                 raise IdeaError(f"it was written after #{match.id} started, on {match.start}")
+            if start != match.start:
+                raise IdeaError(f"its window starts on {start}, and #{match.id}'s on "
+                                f"{match.start}: a forecast joins an idea only for the same window")
             self._store.forecast(Forecast(match.id, written.author, written.quantiles,
                                           written.written_at, now, sha256))
             return self.show(match.id)

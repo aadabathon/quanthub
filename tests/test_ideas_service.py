@@ -3,7 +3,7 @@ counted, imported, kept, and read from the command line."""
 
 import json
 import shutil
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 import numpy as np
 import pandas as pd
@@ -333,6 +333,49 @@ def test_a_file_that_doesnt_fit_the_open_idea_is_refused(desk):
     desk.at = datetime(2026, 12, 30, 12, tzinfo=NEW_YORK)
     with pytest.raises(IdeaError, match="written after #1 started, on 2026-12-28"):
         desk.ideas.take_file(written(author="me", written_at="2026-12-29T12:00:00-06:00"))
+
+
+@pytest.fixture
+def started(desk):
+    """An MSFT idea recorded before the opening bell of a session about two
+    weeks ago, with one forecast; it's now noon the day after that session.
+    Returns the sessions before it, its own, and the next."""
+    today = date.today()
+    sessions = trading_days(today - timedelta(days=460), today)
+    for k, symbol in enumerate(("SPY", "MSFT")):
+        moves = np.random.default_rng(k).normal(0, 0.01, len(sessions))
+        desk.closes.frames[symbol] = pd.Series(100 * np.cumprod(1 + moves),
+                                               index=pd.DatetimeIndex(sessions))
+    desk.closes.upto = today
+    k = len(trading_days(sessions[0], today - timedelta(days=14)))
+    before, day, after = sessions[k - 1:k + 2]
+    desk.at = datetime.combine(day, time(8), NEW_YORK)
+    assert desk.ideas.add("MSFT", "beat", "me").idea.start == day
+    desk.ideas.forecast(1, "me", MINE)
+    desk.at = datetime.combine(day + timedelta(days=1), time(12), NEW_YORK)
+    return before, day, after
+
+
+@pytest.mark.parametrize("wrote, at, starts", [
+    (1, time(12), 2),                        # during its first session: the next one's close
+    (1, time(9, 30), 2),                     # at the opening bell, the same
+    (0, time(9), 0),                         # a session early
+])
+def test_a_file_written_for_another_window_doesnt_join(desk, started, wrote, at, starts):
+    kept = desk.store.forecasts()
+    text = written(name="MSFT",
+                   written_at=datetime.combine(started[wrote], at, NEW_YORK).isoformat())
+    with pytest.raises(IdeaError, match=f"window starts on {started[starts]}, and #1's "
+                                        f"on {started[1]}"):
+        desk.ideas.take_file(text)
+    assert desk.store.forecasts() == kept and len(desk.store.ideas()) == 1
+
+
+def test_a_file_written_before_the_opening_bell_joins(desk, started):
+    at = datetime.combine(started[1], time(9, 29), NEW_YORK)
+    board = desk.ideas.take_file(written(name="MSFT", written_at=at.isoformat()))
+    assert board.idea.id == 1 and len(desk.store.ideas()) == 1
+    assert {f.author: f.imported for f in board.forecasts} == {"me": False, "llm": True}
 
 
 # -------------------------------------------------------------- the record
