@@ -70,6 +70,54 @@ def test_beta_recovers_a_known_slope():
                   index[29].date()) is None                         # too few sessions
 
 
+STEADY = pd.bdate_range(end=date.today(), periods=300)
+
+
+def steady(growth: float) -> pd.Series:
+    """A benchmark that grows by the same fraction every session."""
+    return pd.Series(100 * (1 + growth) ** np.arange(300), STEADY)
+
+
+def jumpy_stock() -> pd.DataFrame:
+    """MSFT at 101 every third session and 100 otherwise, then 110 from session 285."""
+    closes = pd.Series([110.0 if i >= 285 else 101.0 if i % 3 == 0 else 100.0
+                        for i in range(300)], STEADY)
+    return pd.DataFrame({"close": closes, "high": closes, "low": closes})
+
+
+class TestASteadyBenchmark:
+    """The same return every day has no variance, only rounding, so no beta."""
+
+    @pytest.mark.parametrize("growth", [0.0, 0.0002, 0.0005, 0.001])
+    def test_it_has_no_beta(self, growth):
+        assert T.beta(jumpy_stock()["close"], steady(growth), STEADY[280].date()) is None
+
+    def test_the_market_and_stock_terms_are_left_out(self):
+        p = Piece("Brokerage", "MSFT", "long", 10.0, STEADY[280].date(), STEADY[295].date(),
+                  -99.5, 109.0, 99.0, 109.5, False)
+        row = T.piece_timing(p, jumpy_stock(), steady(0.0005))
+        assert row.market is None and row.stock is None
+        assert row.entry_fill == pytest.approx(10 * (100 - 99.0))
+        assert row.exit_fill == pytest.approx(10 * (109.5 - 110))
+        assert row.costs == pytest.approx(p.pnl - 10 * (109.5 - 99.0))
+        totals = T.timing([p], [], {"MSFT": jumpy_stock()}, steady(0.0005)).totals()
+        assert "market" not in totals and "stock" not in totals          # absent, not zero
+
+    def test_the_markouts_are_the_plain_moves(self):
+        buy = Transaction(STEADY[280].date(), Kind.BUY, -1000.0, account="B", symbol="MSFT",
+                          quantity=10.0, price=100.0)
+        d = T.decision_timing(T.decisions_from([buy])[0], jumpy_stock(), steady(0.0005))
+        assert d.markouts[1] == pytest.approx(0.0)
+        assert d.markouts[5] == pytest.approx(0.10)
+
+    def test_a_calm_benchmark_that_moves_keeps_its_beta(self):
+        market_r = np.random.default_rng(3).normal(0.0005, 1e-6, 299)
+        market = 100 * np.concatenate([[1.0], np.cumprod(1 + market_r)])
+        stock = 50 * np.concatenate([[1.0], np.cumprod(1 + 1.5 * market_r)])
+        b = T.beta(pd.Series(stock, STEADY), pd.Series(market, STEADY), STEADY[-1].date())
+        assert b == pytest.approx(1.5, abs=1e-3)
+
+
 def piece(side="long", units=10.0, opened=2, closed=8, open_fill=100.0, close_fill=110.0,
           open_cash=-100.5, close_cash=109.5, option=False) -> Piece:
     return Piece("Brokerage", "AAA", side, units, day(opened), day(closed), open_cash,

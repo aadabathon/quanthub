@@ -10,8 +10,10 @@ Notation: a piece of m units opened on day e at fill :math:`p_e` and closed
 on day x at :math:`p_x`; :math:`C_t, H_t, L_t` the symbol's close, high
 and low; σ = +1 for a long piece, −1 for a short; :math:`R^M_{e\to x}` the
 benchmark's return; β the symbol's beta on the benchmark from up to 252
-sessions before e (at least ``MIN_BETA_SESSIONS``; without them the
-market and stock terms are left out, not guessed).
+sessions before e. It needs at least ``MIN_BETA_SESSIONS`` of them, and a
+benchmark that moved: daily returns with a standard deviation above
+``STEADY_SD``. Without β the market and stock terms are left out, not
+guessed.
 
 (a) Where each dollar came from
 -------------------------------
@@ -96,6 +98,9 @@ MARKOUTS = (1, 5, 20)
 BETA_SESSIONS = 252
 MIN_BETA_SESSIONS = 60
 SCALE_LIMIT = 0.25
+# At or below this standard deviation of its daily returns, a benchmark didn't
+# move: rounding in a price is about 1e-16 of it, a real market's is near 1e-2.
+STEADY_SD = 1e-12
 _ENTRIES = {Kind.BUY: 1, Kind.SHORT: -1}
 _EXITS = {Kind.SELL: -1, Kind.COVER: 1}
 
@@ -208,15 +213,18 @@ def sign_test(positive: int, n: int) -> float | None:
 
 def beta(closes: pd.Series, market: pd.Series, before: date) -> float | None:
     """OLS slope of the symbol's daily returns on the benchmark's, over up
-    to ``BETA_SESSIONS`` sessions before ``before``."""
+    to ``BETA_SESSIONS`` sessions before ``before``. None with fewer than
+    ``MIN_BETA_SESSIONS``, or when the benchmark's returns have a standard
+    deviation at or below ``STEADY_SD``: the same return every day leaves
+    only rounding to divide by."""
     pair = pd.concat([closes, market], axis=1, join="inner").dropna()
     pair = pair.loc[pair.index < pd.Timestamp(before)].iloc[-(BETA_SESSIONS + 1):]
     r = pair.pct_change().dropna()
     if len(r) < MIN_BETA_SESSIONS:
         return None
     x, y = r.iloc[:, 1].to_numpy(), r.iloc[:, 0].to_numpy()
-    var = float(np.var(x, ddof=1))
-    return float(np.cov(x, y, ddof=1)[0, 1] / var) if var > 0 else None
+    sd = float(np.std(x, ddof=1))
+    return float(np.cov(x, y, ddof=1)[0, 1] / sd ** 2) if sd > STEADY_SD else None
 
 
 def _at(frame: pd.DataFrame, day: date):
