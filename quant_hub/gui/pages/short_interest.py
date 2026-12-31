@@ -57,6 +57,7 @@ _logger = logging.getLogger(__name__)
 _STATE_KEY = "short_interest"
 _INNER = SIDE_PANEL_WIDTH - 2 * SPACE_L - 6
 _ROW = 28
+REPORTS_ORDER = "Latest first"
 COLUMNS = [("Settled", "left"), ("Short interest", "right"), ("Change", "right"),
            ("Change %", "right"), ("Avg daily volume", "right"), ("Days to cover", "right"),
            ("Close", "right")]
@@ -152,7 +153,7 @@ class ShortInterestPage(ScrollPage):
         return self._chart_card
 
     def _build_reports(self) -> Card:
-        self._reports_card = Card("Reports", "Latest first")
+        self._reports_card = Card("Reports", REPORTS_ORDER)
         self._table = DataTable(COLUMNS, row_height=_ROW)
         self._table.balance_columns()
         self._table.setMinimumHeight(8 * _ROW + 40)
@@ -316,23 +317,27 @@ class ShortInterestPage(ScrollPage):
         if token != self._token:
             return
         self._data = None
-        self._empty.set_text("Couldn't show the short interest", str(exc))
-        self._stack.setCurrentWidget(self._empty)
-        self._table.set_rows([])
-        for tile in (self._shares, self._change, self._days, self._volume):
-            tile.set_value("—", hint="")
+        self._clear_reports("Couldn't show the short interest", str(exc))
         self._header.set_status(str(exc), error=True)
         _logger.warning("short interest: %s", exc)
+
+    def _clear_reports(self, title: str, body: str) -> None:
+        """The reports' cards with nothing of the last ticker's left on them."""
+        self._empty.set_text(title, body)
+        self._stack.setCurrentWidget(self._empty)
+        self._table.set_rows([])
+        self._latest_card.set_subtitle("")
+        self._reports_card.set_subtitle(REPORTS_ORDER)
+        for tile in (self._shares, self._change, self._days, self._volume):
+            tile.set_value("—", hint="")
 
     # ------------------------------------------------------------- render
     def _render(self) -> None:
         data = self._data
         ordered = report_rows(data.short_interest, data.closes)
         if not ordered:
-            self._empty.set_text(f"No short interest for {data.ticker}",
-                                 "None in the stored reports.")
-            self._stack.setCurrentWidget(self._empty)
-            self._table.set_rows([])
+            self._clear_reports(f"No short interest for {data.ticker}",
+                                "None in the stored reports.")
             return
         last = ordered[-1]
         report = last.report
