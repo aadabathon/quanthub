@@ -249,7 +249,51 @@ class TestReverseDCF:
                                                                                 abs=1e-7)
 
 
+# The golden case's assumptions: enterprise value is 2078.4 on revenue of 1000.
+GOLDEN = Assumptions(projection_years=2, revenue_growth=0.10, ebit_margin=0.20, tax_rate=0.25,
+                     da_pct_revenue=0.05, capex_pct_revenue=0.05, nwc_pct_revenue=0.10,
+                     wacc=0.10, terminal_growth=0.02)
+
+
 class TestBridge:
+    def test_cash_the_filing_lacks_is_loud(self):
+        h = plain_hist(debt=200.0, cash=None)
+        with pytest.raises(ValuationError, match="cash_and_equivalents: not in the filing"):
+            value(h, GOLDEN)
+        h.note_missing("cash_and_equivalents", "no cash tag matched")
+        with pytest.raises(ValuationError) as info:
+            value(h, GOLDEN)
+        assert "cash_and_equivalents: no cash tag matched" in str(info.value)
+        assert "override net debt" in str(info.value)
+
+    @pytest.mark.parametrize("cash, net_debt, per_share", [(0.0, 200.0, 18.784),
+                                                           (500.0, -300.0, 23.784)])
+    def test_reported_cash_is_netted_zero_included(self, cash, net_debt, per_share):
+        r = value(plain_hist(debt=200.0, cash=cash), GOLDEN)
+        assert r.net_debt == net_debt and round(r.value_per_share, 3) == per_share
+
+    def test_a_net_debt_override_needs_no_cash_figure(self):
+        r = value(plain_hist(debt=200.0, cash=None), replace(GOLDEN, net_debt_override=200.0))
+        assert r.net_debt == 200.0 and round(r.value_per_share, 3) == 18.784
+
+    def test_missing_cash_and_securities_are_both_named(self):
+        with pytest.raises(ValuationError) as info:
+            value(plain_hist(debt=200.0, cash=None),
+                  replace(GOLDEN, net_marketable_securities=True))
+        assert "cash_and_equivalents" in str(info.value)
+        assert "marketable_securities" in str(info.value)
+
+    def test_missing_debt_does_not_hide_cash_or_securities_reasons(self):
+        h = plain_hist(debt=None, cash=None)
+        h.note_missing("total_debt", "no debt tag matched")
+        h.note_missing("cash_and_equivalents", "no cash tag matched")
+        h.note_missing("marketable_securities", "no securities tag matched")
+        with pytest.raises(ValuationError) as info:
+            value(h, replace(GOLDEN, net_marketable_securities=True))
+        assert "net_debt: no debt tag matched" in str(info.value)
+        assert "cash_and_equivalents: no cash tag matched" in str(info.value)
+        assert "marketable_securities: no securities tag matched" in str(info.value)
+
     def test_net_debt_can_net_marketable_securities(self):
         h = plain_hist(debt=500.0, cash=100.0, securities=300.0)
         plain = value(h, Assumptions())
