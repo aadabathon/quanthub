@@ -51,6 +51,51 @@ class TestGeneric:
 
 
 class TestProblems:
+    @pytest.mark.parametrize("columns, fields", [
+        ("date,kind,amount", "-1,200"),
+        ("date,kind,amount,", "-1,200"),
+        ("date,kind,amount,", "-200,Bank transfer"),
+        ("date,kind,amount,   ", "-200,Bank transfer"),
+    ])
+    def test_extra_fields_without_headers_are_rejected(self, columns, fields):
+        file = read(f"{columns}\n{date.today()},withdrawal,{fields}\n")
+        assert file.transactions == ()
+        (problem,) = file.problems
+        assert problem.line == 2 and "extra" in problem.message and "header" in problem.message
+
+    @pytest.mark.parametrize("columns, fields", [
+        ("date,kind,amount", "-200,"),
+        ("date,kind,amount", "-200, ,,"),
+        ("date,kind,amount,", "-200,"),
+        ("date,kind,amount,", "-200, ,"),
+    ])
+    def test_empty_extra_cells_are_ignored(self, columns, fields):
+        file = read(f"{columns}\n{date.today()},withdrawal,{fields}\n")
+        assert file.problems == ()
+        assert [t.amount for t in file.transactions] == [-200]
+
+    @pytest.mark.parametrize("amount, expected", [('"-1,200"', -1200), ("(200)", -200)])
+    def test_withdrawal_amounts_in_a_single_field(self, amount, expected):
+        file = read(f"date,kind,amount\n{date.today()},withdrawal,{amount}\n")
+        (withdrawal,) = file.transactions
+        assert (withdrawal.kind, withdrawal.amount) == (Kind.WITHDRAWAL, expected)
+        assert file.problems == ()
+
+    @pytest.mark.parametrize("columns, bad_fields, good_fields", [
+        ("amount,reference", "-1,200,example", "300,example"),
+        (" ,amount,reference", "Bank transfer,-200,example", " ,300,example"),
+    ])
+    def test_extra_field_is_reported_and_the_next_row_is_read(
+            self, columns, bad_fields, good_fields):
+        day = date.today()
+        file = read(f"Activity history\ndate,kind,{columns}\n\n"
+                    f"{day},withdrawal,{bad_fields}\n"
+                    f"{day},deposit,{good_fields}\n")
+        (problem,) = file.problems
+        assert problem.line == 4
+        (deposit,) = file.transactions
+        assert (deposit.trade_date, deposit.kind, deposit.amount) == (day, Kind.DEPOSIT, 300)
+
     def test_a_bad_row_is_reported_with_its_line_and_the_rest_is_read(self):
         text = GENERIC.replace("2026-03-31,Brokerage,deposit,,,,,,500.00",
                                "2026-03-31,Brokerage,deposit,,,,,,-500.00")
@@ -189,6 +234,14 @@ class TestFidelity:
         file = read(FIDELITY.replace('"-1800",03/23', '"-1900",03/23'))
         (problem,) = file.problems
         assert problem.line == 9 and "doesn't match" in problem.message
+        assert len(file.transactions) == 6
+
+    def test_an_extra_cell_is_a_problem_only_when_it_holds_something(self):
+        empty = read(FIDELITY.replace(FIDELITY_BUY, FIDELITY_BUY + ", ,"))
+        assert empty.problems == () and empty.transactions[5].amount == -1800
+        file = read(FIDELITY.replace(FIDELITY_BUY, FIDELITY_BUY + ",200"))
+        (problem,) = file.problems
+        assert problem.line == 9 and "extra" in problem.message
         assert len(file.transactions) == 6
 
     def test_the_account_number_stands_in_for_a_missing_name(self):

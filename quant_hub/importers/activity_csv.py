@@ -17,7 +17,9 @@ The generic layout
 * ``date``, ``kind`` and ``amount`` are required. ``account``, ``symbol``,
   ``quantity`` (empty is 0), ``price``, ``commission`` and ``fees`` (empty
   is 0), ``settle_date`` and ``description`` are optional. Other columns
-  are ignored.
+  named in the header are ignored. A value beyond the header, or under a
+  blank heading, is a problem with its row (an unquoted ``1,200`` is two
+  cells); an empty extra cell isn't.
 * ``kind`` is one of ``data.activity.Kind``'s values, in any case, with a
   space or an underscore (``transfer in``, ``TRANSFER_IN``).
 * Signs follow ``data.activity``: quantity is the change in shares (a sell
@@ -100,6 +102,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import zip_longest
 from pathlib import Path
 from typing import IO
 
@@ -190,6 +193,9 @@ def read_activity_csv(source: str | Path | IO[str], name: str = "") -> ActivityF
             continue
         line = header_at + reader.line_num
         try:
+            if any(cell.strip() and not column
+                   for column, cell in zip_longest(columns, row, fillvalue="")):
+                raise ValueError("extra fields without a matching column header")
             transactions.append(layout.read(dict(zip(columns, row))))
         except ValueError as exc:
             problems.append(RowProblem(line, str(exc)))
