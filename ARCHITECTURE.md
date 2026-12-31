@@ -40,8 +40,7 @@ network (D108).
 
 **No orders.** Brokerage access is read-only, and there is no order code.
 `tests/test_layering.py` fails the build if `placeOrder`, `cancelOrder` or
-`reqGlobalCancel` appears anywhere outside `broker/orders.py`, a module
-that doesn't exist.
+`reqGlobalCancel` is called in any module (D206).
 
 Cross-cutting modules:
 

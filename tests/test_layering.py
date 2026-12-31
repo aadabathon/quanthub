@@ -19,11 +19,8 @@ The rules the whole design rests on:
                   services).
 * Qt libraries (PySide6, pyqtgraph, qtawesome, qtpy) are imported only by
   ``gui`` and the composition root ``app.py``; tkinter by nothing (retired).
-* Orders (hard rule 1, D52): ``placeOrder``, ``cancelOrder`` and
-  ``reqGlobalCancel`` are called only in ``broker/orders.py``, which only
-  ``services/execution.py`` and the composition root ``core.py`` import.
-  Neither module exists before E2, so today this asserts that no order
-  call exists anywhere.
+* Orders (hard rule 1): ``placeOrder``, ``cancelOrder`` and
+  ``reqGlobalCancel`` are called nowhere, with no module exempt (D206).
 * Every import is the standard library, ``quant_hub`` itself, or a
   dependency declared in ``pyproject.toml``. So Quant Hub never names an
   extension (D86): an extension depends on it, never the reverse. And no
@@ -78,12 +75,10 @@ RULES = {
 
 QT_LIBRARIES = ("PySide6", "pyqtgraph", "qtawesome", "qtpy")
 
-# Hard rule 1 (D52): the one module that may place or cancel orders, and the
-# only modules that may import it.
-ORDER_MODULE = Path("broker") / "orders.py"
-ORDER_IMPORTERS = {Path("services") / "execution.py", Path("core.py")}
+# Hard rule 1: no order code, anywhere (D206).
 _ORDER_CALL_RE = re.compile(r"\b(placeOrder|cancelOrder|reqGlobalCancel)\s*\(")
-_ORDER_IMPORT_RE = re.compile(
+
+_IMPORT_RE = re.compile(
     r"quant_hub\.broker\.orders\b"
     r"|from\s+quant_hub\.broker\s+import\s+[^\n]*\borders\b"
     r"|from\s+\.\s*import\s+[^\n]*\borders\b"
@@ -145,31 +140,28 @@ def test_nothing_imports_tkinter():
     assert not offenders, f"tkinter imported: {offenders}"
 
 
-def test_order_calls_exist_only_in_the_order_adapter():
-    """Hard rule 1 (D52): an order is placed or cancelled in one module, so
-    no other path can trade. Comments and docstrings count too: the rule is
-    that the call isn't spelled anywhere else."""
-    offenders = []
-    for path in PACKAGE_ROOT.rglob("*.py"):
-        relative = path.relative_to(PACKAGE_ROOT)
-        if relative == ORDER_MODULE:
-            continue
-        for match in _ORDER_CALL_RE.finditer(path.read_text(encoding="utf-8")):
-            offenders.append(f"{relative}: {match.group(1)}")
-    assert not offenders, "order calls outside broker/orders.py:\n" + "\n".join(offenders)
+def order_calls(root: Path) -> list[str]:
+    """Each order call spelled in a Python file under ``root``. Comments and
+    docstrings count too: the rule is that the call isn't spelled at all."""
+    return [f"{path.relative_to(root).as_posix()}: {match.group(1)}"
+            for path in sorted(root.rglob("*.py"))
+            for match in _ORDER_CALL_RE.finditer(path.read_text(encoding="utf-8"))]
 
 
-def test_only_the_execution_service_imports_the_order_adapter():
-    """Hard rule 1 (D52): the GUI, the models and every other service reach
-    orders through ``services/execution.py``, which holds the checks."""
-    offenders = []
-    for path in PACKAGE_ROOT.rglob("*.py"):
-        relative = path.relative_to(PACKAGE_ROOT)
-        if relative in ORDER_IMPORTERS or relative == ORDER_MODULE:
-            continue
-        if _ORDER_IMPORT_RE.search(path.read_text(encoding="utf-8")):
-            offenders.append(str(relative))
-    assert not offenders, f"the order adapter imported outside the execution path: {offenders}"
+def test_no_module_calls_an_order_method():
+    """Hard rule 1: Quant Hub is read-only at the broker. No module is
+    exempt (D206)."""
+    offenders = order_calls(PACKAGE_ROOT)
+    assert not offenders, "order calls:\n" + "\n".join(offenders)
+
+
+def test_the_order_check_catches_a_call_in_any_module(tmp_path):
+    """``broker/orders.py`` was exempt until D206."""
+    (tmp_path / "broker").mkdir()
+    (tmp_path / "broker" / "orders.py").write_text(
+        "def buy(app, contract, order):\n    app.placeOrder(1, contract, order)\n",
+        encoding="utf-8")
+    assert order_calls(tmp_path) == ["broker/orders.py: placeOrder"]
 
 
 def _declared_packages() -> set[str]:

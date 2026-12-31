@@ -5643,3 +5643,44 @@ screen, and a real split: that rule is tested on made-up prices.
 **Not included:** rectangles, Fibonacci levels, text notes, a line shared between
 tickers, an alert set from the chart, the new layout on other pages, signals, and
 any order.
+
+## D206 — Shorter instructions for a coding agent, and no exempt order module (2026-12-29)
+
+**Asked** by the maintainer: check the agent's instructions against published
+evidence at each new model release, starting with cuts to the instructions.
+
+**Why cut.** One study found that files like these didn't significantly raise
+an agent's success, that overviews of the repository didn't help, and that they
+raised cost by over 20% on average
+([arXiv 2602.11988](https://arxiv.org/abs/2602.11988)). It's one study, in
+Python, on older models. Claude Code's own
+[guidance](https://code.claude.com/docs/en/memory) is under 200 lines a file.
+`CLAUDE.md` and `AGENTS.md` were 269 lines together, and the first mostly
+restated the second.
+
+**What a line has to do to stay:** prevent a mistake that the code, a test or a
+hook wouldn't catch, or say how the maintainer wants to work.
+
+**What changed:**
+1. **`CLAUDE.md` imports `AGENTS.md`** (`@AGENTS.md`), and adds only the trading
+   routines and the new user's `/setup`.
+2. **The Qt and test notes load when they're needed:** `.claude/rules/gui.md`
+   and `tests.md`, by the paths they name. `AGENTS.md` points to both, for an
+   agent that doesn't load them by itself.
+3. **What a test already enforces is a line, not a list:** the layers' imports,
+   and how the guide's tests fail.
+4. **One note was out of date:** scripts outside the project don't need
+   `PYTHONPATH` with the editable install.
+5. **The hard rules keep their numbers,** since plans cite them.
+
+**No module may call an order method.** `tests/test_layering.py` exempted
+`broker/orders.py`, kept for order code that was never built here. An order call
+in that file would have passed. The exemption is gone, with the test of who may
+import the module, and a new test puts a call there and checks it's caught.
+
+**Kept true:** `tests/test_agent_instructions.py` fails if `CLAUDE.md` stops
+importing `AGENTS.md`, if `AGENTS.md` doesn't name a rule file, or if a rule's
+path matches no file, which would stop it loading without a word.
+
+**Not verified:** whether agents do better work with less to read. Nothing here
+measures that. If a mistake a cut line prevented comes back, the line does too.
