@@ -84,6 +84,8 @@ COLUMNS = [("Date", "left"), ("Time", "left"), ("Company", "left"), ("Category",
            ("What", "left"), ("Detail", "left")]
 NEXT_COLUMNS = [("When", "left"), ("Company", "left"), ("What", "left"), ("Detail", "left")]
 AHEAD_INK, WARNING_INK = PALETTE.series_light, PALETTE.warning
+NOTHING_AHEAD = ("Nothing ahead stored", "Enter companies on the right, or Fetch.")
+NOT_STORED = "Show reads the store; what's missing is named here."
 ABOUT = (
     "Times are EDGAR's acceptance times in New York: before 09:30 the open reacts, after "
     "16:00 the next session. One row per filing, under its weightiest 8-K item; "
@@ -152,8 +154,7 @@ class EventsPage(ScrollPage):
         self._next_stack = QStackedWidget()
         self._next = DataTable(NEXT_COLUMNS, stretch=3, row_height=_ROW)
         self._next.cellDoubleClicked.connect(lambda row, _col: self._open_next(row))
-        self._next_empty = EmptyState("ph.calendar-blank", "Nothing ahead stored",
-                                      "Enter companies on the right, or Fetch.")
+        self._next_empty = EmptyState("ph.calendar-blank", *NOTHING_AHEAD)
         self._next_stack.addWidget(self._next)
         self._next_stack.addWidget(self._next_empty)
         self._next_stack.setCurrentWidget(self._next_empty)
@@ -244,7 +245,7 @@ class EventsPage(ScrollPage):
     def _build_stored(self) -> Card:
         self._stored_card = Card("Not stored", "What each company lacks, and the fetch")
         self._stored_note = Note("ph.info", "info", width=_NOTE_WIDTH, reading=True)
-        self._stored_text = "Show reads the store; what's missing is named here."
+        self._stored_text = NOT_STORED
         self._stored_note.set_text(self._stored_text)
         self._stored_card.body.addWidget(self._stored_note)
         return self._stored_card
@@ -328,7 +329,9 @@ class EventsPage(ScrollPage):
             self._reload()
 
     def _reload(self) -> None:
-        if self._view is not None or self._watchlist():
+        # Once something was asked for, even if it failed: a failed watchlist
+        # mustn't stay on the page after a switch back to the companies entered.
+        if self._token or self._watchlist():
             self.show()
 
     def show_ticker(self, ticker: str) -> None:
@@ -381,8 +384,17 @@ class EventsPage(ScrollPage):
     def _on_failed(self, token: int, exc: Exception) -> None:
         if token != self._token:
             return
+        self._view = None
+        self._shown = []
+        why = str(exc)
+        for card, stack, empty in ((self._next_card, self._next_stack, self._next_empty),
+                                   (self._table_card, self._table_stack, self._table_empty)):
+            card.set_subtitle("")
+            empty.set_text("Couldn't show the events", why)
+            stack.setCurrentWidget(empty)
+        self._set_stored_text(NOT_STORED)
+        self._header.set_status(why, error=True)
         _logger.warning("events: %s", exc)
-        self._header.set_status(str(exc), error=True)
 
     def _on_done(self, token: int, view: Timeline) -> None:
         if token != self._token:
@@ -402,6 +414,7 @@ class EventsPage(ScrollPage):
     def _render_next(self, view: Timeline) -> None:
         if not view.next_up:
             self._next_card.set_subtitle("")
+            self._next_empty.set_text(*NOTHING_AHEAD)
             self._next_stack.setCurrentWidget(self._next_empty)
             return
         rows, tips = [], []
@@ -464,9 +477,12 @@ class EventsPage(ScrollPage):
     def _render_stored(self, view: Timeline) -> None:
         lines = [f"{c.company}: {gap}" for c in view.companies for gap in c.gaps]
         lines += list(view.notes)
-        self._stored_text = ("\n".join(lines) if lines else
-                             "Everything EVT reads is stored for these companies.")
-        self._stored_note.set_text(self._stored_text)
+        self._set_stored_text("\n".join(lines) if lines else
+                              "Everything EVT reads is stored for these companies.")
+
+    def _set_stored_text(self, text: str) -> None:
+        self._stored_text = text
+        self._stored_note.set_text(text)
 
     # ------------------------------------------------------------ filters
     def set_categories(self, categories) -> None:

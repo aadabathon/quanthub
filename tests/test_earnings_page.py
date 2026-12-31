@@ -41,7 +41,7 @@ from quant_hub.services.earnings import (
     parse_announced,
 )
 from quant_hub.services.option_chains import ChainService
-from quant_hub.storage.bar_store import StoredSeriesSummary
+from quant_hub.storage.bar_store import StorageError, StoredSeriesSummary
 from quant_hub.storage.chain_store import ChainStore
 
 TODAY = date(2027, 1, 14)
@@ -478,6 +478,108 @@ def test_a_typed_date_stays_with_its_company(earnings_app, chains):
     page.use_date()
     assert page._announced == {"MSFT": {"date": "2027-01-26", "session": BEFORE_OPEN},
                                "AAPL": {"date": "2027-01-28", "session": BEFORE_OPEN}}
+
+
+LOCKED = "fundamentals read failed: database is locked"
+
+
+def failing_for(made, *tickers):
+    """``made``, with its load failing for ``tickers`` until they're taken
+    out of the set returned."""
+    failing, load = set(tickers), made.load
+
+    def maybe(identifier):
+        if identifier in failing:
+            raise StorageError(LOCKED)
+        return load(identifier)
+    made.load = maybe
+    return failing
+
+
+def test_a_failed_lookup_clears_the_company_shown_before(earnings_app, chains):
+    from test_gui_smoke import wait_for
+    app, window = earnings_app
+    page = window.show_page("Earnings")
+    page._service = service(chains)
+    failing_for(page._service, "AAPL")
+    stacks = ((page._next_stack, page._next, page._next_empty),
+              (page._chart_stack, page._chart, page._chart_empty),
+              (page._table_stack, page._table, page._table_empty))
+    cards = (page._next_card, page._chart_card, page._table_card, page._history_card)
+    page.show_ticker("MSFT")
+    wait_for(app, lambda: page.view is not None)
+    before = page.table_rows(), page.next_rows(), page.history_rows(), page.stored_text()
+    assert all(stack.currentWidget() is full for stack, full, _empty in stacks)
+
+    page.show_ticker("AAPL")
+    wait_for(app, lambda: page._header._status.full_text() == LOCKED)
+    assert page.view is None
+    for stack, _full, empty in stacks:
+        assert stack.currentWidget() is empty
+        assert (empty._title.text(), empty._body.text()) == ("Couldn't show the earnings", LOCKED)
+    assert page.history_rows() == [] and "MSFT" not in page.stored_text()
+    assert [card.subtitle.full_text() for card in cards] == [""] * 4
+    opened = []
+    page._open_url = opened.append
+    page.open_row(0)
+    assert opened == []
+
+    page.show_ticker("MSFT")
+    wait_for(app, lambda: page.view is not None)
+    assert (page.table_rows(), page.next_rows(), page.history_rows(),
+            page.stored_text()) == before
+    assert all(stack.currentWidget() is full for stack, full, _empty in stacks)
+    # A superseded lookup's failure changes nothing.
+    page._on_failed(page._token - 1, "AAPL", StorageError(LOCKED))
+    assert page.view is not None and page._table_stack.currentWidget() is page._table
+
+
+def test_a_failure_isnt_the_reason_a_later_company_has_no_reactions(earnings_app, chains):
+    from test_gui_smoke import wait_for
+    app, window = earnings_app
+    page = window.show_page("Earnings")
+    page._service = service(chains)
+    failing_for(page._service, "MSFT")
+    page.show_ticker("MSFT")
+    wait_for(app, lambda: page._chart_empty._body.text() == LOCKED)
+    page.show_ticker("AAPL")                                  # nothing stored for it
+    wait_for(app, lambda: page.view is not None)
+    assert page._chart_empty._title.text() == "No reactions yet"
+
+
+def test_a_typed_date_doesnt_cross_a_failed_lookup(earnings_app, chains):
+    from test_gui_smoke import wait_for
+    app, window = earnings_app
+    page = window.show_page("Earnings")
+    page._service = service(chains, announced=lambda: page._announced)
+    msft = {"date": "2027-01-26", "session": BEFORE_OPEN}
+    page._announced = {"MSFT": msft}
+    failing = failing_for(page._service, "AAPL")
+
+    def box():
+        return page._announced_day.text(), page._announced_session.current()
+
+    def show(ticker):
+        page.show_ticker(ticker)
+        wait_for(app, lambda: (page._header._status.full_text() == LOCKED if ticker in failing
+                               else page.view is not None and page.view.company == ticker))
+        return box()
+
+    assert show("MSFT") == ("2027-01-26", BEFORE_OPEN)
+    assert show("AAPL") == ("", AFTER_CLOSE)            # failed: the box isn't MSFT's now
+    page.use_date()
+    assert page._announced == {"MSFT": msft}
+    failing.clear()
+    assert show("AAPL") == ("", AFTER_CLOSE)
+    page.use_date()
+    assert page._announced == {"MSFT": msft}
+    assert show("MSFT") == ("2027-01-26", BEFORE_OPEN)
+    # The same company failing keeps what's typed.
+    page._announced_day.set_text("2027-01-28")
+    failing.add("MSFT")
+    assert show("MSFT") == ("2027-01-28", BEFORE_OPEN)
+    failing.clear()
+    assert show("MSFT") == ("2027-01-28", BEFORE_OPEN)
 
 
 def test_a_typed_date_that_isnt_one_says_so(earnings_app):
