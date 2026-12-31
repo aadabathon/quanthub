@@ -1,9 +1,9 @@
 # The quick look: one page on a stock before you forecast it
 
-**Status: a design for review, 2026-12-30. Nothing is built.** It's the second
-piece after [the idea record](idea-record-design.md) (D197). Section 9 has the
-questions. The AAPL page is made up. The measurements are real, and each says
-what it was measured on.
+**Status: a design, its four questions answered on 2026-12-30** (section 9).
+Nothing is built. It's the second piece after [the idea
+record](idea-record-design.md) (D197). The AAPL page is made up. The
+measurements are real, and each says what it was measured on.
 
 ## 1. In short
 
@@ -207,7 +207,7 @@ from an open idea is ever printed; and the page above, worked by hand.
 
 - **A verdict, a page in the app, and any order.**
 - **Position size.** It depends on what you can lose, which belongs with the
-  trade, not the forecast (question 4).
+  trade, not the forecast.
 - **Dividends and splits ahead.** Quant Hub drops a dividend until its
   ex-date, and neither often decides an idea.
 - **Who's on the other side, and which date would prove you wrong.** Nearly
@@ -231,6 +231,8 @@ from an open idea is ever printed; and the page above, worked by hand.
   nothing here was tried on one.
 
 ## 9. The questions
+
+All four were answered as recommended on 2026-12-30.
 
 1. **What shows before you forecast?** *Recommended:* the five blocks, with
    news and filing changes named for after. *Or:* everything Quant Hub has on
