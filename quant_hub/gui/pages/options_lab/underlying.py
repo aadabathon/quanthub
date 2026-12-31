@@ -16,6 +16,9 @@ the surface at its own strike and expiry: implied vol, and that expiry's
 parity carry (``models/market_surface``). Spot becomes the chain's, the one
 its forwards were measured against, and the σ/rate/dividend fields grey
 out because nothing uses them.
+Every successful Load returns to Flat σ because its quote and realized
+volatility belong to the loaded snapshot. A successful Load, selecting
+Flat σ, or requesting a newer fit invalidates pending surface results.
 
 Loading a different symbol than the one the tabs' strikes were built
 around, or the same symbol more than ``RECENTRE_MOVE`` (20%) from the spot
@@ -77,6 +80,7 @@ class UnderlyingCard(Card):
         self._snapshot: UnderlyingSnapshot | None = None
         self._surface: MarketSurface | None = None
         self._surface_snapshot: int | None = None
+        self._surface_token = 0
         self._spot_from = LOADED      # where Spot's value came from: LOADED, CHAIN or TYPED
         self._vol_typed = False       # Vol % typed since the last Load
         self._vol_modes = SegmentedControl([FLAT, SURFACE], FLAT)
@@ -187,6 +191,8 @@ class UnderlyingCard(Card):
                            on_done=self._on_loaded, on_error=self._on_load_error)
 
     def _on_loaded(self, snapshot: UnderlyingSnapshot) -> None:
+        previous_surface = self._surface
+        self._use_flat_vol()
         self._snapshot = snapshot
         self._spot_from, self._vol_typed = LOADED, False
         self._load_button.setEnabled(True)
@@ -194,6 +200,8 @@ class UnderlyingCard(Card):
         self._vol.set_text(f"{snapshot.realized_vol * 100:.2f}")
         self._update_provenance()
         message = f"Loaded {snapshot.symbol} from {snapshot.source}"
+        if previous_surface is not None:
+            message += f" · back to Flat σ: the surface was {previous_surface.symbol}'s chain"
         if self._maybe_recentre(snapshot.symbol, snapshot.spot):
             message += " · strikes re-centred on spot"
         self._report(message, False)
@@ -201,26 +209,30 @@ class UnderlyingCard(Card):
 
     def _on_vol_mode(self, mode: str) -> None:
         if mode == FLAT:
-            self._surface, self._surface_snapshot = None, None
-            self._show_surface_fields()
+            self._use_flat_vol()
             self._update_provenance()
             self.changed.emit()
             return
+        self._surface_token += 1
+        token = self._surface_token
         try:
             symbol = self._symbol.required_text()
         except ValueError as exc:
-            self._vol_modes.set_current(FLAT)
+            self._sync_vol_mode()
             self._report(str(exc), True)
             return
         self._vol_modes.setEnabled(False)
         self._report(f"Fitting the newest saved {symbol} chain…", False)
         self._tasks.submit(lambda: load_market_surface(self._chains, symbol),
-                           on_done=self._on_surface, on_error=self._on_surface_error)
+                           on_done=lambda result: self._on_surface(token, result),
+                           on_error=lambda exc: self._on_surface_error(token, exc))
 
-    def _on_surface(self, result: tuple[MarketSurface, int]) -> None:
+    def _on_surface(self, token: int, result: tuple[MarketSurface, int]) -> None:
+        if token != self._surface_token:
+            return
         self._surface, self._surface_snapshot = result
         self._spot_from = CHAIN
-        self._vol_modes.setEnabled(True)
+        self._sync_vol_mode()
         self._spot.set_text(f"{self._surface.spot:.2f}")
         self._show_surface_fields()
         self._update_provenance()
@@ -247,10 +259,21 @@ class UnderlyingCard(Card):
         self.recentre.emit(spot)
         return True
 
-    def _on_surface_error(self, exc: Exception) -> None:
-        self._vol_modes.setEnabled(True)
-        self._vol_modes.set_current(FLAT)
+    def _on_surface_error(self, token: int, exc: Exception) -> None:
+        if token != self._surface_token:
+            return
+        self._sync_vol_mode()
         self._report(f"No surface: {exc}.", True)      # a missing chain names its fix (G5b)
+
+    def _use_flat_vol(self) -> None:
+        self._surface_token += 1
+        self._surface, self._surface_snapshot = None, None
+        self._sync_vol_mode()
+        self._show_surface_fields()
+
+    def _sync_vol_mode(self) -> None:
+        self._vol_modes.set_current(SURFACE if self._surface is not None else FLAT)
+        self._vol_modes.setEnabled(True)
 
     def _show_surface_fields(self) -> None:
         on_surface = self._surface is not None

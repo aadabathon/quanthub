@@ -134,6 +134,7 @@ The rest is optional:
   MANUAL, LOADED, EDITED (Spot or Vol typed by hand) or SURFACE. Load
   clears EDITED. After Surface, Flat σ keeps the chain's spot, and the
   subtitle says "spot: the chain's".
+  A successful Load returns to Flat σ.
   Loading another symbol, or the same one more than 20% away, re-centres
   the strikes on spot.
 - **Pricer:** Call or Put, Strike and Days to expiry; **Price from σ**,
