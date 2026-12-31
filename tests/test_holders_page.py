@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from holders_fixtures import MSFT_C, READ_AT, P, Q, imported, mapped
+from holders_fixtures import MSFT_C, READ_AT, P, Q, cover, imported, mapped
 from quant_hub.data import holders as rules
 from quant_hub.data.holders import (
     ADDED,
@@ -286,6 +286,31 @@ def test_the_map_draws_the_100_largest_and_one_others_tile(holders_app):
     assert others.value == sum(10_000 - i for i in range(100, 6_000))
 
 
+def test_an_old_share_count_leaves_the_institutional_share_out(holders_app):
+    """BRK.B's shape: the newest count is from years before the quarter (D208)."""
+    from quant_hub import holders as cli
+    from test_gui_smoke import wait_for
+    app, window, db = holders_app
+    cover(db, [(date(2011, 4, 29), 941)])
+    page = window.show_page("Holders")
+    page._identifier.set_text("MSFT")
+    page.show()
+    wait_for(app, lambda: page.data is not None)
+    assert page.tiles()[:2] == ["5", "—"]
+    assert page._tile_share._hint.full_text() == "no usable share count"
+    why = "The newest cover-page share count stored is from 2011-04-29, too old to use on "
+    status = page._status._text.text()
+    assert status.startswith(why + "2026-09-30 (")
+    assert status.endswith(", so the institutional share is left out")
+    assert {r[3] for r in page.table_rows()} == {"—"}                # % out
+    assert [r[3:5] for r in page.quarter_rows()] == [["—", "—"]] * 2
+    assert page._quarters_table.item(1, 3).toolTip().startswith(why + "2026-06-30 (")
+    view = page.data
+    assert cli.to_dict(view)["figures"]["no_outstanding"].startswith("the newest cover-page")
+    assert "institutional — · sole discretion —" in cli.text(view)
+    assert "too old to use on 2026-09-30" in cli.text(view)
+
+
 # ----------------------------------------------------------- the command
 def test_the_command_prints_text_and_json(tmp_path, monkeypatch, capsys):
     from quant_hub import holders as cli
@@ -308,6 +333,7 @@ def test_the_command_prints_text_and_json(tmp_path, monkeypatch, capsys):
     assert doc["price"] == {"value": 500.0, "source": "median filer", "filled_in": True,
                             "note": "filled in: the median filer's value over shares"}
     assert doc["holders"][0]["accession"] == "Q3-1001" and doc["notes"] == []
+    assert doc["figures"]["outstanding"] == 3000 and doc["figures"]["no_outstanding"] is None
     core = SimpleNamespace(holders=svc, shutdown=lambda: None)
     monkeypatch.setattr(cli, "build_core", lambda: core)
     assert cli.main(["msft", "--json", "--top", "1", "--quarter", "2026-06-30"]) == 0

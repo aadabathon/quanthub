@@ -160,14 +160,18 @@ def mapped(db, extra=(), at=MAPPED_AT):
     store.close()
 
 
+def cover_fact(day, shares):
+    """A cover page's count, from a 10-Q filed the day it's dated."""
+    return Fact("dei", "EntityCommonStockSharesOutstanding", "shares", None, day.isoformat(),
+                shares, 2026, "Q", "10-Q", day.isoformat(), f"A-{day}")
+
+
 def cover(db, counts=((date(2026, 4, 20), 3100), (date(2026, 7, 20), 3000),
                       (date(2026, 10, 20), 2900))):
     store = FundamentalsStore(db)
     store.save_tickers({"MSFT": (789019, "MICROSOFT CORP")}, READ_AT)
     store.save_facts(789019, "MICROSOFT CORP",
-                     [Fact("dei", "EntityCommonStockSharesOutstanding", "shares", None,
-                           d.isoformat(), n, 2026, "Q", "10-Q", d.isoformat(), f"A-{i}")
-                      for i, (d, n) in enumerate(counts)], READ_AT)
+                     [cover_fact(d, n) for d, n in counts], READ_AT)
     store.close()
 
 

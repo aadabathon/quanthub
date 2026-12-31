@@ -120,6 +120,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from quant_hub.data.fundamentals import Fact
 from quant_hub.data.holders import (
     CLOSE_REACH_DAYS,
     NOT_COMPARED,
@@ -142,6 +143,7 @@ from quant_hub.data.holders import (
     resolve,
     share_factor,
 )
+from quant_hub.data.share_count import NOT_STORED
 from quant_hub.data.splits import SplitGap, split_gaps
 from quant_hub.data.trading_calendar import trading_days
 from quant_hub.data.types import PriceBasis
@@ -466,8 +468,8 @@ class HoldersService:
         reports, notices = self._statuses(now_key)
         splits = self._market.splits(SOURCE).get(ticker, ())
         factor = 1.0 if why_not else share_factor(splits, previous, period)
-        counts = self._cover_counts(ticker)
-        outstanding = outstanding_for(counts, period, splits)
+        cover = self._fundamentals.cover_shares(ticker)
+        outstanding, no_count = outstanding_for(cover, period, splits)
         price = quarter_price(self._close(ticker, period, splits),
                               median_price((h.shares, h.value) for h, _f in this.values()))
         holders = []
@@ -500,13 +502,14 @@ class HoldersService:
             notes.append("no close stored near the quarter's end and too few filers for a median "
                          "price, so values are left out: the filed values stand")
         if outstanding is None:
-            notes.append("no cover-page share count stored: Fetch from SEC on Financials")
+            notes.append(no_count + (": Fetch from SEC on Financials" if no_count == NOT_STORED
+                                     else ", so the institutional share is left out"))
         return CompanyHolders(
             ticker, cusips, period, previous, tuple(kept), tuple(holders),
-            figures(period, (h for h, _f in this.values()), outstanding), price,
+            figures(period, (h for h, _f in this.values()), outstanding, no_count), price,
             completeness((cik for cik, (h, _f) in last.items() if h.shares > 0), now_key, reports,
                          notices),
-            self._quarters(cusips, filers, kept[0], counts, splits), factor, "; ".join(notes), gaps,
+            self._quarters(cusips, filers, kept[0], cover, splits), factor, "; ".join(notes), gaps,
             not why_not)
 
     def _not_compared(self, cusips: tuple[str, ...], previous: date, kept: list[date]) -> str:
@@ -522,7 +525,7 @@ class HoldersService:
         return ""
 
     def _quarters(self, cusips: tuple[str, ...], filers: dict, newest: date,
-                  counts: list, splits) -> tuple[QuarterFigures, ...]:
+                  cover: tuple[Fact, ...], splits) -> tuple[QuarterFigures, ...]:
         """Over the quarters: the kept two from the rows, older from the totals."""
         by_period: dict[str, list[Total]] = {}
         for t in self._store.totals(cusips):
@@ -531,16 +534,16 @@ class HoldersService:
         out = []
         for p in quarters_back(newest, TOTALS_QUARTERS):
             key = p.isoformat()
-            outstanding = outstanding_for(counts, p, splits)
+            outstanding, no_count = outstanding_for(cover, p, splits)
             if filers.get(key):
                 out.append(QuarterFigures(figures(p, (h for h, _f in filers[key].values()),
-                                                  outstanding), ROWS, key in read))
+                                                  outstanding, no_count), ROWS, key in read))
             elif key in by_period:
                 ts = by_period[key]
                 out.append(QuarterFigures(Figures(
                     p, sum(t.holders for t in ts), sum(t.shares for t in ts),
                     sum(t.shares_sole for t in ts), sum(t.puts for t in ts),
-                    sum(t.calls for t in ts), outstanding), TOTALS, key in read))
+                    sum(t.calls for t in ts), outstanding, no_count), TOTALS, key in read))
         return tuple(out)
 
     def _statuses(self, period: str) -> tuple[set[tuple[int, str]], set[tuple[int, str]]]:
@@ -552,10 +555,6 @@ class HoldersService:
             elif s.filing.is_notice:
                 notices.add((s.filing.cik, period))
         return reports, notices
-
-    def _cover_counts(self, ticker: str) -> list[tuple[date, str, float]]:
-        return [(date.fromisoformat(f.end), f.filed, f.value)
-                for f in self._fundamentals.cover_shares(ticker) if f.unit == "shares"]
 
     def _close(self, ticker: str, period: date, splits) -> tuple[date, float] | None:
         """Rule 4's close: S3's session on or before the quarter's end, else

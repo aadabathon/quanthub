@@ -141,7 +141,9 @@ kind:
   (``dei:EntityCommonStockSharesOutstanding``) with the latest as-of date
   on or before :math:`q`, times rule 5's :math:`\prod b_j/a_j` over the
   splits from then to :math:`q`, so both sums are on the quarter's
-  scale. :math:`I_q` isn't capped: shares under shared
+  scale. A count over 200 days before :math:`q` isn't used, nor is a 20-F's
+  (``data/share_count.py``, D208), and then neither share is given.
+  :math:`I_q` isn't capped: shares under shared
   discretion can be reported by two managers, and lent shares are held by
   the lender and by the buyer, so it can pass 1. :math:`I^{\text{sole}}_q
   \le I_q` undercounts instead (36% of the mapped shares were under sole
@@ -191,7 +193,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from quant_hub.data.fundamentals import Fact
 from quant_hub.data.market_summary import Split, split_factor
+from quant_hub.data.share_count import cover_count
 
 # ``REPORTTYPE`` and ``SUBMISSIONTYPE`` as the SEC writes them (section 3).
 HOLDINGS_REPORT = "13F HOLDINGS REPORT"
@@ -545,23 +549,23 @@ class Outstanding:
     as_of: date
 
 
-def outstanding_for(counts: Iterable[tuple[date, str, float]], period: date,
-                    splits: Sequence[Split] = ()) -> Outstanding | None:
-    """Rule 6's :math:`N(q)`: among ``(as of, filed, shares)`` cover-page
-    counts, the one with the latest as-of date on or before ``period``
-    (the latest filed among equals), scaled across any split since; None
-    without one."""
-    usable = [(d, filed, n) for d, filed, n in counts if d <= period and n > 0]
-    if not usable:
-        return None
-    as_of, _filed, shares = max(usable)
-    return Outstanding(shares * share_factor(splits, as_of, period), as_of)
+def outstanding_for(cover: Iterable[Fact], period: date,
+                    splits: Sequence[Split] = ()) -> tuple[Outstanding | None, str]:
+    """Rule 6's :math:`N(q)`: the cover-page count with the latest as-of date
+    on or before ``period`` (the latest filed among equals), scaled across
+    any split since; None and why without one that can be used."""
+    count, why = cover_count((f for f in cover if f.end <= period.isoformat()), period)
+    if count is None:
+        return None, why
+    as_of = date.fromisoformat(count.end)
+    return Outstanding(count.value * share_factor(splits, as_of, period), as_of), ""
 
 
 @dataclass(frozen=True)
 class Figures:
     """A quarter's figures (rule 6). The shares are sums over holders; the
-    shares outstanding may be missing, and so then are the two shares."""
+    shares outstanding may be missing, and so then are the two shares:
+    ``no_count`` says why."""
 
     period: date
     holders: int
@@ -570,6 +574,7 @@ class Figures:
     puts: float
     calls: float
     outstanding: Outstanding | None = None
+    no_count: str = ""
 
     @property
     def institutional(self) -> float | None:
@@ -583,12 +588,12 @@ class Figures:
 
 
 def figures(period: date, holdings: Iterable[Holding],
-            outstanding: Outstanding | None = None) -> Figures:
+            outstanding: Outstanding | None = None, no_count: str = "") -> Figures:
     """Rule 6 over one holding a filer (each filer's lines already summed)."""
     held = list(holdings)
     return Figures(period, sum(1 for h in held if h.shares > 0), sum(h.shares for h in held),
                    sum(h.shares_sole for h in held), sum(h.puts for h in held),
-                   sum(h.calls for h in held), outstanding)
+                   sum(h.calls for h in held), outstanding, no_count)
 
 
 @dataclass(frozen=True)

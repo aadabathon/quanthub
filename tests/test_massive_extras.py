@@ -503,7 +503,8 @@ def test_des_shows_the_free_float_beside_the_filed_one_and_the_peers(extras_app)
     size = {row[0]: row[1] for row in _cells(page._size)}
     assert size["Free float (Massive)"] == "1.50B · 92.25%"
     assert size["Free float as of"] == "2026-11-04" and "Public float" in size
-    assert "5% or more" in page._size.item(4, 1).toolTip()
+    row = list(size).index("Free float (Massive)")
+    assert "5% or more" in page._size.item(row, 1).toolTip()
     assert page.peers[:3] == ["QQQ", "SPY", "AAA"] and len(page.peers) == 9
 
 

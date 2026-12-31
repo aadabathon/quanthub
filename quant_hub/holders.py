@@ -46,7 +46,8 @@ def _figures(f: Figures) -> dict:
             "outstanding": None if f.outstanding is None else f.outstanding.shares,
             "outstanding_as_of": None if f.outstanding is None
             else f.outstanding.as_of.isoformat(),
-            "institutional": f.institutional, "sole": f.sole}
+            "institutional": f.institutional, "sole": f.sole,
+            "no_outstanding": f.no_count or None}
 
 
 def _holder(h: Holder) -> dict:
