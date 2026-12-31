@@ -566,7 +566,7 @@ def test_a_filing_to_read_is_named_with_its_link(monkeypatch, capsys):
 
 def test_the_signs_of_a_bid_are_on_the_page(monkeypatch, capsys):
     desk = Desk()
-    r = desk.bars.frames["AAPL"]["close"].pct_change().fillna(0).to_numpy()
+    r = desk.bars.frames["AAPL"]["close"].pct_change().fillna(0).to_numpy(copy=True)
     k = SESSIONS.index(date(2026, 8, 3))
     r[k], r[k + 1:] = .35, np.random.default_rng(2).normal(0, .001, len(r) - k - 1)
     desk.bars.frames["AAPL"] = path(r)
