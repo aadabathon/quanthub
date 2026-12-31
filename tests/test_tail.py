@@ -12,6 +12,7 @@ from quant_hub.models import tail as T
 
 AS_OF = date(2026, 11, 20)
 BOOK = Book(AS_OF, (Holding("AAA", 100.0, 10.0),), 0.0, market=MARKET, market_price=500.0)
+STEADY = 100 * 1.0005 ** np.arange(401)                    # the same percent every day
 
 
 def century(excess: np.ndarray, rate: float = 0.0) -> T.Century:
@@ -43,6 +44,20 @@ class TestBeta:
     def test_too_few_sessions_say_so(self):
         with pytest.raises(ValueError, match="250 needed"):
             T.fit_beta(np.zeros(100), np.ones(100))
+
+    @pytest.mark.parametrize("market", [
+        STEADY[1:] / STEADY[:-1] - 1,                     # rounding leaves an sd near 1e-16
+        np.full(400, 0.001),
+        np.zeros(400),
+    ], ids=["steady growth", "a constant return", "no change"])
+    def test_a_market_that_only_drifts_has_no_beta(self, market):
+        book = np.where(np.arange(400) % 3 == 0, 0.01, -0.004)
+        with pytest.raises(ValueError, match="the market didn't move"):
+            T.fit_beta(book, market)
+
+    def test_a_barely_moving_market_still_has_one(self):
+        market = np.where(np.arange(400) % 2 == 0, 1e-6, -1e-6)
+        assert T.fit_beta(1.5 * market, market).beta == pytest.approx(1.5, abs=1e-6)
 
 
 class TestPaths:
@@ -111,6 +126,12 @@ class TestTheVoice:
         unpriced = Book(AS_OF, BOOK.holdings, 0.0)
         with pytest.raises(ValueError, match="needs the market"):
             T.tail(unpriced, returns(1.0, 0.005), normal_century())
+
+    def test_a_market_that_only_drifts_silences_it(self):
+        r = returns(1.0, 0.005, n=400)
+        r[MARKET] = np.diff(np.log(STEADY))
+        with pytest.raises(ValueError, match="the market didn't move"):
+            T.tail(BOOK, r, normal_century())
 
     def test_a_short_history_is_refused(self):
         with pytest.raises(ValueError, match="20 years needed"):

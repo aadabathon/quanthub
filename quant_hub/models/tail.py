@@ -37,6 +37,11 @@ own risk.
 - **Review:** :math:`\hat b`'s own error,
   :math:`s / (\hat\sigma_M \sqrt n)`, about 0.04 for two years of a
   typical book, is reported in the parameters, not carried into the paths.
+- **A market with no variance beyond rounding has no β.** One that grows by
+  the same percent every day leaves only rounding in
+  :math:`\widehat{\mathrm{Var}}(R_M)`, and :math:`\hat b` would be noise.
+  At a daily sd of ``ROUNDING_SD`` or less the voice is silent and says the
+  market didn't move.
 
 2. The century
 --------------
@@ -131,6 +136,9 @@ PATHS = 20_000
 SEED = 20261127
 MIN_YEARS = 20                   # of the market's history, at the least
 FLOOR = 1e-6                     # a day's factor 1 + R at or below zero: wiped out
+# A market's daily sd at or below this is rounding, not movement: rounding in a
+# price is about 1e-16 of it, and a real market's daily sd is near 1e-2.
+ROUNDING_SD = 1e-12
 
 
 @dataclass(frozen=True)
@@ -179,7 +187,7 @@ def fit_beta(book_simple: np.ndarray, market_simple: np.ndarray) -> BetaFit:
         raise ValueError(f"{n} sessions of the book beside the market, {MIN_SESSIONS} needed")
     xc = x - x.mean()
     sxx = float(xc @ xc)
-    if not sxx > 0:
+    if not math.sqrt(sxx / n) > ROUNDING_SD:
         raise ValueError("the market didn't move")
     beta = float(xc @ (y - y.mean())) / sxx
     alpha = float(y.mean() - beta * x.mean())
