@@ -3957,6 +3957,7 @@ def test_des_shows_every_section_from_the_store(des_app):
     assert risk["Days to cover"].text() == "3.00" and risk["Settled"].text() == "2026-11-14"
     size = _figures(page._size)
     assert size["Shares outstanding"].text() == "1.20B"
+    assert size["Shares as of"].text() == "2026-10-20"
     assert size["Public float"].text() == "$3.60T"
     assert size["Float as of"].text() == "2025-12-31"
     assert size["Float shares"].text().startswith("≈ ")
@@ -3968,6 +3969,30 @@ def test_des_shows_every_section_from_the_store(des_app):
     page.open_ten_k()
     assert opened == ["https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/"
                       "msft-20260630.htm"]
+
+
+def test_an_old_share_count_leaves_the_market_cap_out(des_app, tmp_path):
+    """BRK.B's shape: one count, from 2011, and no diluted shares (D208)."""
+    from datetime import datetime
+
+    from quant_hub.storage.fundamentals_store import FundamentalsStore
+    from test_earnings_matrix import book, cover
+    store = FundamentalsStore(tmp_path / "market_data.db")
+    store.save_facts(789019, "MSFT Corp", [*book(), *cover(("2011-04-29", 941_481))],
+                     datetime(2026, 11, 28, 9, 0))
+    store.close()
+    app, window = des_app
+    page = _description(app, window)
+    valuation = _figures(page._valuation)
+    assert {cell.text() for cell in valuation.values()} == {"—"}
+    for cell in valuation.values():
+        assert "from 2011-04-29, too old" in cell.toolTip().replace("\n", " ")
+    size = _figures(page._size)
+    assert size["Shares as of"].text() == "2011-04-29"       # as filed, with its date
+    em = _earnings(app, window)
+    rows = {em._multiples.item(r, 0).text(): r for r in range(em._multiples.rowCount())}
+    cap = em._multiples.item(rows["Market cap"], 1)
+    assert cap.text() == "—" and "from 2011-04-29, too old" in cap.toolTip().replace("\n", " ")
 
 
 def test_des_valuation_is_ems_last_4q(des_app):

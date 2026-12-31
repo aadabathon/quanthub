@@ -468,7 +468,7 @@ class HoldersPage(ScrollPage):
         self._tile_share.set_value(
             pct_text(f.institutional),
             hint=(f"{pct_text(f.sole)} sole discretion" if f.outstanding is not None
-                  else "no share count stored"))
+                  else "no usable share count"))
         price = data.price
         self._tile_price.set_value(
             _MISSING if price is None else f"${price.value:,.2f}",
@@ -581,7 +581,9 @@ class HoldersPage(ScrollPage):
         rows = [[quarter_label(q.figures.period), f"{q.figures.holders:,}",
                  f"{q.figures.shares:,.0f}", pct_text(q.figures.institutional),
                  pct_text(q.figures.sole), self._source(q)] for q in reversed(quarters)]
-        self._quarters_table.set_rows(rows)
+        self._quarters_table.set_rows(rows, [
+            [q.figures.no_count[:1].upper() + q.figures.no_count[1:]] * len(QUARTER_COLUMNS)
+            for q in reversed(quarters)])
         drawn = [q for q in quarters if q.own_window]
         dates = pd.DatetimeIndex([pd.Timestamp(q.figures.period) for q in drawn])
         panels = [Panel("Holders", (), axis="compact", stretch=1, bars=(

@@ -150,11 +150,10 @@ next "Fetch from SEC". Until then, the Size card says so.
                                  {\text{shares outstanding (latest cover page)}}
 
 The two dates differ by up to a quarter, and the tooltip names both. A count
-over ``COVER_AGE`` older than the report isn't used (D207): a company with
-two classes of shares files a count for each, which the SEC's facts leave out,
-so its newest here can be from before it did. BRK.B's was from 2011. Nor is a
-20-F's count: it's of ordinary shares, and what trades here is often an ADR
-that holds several (one of TSM's holds five).
+over 200 days older than the report isn't used, nor is a 20-F's (D207): BRK.B's
+newest is from 2011, and one of TSM's ADRs holds five of the shares its 20-F
+counts. ``data/share_count.py`` has the rule, which market cap and Holders
+share (D208).
 **Not a share of the float:** the float is annual and in dollars
 (section 4), so it would be a year stale and an estimate.
 
@@ -303,18 +302,18 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 
 import pandas as pd
 
 from quant_hub.data.dividends import DividendRecord, Figure
 from quant_hub.data.earnings_matrix import CLOSE_SLACK_DAYS, NM
 from quant_hub.data.fundamentals import Fact
+from quant_hub.data.share_count import cover_count
 from quant_hub.data.short_interest import ShortInterest
 from quant_hub.data.statements import Cell, Statements, Status, trailing_twelve_months
 
 YEAR = pd.DateOffset(years=1)
-COVER_AGE = timedelta(days=200)         # two quarters' filings and some slack (section 5)
 
 
 def _close_on(closes: pd.Series | None, on: date) -> tuple[date, float] | None:
@@ -425,21 +424,12 @@ def short_share(report: ShortInterest | None, cover: Sequence[Fact]) -> Figure:
         return Figure(None, "no short-interest report stored")
     if report.shares is None:
         return Figure(None, f"the report settled {report.settled} has no share count")
-    counts = sorted((f.end, f.filed, f.value, f.form) for f in cover if f.unit == "shares")
-    if not counts:
-        return Figure(None, "no cover-page share count stored")
-    end, _filed, outstanding, form = counts[-1]
-    if not outstanding > 0:
-        return Figure(None, f"the cover page's count on {end} isn't positive")
-    if report.settled - date.fromisoformat(end) > COVER_AGE:
-        return Figure(None, f"the newest cover-page share count stored is from {end}, too old to "
-                            f"set against a report settled {report.settled}")
-    if form.startswith("20-F"):
-        return Figure(None, "its cover page counts ordinary shares, and what's sold short here "
-                            "may be ADRs that hold several each")
-    return Figure(report.shares / outstanding,
+    count, why = cover_count(cover, report.settled)
+    if count is None:
+        return Figure(None, why)
+    return Figure(report.shares / count.value,
                   f"{report.shares:,.0f} shares short (settled {report.settled}) over "
-                  f"{outstanding:,.0f} outstanding (cover page, {end})")
+                  f"{count.value:,.0f} outstanding (cover page, {count.end})")
 
 
 # ---------------------------------------------------------- dividend dates

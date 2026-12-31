@@ -5721,3 +5721,69 @@ made-up worlds only.
 **Not included:** a page in the app, position size, dividends and splits ahead,
 the industry's part, a verdict, and any order. When to run it, and whose forecast
 goes first, are the third piece.
+
+## D208 — No market cap or institutional share from a years-old share count (2026-12-30)
+
+**Why.** D207 found the same fault in short interest, and named these two as not
+fixed.
+
+**The fault.** A company with several classes of shares gives a count for each on
+its filings' covers, and the SEC's companyfacts leaves those out. The newest
+count there is from before it did so. Earnings matrix and Description priced it
+whatever its age, and Holders divided by it. BRK.B's is 941,481, class A's alone,
+from 2011-04-29: a market cap of about half a billion dollars.
+
+**How common.** Of 24 companies with several classes, picked by hand, 13 had such
+an old count and 11 had none. One's was a seventh of its shares today.
+
+**What it does now.** One rule, in `data/share_count.py`: the newest count is used
+if it's at most 200 days older than the day it's used on, and never from a 20-F.
+It's D207's rule, moved there. Short interest, market cap and the institutional
+share all call it. It assumes a company that counts its shares once does so on
+every 10-Q. One that files once a year on a 40-F has no count for the part of its
+year past 200 days.
+
+- **Market cap** falls back to the weighted-average diluted shares, as it did
+  before for a company with no count, if their quarter also ended within 200
+  days. Hovering says it's a stand-in, and why.
+- **With neither, there's no market cap,** so no EV and no multiple, and each
+  says why.
+- **The institutional share** has no fallback. It's left out, with the reason.
+- **Description's Size card** still shows the count, as filed, now with its date.
+
+**Why the stand-in is safe here.** It would be wrong for a company whose classes
+aren't worth the same, if its diluted shares were in the dearer class's units.
+Of the 42 companies with several listed classes in a stored session, five had
+classes priced over 1.5 times apart, D180's limit. None of the five has a recent
+company-wide diluted count in the SEC's data: they file it by class. BRK.B is one,
+so it's blank. That's an observation on five companies, not a check the code makes.
+
+**Why a 20-F's shares are refused in the past years' columns too.** Those used the
+diluted shares, which are ordinary shares as well. One company whose ADR holds
+four of them showed four times its market cap. The cost: a 20-F company whose own
+shares trade here loses a market cap that was right, because the SEC's data
+doesn't tell the two apart. Massive's ticker list does, and Movers reads it.
+That's a later change.
+
+**Found on the way:** two filings can carry a count for the same date, and sorting
+them raised an error. AAPL's 10-K for 2009 and its amendment do, so the multiples,
+which Earnings matrix and Description both build, failed on AAPL's real filings.
+The later filed is used now.
+
+**Movers, Heatmap and Screener don't have the fault.** They share one market cap,
+from the SEC's last five quarterly frames. A count over 400 days old, an ADR, and
+classes priced far apart already have none (D142, D180).
+
+**Checked:** 31 companies' real filings through the old code and the new. Only
+old counts and 20-F companies changed. MSFT's and AAPL's caps use their counts of
+October 2026.
+
+**Not included:**
+- Valuation's DCF falls back to the newest cover count whatever its age when a
+  year has no diluted shares, so its value per share has the same fault.
+- A past year before a split multiplies a split-adjusted close by the shares as
+  counted then, so its market cap is too small by the split: a tenth, on one
+  stock's stored bars from before its 10-for-1.
+- After a 10-K, the latest quarter has no diluted shares, so a company with no
+  recent count has no "Last 4Q" cap until its next 10-Q. The year's could stand in.
+- A company that files a 10-K and trades here as an ADR.

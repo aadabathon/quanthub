@@ -27,6 +27,7 @@ import os
 import random
 import sqlite3
 from collections import Counter
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pandas as pd
@@ -44,6 +45,7 @@ from holders_fixtures import (
     FakeSec,
     P,
     Q,
+    cover_fact,
     filing,
     imported,
     line,
@@ -77,6 +79,7 @@ from quant_hub.data.holders import (
 from quant_hub.data.holdings import FundHoldings
 from quant_hub.data.holdings import Holding as FundLine
 from quant_hub.data.market_summary import DayRow, Split
+from quant_hub.data.share_count import NOT_STORED
 from quant_hub.holders import text as command_text
 from quant_hub.providers.openfigi import FigiMatch
 from quant_hub.providers.sec_13f import (
@@ -240,10 +243,25 @@ def test_the_figures_count_holders_with_shares_and_the_share_can_pass_100_percen
     assert (out.holders, out.shares, out.shares_sole, out.puts) == (2, 3500, 1000, 300)
     assert out.institutional == pytest.approx(3500 / 3000) and out.sole == pytest.approx(1 / 3)
     assert rules.figures(P, held).institutional is None
-    counts = [(date(2026, 4, 20), "2026-04-25", 3100.0), (date(2026, 7, 20), "2026-07-25", 3000.0),
-              (date(2026, 10, 20), "2026-10-25", 2900.0)]
-    assert outstanding_for(counts, P) == rules.Outstanding(3000, date(2026, 7, 20))
-    assert outstanding_for(counts, date(2026, 3, 31)) is None
+    counts = [cover_fact(date(2026, 4, 20), 3100), cover_fact(date(2026, 7, 20), 3000),
+              cover_fact(date(2026, 10, 20), 2900)]
+    assert outstanding_for(counts, P) == (rules.Outstanding(3000, date(2026, 7, 20)), "")
+    assert outstanding_for(counts, date(2026, 3, 31)) == (None, NOT_STORED)
+
+
+def test_a_count_from_years_before_the_quarter_isnt_its_shares_outstanding():
+    """BRK.B: the newest count in the SEC's facts is class A's from 2011 (D208)."""
+    old = cover_fact(date(2011, 4, 29), 941_481)
+    outstanding, why = outstanding_for([old], P)
+    assert outstanding is None and "from 2011-04-29, too old to use on 2026-09-30" in why
+    # A count from after the quarter doesn't rescue it, and a quarter near the count keeps it.
+    assert outstanding_for([old, cover_fact(date(2026, 10, 20), 2900)], P)[0] is None
+    assert outstanding_for([old], date(2011, 6, 30))[0] == rules.Outstanding(
+        941_481, date(2011, 4, 29))
+    edge = cover_fact(P - timedelta(days=200), 3000)
+    assert outstanding_for([edge], P)[0].shares == 3000
+    assert outstanding_for([cover_fact(P - timedelta(days=201), 3000)], P)[0] is None
+    assert "ordinary shares" in outstanding_for([replace(edge, form="20-F")], P)[1]
 
 
 def test_quarters_and_windows():
@@ -511,6 +529,7 @@ def test_what_the_view_says_when_it_cant_show_holders(tmp_path):
         "OTHCO was mapped after this quarter was read: press Fetch holders to read it again")
     assert [(q.figures.period, q.figures.shares, q.source) for q in later.quarters] == [
         (P, 120, TOTALS), (Q, 100, TOTALS)]
+    assert [q.figures.no_count for q in later.quarters] == [NOT_STORED] * 2
     # Read alone, the newest window's late Q2 filings make a Q2 of one holder,
     # marked as without its own window.
     alone, _db, _ = imported(tmp_path / "alone", order=(W2,))

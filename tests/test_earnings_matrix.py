@@ -2,6 +2,7 @@
 matrix, growth, the multiples and the exports; and its service."""
 import csv
 import json
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 
@@ -208,8 +209,83 @@ def test_closes_and_shares_that_arent_there():
                      "2024-12-31", 98, "2025-02-15", "10-K", "shares")]
     stand_in = multiples(*statements(book() + weighted), CLOSES, [])[1]
     assert stand_in.market_cap.value == pytest.approx(12.0 * 98)
-    assert "weighted-average diluted shares (no cover-page count, so a stand-in)" \
-        in stand_in.market_cap.note
+    assert stand_in.market_cap.note.endswith(
+        "98 weighted-average diluted shares for FY2024, a stand-in: no cover-page share count "
+        "stored for FY2024")
+    assert stand_in.market_cap.facts == tuple(weighted)
+
+
+# ------------------------------------------------- share counts too old (D208)
+def diluted(end="2024-12-31", shares=98, start="2024-10-01", form="10-K"):
+    return fact("WeightedAverageNumberOfDilutedSharesOutstanding", start, end, shares,
+                "2025-02-15", form, "shares")
+
+
+OLD = cover(("2011-04-29", 941_481))
+
+
+def test_a_company_with_two_classes_has_no_cap_from_an_old_count():
+    """BRK.B: the newest count in the SEC's facts is class A's from 2011, and its
+    diluted shares are filed by class too, so nothing stands in."""
+    latest, fy2024, _fy2023 = multiples(*statements(), CLOSES, OLD)
+    assert latest.market_cap.value is None and latest.market_cap.facts == ()
+    assert latest.market_cap.note.startswith(
+        "no share count: the newest cover-page share count stored is from 2011-04-29, too old to "
+        "use on 2025-03-14 (")
+    assert latest.market_cap.note.endswith(
+        ", and no weighted-average diluted shares for Q4 FY2024 to stand in")
+    for cell in (latest.enterprise_value, *latest.ratios.values()):
+        assert cell.value is None and "from 2011-04-29, too old" in cell.note
+    assert fy2024.market_cap.note == (
+        "no share count: no cover-page share count stored for FY2024, and no weighted-average "
+        "diluted shares for FY2024 to stand in")
+
+
+def test_the_diluted_shares_stand_in_for_an_old_count():
+    latest = multiples(*statements([*book(), diluted()]), CLOSES, OLD)[0]
+    assert latest.market_cap.value == pytest.approx(13.0 * 98)
+    assert "98 weighted-average diluted shares for Q4 FY2024, a stand-in: the newest cover-page " \
+           "share count stored is from 2011-04-29, too old" in latest.market_cap.note
+
+
+def test_a_recent_count_comes_before_the_diluted_shares():
+    """200 days before the close still counts; 201 doesn't, and the stand-in takes over."""
+    q, y = statements([*book(), diluted()])                 # the close is of 2025-03-14
+    assert multiples(q, y, CLOSES, cover(("2024-08-26", 101)))[0].market_cap.value == 13.0 * 101
+    assert multiples(q, y, CLOSES, cover(("2024-08-25", 101)))[0].market_cap.value == 13.0 * 98
+
+
+def test_a_stand_in_from_old_filings_isnt_used_either():
+    """Stored filings nobody has refreshed: the count and the quarter are both old."""
+    late = pd.Series([14.0], index=pd.to_datetime(["2025-07-21"]))    # 202 days after Q4
+    note = multiples(*statements([*book(), diluted()]), late, OLD)[0].market_cap.note
+    assert note.endswith("and the weighted-average diluted shares that could stand in are for "
+                         "Q4 FY2024, which ended 2024-12-31")
+    on_time = pd.Series([14.0], index=pd.to_datetime(["2025-07-18"]))             # 199 days
+    assert multiples(*statements([*book(), diluted()]), on_time, OLD)[0].market_cap.value == \
+        pytest.approx(14.0 * 98)
+
+
+def test_a_20_fs_shares_arent_priced():
+    """An ADR can hold several ordinary shares, which a 20-F counts on its cover and
+    in its diluted shares alike."""
+    foreign = [replace(f, form="20-F") for f in cover(("2024-12-31", 400), ("2025-01-27", 400))]
+    columns = multiples(*statements([*book(), diluted()]), CLOSES, foreign)
+    assert [c.market_cap.value for c in columns] == [None] * 3
+    assert "20-F counts ordinary shares" in columns[0].market_cap.note
+    assert "20-F counts ordinary shares" in columns[1].market_cap.note
+    yearly_only = [*book(), diluted(start="2024-01-01", form="20-F")]
+    assert "20-F counts ordinary shares" in \
+        multiples(*statements(yearly_only), CLOSES, [])[1].market_cap.note
+
+
+def test_two_filings_with_a_count_for_one_date_take_the_later_filed():
+    """AAPL's facts have such pairs, and sorting them stopped the page (D208)."""
+    first, *rest = cover(("2025-01-27", 100), ("2025-04-20", 101))
+    amended = replace(first, value=102.0, form="10-K/A", filed="2025-03-30")
+    twice = replace(rest[0], value=103.0, filed="2025-05-30", accession="later")
+    latest, fy2024, _ = multiples(*statements(), CLOSES, [amended, first, twice, *rest])
+    assert latest.market_cap.value == 13.0 * 103 and fy2024.market_cap.value == 12.0 * 102
 
 
 def test_a_filer_in_another_currency_has_no_multiples():

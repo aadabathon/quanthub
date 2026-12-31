@@ -91,7 +91,8 @@ beside it.
   about the whole book isn't here. "was due" means the claim's day has
   passed; the Desk's record has its score.
 - **Valuation:** the Earnings matrix's "Last 4Q" column: the last four
-  quarters at the last close.
+  quarters at the last close. It's all "—" when no share count can be used,
+  as for BRK.B: [Earnings matrix](#earnings-matrix) says when.
 - **Dividends:** the yields, the frequency and the dates, as on
   Dividends. The payout ratio is the last four quarters' dividends paid
   over their net income.
@@ -104,7 +105,9 @@ beside it.
 - **Insiders:** six months of open-market purchases and sales, counted
   as on Insiders.
 - **Size:** the cover page's shares outstanding and public float, as
-  filed. Float shares are the float over the close on its date, so
+  filed, each with its date. **Shares as of** can be years back for a
+  company that counts each class of its shares: the SEC's data leaves those
+  counts out, and BRK.B's newest is class A's alone, from 2011. Float shares are the float over the close on its date, so
   approximate. Then Massive's **free float**: the shares that trade
   freely, leaving out insiders, strategic and long-term holders, and
   anyone holding 5% or more, with its percent of shares outstanding and
@@ -265,12 +268,24 @@ growth, and the trailing multiples at the stored closes.
 - **Growth** is x ÷ base − 1. From a zero or negative base it's "n/m".
 - **The chart:** the metric's quarters over time. A missing quarter is a
   gap.
-- **The multiples:** market cap (the close × the cover page's shares
-  outstanding) and enterprise value (market cap + debt − cash −
+- **The multiples:** market cap (the close × the shares outstanding) and
+  enterprise value (market cap + debt − cash −
   short-term investments), then P/E, P/S, P/B, P/CF, EV/EBITDA,
   EV/Sales, EV/CF, EV/FCF and the dividend yield. "Last 4Q" is at the
   latest stored close over the last four quarters; each past year is at
   its year-end close. There are no forward estimates.
+- **The shares outstanding** are the cover page's newest count, if it's at
+  most 200 days older than the close, or for a past year its 10-K's. Without
+  one, the weighted-average diluted shares stand in, and hovering the market
+  cap says so. A company that counts each class of its shares has only an old
+  count in the SEC's data, or none.
+- **No market cap, so no multiples ("—"),** when neither can be used:
+  - the diluted shares are filed by class too, as BRK.B's are;
+  - the latest quarter is the fiscal year's fourth, for which filings give
+    no diluted shares, and there's no recent count;
+  - the company files a 20-F. It counts ordinary shares, and what trades here
+    is often an ADR that holds several. Some 20-F companies' own shares trade
+    here, and they have none either: the SEC's data doesn't tell them apart.
 - How and why: [D138](../../../DECISIONS.md#d138--the-earnings-matrix-em-one-metric-by-quarter-and-year-its-growth-trailing-multiples-2026-12-02),
   [`data/earnings_matrix.py`](../../../quant_hub/data/earnings_matrix.py).
 
@@ -287,6 +302,9 @@ growth, and the trailing multiples at the stored closes.
   for the multiples.": the matrix shows, and the multiples are "—".
   **Sync** the ticker on Regression. Hovering a multiple says "Missing.
   No stored close for the date".
+- Hovering a market cap or a multiple says "No share count: …" *(from the
+  code)*: no count can be used, and the rest says why. If the newest is too
+  old because the filings haven't been fetched lately, **Fetch from SEC**.
 - "Refresh failed (`<reason>`); serving the copy fetched `<date>`.": as
   on Financials.
 - "No fiscal years", with the reason *(from the code)*: the stored facts
@@ -842,7 +860,8 @@ institutional share over the quarters.
 - **The institutional share** is the holders' shares over the cover
   page's shares outstanding, and it can pass 100%: a holding under shared
   discretion can be reported by two managers. **Sole discretion** beside
-  it undercounts instead.
+  it undercounts instead. Both are "—" when the newest count by the
+  quarter's end is over 200 days older, as for BRK.B, or comes from a 20-F.
 - **The treemap's colors** are the change in shares, in nine steps from
   down 50% or more (red) to up 50% or more, or new (blue); gray is within
   ±0.5%.
@@ -874,6 +893,11 @@ institutional share over the quarters.
   price. Backfill the sessions on Movers, or sync the ticker's bars.
 - "No cover-page share count stored: Fetch from SEC on Financials": the
   institutional share needs it.
+- "The newest cover-page share count stored is from `<date>`, too old to use
+  on `<date>` (…), so the institutional share is left out" *(from the code)*:
+  **Fetch from SEC** on Financials may bring a newer one. If it doesn't, the
+  company counts each class of its shares, and the SEC's data has no newer
+  count. Hover a quarter for its own reason.
 - "The closes show a `<ratio>` split on `<date>` that isn't stored, so last
   quarter's shares aren't adjusted for it: press Fetch latest on the
   Movers page, which stores the splits": the changes read the split as

@@ -291,7 +291,7 @@ class DescriptionPage(ScrollPage):
         return self._company_card
 
     def _build_size(self) -> Card:
-        self._size_card, self._size = self._figures("Size", 6)
+        self._size_card, self._size = self._figures("Size", 7)
         self._size_card.set_subtitle("The cover page, as filed, and Massive's free float")
         return self._size_card
 
@@ -638,8 +638,8 @@ class DescriptionPage(ScrollPage):
         if statements is None:
             why = _tip(data.statements.note)
             self._size.set_rows([[label, (_MISSING, PALETTE.muted)] for label in (
-                "Shares outstanding", "Public float", "Float as of", "Float shares")]
-                + free_rows, [[why] * 2] * 4 + free_tips)
+                "Shares outstanding", "Shares as of", "Public float", "Float as of",
+                "Float shares")] + free_rows, [[why] * 2] * 5 + free_tips)
             return
         counts = sorted((f for f in statements.cover_shares if f.unit == "shares"),
                         key=lambda f: (f.end, f.filed))
@@ -649,9 +649,13 @@ class DescriptionPage(ScrollPage):
             rows.append(["Shares outstanding", count_text(latest.value)])
             tips.append([f"{latest.value:,.0f} on {latest.end}, the cover page of the "
                          f"{latest.form} filed {latest.filed}"] * 2)
+            rows.append(["Shares as of", latest.end])
+            tips.append(["A company that counts each class of its shares has no newer count in "
+                         "the SEC's data, so this one can be years old"] * 2)
         else:
-            rows.append(["Shares outstanding", (_MISSING, PALETTE.muted)])
-            tips.append(["No cover-page share count in the stored facts"] * 2)
+            rows += [[label, (_MISSING, PALETTE.muted)] for label in (
+                "Shares outstanding", "Shares as of")]
+            tips += [["No cover-page share count in the stored facts"] * 2] * 2
         found = public_float(statements.cover_float, data.closes)
         if found is None:
             why = ("No public float in the stored facts: Fetch all adds it, if the filer "

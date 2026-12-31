@@ -85,7 +85,8 @@ _READING = (
     "year-end balance. Growth is x ÷ base − 1; from a zero or negative base it's “n/m”. "
     "Multiples are built on market cap (the close × the cover page's shares outstanding) "
     "and enterprise value (market cap + debt − cash − short-term investments; preferred "
-    "stock and minority interests aren't in the statements). There are no forward "
+    "stock and minority interests aren't in the statements). Without a recent count, the "
+    "diluted shares stand in, or there's no market cap. There are no forward "
     "estimates: past fiscal years' multiples stand in for them. Hover any cell for its "
     "source.")
 
