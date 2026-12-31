@@ -129,6 +129,32 @@ def test_sessions_split_exactly_and_calendar_days_by_the_designs_formula():
     assert error / V == pytest.approx(3 - 5 * 4 / 7, rel=1e-6)    # 0.14 of a session
 
 
+def test_the_clock_across_new_year_matches_a_hand_count():
+    """From the close on Friday, December 29, by hand: January 1 is a
+    holiday, so the sessions to January 5 are the 2nd, 3rd, 4th and 5th (4).
+    The 8th to the 12th add 5 (9). The totals are given, not built from a
+    count, so v = (0.00475 - 0.00350) / 5 = 0.00025 and
+    s² = 0.00350 - 4 * 0.00025 = 0.00250."""
+    year = date.today().year + 1
+    while date(year, 1, 1).weekday() != 0:            # the next Monday New Year
+        year += 1
+    at = datetime(year - 1, 12, 29, 16, 0, tzinfo=NY)
+    reaction = date(year, 1, 2)
+    expiries = (date(year, 1, 5), date(year, 1, 12))
+    chain = world_chain(at, expiries, reaction, symbol="MSFT",
+                        totals={expiries[0]: 0.00350, expiries[1]: 0.00475})
+    move = priced_move(chain, at, reaction)
+    assert move.status == PRICED and move.method == MODEL_FREE
+    assert (move.first.expiry, move.second.expiry) == expiries
+    assert (move.first.sessions, move.second.sessions) == (4, 9)
+    # At the money: exact, since the smile is flat.
+    assert move.other.ordinary == pytest.approx(0.00025, rel=1e-8)
+    assert move.other.release == pytest.approx(0.00250, rel=1e-8)
+    # Model-free: through the real quote sum, within its discretization.
+    assert move.estimate.ordinary == pytest.approx(0.00025, rel=5e-3)
+    assert move.estimate.release == pytest.approx(0.00250, rel=5e-3)
+
+
 @pytest.mark.parametrize(("c1", "n1", "c2", "n2", "days", "share"), [
     (7, 5, 14, 10, 0.0, 0.0),             # Friday, to the next two Fridays
     (1, 1, 8, 6, 0.29, 0.028),            # Thursday, to Friday and the next
