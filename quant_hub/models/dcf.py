@@ -63,10 +63,12 @@ The equity bridge
 :math:`\text{equity} = \mathrm{EV} - \text{net debt}`, net debt = total debt
 less cash and equivalents (marketable securities not netted: the original modeler's
 choice; ``net_marketable_securities`` nets them, and refuses loudly if the
-filing lacks them), and value per share = equity / diluted shares. The three
-required inputs (latest revenue, diluted shares, net debt) come from the
-history or from overrides; a missing one raises ``ValuationError`` with the
-source's recorded reason, never a guess.
+filing lacks them), and value per share = equity / diluted shares. Computing
+net debt requires reported cash and equivalents, which may be zero. A net
+debt override supplies net debt directly. The three required inputs (latest
+revenue, diluted shares, net debt) come from the history or from overrides.
+A missing one raises ``ValuationError`` with the source's recorded reason,
+never a guess.
 
 Gordon identity (a closed-form check)
 -------------------------------------
@@ -288,18 +290,24 @@ def _required(hist: FinancialHistory, a: Assumptions) -> tuple[float, float, flo
 
     net_debt = a.net_debt_override
     if net_debt is None:
-        if latest is not None and latest.total_debt is not None:
-            net_debt = latest.total_debt - (latest.cash_and_equivalents or 0.0)
-            if a.net_marketable_securities:
-                if latest.marketable_securities is None:
-                    problems.append("marketable_securities: " + hist.missing.get(
-                        "marketable_securities", "not in the filing") + " (turn off netting "
-                        "or override net debt)")
-                else:
-                    net_debt -= latest.marketable_securities
-        else:
+        debt = latest.total_debt if latest is not None else None
+        if debt is None:
             problems.append("net_debt: " + hist.missing.get("total_debt",
                                                             "no total debt on latest BS"))
+        if latest is not None:
+            cash = latest.cash_and_equivalents
+            if cash is None:
+                problems.append("cash_and_equivalents: " + hist.missing.get(
+                    "cash_and_equivalents", "not in the filing") + " (override net debt)")
+
+            securities = latest.marketable_securities if a.net_marketable_securities else 0.0
+            if securities is None:
+                problems.append("marketable_securities: " + hist.missing.get(
+                    "marketable_securities", "not in the filing") + " (turn off netting "
+                    "or override net debt)")
+
+            if debt is not None and cash is not None and securities is not None:
+                net_debt = debt - cash - securities
 
     if problems:
         raise ValuationError("cannot value -- missing required inputs:\n  - "
