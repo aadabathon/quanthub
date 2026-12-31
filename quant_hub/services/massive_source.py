@@ -17,7 +17,10 @@ closes use: each ex-dividend date e scales every earlier price by
 
 where :math:`D_e` is the cash per share and :math:`P_{e^-}` the traded
 close on the last session before e, both split-adjusted, so on one scale
-(the ratio is the same as with both as paid). The adjusted price is the
+(the ratio is the same as with both as paid). Payouts that share an ex-date
+(a regular and a special dividend, say) are one drop from one close, so
+:math:`D_e` is their sum: a factor for each would multiply to more than
+:math:`f_e`, and show a loss that didn't happen. The adjusted price is the
 traded one times every factor still to come:
 
 .. math::  A_t = P_t \prod_{e > t} f_e
@@ -78,7 +81,9 @@ Runs on the task-worker thread, or from the command line.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, datetime, timedelta
+from fractions import Fraction
 
 import pandas as pd
 
@@ -116,20 +121,28 @@ def dividend_adjusted(traded: list[Bar], dividends: list[Dividend]) -> list[Bar]
     """Traded bars carried to the adjusted basis (module docstring). A
     dividend with no close before it in ``traded`` is skipped: it affects no
     bar here. So is one not yet ex by the last bar: adjusted prices are on
-    the latest bar's scale, and a dividend still to come doesn't change it."""
+    the latest bar's scale, and a dividend still to come doesn't change it.
+    Payouts on one ex-date are summed into one factor."""
     closes = sorted((b.day, b.close) for b in traded)
     last = closes[-1][0] if closes else None
+    # Compare the decimal prices exactly so binary rounding cannot move the
+    # daily payout across the prior-close boundary.
+    cash_on: dict[date, Fraction] = defaultdict(Fraction)
+    for d in dividends:
+        if d.cash > 0:
+            cash_on[d.ex_date] += Fraction(str(d.cash))
     factors: list[tuple[date, float]] = []
-    for d in sorted(dividends, key=lambda d: d.ex_date):
-        if last is None or d.ex_date > last:
+    for ex_date, cash in sorted(cash_on.items()):
+        if last is None or ex_date > last:
             continue
-        before = [c for day, c in closes if day < d.ex_date]
-        if not before or d.cash <= 0:
+        before = [c for day, c in closes if day < ex_date]
+        if not before:
             continue
-        if d.cash >= before[-1]:
-            raise MassiveError(f"a dividend of {d.cash} on {d.ex_date} is not below the "
+        prior_close = Fraction(str(before[-1]))
+        if cash >= prior_close:
+            raise MassiveError(f"a dividend of {float(cash)} on {ex_date} is not below the "
                                f"close before it ({before[-1]})")
-        factors.append((d.ex_date, 1.0 - d.cash / before[-1]))
+        factors.append((ex_date, float((prior_close - cash) / prior_close)))
     out = []
     for b in traded:
         f = 1.0

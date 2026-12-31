@@ -158,6 +158,47 @@ class TestDividendAdjustment:
         traded = bars([("2026-11-23", 100.0), ("2026-11-24", 101.0)])
         assert dividend_adjusted(traded, [Dividend(date(2026, 12, 2), 1.0)]) == traded
 
+    def test_payouts_on_one_ex_date_make_one_factor_from_their_sum(self):
+        # MSFT closes at $1,000, then goes ex $100 and $200 on one day and closes
+        # at $700: f = 1 - 300/1000 = 0.7, and the return is (700 + 300)/1000 - 1 = 0.
+        ex = date.today() - timedelta(days=1)
+        before = ex - timedelta(days=1)
+        traded = [Bar(before, 900.0, 1100.0, 800.0, 1000.0, 5000.0),
+                  Bar(ex, 700.0, 700.0, 700.0, 700.0, 6000.0)]
+        first, second = dividend_adjusted(traded, [Dividend(ex, 100.0), Dividend(ex, 200.0)])
+        assert first.close == pytest.approx(700.0) and second.close == pytest.approx(700.0)
+        assert second.close / first.close - 1 == pytest.approx(0.0)
+        assert (first.open, first.high, first.low) == pytest.approx((630.0, 770.0, 560.0))
+        assert (first.volume, second.volume) == (5000.0, 6000.0)
+
+    @pytest.mark.parametrize(("close", "first", "second", "total"), [
+        (1000.0, 600.0, 400.0, "1000.0"),
+        (1000.0, 600.0, 500.0, "1100.0"),
+        (0.80, 0.10, 0.70, "0.8"),
+    ])
+    def test_payouts_together_at_or_above_the_close_before_are_refused(
+            self, close, first, second, total):
+        ex = date.today() - timedelta(days=1)
+        traded = bars([((ex - timedelta(days=1)).isoformat(), close), (ex.isoformat(), close)])
+        with pytest.raises(MassiveError, match=f"a dividend of {total} on .* not below"):
+            dividend_adjusted(traded, [Dividend(ex, first), Dividend(ex, second)])
+
+    def test_payouts_just_below_the_close_before_keep_a_positive_factor(self):
+        ex = date.today() - timedelta(days=1)
+        before = ex - timedelta(days=1)
+        # The decimal difference is 4e-17, even though the float sum equals the close.
+        traded = bars([(before.isoformat(), 0.30000000000000004), (ex.isoformat(), 0.10)])
+        adjusted = dividend_adjusted(traded, [Dividend(ex, 0.10), Dividend(ex, 0.20)])
+        assert adjusted[0].close == pytest.approx(4e-17, abs=0)
+
+    def test_dividends_on_distinct_dates_keep_distinct_factors(self):
+        day = [date.today() - timedelta(days=n) for n in (3, 2, 1)]
+        traded = bars([(day[0].isoformat(), 1000.0), (day[1].isoformat(), 800.0),
+                       (day[2].isoformat(), 600.0)])
+        adjusted = dividend_adjusted(traded, [Dividend(day[1], 100.0), Dividend(day[2], 200.0)])
+        # Factors 1 - 100/1000 = 0.9 and 1 - 200/800 = 0.75.
+        assert [b.close for b in adjusted] == pytest.approx([1000 * 0.9 * 0.75, 800 * 0.75, 600.0])
+
 
 class FakeClient:
     def __init__(self, unreachable=False):
