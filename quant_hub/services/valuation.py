@@ -2,20 +2,24 @@
 
 * ``company``: a ticker or CIK to a ``FinancialHistory``, through the SEC
   fundamentals service (W5, D47).
-* ``price``: the named source's quote, else its last close, with which one
-  it was (the Options Lab's rule, D23). A typed price is the page's own.
+* ``price``: the named source's USD quote, else its USD last close, with
+  which one it was (the Options Lab's rule, D23). The page supplies typed prices.
 * ``screen``: a batch screener. Each company is seeded from its
   own history (``models.dcf.assumptions_from_history``), valued and priced,
-  then the rows are ranked cheapest first. A failure is a row with its
-  reason; it never ends the run.
+  then the rows are ranked cheapest first. A failed company gets a row
+  with its reason. Rows carry the filing currency and any
+  valuation-date note.
 * ``save`` / ``saved`` / ``reopen``: immutable records (D48) with a
   fingerprint of the filing data, so a reopened valuation says when the
   filings changed since.
+* ``price_gap``: the reason a price and a value in different currencies
+  cannot be compared. The screen and saved records keep both amounts and
+  leave price-based comparisons unknown when there is no stored FX rate.
 * ``write_csv``: the screen as CSV (D43: no xlsx).
 * ``valuation_years``: the stub s for "value as of today" (``models.dcf``),
   or 0 with the reason when the latest filing is a year old or more.
 
-Blocking; call from the TaskRunner worker, except the two pure helpers.
+Call blocking service methods from the TaskRunner worker.
 """
 
 from __future__ import annotations
@@ -52,7 +56,8 @@ _logger = logging.getLogger(__name__)
 PRICE_LOOKBACK = timedelta(days=14)     # enough sessions to find a last close
 SCREEN_COLUMNS = ("ticker", "company", "price", "price_basis", "value_per_share",
                   "margin_of_safety", "upside", "implied_growth", "seed_growth",
-                  "seed_ebit_margin", "terminal_share", "missing_fields", "error")
+                  "seed_ebit_margin", "terminal_share", "missing_fields", "error",
+                  "currency", "note")
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,7 @@ class Price:
     basis: str                  # "quote · delayed", "last close", "typed"
     source: str
     as_of: datetime
+    currency: str = "USD"
 
 
 @dataclass(frozen=True)
@@ -81,6 +87,16 @@ class ScreenRow:
     terminal_share: float = math.nan
     missing_fields: str = ""
     error: str = ""
+    currency: str = "USD"
+    note: str = ""
+
+
+def price_gap(filing_currency: str, price_currency: str) -> str:
+    """Explain a currency mismatch, or return an empty string when comparable."""
+    if filing_currency == price_currency:
+        return ""
+    return (f"the statements are in {filing_currency} and the price is in "
+            f"{price_currency}: no FX rate is stored")
 
 
 def rank(rows: Sequence[ScreenRow]) -> list[ScreenRow]:
@@ -161,10 +177,13 @@ class ValuationService:
                 seeded = assumptions_from_history(hist, cfg)
                 a = replace(seeded, terminal_method=template.terminal_method,
                             net_marketable_securities=template.net_marketable_securities)
+                note = ""
                 if as_of_today:
-                    a = replace(a, valuation_years=valuation_years(hist, self._now().date())[0])
+                    years, note = valuation_years(hist, self._now().date())
+                    a = replace(a, valuation_years=years)
                 ticker = hist.ticker or identifier.upper()
                 base = dict(identifier=identifier, ticker=ticker, company=hist.company or "",
+                            currency=hist.currency, note=note,
                             seed_growth=float(a.revenue_growth),
                             seed_ebit_margin=float(a.ebit_margin),
                             missing_fields="; ".join(sorted(hist.missing)))
@@ -178,10 +197,15 @@ class ValuationService:
                 if source is not None:
                     try:
                         p = self.price(ticker, source)
-                        mc = market_comparison(result, p.value)
-                        row = replace(row, price=p.value, price_basis=p.basis,
-                                      margin_of_safety=mc.margin_of_safety, upside=mc.upside,
-                                      implied_growth=implied_growth(hist, a, p.value))
+                        gap = price_gap(hist.currency, p.currency)
+                        priced = replace(row, price=p.value, price_basis=p.basis)
+                        if gap:
+                            row = replace(priced, error=gap)
+                        else:
+                            mc = market_comparison(result, p.value)
+                            row = replace(priced, margin_of_safety=mc.margin_of_safety,
+                                          upside=mc.upside,
+                                          implied_growth=implied_growth(hist, a, p.value))
                     except Exception as exc:              # a price gap is one row's problem
                         row = replace(row, error=f"no price: {exc}")
                 rows.append(row)
@@ -221,14 +245,19 @@ class ValuationService:
             "price": None,
         }
         if price is not None:
-            mc = market_comparison(result, price.value)
-            payload["price"] = {"value": price.value, "basis": price.basis,
-                                "source": price.source, "as_of": price.as_of.isoformat(),
-                                "margin_of_safety": mc.margin_of_safety, "upside": mc.upside,
-                                "implied_growth": list(implied_growth(hist, assumptions,
-                                                                      price.value)),
-                                "implied_wacc": list(implied_wacc(hist, assumptions,
-                                                                  price.value))}
+            saved_price = {"value": price.value, "basis": price.basis,
+                           "source": price.source, "as_of": price.as_of.isoformat(),
+                           "currency": price.currency, "margin_of_safety": None, "upside": None,
+                           "implied_growth": [], "implied_wacc": []}
+            if not price_gap(hist.currency, price.currency):
+                mc = market_comparison(result, price.value)
+                saved_price.update(
+                    margin_of_safety=mc.margin_of_safety,
+                    upside=mc.upside,
+                    implied_growth=list(implied_growth(hist, assumptions, price.value)),
+                    implied_wacc=list(implied_wacc(hist, assumptions, price.value)),
+                )
+            payload["price"] = saved_price
         return self._store.save(hist.ticker or hist.cik or "", hist.company or "", payload,
                                 self._now(), notes)
 
