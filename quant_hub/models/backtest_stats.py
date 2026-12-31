@@ -15,6 +15,9 @@ is sample sd(R)*sqrt(p). Drawdown includes that initial one, so a loss on
 the very first day counts. Sortino uses the full-sample lower partial
 second moment: sqrt(p)*mean(x)/sqrt(mean(min(x,0)^2)), not the conditional
 sd of losing days. Ratios with zero denominators are NaN, never infinity.
+Zero means zero up to rounding: excess returns whose range is at most 1e-12
+a period have no Sharpe, and a downside deviation at most 1e-12 has no
+Sortino, so a strategy that only held cash has neither.
 Turnover is total absolute notional / pre-trade equity (both buys and
 sells); its annualized value is sum(turnover)*p/n.
 
@@ -77,6 +80,11 @@ from quant_hub.data.stats import TRADING_DAYS_PER_YEAR
 
 _NORMAL = NormalDist()
 _EULER_GAMMA = 0.5772156649015329
+# Excess returns closer together than this, per period, are rounding, not risk.
+# A return is computed as (1 + R) - 1, and doubles near 1 are 2.2e-16 apart,
+# so a few operations leave errors of about 1e-16 to 1e-15. A real strategy's
+# daily sd is far above 1e-12: even 0.0001% a day is 1e-6.
+_ROUNDING_TOLERANCE = 1e-12
 
 
 @dataclass(frozen=True)
@@ -130,7 +138,7 @@ def sharpe_estimate(returns: pd.Series, *, cash_rate: float = 0.0,
     x = values - cash
     centered = x - x.mean()
     m2 = float(np.mean(centered**2))
-    if np.ptp(x) == 0 or m2 == 0:
+    if np.ptp(x) <= _ROUNDING_TOLERANCE:
         return SharpeEstimate(*(float("nan"),) * 4, observations=n)
     z = centered / math.sqrt(m2)
     skew, kurt = float(np.mean(z**3)), float(np.mean(z**4))
@@ -146,16 +154,18 @@ def rolling_sharpe(returns: pd.Series, window: int = 63, *, cash_rate: float = 0
                    cash: pd.Series | None = None) -> pd.Series:
     """Trailing sqrt(periods/year) * mean(excess) / sample sd(excess).
 
-    Requires a complete window. Constant-return windows and warm-up are
-    NaN; there is no infinite Sharpe or implicit fill. This is descriptive,
-    without an independence correction or a confidence interval.
+    Requires a complete window. Warm-up and windows whose excess returns
+    are constant up to rounding are NaN; there is no infinite Sharpe or
+    implicit fill. This is descriptive, without an independence correction
+    or a confidence interval.
     """
     _returns(returns)
     if isinstance(window, bool) or not isinstance(window, Integral) or window < 2:
         raise ValueError("rolling window must be an integer >= 2")
     excess = returns - _cash(returns, cash_rate, periods_per_year, cash)
     sample = excess.rolling(window)
-    sd = sample.std(ddof=1).where(sample.max() > sample.min()).replace(0, np.nan)
+    varies = sample.max() - sample.min() > _ROUNDING_TOLERANCE
+    sd = sample.std(ddof=1).where(varies).replace(0, np.nan)
     return sample.mean() / sd * math.sqrt(periods_per_year)
 
 
@@ -178,7 +188,7 @@ def performance_summary(returns: pd.Series, *, cash_rate: float = 0.0,
         raise ValueError("wealth overflow or underflow in performance window")
     downside = math.sqrt(float(np.mean(np.minimum(values - cash, 0.0)**2)))
     sortino = float("nan")
-    if downside > 0:
+    if downside > _ROUNDING_TOLERANCE:
         sortino = math.sqrt(periods_per_year) * float(np.mean(values - cash)) / downside
     volatility = float("nan")
     if n >= 2:

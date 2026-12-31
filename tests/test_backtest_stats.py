@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from quant_hub.models.backtest import BacktestConfig, backtest
 from quant_hub.models.backtest_stats import (
     deflated_sharpe,
     performance_summary,
@@ -217,3 +218,89 @@ def test_a_moving_cash_series_is_subtracted_period_by_period():
         sharpe_estimate(returns, cash_rate=0.02, cash=bills)
     with pytest.raises(ValueError, match="dates"):
         sharpe_estimate(returns, cash=bills.iloc[1:])
+
+
+def msft_prices(periods=300):
+    rng = np.random.default_rng(21)
+    dates = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=periods)
+    return pd.DataFrame({"MSFT": 100 * np.exp(np.cumsum(rng.normal(0.0005, 0.01, periods)))},
+                        index=dates)
+
+
+def alternating_cash(prices):
+    dates = prices.index[1:]
+    return pd.Series(np.where(np.arange(len(dates)) % 2 == 0, 0.0002, 0.0001), index=dates)
+
+
+@pytest.mark.parametrize("source", ["series", "rate"])
+def test_a_backtest_that_only_held_cash_has_no_ratios(source):
+    # 1 + f - 1 differs from f by rounding, about 1e-16. That isn't risk.
+    prices = msft_prices()
+    targets = pd.DataFrame(0.0, index=prices.index[:-1], columns=prices.columns)
+    if source == "series":
+        result = backtest(prices, targets, cash=alternating_cash(prices))
+        cash = {"cash": result.cash}
+    else:
+        result = backtest(prices, targets, BacktestConfig(cash_rate=0.04))
+        cash = {"cash_rate": 0.04}
+    gap = (result.net_returns - result.cash).abs().max()
+    assert 0 < gap < 1e-15                      # the noise is there to be ignored
+    summary = performance_summary(result.net_returns, **cash)
+    assert math.isnan(summary.sharpe.sharpe)
+    assert math.isnan(summary.sharpe.standard_error_iid)
+    assert math.isnan(summary.sharpe.probability_above())
+    assert math.isnan(summary.sortino)
+    assert rolling_sharpe(result.net_returns, **cash).isna().all()
+    # What it earned is still reported.
+    growth = float(np.prod(1 + result.cash.to_numpy()))
+    assert summary.total_return == pytest.approx(growth - 1, abs=1e-12)
+    assert summary.cagr == pytest.approx(growth ** (252 / len(result.cash)) - 1, abs=1e-12)
+
+
+def test_rolling_sharpe_is_blank_only_while_the_whole_window_is_in_cash():
+    prices = msft_prices()
+    targets = pd.DataFrame(0.0, index=prices.index[:-1], columns=prices.columns)
+    targets.iloc[100:150] = 1.0
+    result = backtest(prices, targets, cash=alternating_cash(prices))
+    rolling = rolling_sharpe(result.net_returns, 63, cash=result.cash)
+    # Returns 100..149 are invested, so windows ending at 100..211 hold one.
+    assert rolling.iloc[:100].isna().all()
+    assert np.isfinite(rolling.iloc[100:212]).all()
+    assert rolling.iloc[212:].isna().all()
+
+
+def test_rounding_below_cash_is_not_downside_for_a_strategy_that_only_gained():
+    cash = series([0.0002, 0.0001] * 20)
+    returns = (1 + cash) - 1                    # in cash, up to rounding
+    assert (returns < cash).any()
+    returns.iloc[::4] += 0.01
+    summary = performance_summary(returns, cash=cash)
+    assert math.isfinite(summary.sharpe.sharpe)
+    assert math.isnan(summary.sortino)
+
+
+def test_very_small_but_real_volatility_keeps_its_ratios():
+    cash = series([0.0002, 0.0001, 0.0001] * 100)
+    excess = np.tile([2e-6, -1e-6], 150)
+    returns = cash + excess
+    summary = performance_summary(returns, cash=cash)
+    expected = math.sqrt(252) * excess.mean() / excess.std(ddof=1)
+    assert summary.sharpe.sharpe == pytest.approx(expected, rel=1e-8)
+    assert math.isfinite(summary.sharpe.standard_error_iid)
+    downside = math.sqrt(np.mean(np.minimum(excess, 0) ** 2))
+    assert summary.sortino == pytest.approx(math.sqrt(252) * excess.mean() / downside, rel=1e-8)
+    assert np.isfinite(rolling_sharpe(returns, 63, cash=cash).iloc[62:]).all()
+
+
+def test_a_millionth_in_a_stock_has_the_stock_s_own_sharpe():
+    # Excess return is w(R - f), so the weight cancels in the ratio. Here
+    # daily volatility is about 1e-8, far below any real strategy's.
+    prices = msft_prices()
+    cash = alternating_cash(prices)
+
+    def sharpe(weight):
+        targets = pd.DataFrame(weight, index=prices.index[:-1], columns=prices.columns)
+        result = backtest(prices, targets, cash=cash)
+        return sharpe_estimate(result.net_returns, cash=result.cash).sharpe
+
+    assert sharpe(1e-6) == pytest.approx(sharpe(1.0), rel=1e-6)
