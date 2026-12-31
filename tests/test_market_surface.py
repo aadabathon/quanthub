@@ -2,17 +2,22 @@
 expiry, consistent with the chain; and strategy legs priced from it."""
 
 import math
+from datetime import datetime
 
 import numpy as np
 import pytest
 
+from quant_hub.data.options import ExpiryCarry, OptionChain, OptionQuote
 from quant_hub.models.black_scholes import MarketInputs, price_array
 from quant_hub.models.carry import implied_carry
 from quant_hub.models.market_surface import MarketSurface, apply_surface
 from quant_hub.models.strategy import OptionLeg, Strategy, leg_inputs, strategy_value
-from quant_hub.models.svi import SSVISurface
+from quant_hub.models.svi import RawSVI, SSVISurface, SVIFit
 from quant_hub.models.vol_surface import (
+    SliceFit,
+    SurfaceFit,
     SyntheticChainSpec,
+    chain_implied_vols,
     fit_surface,
     synthetic_chain,
 )
@@ -90,6 +95,50 @@ class TestBetweenAndBeyond:
             surface.point(0.0, 30.0)
         with pytest.raises(ValueError):
             surface.point(100.0, -1.0)
+
+
+class TestKnownAnswer:
+    """One point between two expiries whose carry, rate and smile all differ,
+    worked by hand from the fixture's constants (T = 0.2, 0.4 and 0.6 years):
+
+    * halfway in time, so carry = (0.01 + 0.05)/2 = 0.03, r = (0.02 + 0.08)/2
+      = 0.05, q = 0.05 - 0.03 = 0.02 and F = 100 exp(0.03 * 0.4) = 100 exp(0.012);
+    * K = 100 exp(0.112), so k = 0.112 - 0.012 = 0.10;
+    * sqrt(0.10^2 + 0.075^2) = 0.125, so w = 0.004 + 0.032 * 0.125 = 0.008 in
+      front and 0.024 + 0.096 * 0.125 = 0.036 behind;
+    * w(0.4) = (0.008 + 0.036)/2 = 0.022, so vol = sqrt(0.022/0.4) = sqrt(0.055).
+    """
+
+    @pytest.fixture
+    def uneven(self) -> MarketSurface:
+        front = self._slice(73.0, 0.2, 100.0 * math.exp(0.01 * 0.2), a=0.004, b=0.032)
+        back = self._slice(219.0, 0.6, 100.0 * math.exp(0.05 * 0.6), a=0.024, b=0.096)
+        # The flat rate and yield are deliberately wrong: each expiry has its own carry.
+        chain = OptionChain(
+            "X", "test", datetime.now(), 100.0, 0.5, 0.3,
+            tuple(OptionQuote("call", 110.0, s.dte, 1.0, 1.1) for s in (front, back)),
+            carry={73.0: ExpiryCarry(front.forward, math.exp(-0.02 * 0.2)),
+                   219.0: ExpiryCarry(back.forward, math.exp(-0.08 * 0.6))})
+        # w_back - w_front = 0.020 + 0.064 sqrt(k^2 + 0.075^2), least at k = 0.09.
+        gap = 0.020 + 0.064 * math.hypot(0.09, 0.075)
+        return MarketSurface(SurfaceFit(chain, chain_implied_vols(chain), (front, back), (), (gap,)))
+
+    @staticmethod
+    def _slice(dte: float, years: float, forward: float, a: float, b: float) -> SliceFit:
+        params = RawSVI(a=a, b=b, rho=0.0, m=0.0, sigma=0.075)
+        fit = SVIFit(params, chi2_per_point=1.0, rmse_vol=0.0, n_points=5, converged=True,
+                     iterations=1)
+        k_min, k_max = 0.09, 0.11
+        g = float(params.butterfly_g(np.linspace(k_min, k_max, 21)).min())
+        return SliceFit(dte, years, forward, fit, k_min, k_max, min_butterfly_g=g)
+
+    def test_a_point_between_expiries_matches_the_hand_calculation(self, uneven):
+        p = uneven.point(100.0 * math.exp(0.112), 146.0)
+        assert p.forward == pytest.approx(100.0 * math.exp(0.012), rel=1e-12)
+        assert p.rate == pytest.approx(0.05, rel=1e-12)
+        assert p.dividend_yield == pytest.approx(0.02, rel=1e-12)
+        assert p.vol == pytest.approx(math.sqrt(0.055), rel=1e-12)
+        assert not p.extrapolated
 
 
 class TestStrategiesOnTheSurface:
