@@ -109,6 +109,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date, datetime
 
 import numpy as np
@@ -209,22 +210,47 @@ class CachedSource:
         """Quotes are moments, not history: always pass through, never cached."""
         return self._delegate.get_quote(symbol)
 
+    def get_stored(self, symbol: str, start: datetime, end: datetime,
+                   basis: PriceBasis = PriceBasis.TRADED) -> PriceHistory:
+        """What's stored, by the offline rules, without asking the source
+        (the quick look, D207). ``SourceOfflineError`` when nothing is, or
+        there's a hole."""
+        symbol = symbol.upper().strip()
+        return self._from_store(
+            InstrumentKey(symbol=symbol), DateRange(start, end), basis,
+            SourceOfflineError(f"no {symbol} closes stored from {self.name}"),
+            f"{self.name} wasn't asked", "fetch")
+
     def _serve_offline(self, key: InstrumentKey, requested: DateRange, basis: PriceBasis,
                        error: SourceOfflineError,
                        served_from: date | None = None) -> PriceHistory:
         """The stored bars for ``requested``, if they answer it without a
         hole (module docstring, Offline); else the offline error."""
+        history = self._from_store(key, requested, basis, error,
+                                   f"{self.name} is offline ({error})", "reconnect")
+        frame = history.frame
+        _logger.warning("%s is offline (%s): serving %d stored %s %s bars, %s..%s",
+                        self.name, error, len(frame), basis.value, key.symbol,
+                        f"{frame.index[0]:%Y-%m-%d}", f"{frame.index[-1]:%Y-%m-%d}")
+        return replace(history, offline_reason=str(error) or type(error).__name__,
+                       served_from=served_from)
+
+    def _from_store(self, key: InstrumentKey, requested: DateRange, basis: PriceBasis,
+                    nothing: SourceOfflineError, why: str, fill: str) -> PriceHistory:
+        """The stored bars for ``requested`` (module docstring, Offline).
+        ``nothing`` is raised when none are; ``why`` the source wasn't used
+        and what would ``fill`` a hole are for the messages."""
         covered = self._store.coverage(key, self.name, self._bar_size)
         pieces = [p for p in (c.intersection(requested) for c in covered) if p is not None]
         if not pieces:
-            raise error
+            raise nothing
         stretch = pieces[0]
         for piece in pieces[1:]:
             if weekdays_missed(stretch.end, piece.start):
                 raise SourceOfflineError(
-                    f"{self.name} is offline ({error}), and the stored {key.symbol} bars stop "
+                    f"{why}, and the stored {key.symbol} bars stop "
                     f"at {stretch.end:%Y-%m-%d} and resume at {piece.start:%Y-%m-%d} inside "
-                    "the window; reconnect to fill the gap") from error
+                    f"the window; {fill} to fill the gap") from nothing
             stretch = DateRange(stretch.start, piece.end)
         if basis is PriceBasis.ADJUSTED:
             refreshed = self._store.refreshed_on(key, self.name, self._bar_size,
@@ -232,20 +258,15 @@ class CachedSource:
             last = None if refreshed is None else floor_day(refreshed) - ONE_DAY
             if last is None or last < stretch.start:
                 raise BasisUnavailableError(
-                    f"{self.name} is offline ({error}) and has no stored adjusted "
+                    f"{why} and has no stored adjusted "
                     f"{key.symbol} bars for {requested}")
             stretch = DateRange(stretch.start, min(stretch.end, last))
         frame = self._store.query_bars(key, self.name, self._bar_size, stretch.start,
                                        stretch.end, basis)
         if len(frame) == 0:
-            raise error
-        _logger.warning("%s is offline (%s): serving %d stored %s %s bars, %s..%s",
-                        self.name, error, len(frame), basis.value, key.symbol,
-                        f"{frame.index[0]:%Y-%m-%d}", f"{frame.index[-1]:%Y-%m-%d}")
+            raise nothing
         return PriceHistory(symbol=key.symbol, source=self.name,
-                            frame=frame.dropna(axis=1, how="all"), basis=basis,
-                            offline_reason=str(error) or type(error).__name__,
-                            served_from=served_from)
+                            frame=frame.dropna(axis=1, how="all"), basis=basis)
 
     # ------------------------------------------------------------------- sync
     def _sync_missing(self, key: InstrumentKey, missing: tuple[DateRange, ...]) -> None:

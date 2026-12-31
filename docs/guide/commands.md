@@ -1,6 +1,6 @@
 # The commands
 
-Eighteen command lines read or keep what the app does, with no window. Each
+Nineteen command lines read or keep what the app does, with no window. Each
 is `py -3.12 -m quant_hub.<name>`, and `--help` lists its flags. This page
 was read from each module's docstring and parser; the module is
 `quant_hub/<name>.py`.
@@ -9,7 +9,7 @@ was read from each module's docstring and parser; the module is
   agent the same numbers with every unit named.
 - **What writes:** `snapshot`, `chains`, `alerts` (all but its `list`), `decide`,
   `liabilities`' `add`, `update` and `remove`, `ideas`' `add`, `forecast`,
-  `import` and `resolve`, `positioning --fetch`, `trades`' two imports,
+  `import` and `resolve`, `look --fetch`, `positioning --fetch`, `trades`' two imports,
   `export` (an archive) and `restore`. The rest only read. None trades.
 - `tests/test_guide.py` fails when a command, a subcommand or a flag is
   missing here.
@@ -349,6 +349,71 @@ as imported.
 py -3.12 -m quant_hub.ideas add AAPL --beat --source me --why "services growth"
 py -3.12 -m quant_hub.ideas forecast 1 --author me --q "-15%,-5%,3%,11%,25%"
 py -3.12 -m quant_hub.ideas record
+```
+
+## look
+
+One short page of facts on a stock, to read before you forecast it. Each
+fact has its date and source, and problems that should stop you come first.
+It never says whether the idea is good, and it doesn't open your
+[ideas](#ideas), so it can't show a hidden forecast.
+
+- **the ticker:** a stock, held or not. It reads what's stored.
+- `--fetch`: gets the closes of the stock and SPY, the SEC's filing index and
+  the statements, and the short interest first. That's about a minute and a
+  half on Massive's free plan. If a part fails, the page shows what's stored,
+  says what failed, and exits with 1.
+- `--own-share 0.6`, or `60%`: your limit on how much of the stock's movement
+  should be its own. The page says above, below, or too close to say.
+  Nothing keeps it.
+- `--json`: for an agent, each fact with its value, date, source and status,
+  or the reason it's missing.
+
+**Reading it:**
+- **Stop and read** names a filing from the last 12 months to open before
+  anything else: a bankruptcy, past statements that can't be relied on, a
+  delisting notice, or merger papers. It isn't a verdict. A delisting notice
+  can be a company moving exchanges by choice.
+- **Also filed** is a late report, a new auditor, or a debt called early.
+- **Diluted shares** compares two columns of the newest report, so a split
+  can't fake a change. It's an average over the period: shares sold last
+  month barely show yet.
+- **Cash** is how many months it lasts at the last year's pace, when
+  operations use it up. Banks, brokers and insurers get none.
+- **No edge** is the forecast of someone with no view, and what your idea is
+  scored against. An idea recorded on the same closes gets the same numbers.
+- **Its own moves** is what's left after the market's part. The share comes
+  with a range, since a year pins it down only to ±10 points or more near
+  one half.
+- **One day made most of its own movement,** or **it has gone quiet:** find
+  out what happened. A takeover bid does both, and the no-edge range is then
+  far too wide.
+- **Dated** is the next results, as you typed them on Earnings or estimated
+  from last year's, and an annual meeting within 120 days. Court,
+  regulatory, drug and contract dates aren't covered.
+
+**What it holds back:** news and what changed in the filings, which it names
+at the end for after you forecast. Valuation, price targets and insiders
+aren't named either. A number seen first pulls yours toward it.
+
+**When something's missing,** its line says why, and the rest still prints:
+- `add --fetch`: it isn't stored yet.
+- `--fetch needs [sec] identity`, or `[massive] key`: that source isn't set
+  up in `settings.toml`.
+- `AAPL has 120 of the 252 sessions this needs`: a new listing. It says about
+  when there'll be enough.
+- `the newest missing close is` a day: the stored closes have a gap.
+- `can't say`: a foreign company or a fund, whose filings don't give this.
+- `the fetch didn't bring it`: the source answered without it, or failed. The
+  reason is printed after the page.
+- `no option chain stored`: the options' move needs one, from
+  [Earnings](pages/companies.md#earnings) or the daily [chains](#chains).
+
+[The design](../quick-look-design.md) has the math and what was measured.
+
+```
+py -3.12 -m quant_hub.look AAPL --fetch
+py -3.12 -m quant_hub.look AAPL --own-share 0.6 --json
 ```
 
 ## trades

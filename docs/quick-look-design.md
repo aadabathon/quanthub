@@ -1,7 +1,8 @@
 # The quick look: one page on a stock before you forecast it
 
-**Status: a design, its four questions answered on 2026-12-30** (section 9).
-Nothing is built. It's the second piece after [the idea
+**Status: built 2026-12-30 (D207),** with the four questions in section 9
+answered as recommended. [D207](../DECISIONS.md#d207--the-quick-look-one-page-on-a-stock-before-you-forecast-it-2026-12-30)
+says what building it changed. It's the second piece after [the idea
 record](idea-record-design.md) (D197). The AAPL page is made up. The
 measurements are real, and each says what it was measured on.
 
@@ -64,7 +65,7 @@ and the company's own statements:
 | **Stop and read:** bankruptcy | 8-K item 1.03 | 1% |
 | **Stop and read:** past statements can't be relied on | 8-K item 4.02 | 1% |
 | **Stop and read:** delisting notice | 8-K item 3.01 | 14% |
-| **Stop and read:** merger or tender papers | DEFM14A, PREM14A, SC TO-T, SC 14D9 | 4% |
+| **Stop and read:** merger or tender papers | DEFM14A, PREM14A, DEFM14C, PREM14C, SC TO-T, SC 14D9 | 4% |
 | Late report | NT 10-K, NT 10-Q | 11% |
 | New auditor | 8-K item 4.01 | 6% |
 | Debt called early | 8-K item 2.04 | 2% |
@@ -82,8 +83,8 @@ and the company's own statements:
   8-K item 1.01, but 63% of companies filed one of those, so it can't be a
   warning. The prices can catch it instead: one day made most of the year's
   own movement, or the last 63 days are under half as volatile as the year.
-  The page then says "one day made most of this: look for a bid", because the
-  no-edge range would be far too wide.
+  The page then names the day and says to find out what happened, because after
+  a bid the no-edge range would be far too wide.
 - **For a bank or an insurer** the cash line is left out, since their
   operating cash flow means something else.
 

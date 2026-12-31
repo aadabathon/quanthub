@@ -69,12 +69,10 @@ from quant_hub.data.trading_calendar import trading_days
 from quant_hub.models import ideas as model
 from quant_hub.models.scoring import GIVE_UP_SESSIONS
 from quant_hub.services.market_service import SYNTHETIC, MarketService
+from quant_hub.services.paired_closes import PairedCloses
 from quant_hub.storage.idea_store import IdeaStore
 
 _logger = logging.getLogger(__name__)
-
-YEAR = timedelta(days=400)             # calendar days that hold BETA_SESSIONS + 1 sessions
-STALE_SESSIONS = 3                     # finished sessions the newest close may be behind
 
 
 @dataclass(frozen=True)
@@ -139,6 +137,7 @@ class IdeaService:
                  now: Callable[[], datetime] = lambda: datetime.now().astimezone()) -> None:
         self._store = store
         self._market = market
+        self._pairs = PairedCloses(market)
         self._now = now                # aware, or this machine's local time
 
     # ---------------------------------------------------------------- record
@@ -212,43 +211,14 @@ class IdeaService:
 
     def _yardstick(self, symbol: str, prices: str, at: datetime) -> Yardstick:
         """The no-edge forecast from the closes known at ``at``."""
-        finished = last_finished(at)
-        both = {}
-        for name in (symbol, MARKET):
-            both[name], _offline = self._closes(name, finished - YEAR, finished, prices)
-        through = min(series.index.max().date() for series in both.values())
-        behind = len(trading_days(through + timedelta(days=1), finished))
-        if behind > STALE_SESSIONS:
-            late = min(both, key=lambda name: both[name].index.max())
-            raise IdeaError(f"{late}'s newest close in {prices} is {through}, {behind} sessions "
-                            "behind")
-        sessions = trading_days(finished - YEAR, through)[-(model.BETA_SESSIONS + 1):]
-        days = pd.DatetimeIndex([pd.Timestamp(d) for d in sessions])
-        for name, series in both.items():
-            on_days = series.reindex(days)
-            have = int(on_days.notna().sum())
-            if have < len(days):
-                first = on_days.index[on_days.isna()][-1].date()
-                raise IdeaError(
-                    f"{name} has {max(have - 1, 0)} of the {model.BETA_SESSIONS} sessions a beta "
-                    f"needs in {prices}; the newest missing close is {first}")
-            both[name] = on_days
-        return model.yardstick(both[symbol].to_numpy(), both[MARKET].to_numpy(), through)
+        pair = self._pairs.year(symbol, prices, at)
+        return model.yardstick(pair.stock, pair.market, pair.through)
 
     def _closes(self, name: str, start: date, end: date, prices: str) -> tuple[pd.Series, str]:
         """``name``'s closes from ``start`` to ``end``, and why the source was
         offline ("" when it wasn't). An ``IdeaError`` when there are none."""
-        try:
-            history = self._market.get_return_history(
-                name, datetime.combine(start, datetime.min.time()),
-                datetime.combine(end + timedelta(days=1), datetime.min.time()), prices)
-        except Exception as exc:       # any source failure, named
-            raise IdeaError(f"{name}'s closes couldn't be read from {prices}: {exc}") from exc
-        closes = history.frame["close"].astype(float)
-        closes = closes[(closes.index >= pd.Timestamp(start)) & (closes.index <= pd.Timestamp(end))]
-        if not len(closes):
-            raise IdeaError(f"{prices} has no closes for {name} from {start} to {end}")
-        return closes, history.offline_reason or ""
+        found = self._pairs.closes(name, start, end, prices)
+        return found.closes, found.offline
 
     # --------------------------------------------------------------- resolve
     def resolve(self) -> Found:

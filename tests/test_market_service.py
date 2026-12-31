@@ -9,7 +9,7 @@ from datetime import datetime
 
 import pytest
 
-from quant_hub.data.sources import SyntheticSource
+from quant_hub.data.sources import BasisUnavailableError, SyntheticSource
 from quant_hub.data.types import PriceBasis
 from quant_hub.services.market_service import (
     MarketService,
@@ -131,3 +131,29 @@ class TestMadeUpWarning:
             "Priced from synthetic: made-up prices, not MSFT's. Pick file in Price from.")
         assert made_up_warning(["synthetic"], "MSFT's", "Price from") == (
             "Priced from synthetic: made-up prices, not MSFT's.")
+
+
+class TestStoredReturns:
+    """``get_stored_returns`` (D207): the store alone, adjusted if it can be."""
+
+    def test_a_cached_source_is_read_from_its_store(self):
+        class Cached(RecordingSource):
+            def get_stored(self, symbol, start, end, basis=PriceBasis.TRADED):
+                self.calls.append(("stored", symbol, basis))
+                if basis is PriceBasis.ADJUSTED:
+                    raise BasisUnavailableError("no adjusted bars stored")
+                return SyntheticSource().get_history(symbol, start, end, basis)
+
+        source = Cached("cached")
+        got = MarketService([source]).get_stored_returns("SPY", *WINDOW, "cached")
+        assert source.calls == [("stored", "SPY", PriceBasis.ADJUSTED),
+                                ("stored", "SPY", PriceBasis.TRADED)]
+        assert got.basis is PriceBasis.TRADED
+
+    def test_a_source_with_no_store_answers_as_usual(self):
+        service, a, _ = make_service()
+        service.get_stored_returns("SPY", *WINDOW, "alpha")
+        assert a.calls == [("history", "SPY", PriceBasis.ADJUSTED)]
+
+
+WINDOW = (datetime(2024, 1, 1), datetime(2024, 1, 31))

@@ -1,6 +1,7 @@
 """The description (DES, data/description.py and services/description.py):
 the price summary, the public float, the payout ratio, short interest as a
 share, the dividend dates, and the service's parts, each on its own."""
+from dataclasses import replace
 from datetime import date, datetime
 
 import numpy as np
@@ -145,6 +146,21 @@ def test_short_interest_as_a_share_of_shares_outstanding():
     assert short_share(None, counts).note == "no short-interest report stored"
     assert short_share(REPORT, ()).note == "no cover-page share count stored"
     assert short_share(ShortInterest(date(2026, 11, 14), None, None, None), counts).value is None
+
+
+def test_short_interest_isnt_set_against_a_years_old_share_count():
+    """BRK.B: its newest count in the SEC's facts is from 2011, one class only."""
+    old = short_share(REPORT, cover(("2011-04-29", 941_481)))
+    assert old.value is None and "from 2011-04-29, too old" in old.note
+    assert short_share(REPORT, cover(("2026-04-28", 1e9))).value == pytest.approx(.06)   # 200 days
+    assert short_share(REPORT, cover(("2026-04-27", 1e9))).value is None
+
+
+def test_adrs_short_arent_set_against_ordinary_shares():
+    """TSM: one ADR is five shares, so the share would read a fifth of itself."""
+    count = replace(cover(("2026-10-20", 1e9))[0], form="20-F")
+    share = short_share(REPORT, (count,))
+    assert share.value is None and "ordinary shares" in share.note
 
 
 # --------------------------------------------------------- dividend dates

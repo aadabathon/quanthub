@@ -108,6 +108,19 @@ class MarketService:
             _logger.info("%s: %s; using traded prices for returns", symbol, exc)
             return self.get_history(symbol, start, end, source, basis=PriceBasis.TRADED)
 
+    def get_stored_returns(self, symbol: str, start: datetime, end: datetime,
+                           source: str) -> PriceHistory:
+        """``get_return_history`` from the store alone (D207): a cached source
+        isn't asked for anything. The others have no network to ask, so they
+        answer as usual. Raises ``SourceOfflineError`` when nothing's stored."""
+        found = self._resolve(source)
+        read = getattr(found, "get_stored", found.get_history)
+        try:
+            return read(symbol, start, end, PriceBasis.ADJUSTED)
+        except BasisUnavailableError as exc:
+            _logger.info("%s: %s; using traded prices for returns", symbol, exc)
+            return read(symbol, start, end, PriceBasis.TRADED)
+
     def get_quote(self, symbol: str, source: str) -> Quote:
         """Latest available price for ``symbol`` from the named source."""
         return self._resolve(source).get_quote(symbol)

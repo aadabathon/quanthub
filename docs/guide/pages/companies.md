@@ -98,7 +98,9 @@ beside it.
 - **Risk:** β on SPY from two years of weekly returns on adjusted closes,
   with its Newey–West error; the Blume-adjusted β; R². Then the latest
   short interest, as a share of the cover page's shares outstanding, and
-  days to cover.
+  days to cover. There's no share when the newest count is over 200 days
+  older (as for a company with two classes of shares, like BRK.B), or comes
+  from a foreign company's 20-F.
 - **Insiders:** six months of open-market purchases and sales, counted
   as on Insiders.
 - **Size:** the cover page's shares outstanding and public float, as
